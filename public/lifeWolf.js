@@ -131,9 +131,29 @@ const socket = io();
 const $  = id => document.getElementById(id);
 const fmt = n  => n.toLocaleString('ja-JP');
 
+/* ===== 役職説明：脱落あり／なしで能力が違う役職だけ出し分け ===== */
+const LW_ROLE_DESC = {
+  '探偵'  : { survive: '現在の資産を調査できる（CTなし）', elim: '相手の持ち物を調査できる（CT:1）' },
+  '警備員': { survive: '誰かを人狼の暗殺から守れる（CT:2）', elim: '誰かを襲撃から守れる（CTなし・同じ人は連続不可）' },
+  '人狼'  : { survive: '暗殺で資産の20%を奪う（CT:2）', elim: '人狼陣営全員で1人を襲撃して脱落させる（CTなし）' },
+  '詐欺師': { survive: '占いの結果を「人狼ではない」に偽装できる（CT:2）', elim: '占いの結果を偽装でき、襲撃にも参加する（CT:2）' },
+  'ギャンブラー': { survive: '50%で資産30%を奪い、50%で自分が15%失う（CT:2）', elim: '50%で資産30%を奪い、50%で自分が15%失う。襲撃にも参加（CT:2）' },
+  'スパイ': { survive: '占われても常に「人狼ではない」に見える（常時効果）', elim: '占われても常に「人狼ではない」に見える。襲撃にも参加（常時効果）' },
+};
+function renderRoleDescriptions() {
+  const mode = G.elimination === 'survive' ? 'survive' : 'elim';
+  document.querySelectorAll('.rs-role-card').forEach(card => {
+    const nameEl = card.querySelector('.rs-role-name');
+    const descEl = card.querySelector('.rs-role-desc');
+    const d = nameEl && LW_ROLE_DESC[nameEl.textContent.trim()];
+    if (d && descEl) descEl.textContent = d[mode];
+  });
+}
+
 /* ===== ロビー UI ===== */
 function setElimination(e) {
   G.elimination = e;
+  renderRoleDescriptions();
   ['elim','survive'].forEach(id => {
     const el = $('rm-'+id);
     if (el) el.classList.toggle('active', id === e);
@@ -432,7 +452,7 @@ const phaseLabels = {
 /* 能力の種類ごとの表示設定（人狼ONLINEの夜フェーズ表示に準拠） */
 /* 脱落設定ごとのルール説明文（ロビーで確定した設定に応じて出し分け） */
 const LW_RULES_TEXT = {
-  elim: '人狼陣営が全滅で村人陣営、人狼陣営が村人陣営以上の人数になれば人狼陣営の勝利\nラウンド数の制限はなく、決着がつくまで続きます',
+  elim: '人狼陣営が全滅で村人陣営、人狼陣営が村人陣営以上の人数になれば人狼陣営の勝利\n処刑に加えて、人狼陣営が毎ラウンド1人を襲撃して脱落させます。ラウンド数の制限はなく、決着がつくまで続きます',
   survive: '処刑されても資産が半減して続行します\n規定ラウンド終了時に、陣営メンバーの平均資産が多い方が勝利',
 };
 
@@ -463,6 +483,22 @@ const LW_ABILITY_UI = {
     actIcon: '🕵️', actVerb: 'を調べました',
     btnLabel: '🕵️ 調べる', doneLabel: '選択中',
     memo: '調査結果メモ',
+  },
+  attack: {
+    icon: '🐺', question: '誰を襲撃しますか？（人狼陣営の投票で決定）',
+    actIcon: '🐺', actVerb: 'に襲撃票を入れました',
+    btnLabel: '🐺 襲撃', doneLabel: '襲撃対象',
+  },
+  guardAttack: {
+    icon: '💂', question: '誰を護衛しますか？（前回と同じ人は不可）',
+    actIcon: '💂', actVerb: 'を護衛しています',
+    btnLabel: '💂 護衛', doneLabel: '護衛中',
+  },
+  inspectItems: {
+    icon: '🧳', question: '誰の持ち物を調べますか？',
+    actIcon: '🧳', actVerb: 'の持ち物を調べました',
+    btnLabel: '🧳 調べる', doneLabel: '選択中',
+    memo: '持ち物調査メモ',
   },
   steal: {
     icon: '🐺', question: '誰を狙いますか？',
@@ -1174,6 +1210,7 @@ socket.on('connect', () => { G.myId = socket.id; });
 
 /* ルーム作成成功 */
 socket.on('lw:roomCreated', ({ roomId, room }) => {
+  renderRoleDescriptions();
   G.roomId      = roomId;
   G.roomHostId  = room.host;
   G.isHost      = true;
@@ -1231,6 +1268,7 @@ socket.on('lw:roomJoined', ({ roomId, room }) => {
 socket.on('lw:roomUpdate', ({ room }) => {
   G.players     = room.players;
   G.elimination = room.elimination || G.elimination;
+  renderRoleDescriptions();
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
   if (!G.isHost) {
@@ -1622,6 +1660,10 @@ socket.on('lw:abilityResult', (result) => {
     const label = result.isWolf ? '🐺 人狼' : '🕊️ 人狼ではない';
     addLog(`🔮 占い結果：${result.targetName} は「${label}」でした`, 'log-fate');
     G.abilityMemo.push(`${result.targetName}：${label}`);
+  } else if (Array.isArray(result.revealItems)) {
+    const names = result.revealItems.map(i => `${i.icon}${i.name}`).join('、') || '何も持っていない';
+    addLog(`🧳 持ち物調査：${result.targetName} の持ち物は ${names}`, 'log-fate');
+    G.abilityMemo.push(`${result.targetName}：${names}`);
   } else if (typeof result.revealAsset === 'number') {
     addLog(`🕵️ 調査結果：${result.targetName} の現在の資産は ${fmt(result.revealAsset)}円 でした`, 'log-fate');
     G.abilityMemo.push(`${result.targetName}：${fmt(result.revealAsset)}円`);
@@ -1697,6 +1739,27 @@ socket.on('lw:itemResult', (result) => {
 /* 誰かが能力を使った（公開・詳細は秘匿） */
 socket.on('lw:abilityUsed', ({ playerName }) => {
   addLog(`🧠 ${playerName} が能力を使用しました`, 'log-sys');
+});
+
+/* 脱落あり：夜の襲撃結果（全員に公開。誰が襲撃・護衛したかは伏せる） */
+socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => {
+  if (room) { G.players = room.players; renderPlayerList(); renderPhasePlayerList(); }
+  if (none) {
+    addLog('🌙 昨夜は襲撃がありませんでした', 'log-sys');
+  } else if (blocked) {
+    addLog('🌙 襲撃は阻止されました。誰も脱落しませんでした', 'log-fate');
+  } else {
+    addLog(`🌙 襲撃の犠牲者：${victimName} が脱落しました`, 'log-wolf');
+  }
+  const msg = none ? '昨夜は襲撃がありませんでした' : blocked ? '襲撃は阻止されました' : `${victimName} が襲撃され、脱落しました`;
+  const panel = $('lwp-action');
+  if (panel) panel.innerHTML = `<div class="ap-title lwp-title-wolf">🌙 襲撃結果</div>
+    <div class="ap-info">${msg}</div><div class="ap-info" style="margin-top:6px">次のラウンドへ進みます…</div>`;
+});
+
+/* 警備員：護衛が成功した（本人のみ受信） */
+socket.on('lw:guardSuccess', ({ targetName }) => {
+  addLog(`💂 護衛成功：${targetName} への襲撃を防ぎました！`, 'log-fate');
 });
 
 /* 自分の資産が何者かに奪われた（暗殺の被害） */

@@ -488,10 +488,13 @@ function lwRoundAbilityPhase(room, roomId) {
     room.phase = 'ability';
     room.resetRoundProtections(); // 前ラウンドの弁護/護衛効果をクリア
 
-    const INFO_ABILITIES = ['divine', 'inspectAsset', 'disguise'];
+    // 脱落なし：占い・調査・偽装 / 脱落あり：占い・持ち物調査・偽装・賭け（襲撃・護衛は人狼行動フェーズ）
+    const INFO_ABILITIES = room.elimination === 'elim'
+        ? ['divine', 'inspectItems', 'disguise', 'gamble']
+        : ['divine', 'inspectAsset', 'disguise'];
      // survive モードは破産プレイヤー(asset===0)を能力フェーズから除外
     const actors = room.players.filter(
-        p => room.isActive(p) && INFO_ABILITIES.includes((LW_ROLES[p.role] || {}).ability) && p.abilityCooldown === 0
+        p => room.isActive(p) && INFO_ABILITIES.includes((room.roles[p.role] || {}).ability) && p.abilityCooldown === 0
     );
     room._abilityActors = new Set(actors.map(p => p.id)); // このフェーズで行動できる人（フェーズ終了まで不変）
     room._abilityLocked = new Set();                      // 一度選択したら変更不可な役職が確定済みかどうか
@@ -506,7 +509,7 @@ function lwRoundAbilityPhase(room, roomId) {
     if (actors.length === 0) { lwAfterRoundAbility(room, roomId); return; }
 
     actors.forEach(p => {
-        const def           = LW_ROLES[p.role];
+        const def           = room.roles[p.role];
         const selfTargetable = def.ability === 'disguise'; // 詐欺師の「偽装」は自分自身が対象
         // ターゲットも活動中のみ（自己対象アビリティは自分自身を候補に含める）
         const targets = room.players
@@ -566,7 +569,7 @@ function lwQueueAbility(room, roomId, actorId, targetId) {
     room._abilityQueue[actorId] = targetId;
 
     const actor = room.players.find(p => p.id === actorId);
-    const def   = actor && LW_ROLES[actor.role];
+    const def   = actor && room.roles[actor.role];
     const locked = !!(def && def.lockable);
     if (locked) room._abilityLocked.add(actorId);
 
@@ -580,7 +583,7 @@ function lwSkipAbility(room, roomId, actorId) {
     if (room._abilityQueue) delete room._abilityQueue[actorId];
 
     const actor = room.players.find(p => p.id === actorId);
-    const def   = actor && LW_ROLES[actor.role];
+    const def   = actor && room.roles[actor.role];
     const locked = !!(def && def.lockable);
     if (locked) room._abilityLocked.add(actorId);
 
@@ -596,7 +599,7 @@ function lwResolveAllAbilities(room, roomId) {
     const entries = Object.entries(queue)
         .map(([actorId, targetId]) => ({ actorId, targetId, actor: room.players.find(p => p.id === actorId) }))
         .filter(e => e.actor)
-        .sort((a, b) => (LW_ROLES[a.actor.role].resolveOrder || 9) - (LW_ROLES[b.actor.role].resolveOrder || 9));
+        .sort((a, b) => (room.roles[a.actor.role].resolveOrder || 9) - (room.roles[b.actor.role].resolveOrder || 9));
 
     entries.forEach(({ actorId, targetId, actor }) => {
         const result = room.useAbility(actorId, targetId);
@@ -610,12 +613,12 @@ function lwResolveAllAbilities(room, roomId) {
             }
 
             // 護衛/弁護/偽装は静かな効果なので全体ログには流さない（本人にのみ結果が届く）
-            if (!['guardExecution', 'guardAssassination', 'disguise'].includes(LW_ROLES[actor.role].ability)) {
+            if (!['guardExecution', 'guardAssassination', 'disguise'].includes(room.roles[actor.role].ability)) {
                 io.to('lw:' + roomId).emit('lw:abilityUsed', { playerName: actor.name });
             }
 
             // 暗殺（資産を奪われた）場合は対象本人にだけ気づきを通知
-            if (result.amount && LW_ROLES[actor.role].ability !== 'gamble') {
+            if (result.amount && room.roles[actor.role].ability !== 'gamble') {
                 const target = room.players.find(p => p.id === targetId);
                 if (target) io.to(targetId).emit('lw:assetStolen', { amount: result.amount, asset: target.asset });
             }
@@ -659,10 +662,10 @@ function lwVoteStart(room, roomId) {
     active.filter(p => p.cpu).forEach(cpu => {
         const others = active.filter(p => p.id !== cpu.id);
         if (!others.length) return;
-        const myTeam = (LW_ROLES[cpu.role] || {}).team;
+        const myTeam = (room.roles[cpu.role] || {}).team;
         let target;
         if (myTeam === 'wolf') {
-            const nonAllies = others.filter(p => (LW_ROLES[p.role] || {}).team !== 'wolf');
+            const nonAllies = others.filter(p => (room.roles[p.role] || {}).team !== 'wolf');
             target = lwCpuBandwagonPick(nonAllies.length ? nonAllies : others, room.votes);
         } else {
             const known = cpu._cpuKnownWolves
@@ -677,11 +680,11 @@ function lwVoteStart(room, roomId) {
     io.to('lw:' + roomId).emit('lw:voteProgress', { voted: Object.keys(room.votes).length, total: active.length });
 
     // 弁護士：投票フェーズ中、誰か1人をこの回の処刑からこっそり守れる（人狼ONLINE方式。結果は本人にのみ）
-    const lawyers = active.filter(p => (LW_ROLES[p.role] || {}).ability === 'guardExecution' && p.abilityCooldown === 0);
+    const lawyers = active.filter(p => (room.roles[p.role] || {}).ability === 'guardExecution' && p.abilityCooldown === 0);
     room._voteGuardActors = new Set(lawyers.map(p => p.id));
     room._voteGuardQueue  = {};
     lawyers.forEach(p => {
-        const def          = LW_ROLES[p.role];
+        const def          = room.roles[p.role];
         const targetPlayers = active.filter(q => q.id !== p.id);
         const targets       = targetPlayers.map(q => ({ id: q.id, name: q.name, color: q.color }));
         io.to(p.id).emit('lw:voteGuardPhase', {
@@ -692,7 +695,7 @@ function lwVoteStart(room, roomId) {
             setTimeout(() => {
                 if (!room._voteGuardActors || !room._voteGuardActors.has(p.id)) return;
                 if (targetPlayers.length && Math.random() < 0.7) {
-                    const villagePool = targetPlayers.filter(q => (LW_ROLES[q.role] || {}).team !== 'wolf');
+                    const villagePool = targetPlayers.filter(q => (room.roles[q.role] || {}).team !== 'wolf');
                     const t = lwCpuPickRichestPlayer(villagePool.length ? villagePool : targetPlayers);
                     if (t) room._voteGuardQueue[p.id] = t.id;
                 }
@@ -784,7 +787,7 @@ function lwFinishVote(room, roomId) {
                 if (!target.cpu) io.to(target.id).emit('lw:myAssetUpdate', { asset: target.asset });
 
                 // 神父：処刑された直後、生存している神父にだけこっそり正体を教える
-                const tDef = LW_ROLES[target.role] || LW_ROLES.villager;
+                const tDef = room.roles[target.role] || room.roles.villager;
                 room.players
                     .filter(p => room.isActive(p) && p.role === 'priest' && !p.cpu)
                     .forEach(pr => io.to(pr.id).emit('lw:priestReveal', {
@@ -835,10 +838,20 @@ function lwWolfActionPhase(room, roomId) {
     if (room.phase === 'gameover' || room._lwFinalizing) return; // 勝利確定後の二重起動防止
     room.phase = 'wolfAction';
 
-    const WOLF_ABILITIES = ['steal', 'gamble', 'guardAssassination'];
-    const actors = room.players.filter(
-        p => room.isActive(p) && WOLF_ABILITIES.includes((LW_ROLES[p.role] || {}).ability) && p.abilityCooldown === 0
-    );
+    const elim = room.elimination === 'elim';
+    const isWolfTeam = p => (room.roles[p.role] || {}).team === 'wolf';
+    let actors;
+    if (elim) {
+        // 脱落あり：人狼陣営は全員が襲撃投票に参加（襲撃CT中は不可）、警備員は護衛
+        const canAttack = room.canAttack();
+        actors = room.players.filter(p => p.alive &&
+            ((canAttack && isWolfTeam(p)) || ((room.roles[p.role] || {}).ability === 'guardAttack' && p.abilityCooldown === 0)));
+    } else {
+        const WOLF_ABILITIES = ['steal', 'gamble', 'guardAssassination'];
+        actors = room.players.filter(
+            p => room.isActive(p) && WOLF_ABILITIES.includes((room.roles[p.role] || {}).ability) && p.abilityCooldown === 0
+        );
+    }
     room._wolfActors = new Set(actors.map(p => p.id));
     room._wolfLocked = new Set();
     room._wolfQueue  = {};
@@ -849,21 +862,28 @@ function lwWolfActionPhase(room, roomId) {
     if (actors.length === 0) { lwResolveWolfPhase(room, roomId); return; }
 
     actors.forEach(p => {
-        const def          = LW_ROLES[p.role];
-        const targetPlayers = room.players.filter(q => room.isActive(q) && q.id !== p.id);
-        const targets       = targetPlayers.map(q => ({ id: q.id, name: q.name, color: q.color }));
+        const def = room.roles[p.role];
+        const isAttacker = elim && isWolfTeam(p);
+        let targetPlayers = room.players.filter(q => room.isActive(q) && q.id !== p.id);
+        if (isAttacker) targetPlayers = targetPlayers.filter(q => !isWolfTeam(q));            // 仲間は襲撃できない
+        if (elim && def.ability === 'guardAttack') targetPlayers = targetPlayers.filter(q => q.id !== p.lastGuardTargetId); // 連続護衛不可
+        const targets = targetPlayers.map(q => ({ id: q.id, name: q.name, color: q.color }));
+        const abilityInfo = isAttacker
+            ? { id: 'attack', name: '襲撃', desc: '人狼陣営全員の投票で1人を襲撃して脱落させる（最多票・同数はランダム）' }
+            : { id: def.ability, name: def.abilityName, desc: def.abilityDesc };
 
-        io.to(p.id).emit('lw:wolfPhase', {
-            ability : { id: def.ability, name: def.abilityName, desc: def.abilityDesc },
-            targets,
-        });
+        io.to(p.id).emit('lw:wolfPhase', { ability: abilityInfo, targets });
 
         if (p.cpu) {
             setTimeout(() => {
                 if (!room._wolfActors || !room._wolfActors.has(p.id)) return;
-                if (targetPlayers.length && Math.random() < 0.75) {
+                if (isAttacker) {
+                    // 襲撃は必ず投票。すでに票が入っている相手に乗る（人間の仲間と足並みをそろえる）
+                    const t = lwCpuBandwagonPick(targetPlayers, room._wolfQueue) || lwCpuPickRichestPlayer(targetPlayers);
+                    if (t) lwQueueWolfAbility(room, roomId, p.id, t.id);
+                } else if (targetPlayers.length && Math.random() < 0.75) {
                     // 人狼/ギャンブラーは仲間を狙わない、警備員も仲間を守っても仕方ないので村人陣営を優先
-                    const villagePool = targetPlayers.filter(q => (LW_ROLES[q.role] || {}).team !== 'wolf');
+                    const villagePool = targetPlayers.filter(q => (room.roles[q.role] || {}).team !== 'wolf');
                     const pool = villagePool.length ? villagePool : targetPlayers;
                     const t = lwCpuPickRichestPlayer(pool);
                     if (t) lwQueueWolfAbility(room, roomId, p.id, t.id);
@@ -871,7 +891,7 @@ function lwWolfActionPhase(room, roomId) {
                 } else {
                     lwSkipWolfAbility(room, roomId, p.id);
                 }
-            }, 1000 + Math.random() * 1800);
+            }, (isAttacker ? 2500 : 1000) + Math.random() * 1800);
         }
     });
 
@@ -891,9 +911,30 @@ function lwForceWolfPhase(room, roomId) {
 function lwQueueWolfAbility(room, roomId, actorId, targetId) {
     if (!room._wolfActors || !room._wolfActors.has(actorId)) return;
     if (room._wolfLocked && room._wolfLocked.has(actorId)) return;
+    const actor  = room.players.find(p => p.id === actorId);
+    const target = room.players.find(p => p.id === targetId);
+    if (!actor || !room.isActive(actor) || !target || !room.isActive(target) || target.id === actor.id) return;
+    if (room.elimination === 'elim') {
+        const aDef = room.roles[actor.role] || {};
+        const isWolfTeam = q => (room.roles[q.role] || {}).team === 'wolf';
+        if (aDef.ability === 'guardAttack') {
+            if (actor.lastGuardTargetId === targetId) return; // 同じ人は連続で守れない
+        } else if (isWolfTeam(target)) {
+            return; // 人狼陣営は仲間を襲撃できない
+        }
+    }
     if (!room._wolfQueue) room._wolfQueue = {};
     room._wolfQueue[actorId] = targetId;
     io.to(actorId).emit('lw:wolfAbilitySelected', { targetId });
+    // 脱落あり：襲撃投票は人狼陣営の仲間にだけ共有（人狼チャット欄に表示）
+    if (room.elimination === 'elim' && (room.roles[actor.role] || {}).ability !== 'guardAttack') {
+        room.players
+            .filter(w => (room.roles[w.role] || {}).team === 'wolf' && !w.cpu)
+            .forEach(w => io.to(w.id).emit('lw:phaseChatMsg', {
+                name: '📣 襲撃投票', color: actor.color, isWolfChat: true,
+                message: `${actor.name} が ${target.name} を襲撃対象に選びました`,
+            }));
+    }
 }
 
 /** 人狼行動フェーズで能力を使わない（対象選択を解除する） */
@@ -909,10 +950,12 @@ function lwResolveWolfPhase(room, roomId) {
     const queue = room._wolfQueue || {};
     room._wolfQueue = null;
 
+    if (room.elimination === 'elim') { lwResolveNightAttack(room, roomId, queue); return; }
+
     const entries = Object.entries(queue)
         .map(([actorId, targetId]) => ({ actorId, targetId, actor: room.players.find(p => p.id === actorId) }))
         .filter(e => e.actor)
-        .sort((a, b) => (LW_ROLES[a.actor.role].resolveOrder || 9) - (LW_ROLES[b.actor.role].resolveOrder || 9));
+        .sort((a, b) => (room.roles[a.actor.role].resolveOrder || 9) - (room.roles[b.actor.role].resolveOrder || 9));
 
     entries.forEach(({ actorId, targetId, actor }) => {
         const result = room.useAbility(actorId, targetId);
@@ -920,17 +963,63 @@ function lwResolveWolfPhase(room, roomId) {
             io.to(actorId).emit('lw:abilityResult', result); // 結果は本人のみ
 
             // 警備員の護衛は静かな効果なので全体ログには流さない
-            if (LW_ROLES[actor.role].ability !== 'guardAssassination') {
+            if (room.roles[actor.role].ability !== 'guardAssassination') {
                 io.to('lw:' + roomId).emit('lw:abilityUsed', { playerName: actor.name });
             }
 
             // 暗殺（資産を奪われた）場合は対象本人にだけ気づきを通知
-            if (result.amount && LW_ROLES[actor.role].ability !== 'gamble') {
+            if (result.amount && room.roles[actor.role].ability !== 'gamble') {
                 const target = room.players.find(p => p.id === targetId);
                 if (target) io.to(targetId).emit('lw:assetStolen', { amount: result.amount, asset: target.asset });
             }
         }
     });
+
+    if (lwCheckWinner(room, roomId)) return;
+    lwAfterVotePhase(room, roomId);
+}
+
+/** 脱落あり：警備員の護衛 → 人狼陣営の襲撃投票を集計して脱落させる */
+function lwResolveNightAttack(room, roomId, queue) {
+    const isWolfTeam = p => (room.roles[p.role] || {}).team === 'wolf';
+    const attackVotes = {};
+
+    // 1) 護衛を先に適用（本人にのみ結果を通知）
+    Object.entries(queue).forEach(([actorId, targetId]) => {
+        const actor = room.players.find(p => p.id === actorId);
+        if (!actor) return;
+        if ((room.roles[actor.role] || {}).ability === 'guardAttack') {
+            const result = room.useAbility(actorId, targetId);
+            if (result && !result.error) io.to(actorId).emit('lw:abilityResult', result);
+        } else if (isWolfTeam(actor)) {
+            attackVotes[actorId] = targetId;
+        }
+    });
+
+    // 2) 襲撃の集計・実行（全員にそのラウンドの結果を公開。襲撃者や護衛者の正体は伏せる）
+    const hadVotes = Object.keys(attackVotes).length > 0;
+    const res = hadVotes ? room.resolveAttack(attackVotes) : { none: true };
+
+    if (res.victim && !res.blocked) {
+        // 神父は処刑と同様に、襲撃された人の正体もこっそり知る
+        const tDef = room.roles[res.victim.role] || room.roles.villager;
+        room.players.filter(p => p.alive && p.role === 'priest' && !p.cpu)
+            .forEach(pr => io.to(pr.id).emit('lw:priestReveal', {
+                targetName: res.victim.name, roleName: tDef.name, roleIcon: tDef.icon, team: tDef.team,
+            }));
+    }
+    io.to('lw:' + roomId).emit('lw:attackResult', {
+        room      : room.sanitize(),
+        none      : !!res.none,
+        blocked   : !!res.blocked,
+        victimId  : res.victim ? res.victim.id   : null,
+        victimName: res.victim ? res.victim.name : null,
+    });
+    if (res.blocked) {
+        // 護衛が成功した警備員にだけ知らせる
+        room.players.filter(p => p.alive && (room.roles[p.role] || {}).ability === 'guardAttack' && p.lastGuardTargetId === res.victim.id)
+            .forEach(g => io.to(g.id).emit('lw:guardSuccess', { targetName: res.victim.name }));
+    }
 
     if (lwCheckWinner(room, roomId)) return;
     lwAfterVotePhase(room, roomId);
@@ -1359,7 +1448,7 @@ io.on('connection', socket => {
             socket.emit('lw:error', { message: `役職数(${total})とプレイヤー数(${room.players.length})が一致しません` });
             return;
         }
-        const wolfTeamCount = Object.keys(pool).reduce((s, r) => s + ((LW_ROLES[r] || {}).team === 'wolf' ? (pool[r] || 0) : 0), 0);
+        const wolfTeamCount = Object.keys(pool).reduce((s, r) => s + ((room.roles[r] || {}).team === 'wolf' ? (pool[r] || 0) : 0), 0);
         if (total > 0 && wolfTeamCount === 0) {
             socket.emit('lw:error', { message: '人狼陣営の役職が必要です' });
             return;
@@ -1394,7 +1483,7 @@ io.on('connection', socket => {
         });
 
         // 人狼陣営チーム情報（陣営が複数人の場合、互いの正体を教える。人狼ONLINEと同一仕様）
-        const wolves   = room.players.filter(p => (LW_ROLES[p.role] || LW_ROLES.villager).team === 'wolf');
+        const wolves   = room.players.filter(p => (room.roles[p.role] || room.roles.villager).team === 'wolf');
         const wolfInfo = wolves.map(w => ({ id: w.id, name: w.name }));
         wolves.forEach(p => {
             if (!p.cpu) io.to(p.id).emit('lw:teamReveal', { type: 'wolf', members: wolfInfo });
@@ -1524,9 +1613,9 @@ io.on('connection', socket => {
         const msg = message.trim().slice(0, 200);
 
         if (room.phase === 'wolfAction') {
-            if ((LW_ROLES[me.role] || {}).team !== 'wolf') return; // 村人陣営はここでは発言できない
+            if ((room.roles[me.role] || {}).team !== 'wolf') return; // 村人陣営はここでは発言できない
             room.players
-                .filter(p => (LW_ROLES[p.role] || {}).team === 'wolf' && !p.cpu)
+                .filter(p => (room.roles[p.role] || {}).team === 'wolf' && !p.cpu)
                 .forEach(w => io.to(w.id).emit('lw:phaseChatMsg', { name: me.name, color: me.color, message: msg, isWolfChat: true }));
             return;
         }

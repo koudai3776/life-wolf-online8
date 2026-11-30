@@ -172,6 +172,33 @@ const ROLES = {
   },
 };
 
+/* ===== 脱落あり用の役職定義 =====
+ * 脱落ありでは資産は「アイテムを買うためのもの」。奪う・探る能力を脱落ルールに合わせて差し替える。
+ *  - 人狼陣営は毎ラウンド全員で1人を襲撃して脱落させる（襲撃自体は資産を奪わない）
+ *  - 警備員は襲撃から守る（同じ人を2ラウンド連続では守れない）
+ *  - 探偵は対象の持ち物を調査する
+ *  それ以外（占い師・弁護士・詐欺師・ギャンブラー等）は脱落なしと共通。 */
+function buildElimRoles() {
+  const r = JSON.parse(JSON.stringify(ROLES));
+  r.werewolf.ability     = 'attack';
+  r.werewolf.abilityName = '襲撃';
+  r.werewolf.abilityDesc = '人狼陣営全員で1人を選んで襲撃し、脱落させる（警備員に守られると失敗）';
+  r.werewolf.desc        = '正体を隠しながら村人を襲撃して脱落させろ！人狼仲間とは秘密裏に相談できる。';
+  r.werewolf.cooldown    = 0;
+  r.guard.ability        = 'guardAttack';
+  r.guard.abilityName    = '護衛';
+  r.guard.abilityDesc    = '対象プレイヤーを今夜の襲撃から守る（CTなし・同じ人は2ラウンド連続で守れない）';
+  r.guard.desc           = '鍛えた身体で村を守る。能力で誰かを人狼の襲撃から守れる。';
+  r.guard.cooldown       = 0;
+  r.detective.ability     = 'inspectItems';
+  r.detective.abilityName = '持ち物調査';
+  r.detective.abilityDesc = '対象プレイヤーの持ち物バッグの中身を調査する（1ターンCT）';
+  r.detective.desc        = '鋭い洞察力で真実を追う。能力で誰かの持ち物を調査できる。';
+  r.detective.cooldown    = 1;
+  return r;
+}
+const ELIM_ROLES = buildElimRoles();
+
 /* ===== ショップ・アイテム定義 =====
  * 能力フェーズ中に資産を使って購入できるアイテム。
  * needsTarget: true のものは対象プレイヤーを選んで購入する。
@@ -353,6 +380,9 @@ class LifeWolfRoom {
     this.currentTurn         = 0;
     this.round               = 0;
     this.elimination         = 'elim';  // 'elim'(脱落あり) | 'survive'(脱落なし)
+    this.roles               = ELIM_ROLES; // 現在のルールで使う役職表（ゲーム開始時に脱落設定で確定）
+    this.attackCT            = 0;       // 脱落あり：人狼陣営の襲撃クールタイム（ラウンド数）
+    this._lastAttackRound    = -99;
     this.maxRounds           = 10;
     this._eliminationSeq     = 0;   // 脱落順カウンター（脱落ありモードで処刑された順に採番）
     this.votes               = {};
@@ -390,6 +420,8 @@ class LifeWolfRoom {
 
   /* ===== 役職をプールから配布（ホストが設定した構成で） ===== */
   assignRolesFromPool(pool) {
+    this.roles = this.elimination === 'elim' ? ELIM_ROLES : ROLES; // 脱落設定に応じて能力表を確定
+    this._lastAttackRound = -99;
     const list = [];
     Object.keys(ROLES).filter(r => r !== 'villager').forEach(role => {
       const count = pool[role] || 0;
@@ -407,6 +439,7 @@ class LifeWolfRoom {
       p.lastAction                = 'まだ行動していない';
       p.protectedFromExecution    = false;
       p.protectedFromAssassination= false;
+      p.lastGuardTargetId         = null;
       p.disguiseActive            = false;
       p.itemAssetLocked           = false;
       p.charmActive               = false;
@@ -440,7 +473,7 @@ class LifeWolfRoom {
   privateInfo(playerId) {
     const p = this.players.find(q => q.id === playerId);
     if (!p) return null;
-    const def = ROLES[p.role] || ROLES.villager;
+    const def = this.roles[p.role] || this.roles.villager;
     return {
       role            : p.role,
       roleName        : def.name,
@@ -516,8 +549,8 @@ class LifeWolfRoom {
   useAbility(actorId, targetId) {
     const actor = this.players.find(p => p.id === actorId);
     if (!actor || !actor.alive) return { error: 'invalid_actor' };
-    const def = ROLES[actor.role] || ROLES.villager;
-    if (!def.ability) return { error: 'no_ability' };
+    const def = this.roles[actor.role] || this.roles.villager;
+    if (!def.ability || def.ability === 'attack') return { error: 'no_ability' }; // 襲撃は resolveAttack で集計
     if (actor.abilityCooldown > 0) return { error: 'cooldown' };
 
     // 詐欺師の「偽装」は自分自身に使う特殊なアビリティ
@@ -526,6 +559,8 @@ class LifeWolfRoom {
     if (!target || !target.alive) return { error: 'invalid_target' };
     if (!selfTargetable && target.id === actor.id) return { error: 'invalid_target' };
     if (selfTargetable && target.id !== actor.id) return { error: 'invalid_target' };
+
+    if (def.ability === 'guardAttack' && actor.lastGuardTargetId === target.id) return { error: 'consecutive_guard' };
 
     actor.abilityCooldown = def.cooldown;
     let result = { abilityName: def.abilityName, targetId, targetName: target.name };
@@ -536,8 +571,17 @@ class LifeWolfRoom {
         result.isWolf = false;
         target.disguiseActive = false; // 偽装は1回使うと消費される
       } else {
-        result.isWolf = (ROLES[target.role] || ROLES.villager).team === 'wolf';
+        result.isWolf = (this.roles[target.role] || this.roles.villager).team === 'wolf';
       }
+    } else if (def.ability === 'inspectItems') {
+      result.revealItems = (target.inventory || []).map(id => {
+        const it = ITEMS[id];
+        return it ? { id, name: it.name, icon: it.icon } : { id, name: id, icon: '❔' };
+      });
+    } else if (def.ability === 'guardAttack') {
+      target.protectedFromAssassination = true; // 襲撃・暗殺どちらの保護フラグも共通
+      actor.lastGuardTargetId = target.id;
+      result.protected = true;
     } else if (def.ability === 'inspectAsset') {
       result.revealAsset = target.asset;
     } else if (def.ability === 'steal') {
@@ -620,11 +664,11 @@ class LifeWolfRoom {
       };
       // スパイは常時、詐欺師は偽装発動中のみ「市民」に見える（占い師と同じ仕様）
       if (target.role === 'spy' || target.disguiseActive) {
-        result.revealRole     = ROLES.villager.name;
-        result.revealRoleIcon = ROLES.villager.icon;
+        result.revealRole     = this.roles.villager.name;
+        result.revealRoleIcon = this.roles.villager.icon;
         target.disguiseActive = false;
       } else {
-        const tDef = ROLES[target.role] || ROLES.villager;
+        const tDef = this.roles[target.role] || this.roles.villager;
         result.revealRole     = tDef.name;
         result.revealRoleIcon = tDef.icon;
       }
@@ -738,14 +782,55 @@ class LifeWolfRoom {
   }
 
   /* ===== 処刑処理（脱落設定によって挙動が変わる） ===== */
+  /* ===== 脱落させる（処刑・襲撃共通） ===== */
+  eliminatePlayer(playerId) {
+    const p = this.players.find(q => q.id === playerId);
+    if (!p || !p.alive) return null;
+    p.alive = false;
+    p.eliminatedSeq = ++this._eliminationSeq;
+    return p;
+  }
+
+  /* ===== 脱落あり：人狼陣営が今ラウンド襲撃できるか（襲撃CT。0なら毎ラウンド可） ===== */
+  canAttack() {
+    return this.elimination === 'elim' && (this.round - this._lastAttackRound) > this.attackCT;
+  }
+
+  /* ===== 脱落あり：人狼陣営の襲撃投票を集計して実行 =====
+     votes: { 人狼陣営メンバーID: 襲撃先ID }
+     - 無効票（人狼陣営以外が投票・仲間への票・脱落済みへの票）は除外
+     - 最多票の対象を襲撃。同数なら同数の中からランダム
+     - 守られていれば失敗（誰も脱落しない）
+     戻り値: { none:true } | { blocked:true, victim } | { victim } */
+  resolveAttack(votes) {
+    const isWolfTeam = p => (this.roles[p.role] || this.roles.villager).team === 'wolf';
+    const tally = {};
+    Object.entries(votes || {}).forEach(([voterId, targetId]) => {
+      const voter  = this.players.find(p => p.id === voterId);
+      const target = this.players.find(p => p.id === targetId);
+      if (!voter || !voter.alive || !isWolfTeam(voter)) return;
+      if (!target || !target.alive || isWolfTeam(target)) return;
+      tally[targetId] = (tally[targetId] || 0) + 1;
+    });
+    const entries = Object.entries(tally);
+    if (!entries.length) return { none: true };
+    const max  = Math.max(...entries.map(([, n]) => n));
+    const tops = entries.filter(([, n]) => n === max).map(([id]) => id);
+    const victimId = tops[Math.floor(Math.random() * tops.length)];
+    const victim = this.players.find(p => p.id === victimId);
+    this._lastAttackRound = this.round;
+    if (victim.protectedFromAssassination) return { blocked: true, victim };
+    this.eliminatePlayer(victimId);
+    return { victim };
+  }
+
   executePlayer(playerId) {
     const p = this.players.find(q => q.id === playerId);
     if (!p) return null;
     if (this.elimination === 'survive') {
       p.asset = Math.floor(p.asset / 2);
     } else {
-      p.alive = false;
-      p.eliminatedSeq = ++this._eliminationSeq; // 何人目に脱落したか（最終結果の順位付けに使用）
+      this.eliminatePlayer(playerId); // 脱落順を記録（最終結果の順位付けに使用）
     }
     return p;
   }
@@ -768,10 +853,10 @@ class LifeWolfRoom {
   checkEarlyWinner() {
     if (this.elimination !== 'elim') return null;
 
-    const wolves = this.players.filter(p => (ROLES[p.role] || ROLES.villager).team === 'wolf');
+    const wolves = this.players.filter(p => (this.roles[p.role] || this.roles.villager).team === 'wolf');
     if (wolves.length === 0) return null;
     const aliveWolves  = wolves.filter(p => p.alive);
-    const aliveVillage = this.players.filter(p => (ROLES[p.role] || ROLES.villager).team !== 'wolf' && p.alive);
+    const aliveVillage = this.players.filter(p => (this.roles[p.role] || this.roles.villager).team !== 'wolf' && p.alive);
     if (aliveWolves.length === 0) return { type: 'team', team: 'village', reason: 'wolf_wiped' };
     if (aliveWolves.length >= aliveVillage.length) return { type: 'team', team: 'wolf', reason: 'parity' };
     return null;
@@ -781,8 +866,8 @@ class LifeWolfRoom {
      脱落あり：生存している陣営メンバーのみを対象に平均を取る
      脱落なし：誰も脱落しないため、陣営の全メンバーを対象に平均を取る */
   teamAssetAverages() {
-    const wolves  = this.players.filter(p => (ROLES[p.role] || ROLES.villager).team === 'wolf');
-    const village = this.players.filter(p => (ROLES[p.role] || ROLES.villager).team !== 'wolf');
+    const wolves  = this.players.filter(p => (this.roles[p.role] || this.roles.villager).team === 'wolf');
+    const village = this.players.filter(p => (this.roles[p.role] || this.roles.villager).team !== 'wolf');
     const pool    = arr => this.elimination === 'elim' ? arr.filter(p => p.alive) : arr;
 
     const wolvesPool  = pool(wolves);
@@ -805,7 +890,7 @@ class LifeWolfRoom {
      陣営の資産平均（合計÷人数）を比較。人数が少ない陣営が不利にならないようにするため。
      同額の場合は引き分け（team: null）。人狼陣営が一人もいない構成では陣営勝敗は発生しない（null）。 */
   checkTeamRoundLimitWinner() {
-    const wolves = this.players.filter(p => (ROLES[p.role] || ROLES.villager).team === 'wolf');
+    const wolves = this.players.filter(p => (this.roles[p.role] || this.roles.villager).team === 'wolf');
     if (wolves.length === 0) return null;
 
     const avgs = this.teamAssetAverages();
@@ -826,7 +911,7 @@ class LifeWolfRoom {
      脱落なし：誰も脱落しないため、全員を資産降順で並べる（従来通り）。 */
   finalResults() {
     const mapped = this.players.map(p => {
-      const def        = ROLES[p.role] || ROLES.villager;
+      const def        = this.roles[p.role] || this.roles.villager;
       const eliminated = this.elimination === 'elim' && !p.alive;
       return {
         id: p.id, name: p.name, color: p.color,
@@ -912,4 +997,4 @@ class LifeWolfRoom {
   }
 }
 
-module.exports = { LifeWolfRoom, SQUARES, PLAYER_COLORS, ROLES, ITEMS };
+module.exports = { LifeWolfRoom, SQUARES, PLAYER_COLORS, ROLES, ELIM_ROLES, ITEMS };
