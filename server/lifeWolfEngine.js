@@ -182,7 +182,7 @@ function buildElimRoles() {
   const r = JSON.parse(JSON.stringify(ROLES));
   r.werewolf.ability     = 'attack';
   r.werewolf.abilityName = '襲撃';
-  r.werewolf.abilityDesc = '人狼陣営全員で1人を選んで襲撃し、脱落させる（警備員に守られると失敗）';
+  r.werewolf.abilityDesc = '人狼陣営全員で1人を選んで襲撃し、脱落させる（CTなし・警備員やお守りに阻止されると失敗）';
   r.werewolf.desc        = '正体を隠しながら村人を襲撃して脱落させろ！人狼仲間とは秘密裏に相談できる。';
   r.werewolf.cooldown    = 0;
   r.guard.ability        = 'guardAttack';
@@ -198,6 +198,31 @@ function buildElimRoles() {
   return r;
 }
 const ELIM_ROLES = buildElimRoles();
+
+/* ===== ホストが設定できるCT・奪う割合を反映した役職表を作る =====
+ * CTを変えられるのは「能力を使う役職」のみ（0〜5）。説明文中のCT表記も合わせて書き換える。 */
+const CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler'];
+const STEAL_PCT_MIN = 5, STEAL_PCT_MAX = 40;
+function clampInt(v, lo, hi, def) {
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def;
+}
+function buildRolesWithSettings(elim, ctSettings, stealPct) {
+  const roles = JSON.parse(JSON.stringify(elim ? ELIM_ROLES : ROLES));
+  CT_ROLES.forEach(id => {
+    const def = roles[id];
+    if (!def) return;
+    if (ctSettings && ctSettings[id] !== undefined) def.cooldown = clampInt(ctSettings[id], 0, 5, def.cooldown);
+    if (def.abilityDesc) {
+      const label = def.cooldown > 0 ? `${def.cooldown}ターンCT` : 'CTなし';
+      def.abilityDesc = def.abilityDesc.replace(/\d+ターンCT|CTなし/, label);
+    }
+  });
+  if (!elim && roles.werewolf.abilityDesc) {
+    roles.werewolf.abilityDesc = roles.werewolf.abilityDesc.replace('20%', `${stealPct}%`);
+  }
+  return roles;
+}
 
 /* ===== ショップ・アイテム定義 =====
  * 能力フェーズ中に資産を使って購入できるアイテム。
@@ -230,7 +255,7 @@ const ITEMS = {
     name    : 'お守り',
     icon    : '🍀',
     price   : 400000,
-    desc    : '処刑されても1回だけ生還できる（脱落ありルームのみ）',
+    desc    : '処刑または襲撃されても1回だけ生還できる（脱落ありルームのみ）',
     elimOnly: true,
   },
   savingsPlan: {
@@ -382,6 +407,8 @@ class LifeWolfRoom {
     this.elimination         = 'elim';  // 'elim'(脱落あり) | 'survive'(脱落なし)
     this.roles               = ELIM_ROLES; // 現在のルールで使う役職表（ゲーム開始時に脱落設定で確定）
     this.attackCT            = 0;       // 脱落あり：人狼陣営の襲撃クールタイム（ラウンド数）
+    this.ctSettings          = {};      // ホスト設定：役職ごとのCT上書き（脱落設定ごとに別々の値が送られてくる）
+    this.stealPct            = 20;      // 脱落なし：人狼の暗殺で奪う資産の割合（%）
     this._lastAttackRound    = -99;
     this.maxRounds           = 10;
     this._eliminationSeq     = 0;   // 脱落順カウンター（脱落ありモードで処刑された順に採番）
@@ -420,7 +447,9 @@ class LifeWolfRoom {
 
   /* ===== 役職をプールから配布（ホストが設定した構成で） ===== */
   assignRolesFromPool(pool) {
-    this.roles = this.elimination === 'elim' ? ELIM_ROLES : ROLES; // 脱落設定に応じて能力表を確定
+    this.stealPct = clampInt(this.stealPct, STEAL_PCT_MIN, STEAL_PCT_MAX, 20);
+    this.roles = buildRolesWithSettings(this.elimination === 'elim', this.ctSettings, this.stealPct); // 脱落設定・CT設定で能力表を確定
+    this.attackCT = this.elimination === 'elim' ? this.roles.werewolf.cooldown : 0;
     this._lastAttackRound = -99;
     const list = [];
     Object.keys(ROLES).filter(r => r !== 'villager').forEach(role => {
@@ -562,7 +591,11 @@ class LifeWolfRoom {
 
     if (def.ability === 'guardAttack' && actor.lastGuardTargetId === target.id) return { error: 'consecutive_guard' };
 
-    actor.abilityCooldown = def.cooldown;
+    // 能力フェーズ後（投票・人狼行動フェーズ）に使う能力は、同ラウンドのCT減算が済んだ後に使うので1ラウンド分上乗せし、
+    // 「CT n = n ラウンド休む」をどの能力でも同じ意味にそろえる。
+    const lateAbility = ['steal', 'guardAssassination', 'guardAttack', 'guardExecution'].includes(def.ability)
+      || (def.ability === 'gamble' && this.elimination === 'survive');
+    actor.abilityCooldown = def.cooldown > 0 && lateAbility ? def.cooldown + 1 : def.cooldown;
     let result = { abilityName: def.abilityName, targetId, targetName: target.name };
 
     if (def.ability === 'divine') {
@@ -588,7 +621,7 @@ class LifeWolfRoom {
       if (target.protectedFromAssassination) {
         result.blocked = true; // 警備員に護衛されていて失敗
       } else {
-        const amount = Math.round(target.asset * 0.2);
+        const amount = Math.round(target.asset * this.stealPct / 100);
         target.asset = Math.max(0, target.asset - amount);
         actor.asset += amount;
         result.amount = amount;
@@ -820,6 +853,10 @@ class LifeWolfRoom {
     const victim = this.players.find(p => p.id === victimId);
     this._lastAttackRound = this.round;
     if (victim.protectedFromAssassination) return { blocked: true, victim };
+    if (victim.charmActive) { // お守り：襲撃も1回だけ防ぐ（誰が持っていたかは伏せる）
+      victim.charmActive = false;
+      return { blocked: true, charm: true, victim };
+    }
     this.eliminatePlayer(victimId);
     return { victim };
   }
@@ -997,4 +1034,4 @@ class LifeWolfRoom {
   }
 }
 
-module.exports = { LifeWolfRoom, SQUARES, PLAYER_COLORS, ROLES, ELIM_ROLES, ITEMS };
+module.exports = { LifeWolfRoom, SQUARES, PLAYER_COLORS, ROLES, ELIM_ROLES, ITEMS, CT_ROLES };

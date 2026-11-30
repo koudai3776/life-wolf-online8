@@ -642,7 +642,12 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .rs-role-icon { font-size:22px; margin-bottom:5px; }
 .rs-role-name { font-size:13px; font-weight:700; color:#c0d0f0; margin-bottom:3px; }
 .rs-role-desc { font-size:10px; color:#404c6a; line-height:1.5; margin-bottom:10px; }
-.rs-counter-row { display:flex; align-items:center; gap:8px; }
+.rs-counter-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.rs-ct-wrap { margin-left:auto; display:flex; align-items:center; gap:4px; font-size:11px; color:#8898cc; }
+.rs-ct-select { background:#14172e; border:1px solid #2a3060; color:#c0d0f0; border-radius:6px; padding:3px 4px; font-size:12px; }
+.rs-role-warn { font-size:12px; border-radius:8px; padding:8px 10px; margin:0 0 10px; line-height:1.5; }
+.rs-role-warn.caution { background:#2a2410; border:1px solid #6a5a20; color:#e0c870; }
+.rs-role-warn.danger { background:#2a1010; border:1px solid #803030; color:#ff9090; }
 .rs-counter-row button {
   width:26px; height:26px; border-radius:6px;
   background:#14172e; border:1px solid #2a3060;

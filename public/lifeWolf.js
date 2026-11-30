@@ -131,6 +131,57 @@ const socket = io();
 const $  = id => document.getElementById(id);
 const fmt = n  => n.toLocaleString('ja-JP');
 
+/* ===== CT設定（役職カードの人数の右側）・奪う割合 =====
+ * CTは「能力を使う役職」だけ（0〜5）。脱落あり／なしで初期値が違い、モードごとに別々に覚えておく。 */
+const LW_CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler'];
+const LW_CT_DEFAULTS = {
+  elim   : { werewolf:0, seer:2, detective:1, lawyer:2, guard:0, scammer:2, gambler:2 },
+  survive: { werewolf:2, seer:2, detective:0, lawyer:2, guard:2, scammer:2, gambler:2 },
+};
+G.ctByMode = { elim: { ...LW_CT_DEFAULTS.elim }, survive: { ...LW_CT_DEFAULTS.survive } };
+G.stealPct = 20;
+
+function setRoleCt(role, value) {
+  const mode = G.elimination === 'survive' ? 'survive' : 'elim';
+  G.ctByMode[mode][role] = Math.max(0, Math.min(5, parseInt(value, 10) || 0));
+}
+
+function renderCtControls() {
+  const mode = G.elimination === 'survive' ? 'survive' : 'elim';
+  LW_CT_ROLES.forEach(role => {
+    const counter = $('rc-' + role);
+    const row = counter && counter.closest('.rs-counter-row');
+    if (!row) return;
+    let sel = row.querySelector('select.rs-ct-select');
+    if (!sel) {
+      const wrap = document.createElement('label');
+      wrap.className = 'rs-ct-wrap';
+      wrap.appendChild(document.createTextNode('CT '));
+      sel = document.createElement('select');
+      sel.className = 'rs-ct-select';
+      for (let i = 0; i <= 5; i++) {
+        const o = document.createElement('option');
+        o.value = i; o.textContent = i === 0 ? 'なし' : i;
+        sel.appendChild(o);
+      }
+      sel.addEventListener('change', () => setRoleCt(role, sel.value));
+      wrap.appendChild(sel);
+      row.appendChild(wrap);
+    }
+    sel.value = G.ctByMode[mode][role];
+  });
+}
+
+function changeStealPct(delta) {
+  G.stealPct = Math.min(40, Math.max(5, G.stealPct + delta));
+  renderStealPct();
+}
+function renderStealPct() {
+  const el = $('rs-steal-val');
+  if (el) el.textContent = G.stealPct;
+  renderRoleDescriptions();
+}
+
 /* ===== 役職説明：脱落あり／なしで能力が違う役職だけ出し分け ===== */
 const LW_ROLE_DESC = {
   '探偵'  : { survive: '現在の資産を調査できる（CTなし）', elim: '相手の持ち物を調査できる（CT:1）' },
@@ -145,15 +196,25 @@ function renderRoleDescriptions() {
   document.querySelectorAll('.rs-role-card').forEach(card => {
     const nameEl = card.querySelector('.rs-role-name');
     const descEl = card.querySelector('.rs-role-desc');
+    if (descEl && descEl.dataset.orig === undefined) descEl.dataset.orig = descEl.textContent; // 元の説明文を保持
+    if (descEl) descEl.textContent = descEl.dataset.orig;
     const d = nameEl && LW_ROLE_DESC[nameEl.textContent.trim()];
     if (d && descEl) descEl.textContent = d[mode];
+    if (descEl) {
+      // CTは役職カードのCT欄で設定するので、説明文からはCT表記を外す（「CTなし・◯◯」は◯◯だけ残す）
+      let t = descEl.textContent.replace(/（CTなし・([^）]*)）/, '（$1）').replace(/（CT[^）]*）/, '');
+      if (nameEl && nameEl.textContent.trim() === '人狼' && mode === 'survive') t = t.replace('20%', G.stealPct + '%');
+      descEl.textContent = t;
+    }
   });
+  renderCtControls();
 }
 
 /* ===== ロビー UI ===== */
 function setElimination(e) {
   G.elimination = e;
   renderRoleDescriptions();
+  renderRoleCounters();
   ['elim','survive'].forEach(id => {
     const el = $('rm-'+id);
     if (el) el.classList.toggle('active', id === e);
@@ -166,6 +227,8 @@ function setElimination(e) {
 
 /* 最大ラウンド数は「脱落なし」のときだけ選べる（脱落ありはラウンド制限なし・人数で決着） */
 function renderLwRoundsVisibility() {
+  const stealBox = $('rs-steal-section');
+  if (stealBox) stealBox.style.display = G.isHost && G.elimination === 'survive' ? '' : 'none';
   const hostBox = $('rs-rounds-section');
   if (hostBox && G.isHost) hostBox.style.display = G.elimination === 'survive' ? '' : 'none';
   const viewBox = $('rs-rounds-view');
@@ -275,6 +338,25 @@ function renderRoleCounters() {
   const total    = G.players.length;
   const el = $('rs-role-count');
   if (el) el.textContent = `選択: ${selected} / ${total} プレイヤー`;
+
+  // 人狼陣営（人狼・詐欺師・ギャンブラー・スパイ）が多すぎる構成への警告（開始は止めない）
+  const wolfN = ['werewolf','scammer','gambler','spy'].reduce((a, r) => a + (G.rolePool[r] || 0), 0);
+  const warn  = $('rs-role-warn');
+  if (warn) {
+    let msg = '', level = '';
+    if (total > 0 && wolfN * 2 >= total) {
+      level = 'danger';
+      msg = G.elimination === 'elim'
+        ? `⚠️ 人狼陣営が ${wolfN} 人（参加 ${total} 人）。村人陣営と同数以上なので、開始直後に人狼陣営の勝利になります`
+        : `⚠️ 人狼陣営が ${wolfN} 人（参加 ${total} 人）と多すぎて、村人陣営が圧倒的に不利になります`;
+    } else if (total > 0 && wolfN * 3 > total) {
+      level = 'caution';
+      msg = `人狼陣営が ${wolfN} 人（参加 ${total} 人）とやや多めです。人狼側が有利になりやすい構成です`;
+    }
+    warn.textContent = msg;
+    warn.className = 'rs-role-warn' + (level ? ' ' + level : '');
+    warn.style.display = msg ? '' : 'none';
+  }
 }
 
 function changeRole(role, delta) {
@@ -321,7 +403,8 @@ function startGame() {
     showErr('3人以上必要です（CPUを追加するか、プレイヤーの参加を待ってください）');
     return;
   }
-  socket.emit('lw:startGame', { roomId: G.roomId, rolePool: G.rolePool, elimination: G.elimination, timeConfig: G.lwTimeConfig, maxRounds: G.lwMaxRounds });
+  socket.emit('lw:startGame', { roomId: G.roomId, rolePool: G.rolePool, elimination: G.elimination, timeConfig: G.lwTimeConfig, maxRounds: G.lwMaxRounds,
+    ctSettings: G.ctByMode[G.elimination === 'survive' ? 'survive' : 'elim'], stealPct: G.stealPct });
 }
 
 /* ===== 画面切替 ===== */
@@ -1755,6 +1838,11 @@ socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => 
   const panel = $('lwp-action');
   if (panel) panel.innerHTML = `<div class="ap-title lwp-title-wolf">🌙 襲撃結果</div>
     <div class="ap-info">${msg}</div><div class="ap-info" style="margin-top:6px">次のラウンドへ進みます…</div>`;
+});
+
+/* お守りが襲撃の身代わりになった（本人のみ受信） */
+socket.on('lw:charmSaved', () => {
+  addLog('🍀 お守りが身代わりになり、襲撃から生還しました！', 'log-fate');
 });
 
 /* 警備員：護衛が成功した（本人のみ受信） */

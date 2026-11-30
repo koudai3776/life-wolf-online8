@@ -76,6 +76,7 @@
             <button class="rs-preset-btn" onclick="clearRoles()">🗑 クリア</button>
           </div>
         </div>
+        <div id="rs-role-warn" class="rs-role-warn" style="display:none"></div>
 
         <div class="rs-camp-label village">🏘 村人陣営</div>
         <div class="rs-role-grid">
@@ -197,6 +198,18 @@
           <button class="rs-rounds-btn" onclick="changeMaxRounds(+1)">＋</button>
         </div>
         <div class="rs-rounds-hint">3〜30ラウンドの範囲で設定できます</div>
+      </div>
+
+      <!-- 奪う割合設定（ホストのみ・脱落なしのみ） -->
+      <div id="rs-steal-section" style="display:none">
+        <div class="rs-mode-label">🐺 暗殺で奪う割合</div>
+        <div class="rs-rounds-row">
+          <button class="rs-rounds-btn" onclick="changeStealPct(-5)">－</button>
+          <span class="rs-rounds-val" id="rs-steal-val">20</span>
+          <span class="rs-rounds-unit">%</span>
+          <button class="rs-rounds-btn" onclick="changeStealPct(+5)">＋</button>
+        </div>
+        <div class="rs-rounds-hint">5〜40%の範囲で設定できます（人狼の暗殺で奪う資産の割合）</div>
       </div>
 
       <!-- タイムリミット設定（ホストのみ） -->

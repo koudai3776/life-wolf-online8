@@ -324,7 +324,7 @@ function phaseFinishVote(rid) {
 /* ════════════════════════════════════════════════════════════════
    🎲  LIFE WOLF
 ════════════════════════════════════════════════════════════════ */
-const { LifeWolfRoom, ROLES: LW_ROLES, ITEMS: LW_ITEMS } = require('./lifeWolfEngine');
+const { LifeWolfRoom, ROLES: LW_ROLES, ITEMS: LW_ITEMS, CT_ROLES } = require('./lifeWolfEngine');
 
 /* ── ルーム管理 ── */
 const lwRooms = {};
@@ -1017,8 +1017,12 @@ function lwResolveNightAttack(room, roomId, queue) {
     });
     if (res.blocked) {
         // 護衛が成功した警備員にだけ知らせる
-        room.players.filter(p => p.alive && (room.roles[p.role] || {}).ability === 'guardAttack' && p.lastGuardTargetId === res.victim.id)
-            .forEach(g => io.to(g.id).emit('lw:guardSuccess', { targetName: res.victim.name }));
+        if (res.charm) {
+            io.to(res.victim.id).emit('lw:charmSaved', {}); // お守りが身代わりになった（本人のみ）
+        } else {
+            room.players.filter(p => p.alive && (room.roles[p.role] || {}).ability === 'guardAttack' && p.lastGuardTargetId === res.victim.id)
+                .forEach(g => io.to(g.id).emit('lw:guardSuccess', { targetName: res.victim.name }));
+        }
     }
 
     if (lwCheckWinner(room, roomId)) return;
@@ -1432,7 +1436,7 @@ io.on('connection', socket => {
     });
 
     /* ゲーム開始 */
-    socket.on('lw:startGame', ({ roomId, rolePool, elimination, timeConfig, maxRounds }) => {
+    socket.on('lw:startGame', ({ roomId, rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct }) => {
         const room = lwRooms[roomId];
         if (!room || room.host !== socket.id) return;
         if (room.players.length < 3) {
@@ -1467,6 +1471,12 @@ io.on('connection', socket => {
         if (maxRounds !== undefined) room.maxRounds = lwParseMaxRounds(maxRounds, room.maxRounds);
         // 脱落あり：ラウンド数の設定は無く、人数で決着がつくまで続く（無限ループ防止の上限だけ内部で持つ）
         if (room.elimination === 'elim') room.maxRounds = LW_ELIM_SAFETY_MAX_ROUNDS;
+        // CT設定（能力を持つ役職のみ・0〜5）と奪う割合（脱落なしのみ・5〜40%）を反映
+        room.ctSettings = {};
+        if (ctSettings && typeof ctSettings === 'object') {
+            CT_ROLES.forEach(r => { if (ctSettings[r] !== undefined) room.ctSettings[r] = ctSettings[r]; });
+        }
+        if (stealPct !== undefined) room.stealPct = stealPct;
         room.assignRolesFromPool(rolePool || {});
         room.started        = true;
         room.phase          = 'roleReveal';
