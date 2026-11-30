@@ -951,7 +951,7 @@ const LW_SHOP_ITEMS = [
   { id: 'forgedPassport', name: '偽造パスポート', icon: '🛂', price: 350000, desc: '次に占い師に占われても「市民」と判定される', category: 'black' },
   { id: 'binoculars',     name: '双眼鏡',         icon: '🔭', price: 500000, desc: '指定した相手の役職を知ることができる', needsTarget: true, category: 'item' },
   { id: 'assetLock',      name: '資産ロック',     icon: '🔒', price: 150000, desc: '次に他人から受けるスリを1回無効化する', category: 'item' },
-  { id: 'charm',          name: 'お守り',         icon: '🍀', price: 400000, desc: '処刑されても1回だけ生還できる（脱落ありのみ）', elimOnly: true, category: 'item' },
+  { id: 'charm',          name: 'お守り',         icon: '🍀', price: 400000, desc: '処刑・襲撃されても1回だけ生還できる（脱落ありのみ）', elimOnly: true, category: 'item' },
   { id: 'savingsPlan',    name: '積立プラン',     icon: '💰', price: 100000, desc: '次に仕事マスに止まった時の収入を1.5倍にする', category: 'item' },
 ];
 const LW_SHOP_CATEGORY_LABEL = { black: '🕶️ 闇市場', item: '🎒 アイテム', inventory: '🧳 持ち物バッグ' };
