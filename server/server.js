@@ -344,6 +344,9 @@ function lwParseSeconds(v, def) {
     return Number.isFinite(n) && n >= 0 ? n : def;
 }
 
+/** 脱落ありモードの内部上限ラウンド数（ユーザー設定は無し。決着がつかない場合の保険） */
+const LW_ELIM_SAFETY_MAX_ROUNDS = 30;
+
 /** 最大ラウンド数パース（3〜30 の範囲にクランプ、NaN のときは既定値） */
 function lwParseMaxRounds(v, def) {
     const n = parseInt(v, 10);
@@ -938,7 +941,7 @@ function lwResolveWolfPhase(room, roomId) {
 /** 3桁区切りの円表記 */
 function lwFmtYen(n) { return Math.round(n).toLocaleString('ja-JP'); }
 
-/** result: checkEarlyWinner() / checkTeamRoundLimitWinner() の戻り値、または個人戦の規定ラウンド終了結果、または null */
+/** result: checkEarlyWinner() / checkTeamRoundLimitWinner() の戻り値、または null */
 function lwFinalizeGame(room, roomId, result) {
     if (room.phase === 'gameover' || room._lwFinalizing) return;
     room._lwFinalizing = true;
@@ -951,17 +954,9 @@ function lwFinalizeGame(room, roomId, result) {
     room.phase = 'gameover';
     const results = room.finalResults();
 
-    let teamWinner = null, individualWinnerId = null, reason = 'roundLimit', reasonText = '規定ラウンドが終了しました。';
+    let teamWinner = null, reason = 'roundLimit', reasonText = '規定ラウンドが終了しました。';
 
-    if (result && result.type === 'individual') {
-        individualWinnerId = result.winnerId;
-        reason = result.reason;
-        const winnerPlayer = room.players.find(p => p.id === result.winnerId);
-        const winnerName   = winnerPlayer ? winnerPlayer.name : '';
-        reasonText = result.reason === 'lastStanding'
-            ? `最後の1人になりました。${winnerName}の勝利です！`
-            : `規定ラウンドが終了しました。${winnerName}の勝利です！`;
-    } else if (result && result.type === 'team') {
+    if (result && result.type === 'team') {
         teamWinner = result.team;
         reason = result.reason;
         if (result.reason === 'wolf_wiped') {
@@ -981,11 +976,10 @@ function lwFinalizeGame(room, roomId, result) {
         teamWinner,
         reason,
         reasonText,
-        individualWinnerId,
     });
 }
 
-/** 陣営/個人の早期決着条件をチェックし、満たしていればゲームを終了する。終了した場合 true を返す */
+/** 陣営の早期決着条件をチェックし、満たしていればゲームを終了する。終了した場合 true を返す */
 function lwCheckWinner(room, roomId) {
     if (room.phase === 'gameover' || room._lwFinalizing) return true;
     const w = room.checkEarlyWinner();
@@ -993,16 +987,9 @@ function lwCheckWinner(room, roomId) {
     return false;
 }
 
-/** 規定ラウンド終了時のゲーム終了処理。
- *  陣営戦：陣営の資産平均で陣営勝敗を判定。個人戦：資産トップが勝利。 */
+/** 規定ラウンド終了時のゲーム終了処理。陣営の資産平均で陣営勝敗を判定する。 */
 function lwEndGame(room, roomId) {
-    let result;
-    if (room.battleType === 'team') {
-        result = room.checkTeamRoundLimitWinner(); // 人狼が一人もいない構成では null
-    } else {
-        const winner = room.individualWinner();
-        result = winner ? { type: 'individual', winnerId: winner.id, reason: 'roundLimit' } : null;
-    }
+    const result = room.checkTeamRoundLimitWinner(); // 人狼陣営が一人もいない構成では null
     lwFinalizeGame(room, roomId, result);
 }
 
@@ -1283,7 +1270,6 @@ io.on('connection', socket => {
     socket.on('lw:createRoom', ({ name }) => {
         const roomId = lwGenId();
         const room   = new LifeWolfRoom(roomId, socket.id);
-        room.battleType  = 'team';
         room.elimination = 'elim';
         room.addPlayer(socket.id, name);
         lwRooms[roomId] = room;
@@ -1326,15 +1312,6 @@ io.on('connection', socket => {
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
 
-    /* 対戦形式変更（ホストのみ・ルーム画面で変更） */
-    socket.on('lw:setBattleType', ({ roomId, battleType }) => {
-        const room = lwRooms[roomId];
-        if (!room || room.host !== socket.id || room.started) return;
-        if (battleType !== 'individual' && battleType !== 'team') return;
-        room.battleType = battleType;
-        io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
-    });
-
     /* 脱落設定変更（ホストのみ・ルーム画面で変更） */
     socket.on('lw:setElimination', ({ roomId, elimination }) => {
         const room = lwRooms[roomId];
@@ -1366,7 +1343,7 @@ io.on('connection', socket => {
     });
 
     /* ゲーム開始 */
-    socket.on('lw:startGame', ({ roomId, rolePool, battleType, elimination, timeConfig, maxRounds }) => {
+    socket.on('lw:startGame', ({ roomId, rolePool, elimination, timeConfig, maxRounds }) => {
         const room = lwRooms[roomId];
         if (!room || room.host !== socket.id) return;
         if (room.players.length < 3) {
@@ -1388,8 +1365,7 @@ io.on('connection', socket => {
             return;
         }
 
-        // 対戦形式・脱落設定・役職プール・タイム設定・最大ラウンド数を反映
-        if (battleType === 'individual' || battleType === 'team') room.battleType = battleType;
+        // 脱落設定・役職プール・タイム設定・最大ラウンド数を反映
         if (elimination === 'elim' || elimination === 'survive') room.elimination = elimination;
         if (timeConfig) {
             room.lwTimeConfig = {
@@ -1400,6 +1376,8 @@ io.on('connection', socket => {
             };
         }
         if (maxRounds !== undefined) room.maxRounds = lwParseMaxRounds(maxRounds, room.maxRounds);
+        // 脱落あり：ラウンド数の設定は無く、人数で決着がつくまで続く（無限ループ防止の上限だけ内部で持つ）
+        if (room.elimination === 'elim') room.maxRounds = LW_ELIM_SAFETY_MAX_ROUNDS;
         room.assignRolesFromPool(rolePool || {});
         room.started        = true;
         room.phase          = 'roleReveal';

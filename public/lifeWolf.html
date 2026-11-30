@@ -56,6 +56,19 @@
         <span id="rs-accord-arrow">▼</span>
       </button>
       <div class="rs-accord-body" id="rs-accord-body" style="display:none">
+      <!-- 脱落設定（ホストのみ） -->
+      <div id="rs-elim-section">
+        <div class="rs-mode-label">☠️ 脱落設定</div>
+        <div class="rs-mode-btns">
+          <button class="rs-mode-btn active" id="rm-elim" onclick="setElimination('elim')">
+            🔴 脱落あり<span>処刑されたら即終了・人数で決着（ラウンド制限なし）</span>
+          </button>
+          <button class="rs-mode-btn" id="rm-survive" onclick="setElimination('survive')">
+            🟡 脱落なし<span>処刑されても資産半減して継続・規定ラウンドで資産平均勝負</span>
+          </button>
+        </div>
+      </div>
+
         <div class="rs-role-head">
           <span id="rs-role-count">選択: 0 / 0 プレイヤー</span>
           <div style="display:flex;gap:8px">
@@ -173,45 +186,66 @@
         </div>
 
         <div class="rs-villager-note">※ 市民は残り枠に自動補填されます</div>
-      </div>
-    </div>
 
-    <!-- 対戦形式（ホストのみ） -->
-    <div id="rs-battle-section" style="display:none">
-      <div class="rs-mode-label">🎯 対戦形式</div>
-      <div class="rs-mode-btns">
-        <button class="rs-mode-btn active" id="rm-team" onclick="setBattleType('team')">
-          🐺 陣営戦<span>陣営の資産平均が多い方が勝利</span>
-        </button>
-        <button class="rs-mode-btn" id="rm-individual" onclick="setBattleType('individual')">
-          🏆 個人戦<span>資産が一番多いプレイヤーが勝利</span>
-        </button>
+      <!-- 最大ラウンド数設定（ホストのみ） -->
+      <div id="rs-rounds-section" style="display:none">
+        <div class="rs-mode-label">🔁 最大ラウンド数</div>
+        <div class="rs-rounds-row">
+          <button class="rs-rounds-btn" onclick="changeMaxRounds(-1)">－</button>
+          <span class="rs-rounds-val" id="rs-rounds-val">10</span>
+          <span class="rs-rounds-unit">ラウンド</span>
+          <button class="rs-rounds-btn" onclick="changeMaxRounds(+1)">＋</button>
+        </div>
+        <div class="rs-rounds-hint">3〜30ラウンドの範囲で設定できます</div>
       </div>
-    </div>
 
-    <!-- 脱落設定（ホストのみ） -->
-    <div id="rs-elim-section" style="display:none">
-      <div class="rs-mode-label">☠️ 脱落設定</div>
-      <div class="rs-mode-btns">
-        <button class="rs-mode-btn active" id="rm-elim" onclick="setElimination('elim')">
-          🔴 脱落あり<span>処刑されたら即終了・緊張感重視</span>
-        </button>
-        <button class="rs-mode-btn" id="rm-survive" onclick="setElimination('survive')">
-          🟡 脱落なし<span>処刑されても資産半減して継続</span>
-        </button>
+      <!-- タイムリミット設定（ホストのみ） -->
+      <div id="rs-time-section">
+        <div class="rs-mode-label">⏱️ タイムリミット設定</div>
+        <div class="lw-tc-wrap">
+          <div class="lw-tc-row">
+            <span class="lw-tc-label">🎴 能力フェーズ</span>
+            <div class="lw-tc-btns" id="tcb-lw-ability">
+              <button class="lw-tc-btn" data-val="30"  onclick="setLwTimer('ability',30)">30秒</button>
+              <button class="lw-tc-btn sel" data-val="60" onclick="setLwTimer('ability',60)">60秒</button>
+              <button class="lw-tc-btn" data-val="90"  onclick="setLwTimer('ability',90)">90秒</button>
+              <button class="lw-tc-btn" data-val="120" onclick="setLwTimer('ability',120)">120秒</button>
+              <button class="lw-tc-btn" data-val="0"   onclick="setLwTimer('ability',0)">無制限</button>
+            </div>
+          </div>
+          <div class="lw-tc-row">
+            <span class="lw-tc-label">💬 会議フェーズ</span>
+            <div class="lw-tc-btns" id="tcb-lw-council">
+              <button class="lw-tc-btn" data-val="30"  onclick="setLwTimer('council',30)">30秒</button>
+              <button class="lw-tc-btn" data-val="60"  onclick="setLwTimer('council',60)">60秒</button>
+              <button class="lw-tc-btn sel" data-val="90" onclick="setLwTimer('council',90)">90秒</button>
+              <button class="lw-tc-btn" data-val="120" onclick="setLwTimer('council',120)">120秒</button>
+              <button class="lw-tc-btn" data-val="0"   onclick="setLwTimer('council',0)">無制限</button>
+            </div>
+          </div>
+          <div class="lw-tc-row">
+            <span class="lw-tc-label">🗳️ 投票フェーズ</span>
+            <div class="lw-tc-btns" id="tcb-lw-vote">
+              <button class="lw-tc-btn" data-val="30"  onclick="setLwTimer('vote',30)">30秒</button>
+              <button class="lw-tc-btn sel" data-val="60" onclick="setLwTimer('vote',60)">60秒</button>
+              <button class="lw-tc-btn" data-val="90"  onclick="setLwTimer('vote',90)">90秒</button>
+              <button class="lw-tc-btn" data-val="120" onclick="setLwTimer('vote',120)">120秒</button>
+              <button class="lw-tc-btn" data-val="0"   onclick="setLwTimer('vote',0)">無制限</button>
+            </div>
+          </div>
+          <div class="lw-tc-row">
+            <span class="lw-tc-label">🐺 人狼行動フェーズ</span>
+            <div class="lw-tc-btns" id="tcb-lw-wolf">
+              <button class="lw-tc-btn" data-val="30"  onclick="setLwTimer('wolf',30)">30秒</button>
+              <button class="lw-tc-btn sel" data-val="60" onclick="setLwTimer('wolf',60)">60秒</button>
+              <button class="lw-tc-btn" data-val="90"  onclick="setLwTimer('wolf',90)">90秒</button>
+              <button class="lw-tc-btn" data-val="120" onclick="setLwTimer('wolf',120)">120秒</button>
+              <button class="lw-tc-btn" data-val="0"   onclick="setLwTimer('wolf',0)">無制限</button>
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
-
-    <!-- 最大ラウンド数設定（ホストのみ） -->
-    <div id="rs-rounds-section" style="display:none">
-      <div class="rs-mode-label">🔁 最大ラウンド数</div>
-      <div class="rs-rounds-row">
-        <button class="rs-rounds-btn" onclick="changeMaxRounds(-1)">－</button>
-        <span class="rs-rounds-val" id="rs-rounds-val">10</span>
-        <span class="rs-rounds-unit">ラウンド</span>
-        <button class="rs-rounds-btn" onclick="changeMaxRounds(+1)">＋</button>
       </div>
-      <div class="rs-rounds-hint">3〜30ラウンドの範囲で設定できます</div>
     </div>
 
     <!-- 非ホスト向け最大ラウンド数表示 -->
@@ -220,64 +254,15 @@
       <div id="rs-rounds-view-text" class="rs-mode-view-text"></div>
     </div>
 
-    <!-- タイムリミット設定（ホストのみ） -->
-    <div id="rs-time-section" style="display:none">
-      <div class="rs-mode-label">⏱️ タイムリミット設定</div>
-      <div class="lw-tc-wrap">
-        <div class="lw-tc-row">
-          <span class="lw-tc-label">🎴 能力フェーズ</span>
-          <div class="lw-tc-btns" id="tcb-lw-ability">
-            <button class="lw-tc-btn" data-val="30"  onclick="setLwTimer('ability',30)">30秒</button>
-            <button class="lw-tc-btn sel" data-val="60" onclick="setLwTimer('ability',60)">60秒</button>
-            <button class="lw-tc-btn" data-val="90"  onclick="setLwTimer('ability',90)">90秒</button>
-            <button class="lw-tc-btn" data-val="120" onclick="setLwTimer('ability',120)">120秒</button>
-            <button class="lw-tc-btn" data-val="0"   onclick="setLwTimer('ability',0)">無制限</button>
-          </div>
-        </div>
-        <div class="lw-tc-row">
-          <span class="lw-tc-label">💬 会議フェーズ</span>
-          <div class="lw-tc-btns" id="tcb-lw-council">
-            <button class="lw-tc-btn" data-val="30"  onclick="setLwTimer('council',30)">30秒</button>
-            <button class="lw-tc-btn" data-val="60"  onclick="setLwTimer('council',60)">60秒</button>
-            <button class="lw-tc-btn sel" data-val="90" onclick="setLwTimer('council',90)">90秒</button>
-            <button class="lw-tc-btn" data-val="120" onclick="setLwTimer('council',120)">120秒</button>
-            <button class="lw-tc-btn" data-val="0"   onclick="setLwTimer('council',0)">無制限</button>
-          </div>
-        </div>
-        <div class="lw-tc-row">
-          <span class="lw-tc-label">🗳️ 投票フェーズ</span>
-          <div class="lw-tc-btns" id="tcb-lw-vote">
-            <button class="lw-tc-btn" data-val="30"  onclick="setLwTimer('vote',30)">30秒</button>
-            <button class="lw-tc-btn sel" data-val="60" onclick="setLwTimer('vote',60)">60秒</button>
-            <button class="lw-tc-btn" data-val="90"  onclick="setLwTimer('vote',90)">90秒</button>
-            <button class="lw-tc-btn" data-val="120" onclick="setLwTimer('vote',120)">120秒</button>
-            <button class="lw-tc-btn" data-val="0"   onclick="setLwTimer('vote',0)">無制限</button>
-          </div>
-        </div>
-        <div class="lw-tc-row">
-          <span class="lw-tc-label">🐺 人狼行動フェーズ</span>
-          <div class="lw-tc-btns" id="tcb-lw-wolf">
-            <button class="lw-tc-btn" data-val="30"  onclick="setLwTimer('wolf',30)">30秒</button>
-            <button class="lw-tc-btn sel" data-val="60" onclick="setLwTimer('wolf',60)">60秒</button>
-            <button class="lw-tc-btn" data-val="90"  onclick="setLwTimer('wolf',90)">90秒</button>
-            <button class="lw-tc-btn" data-val="120" onclick="setLwTimer('wolf',120)">120秒</button>
-            <button class="lw-tc-btn" data-val="0"   onclick="setLwTimer('wolf',0)">無制限</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- 非ホスト向けタイム表示 -->
     <div id="rs-time-view" style="display:none">
       <div class="rs-mode-label">⏱️ タイムリミット設定</div>
       <div id="rs-time-view-text" class="lw-tc-view-text"></div>
     </div>
 
-    <!-- 非ホスト向け対戦形式・脱落設定表示 -->
+    <!-- 非ホスト向け脱落設定表示 -->
     <div id="rs-mode-view" style="display:none">
-      <div class="rs-mode-label">🎯 対戦形式</div>
-      <div id="rs-battle-view-text" class="rs-mode-view-text"></div>
-      <div class="rs-mode-label" style="margin-top:10px">☠️ 脱落設定</div>
+      <div class="rs-mode-label">☠️ 脱落設定</div>
       <div id="rs-elim-view-text" class="rs-mode-view-text"></div>
     </div>
 

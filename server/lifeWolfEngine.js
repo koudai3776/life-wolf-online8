@@ -352,7 +352,6 @@ class LifeWolfRoom {
     this.phase               = 'lobby';
     this.currentTurn         = 0;
     this.round               = 0;
-    this.battleType          = 'team';  // 'individual'(個人戦) | 'team'(陣営戦)
     this.elimination         = 'elim';  // 'elim'(脱落あり) | 'survive'(脱落なし)
     this.maxRounds           = 10;
     this._eliminationSeq     = 0;   // 脱落順カウンター（脱落ありモードで処刑された順に採番）
@@ -761,24 +760,14 @@ class LifeWolfRoom {
 
   /* ===== 早期決着判定（脱落ありのときのみ・ゲーム中に毎回チェック） =====
      脱落なしは誰も脱落しないため、ここでは判定しない（規定ラウンド終了時のみ判定）。
-     - 個人戦：生存者が1人になった瞬間、その人の勝利で即終了
-     - 陣営戦：人狼が全滅した瞬間、村人陣営の勝利／
-       　　　　人狼の生存人数が村人陣営の生存人数と同数以上になった瞬間、人狼陣営の勝利
-       　　　　（同数以上＝以降の投票で村人側が数的に人狼を上回れなくなるため、その時点で決着とする）
-       　　　　（人狼が一人もいない構成では陣営勝敗は発生しない）
-     条件を満たさなければ null を返す（＝規定ラウンドまでプレイを続行） */
+     - 人狼陣営（人狼・詐欺師・ギャンブラー・スパイ）が全滅した瞬間、村人陣営の勝利
+     - 人狼陣営の生存人数が村人陣営の生存人数と同数以上になった瞬間、人狼陣営の勝利
+       （同数以上＝以降の投票で村人側が数的に人狼を上回れなくなるため、その時点で決着とする）
+     - 人狼陣営が一人もいない構成では陣営勝敗は発生しない
+     条件を満たさなければ null を返す（＝プレイを続行） */
   checkEarlyWinner() {
     if (this.elimination !== 'elim') return null;
 
-    if (this.battleType === 'individual') {
-      const aliveList = this.players.filter(p => p.alive);
-      if (aliveList.length === 1) {
-        return { type: 'individual', winnerId: aliveList[0].id, reason: 'lastStanding' };
-      }
-      return null;
-    }
-
-    // 陣営戦
     const wolves = this.players.filter(p => (ROLES[p.role] || ROLES.villager).team === 'wolf');
     if (wolves.length === 0) return null;
     const aliveWolves  = wolves.filter(p => p.alive);
@@ -812,7 +801,7 @@ class LifeWolfRoom {
     };
   }
 
-  /* ===== 陣営勝利判定（規定ラウンド終了時・陣営戦専用） =====
+  /* ===== 陣営勝利判定（規定ラウンド終了時＝脱落なしモード） =====
      陣営の資産平均（合計÷人数）を比較。人数が少ない陣営が不利にならないようにするため。
      同額の場合は引き分け（team: null）。人狼陣営が一人もいない構成では陣営勝敗は発生しない（null）。 */
   checkTeamRoundLimitWinner() {
@@ -829,14 +818,6 @@ class LifeWolfRoom {
       reason : 'assetAverage',
       ...avgs,
     };
-  }
-
-  /* ===== 規定ラウンド終了時の個人勝者 =====
-     活動中のプレイヤーの中で資産最大の者。誰も活動中でなければ全員から選ぶ（保険） */
-  individualWinner() {
-    const pool = this.players.filter(p => this.isActive(p));
-    const list = pool.length ? pool : this.players;
-    return list.reduce((a, b) => (b.asset > a.asset ? b : a));
   }
 
   /* ===== ゲーム終了時の最終結果 =====
@@ -914,7 +895,6 @@ class LifeWolfRoom {
       phase       : this.phase,
       currentTurn : this.currentTurn,
       round       : this.round,
-      battleType  : this.battleType,
       elimination : this.elimination,
       maxRounds   : this.maxRounds,
       timeConfig  : this.lwTimeConfig || { ability:60, council:90, vote:60, wolf:60 },

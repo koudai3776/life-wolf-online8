@@ -49,7 +49,6 @@ const G = {
   myAbilityDesc: null,
   roomId    : null,
   isHost    : false,
-  battleType  : 'team',  // 'individual' | 'team'
   elimination : 'elim',  // 'elim' | 'survive'
   lwTimeConfig: { ability: 60, council: 90, vote: 60, wolf: 60 }, // 秒（0=無制限）
   lwMaxRounds : 10, // 3〜30
@@ -133,26 +132,24 @@ const $  = id => document.getElementById(id);
 const fmt = n  => n.toLocaleString('ja-JP');
 
 /* ===== ロビー UI ===== */
-function setBattleType(t) {
-  G.battleType = t;
-  ['team','individual'].forEach(id => {
-    const el = $('rm-'+id);
-    if (el) el.classList.toggle('active', id === t);
-  });
-  if (G.isHost && G.roomId) {
-    socket.emit('lw:setBattleType', { roomId: G.roomId, battleType: t });
-  }
-}
-
 function setElimination(e) {
   G.elimination = e;
   ['elim','survive'].forEach(id => {
     const el = $('rm-'+id);
     if (el) el.classList.toggle('active', id === e);
   });
+  renderLwRoundsVisibility();
   if (G.isHost && G.roomId) {
     socket.emit('lw:setElimination', { roomId: G.roomId, elimination: e });
   }
+}
+
+/* 最大ラウンド数は「脱落なし」のときだけ選べる（脱落ありはラウンド制限なし・人数で決着） */
+function renderLwRoundsVisibility() {
+  const hostBox = $('rs-rounds-section');
+  if (hostBox && G.isHost) hostBox.style.display = G.elimination === 'survive' ? '' : 'none';
+  const viewBox = $('rs-rounds-view');
+  if (viewBox && !G.isHost) viewBox.style.display = G.elimination === 'survive' ? '' : 'none';
 }
 
 /* ===== タイムリミット設定 ===== */
@@ -207,12 +204,11 @@ function renderLwRoundsView() {
   if (el) el.textContent = `${G.lwMaxRounds} ラウンド`;
 }
 
-/* ===== 非ホスト向け 対戦形式・脱落設定 表示 ===== */
+/* ===== 非ホスト向け 脱落設定 表示 ===== */
 function renderLwModeView() {
-  const b = $('rs-battle-view-text');
   const e = $('rs-elim-view-text');
-  if (b) b.textContent = G.battleType === 'individual' ? '🏆 個人戦（資産が一番多い人の勝利）' : '🐺 陣営戦（陣営の資産平均が多い方の勝利）';
-  if (e) e.textContent = G.elimination === 'elim' ? '🔴 脱落あり（処刑されたら即終了）' : '🟡 脱落なし（資産半減して継続）';
+  if (e) e.textContent = G.elimination === 'elim' ? '🔴 脱落あり（人数で決着・ラウンド制限なし）' : '🟡 脱落なし（資産半減して継続・規定ラウンドで資産平均勝負）';
+  renderLwRoundsVisibility();
 }
 
 function showErr(msg) {
@@ -305,7 +301,7 @@ function startGame() {
     showErr('3人以上必要です（CPUを追加するか、プレイヤーの参加を待ってください）');
     return;
   }
-  socket.emit('lw:startGame', { roomId: G.roomId, rolePool: G.rolePool, battleType: G.battleType, elimination: G.elimination, timeConfig: G.lwTimeConfig, maxRounds: G.lwMaxRounds });
+  socket.emit('lw:startGame', { roomId: G.roomId, rolePool: G.rolePool, elimination: G.elimination, timeConfig: G.lwTimeConfig, maxRounds: G.lwMaxRounds });
 }
 
 /* ===== 画面切替 ===== */
@@ -434,19 +430,13 @@ const phaseLabels = {
 };
 
 /* 能力の種類ごとの表示設定（人狼ONLINEの夜フェーズ表示に準拠） */
-/* 対戦形式×脱落設定ごとのルール説明文（ロビーで確定した組み合わせに応じて出し分け） */
+/* 脱落設定ごとのルール説明文（ロビーで確定した設定に応じて出し分け） */
 const LW_RULES_TEXT = {
-  team: {
-    elim: '人狼全滅で村人陣営、人狼が村人陣営以上の人数になれば人狼陣営の勝利\n決着がつかなければ、規定ラウンド終了時に残っている陣営メンバーの平均資産が多い方が勝利',
-    survive: '誰も脱落しないため、規定ラウンド終了時の陣営の平均資産（全員分）が多い方が勝利',
-  },
-  individual: {
-    elim: '処刑された人は集計から除外されます。残り1人になった瞬間、その人の勝利で即終了\nそれ以外は規定ラウンド終了時、資産トップが勝利',
-    survive: '処刑されても資産が半減して続行します。規定ラウンド終了時、資産トップが勝利',
-  },
+  elim: '人狼陣営が全滅で村人陣営、人狼陣営が村人陣営以上の人数になれば人狼陣営の勝利\nラウンド数の制限はなく、決着がつくまで続きます',
+  survive: '処刑されても資産が半減して続行します\n規定ラウンド終了時に、陣営メンバーの平均資産が多い方が勝利',
 };
 
-function lwBattleLabel() { return G.battleType === 'individual' ? '🏆 個人戦' : '🐺 陣営戦'; }
+function lwBattleLabel() { return '🐺 陣営戦'; }
 function lwElimLabel()   { return G.elimination === 'survive' ? '🟡 脱落なし' : '🔴 脱落あり'; }
 
 /* ヘッダー右上のルールバッジ（常時表示・ホバーでルール説明） */
@@ -456,7 +446,7 @@ function renderLwRulesBadges() {
   if (!battleChip || !elimChip) return;
   battleChip.textContent = lwBattleLabel();
   elimChip.textContent   = lwElimLabel();
-  const ruleText = LW_RULES_TEXT[G.battleType] ? LW_RULES_TEXT[G.battleType][G.elimination] : '';
+  const ruleText = LW_RULES_TEXT[G.elimination] || '';
   battleChip.title = ruleText;
   elimChip.title    = ruleText;
 }
@@ -1113,24 +1103,24 @@ function skipVoteGuard() {
 
 /* ===== ゲーム終了結果表示 ===== */
 function showGameOver(results, info = {}) {
-  const { teamWinner, reasonText, individualWinnerId } = info;
+  const { teamWinner, reasonText } = info;
 
+  // teamWinner が null の場合は引き分け
   const bannerHtml = teamWinner
     ? `<div class="gameover-banner ${teamWinner === 'wolf' ? 'gob-wolf' : 'gob-village'}">
          ${teamWinner === 'wolf' ? '🐺 人狼陣営の勝利！' : '🏘 村人陣営の勝利！'}
          <div class="gob-sub">${reasonText || ''}</div>
        </div>`
     : `<div class="gameover-banner gob-individual">
-         🏆 個人戦勝利
+         🤝 引き分け
          <div class="gob-sub">${reasonText || ''}</div>
        </div>`;
 
-  const rowHtml = (p, rankLabel) => {
+  const rowHtml = p => {
     const statusTag = p.active ? '' : (p.alive ? '（リタイア）' : `（脱落・${p.eliminatedSeq}人目）`);
-    const isWinnerRow = G.battleType === 'team' ? (p.team === teamWinner) : (p.id === individualWinnerId);
+    const isWinnerRow = p.team === teamWinner;
     return `
-    <div class="gameover-row${isWinnerRow ? ' winner' : ''}${rankLabel === undefined ? ' no-rank' : ''}">
-      ${rankLabel !== undefined ? `<div class="gor-rank">${rankLabel}</div>` : ''}
+    <div class="gameover-row${isWinnerRow ? ' winner' : ''} no-rank">
       <div class="gor-icon">${p.roleIcon}</div>
       <div class="gor-name" style="color:${p.color}">${p.name}${statusTag}</div>
       <div class="gor-role">${p.roleName}</div>
@@ -1138,22 +1128,16 @@ function showGameOver(results, info = {}) {
     </div>`;
   };
 
-  let rowsHtml;
-  if (G.battleType === 'team') {
-    // 陣営戦：個人の資産順位はつけず、陣営ごとにグループ表示（勝った陣営を上に）
-    const wolfList    = results.filter(p => p.team === 'wolf');
-    const villageList = results.filter(p => p.team !== 'wolf');
-    const groups = teamWinner === 'wolf'
-      ? [['🐺 人狼陣営', wolfList], ['🏘 村人陣営', villageList]]
-      : [['🏘 村人陣営', villageList], ['🐺 人狼陣営', wolfList]];
-    rowsHtml = groups.map(([label, list]) => `
-      <div class="gor-team-label">${label}</div>
-      ${list.map(p => rowHtml(p)).join('')}
-    `).join('');
-  } else {
-    // 個人戦：資産順位を表示
-    rowsHtml = results.map((p, i) => rowHtml(p, i === 0 ? '🥇' : `#${i + 1}`)).join('');
-  }
+  // 個人の資産順位はつけず、陣営ごとにグループ表示（勝った陣営を上に）
+  const wolfList    = results.filter(p => p.team === 'wolf');
+  const villageList = results.filter(p => p.team !== 'wolf');
+  const groups = teamWinner === 'wolf'
+    ? [['🐺 人狼陣営', wolfList], ['🏘 村人陣営', villageList]]
+    : [['🏘 村人陣営', villageList], ['🐺 人狼陣営', wolfList]];
+  const rowsHtml = groups.map(([label, list]) => `
+    <div class="gor-team-label">${label}</div>
+    ${list.map(p => rowHtml(p)).join('')}
+  `).join('');
 
   $('gameover-list').innerHTML = bannerHtml + rowsHtml;
   $('gameover-modal').style.display = '';
@@ -1194,7 +1178,6 @@ socket.on('lw:roomCreated', ({ roomId, room }) => {
   G.roomHostId  = room.host;
   G.isHost      = true;
   G.players     = room.players;
-  G.battleType  = room.battleType  || 'team';
   G.elimination = room.elimination || 'elim';
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
 
@@ -1203,17 +1186,13 @@ socket.on('lw:roomCreated', ({ roomId, room }) => {
   // ホスト専用UI表示
   $('rs-cpu-row').style.display        = '';
   $('rs-role-section').style.display   = '';
-  $('rs-battle-section').style.display = '';
-  $('rs-elim-section').style.display   = '';
   $('rs-mode-view').style.display      = 'none';
-  $('rs-rounds-section').style.display = '';
   $('rs-rounds-view').style.display    = 'none';
   $('rs-time-section').style.display  = '';
   $('rs-time-view').style.display     = 'none';
   $('btn-start').style.display        = '';
   $('waiting-msg').style.display      = 'none';
 
-  setBattleType(G.battleType);
   setElimination(G.elimination);
   renderLwTimerButtons();
   renderLwRoundsVal();
@@ -1228,7 +1207,6 @@ socket.on('lw:roomJoined', ({ roomId, room }) => {
   G.roomHostId = room.host;
   G.isHost     = false;
   G.players    = room.players;
-  G.battleType  = room.battleType  || 'team';
   G.elimination = room.elimination || 'elim';
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
@@ -1238,12 +1216,8 @@ socket.on('lw:roomJoined', ({ roomId, room }) => {
   // 非ホスト: 操作UI非表示
   $('rs-cpu-row').style.display        = 'none';
   $('rs-role-section').style.display   = 'none';
-  $('rs-battle-section').style.display = 'none';
-  $('rs-elim-section').style.display   = 'none';
   $('rs-mode-view').style.display      = '';
   renderLwModeView();
-  $('rs-rounds-section').style.display = 'none';
-  $('rs-rounds-view').style.display    = '';
   renderLwRoundsView();
   $('rs-time-section').style.display = 'none';
   $('rs-time-view').style.display    = '';
@@ -1256,7 +1230,6 @@ socket.on('lw:roomJoined', ({ roomId, room }) => {
 /* プレイヤー更新（誰かが入退室・CPU増減） */
 socket.on('lw:roomUpdate', ({ room }) => {
   G.players     = room.players;
-  G.battleType  = room.battleType  || G.battleType;
   G.elimination = room.elimination || G.elimination;
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
@@ -1277,7 +1250,6 @@ socket.on('lw:gameStarted', ({ room }) => {
   G.round      = room.round;
   G.currentTurn= room.currentTurn;
   G.phase      = 'roleReveal';
-  G.battleType  = room.battleType  || G.battleType;
   G.elimination = room.elimination || G.elimination;
 
   showScreen('s-game');
@@ -1437,7 +1409,7 @@ socket.on('lw:allRoleConfirmed', () => {
 function fillRulesModal() {
   $('rules-battle-title').textContent = `対戦形式：${lwBattleLabel()}`;
   $('rules-elim-title').textContent   = `脱落設定：${lwElimLabel()}`;
-  $('rules-battle-desc').textContent  = (LW_RULES_TEXT[G.battleType] || {})[G.elimination] || '';
+  $('rules-battle-desc').textContent  = LW_RULES_TEXT[G.elimination] || '';
   $('rules-elim-desc').textContent    = G.elimination === 'survive'
     ? '処刑されても脱落せず、資産が半分になって続行します。'
     : '処刑されたら即座にゲームから脱落します。';
@@ -1821,14 +1793,14 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
 });
 
 /* ===== ⑥ ゲーム終了 ===== */
-socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, individualWinnerId }) => {
+socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText }) => {
   G.phase = 'gameover';
   hideTimer();
   hideLwHostBtns();
   const emoji = teamWinner === 'wolf' ? '🐺' : teamWinner === 'village' ? '🏘' : '🏆';
   addLogSep(`${emoji} ゲーム終了！`);
   if (reasonText) addLog(reasonText, teamWinner === 'wolf' ? 'log-wolf' : 'log-sys');
-  showGameOver(results, { teamWinner, reason, reasonText, individualWinnerId });
+  showGameOver(results, { teamWinner, reason, reasonText });
 });
 
 /* ===== 初期化 ===== */
