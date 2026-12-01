@@ -240,6 +240,7 @@ body{
 
 /* ===== 入場演出：暗い画面から、人狼ONLINE → 人生ゲーム → 月と狼 の順に現れる ===== */
 html.intro-wait .hub{opacity:0}
+html.intro-wait .hub{pointer-events:none} /* 演出が終わるまでボタンは押せない */
 html.intro-wait.intro-go .hub{opacity:1}
 html.intro-wait .card-wolf,html.intro-wait .card-life,html.intro-wait .corner-image{opacity:0}
 html.intro-wait.intro-go .card-wolf{animation:introCard 1.5s ease-out 1.8s both}
