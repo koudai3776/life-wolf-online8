@@ -284,7 +284,7 @@
   function gate() {
     if (getChoice() || !document.body) return;   // このタブで答え済みなら出さない
     const ov = document.createElement('div');
-    ov.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(5,7,18,.88);display:flex;align-items:center;justify-content:center;font-family:inherit;';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:10000;background:#050712;display:flex;align-items:center;justify-content:center;font-family:inherit;';
     ov.innerHTML = `<div style="background:#0a0d1e;border:1px solid #2a3060;border-radius:16px;padding:28px 26px;max-width:340px;width:86%;text-align:center;box-shadow:0 8px 40px rgba(0,0,0,.7)">
       <div style="font-size:34px;margin-bottom:8px">🎵</div>
       <div style="font-size:16px;font-weight:700;color:#e0e8ff;margin-bottom:6px">BGMを再生しますか？</div>
@@ -299,7 +299,14 @@
       setChoice(a.dataset.a);
       if (a.dataset.a === 'on') { unlock(); if (currentScene) setScene(currentScene); }
       else startFade();
-      ov.remove();
+      // 確認の箱を消して暗い画面で少し間をおき、そのあとTOP画面をゆっくり浮かび上がらせる
+      const box = ov.firstElementChild;
+      box.style.transition = 'opacity .5s'; box.style.opacity = '0';
+      ov.style.pointerEvents = 'none';
+      setTimeout(() => {
+        ov.style.transition = 'opacity 2.6s ease-in-out'; ov.style.opacity = '0';
+        setTimeout(() => ov.remove(), 2700);
+      }, 1400);
     });
     document.body.appendChild(ov);
   }
