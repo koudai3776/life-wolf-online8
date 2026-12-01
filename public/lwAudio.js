@@ -241,11 +241,15 @@
   }
 
   /** scene: 場面名 / null（BGMを止める） */
-  function setScene(scene) {
+  /** restart=true なら、同じ場面でも曲を最初から流し直す（フェーズが切り替わった時など） */
+  function setScene(scene, restart) {
     if (scene !== null && !SCENES.includes(scene)) return;
     currentScene = scene;
     if (scene === null) { startFade(); return; }
     const t = trackFor(scene);
+    if (restart && !t.missing) {
+      try { t.el.currentTime = 0; t.el.volume = 0; } catch (e) { /* 無視 */ }  // 無音から立ち上げて頭出し
+    }
     if (!unlocked) {
       // ページ移動直後など、操作なしで再生が許される場合もあるので、まず試す（ダメなら最初の操作を待つ）
       try {
