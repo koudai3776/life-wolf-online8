@@ -237,7 +237,29 @@ body{
   .header-text{ grid-column: 1; }
 }
 
+
+/* ===== 入場演出：暗い画面から、人狼ONLINE → 人生ゲーム → 月と狼 の順に現れる ===== */
+html.intro-wait .hub{opacity:0}
+html.intro-wait.intro-go .hub{opacity:1}
+html.intro-wait .card-wolf,html.intro-wait .card-life,html.intro-wait .corner-image{opacity:0}
+html.intro-wait.intro-go .card-wolf{animation:introCard 1.5s ease-out 1.8s both}
+html.intro-wait.intro-go .card-life{animation:introCard 1.5s ease-out 3.0s both}
+html.intro-wait.intro-go .corner-image{animation:introMoon 2.4s cubic-bezier(.4,.1,.5,1) 4.6s both}
+@keyframes introCard{
+  from{opacity:0;transform:translateY(28px)}
+  to{opacity:1;transform:translateY(0)}
+}
+/* 月と狼：ロゴの上あたりから、くるくる転がって定位置へ（最後に小さく弾む） */
+@keyframes introMoon{
+  0%  {opacity:0;transform:translate(-24vw,-150px) rotate(-720deg)}
+  12% {opacity:.9}
+  78% {opacity:.9;transform:translate(0,0) rotate(0deg)}
+  88% {opacity:.9;transform:translate(0,-16px) rotate(0deg)}
+  100%{opacity:.9;transform:translate(0,0) rotate(0deg)}
+}
+
 </style>
+<script>try{if(!sessionStorage.getItem('lwBgmChoice'))document.documentElement.classList.add('intro-wait')}catch(e){}</script>
 </head>
 <body>
 
@@ -340,7 +362,12 @@ function openPopup(url, windowName){
 </script>
 
 <script src="lwAudio.js"></script>
-<script>if (window.LwAudio) { LwAudio.hosting = true; LwAudio.scene('lobby'); LwAudio.gate(); }
+<script>if (window.LwAudio) { LwAudio.hosting = true; LwAudio.scene('lobby'); var shown = LwAudio.gate(function(){
+    var h = document.documentElement; h.classList.add('intro-go');
+    setTimeout(function(){ h.classList.remove('intro-wait','intro-go'); }, 7200);
+  });
+  if (!shown) document.documentElement.classList.remove('intro-wait');
+}
 /* ゲームはこのページの中（iframe）に開く → ページ移動がないのでBGMが途切れない */
 function openGame(url){
   var f = document.getElementById('game-frame');

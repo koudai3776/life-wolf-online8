@@ -281,8 +281,9 @@
   }
 
   /* ---------- 「BGMを再生しますか？」確認（TOPページ用） ---------- */
-  function gate() {
-    if (getChoice() || !document.body) return;   // このタブで答え済みなら出さない
+  /** 確認を出したら true。onReveal は暗い画面が明るくなり始める瞬間に呼ばれる */
+  function gate(onReveal) {
+    if (getChoice() || !document.body) return false;   // このタブで答え済みなら出さない
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;z-index:10000;background:#050712;display:flex;align-items:center;justify-content:center;font-family:inherit;';
     ov.innerHTML = `<div style="background:#0a0d1e;border:1px solid #2a3060;border-radius:16px;padding:28px 26px;max-width:340px;width:86%;text-align:center;box-shadow:0 8px 40px rgba(0,0,0,.7)">
@@ -304,11 +305,13 @@
       box.style.transition = 'opacity .5s'; box.style.opacity = '0';
       ov.style.pointerEvents = 'none';
       setTimeout(() => {
+        if (onReveal) { try { onReveal(); } catch (e) { /* 無視 */ } }
         ov.style.transition = 'opacity 2.6s ease-in-out'; ov.style.opacity = '0';
         setTimeout(() => ov.remove(), 2700);
       }, 1400);
     });
     document.body.appendChild(ov);
+    return true;
   }
 
   /* ---------- 「はい」と答えたのに止められた時の案内（ページ移動直後など） ---------- */
