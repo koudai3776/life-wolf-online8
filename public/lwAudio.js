@@ -22,6 +22,25 @@
  *  （最初の操作で自動的に解禁して、その場面のBGMを流し始める）
  * ===================================================================== */
 (function () {
+  /* TOPページの中（iframe）で開かれた時は、TOPページ側の LwAudio をそのまま使う。
+     → ページ移動なしでゲーム画面に切り替わるので、BGMが途切れず流れ続ける。 */
+  try {
+    if (window.parent !== window && window.parent.LwAudio && window.parent.LwAudio.hosting) {
+      const host = window.parent.LwAudio;
+      window.LwAudio = host;
+      const un = () => host.unlock();
+      ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'].forEach(ev =>
+        document.addEventListener(ev, un, { passive: true }));
+      // 「トップへ戻る」はページ移動ではなく、TOPページ側でゲーム画面を閉じる
+      document.addEventListener('click', e => {
+        const a = e.target.closest && e.target.closest('a[href="/"]');
+        if (!a) return;
+        e.preventDefault();
+        window.parent.postMessage({ lwClose: true }, '*');
+      });
+      return;
+    }
+  } catch (e) { /* 別オリジン等：単独ページとして動く */ }
   const BGM_DIR  = 'audio/bgm/';
   const BGM_EXTS = ['mp3', 'ogg', 'm4a', 'wav'];
   const STORE_KEY = 'lwAudioSettings';
@@ -359,6 +378,8 @@
 
   window.LwAudio = {
     gate,
+    hosting: false,
+    unlock,
     setUiVisible,
     sfx: playSfx,
     scene: setScene,

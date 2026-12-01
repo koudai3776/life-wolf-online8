@@ -278,12 +278,12 @@ body{
   <div class="cards">
 
     <!-- 人狼 ONLINE -->
-    <div class="card card-wolf" onclick="location.href='/werewolf.html'">
+    <div class="card card-wolf" onclick="openGame('/werewolf.html')">
       <div class="card-icon">🐺</div>
       <h2 class="card-title">人狼 ONLINE</h2>
       <div class="card-sub-label">JINROU ONLINE</div>
       <p class="card-desc">オンラインで集まって、<br>推理と駆け引きを楽しもう。</p>
-      <button class="card-btn btn-wolf" onclick="event.stopPropagation();location.href='/werewolf.html'">
+      <button class="card-btn btn-wolf" onclick="event.stopPropagation();openGame('/werewolf.html')">
         ゲームをはじめる &rsaquo;
       </button>
       <div class="card-meta">
@@ -293,12 +293,12 @@ body{
     </div>
 
     <!-- 人狼 × 人生ゲーム -->
-    <div class="card card-life" onclick="location.href='/lifeWolf.html'">
+    <div class="card card-life" onclick="openGame('/lifeWolf.html')">
       <div class="hex-icon">🎲</div>
       <h2 class="card-title">人狼 × 人生ゲーム</h2>
       <div class="card-sub-label">LIFE WOLF</div>
       <p class="card-desc">人狼のスリルと人生ゲームの戦略。<br>運と戦略で勝ち抜け！</p>
-      <button class="card-btn btn-life" onclick="event.stopPropagation();location.href='/lifeWolf.html'">
+      <button class="card-btn btn-life" onclick="event.stopPropagation();openGame('/lifeWolf.html')">
         ゲームをはじめる &rsaquo;
       </button>
       <div class="card-meta">
@@ -340,6 +340,25 @@ function openPopup(url, windowName){
 </script>
 
 <script src="lwAudio.js"></script>
-<script>if (window.LwAudio) { LwAudio.scene('lobby'); LwAudio.gate(); }</script>
+<script>if (window.LwAudio) { LwAudio.hosting = true; LwAudio.scene('lobby'); LwAudio.gate(); }
+/* ゲームはこのページの中（iframe）に開く → ページ移動がないのでBGMが途切れない */
+function openGame(url){
+  var f = document.getElementById('game-frame');
+  if (!f) {
+    f = document.createElement('iframe');
+    f.id = 'game-frame';
+    f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;z-index:8000;display:none';
+    document.body.appendChild(f);
+  }
+  f.src = url; f.style.display = 'block';
+  document.documentElement.style.overflow = 'hidden';
+}
+window.addEventListener('message', function(e){
+  if (!e.data || !e.data.lwClose) return;
+  var f = document.getElementById('game-frame');
+  if (f) { f.style.display = 'none'; f.src = 'about:blank'; }
+  document.documentElement.style.overflow = '';
+  if (window.LwAudio) LwAudio.scene('lobby');
+});</script>
 </body>
 </html>
