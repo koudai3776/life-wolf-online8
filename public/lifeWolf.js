@@ -1997,30 +1997,5 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('button') && window.LwAudio) LwAudio.sfx('click');
 });
 
-function toggleSoundPanel() {
-  const panel = $('lw-sound-panel');
-  if (panel) panel.style.display = panel.style.display === 'none' ? '' : 'none';
-}
-function renderSoundUI() {
-  if (!window.LwAudio) return;
-  const s = LwAudio.settings;
-  const btn = $('lw-sound-btn');
-  if (btn) btn.textContent = s.muted ? '🔇' : '🔊';
-  const b = $('lw-vol-bgm'), f = $('lw-vol-sfx'), m = $('lw-mute');
-  if (b) b.value = Math.round(s.bgm * 100);
-  if (f) f.value = Math.round(s.sfx * 100);
-  if (m) m.checked = s.muted;
-}
-function onSoundChange(kind, value) {
-  if (!window.LwAudio) return;
-  if (kind === 'mute') LwAudio.setMuted(value);
-  else {
-    LwAudio.setVolume(kind, value / 100);
-    if (kind === 'sfx') LwAudio.sfx('coin'); // 音量の確認用に1回鳴らす
-  }
-  renderSoundUI();
-}
-renderSoundUI();
-
 /* ===== 初期化 ===== */
 showScreen('s-lobby');

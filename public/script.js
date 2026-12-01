@@ -85,6 +85,8 @@ function stopCountdown(){
 function showScreen(id){
   document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
   $(id).classList.add("active");
+  // BGM: ログイン／ロビーの間だけ流し、ゲームが始まったら止める
+  if (window.LwAudio) LwAudio.scene((id === "s-login" || id === "s-lobby") ? "lobby" : null);
 }
 function showErr(id,msg){const e=$(id);if(e){e.textContent=msg;setTimeout(()=>e.textContent="",4000);}}
 

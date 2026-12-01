@@ -13,7 +13,12 @@
  *    night  … 人狼行動フェーズ      → night.mp3
  *    result … ゲーム終了画面        → result.mp3
  *
- *  ブラウザの仕様で、最初にクリック／タップするまで音は出せない。
+ *  トップページ・人狼ONLINE・LIFE WOLF の3ページで共通して使う。
+ *    LwAudio.scene('lobby') … その場面のBGMを流す / LwAudio.scene(null) … BGMを止める
+ *  ページを移動しても、同じ場面のBGMは続きから流れる（再生位置を sessionStorage に保存）。
+ *  画面右下の🔊ボタン（音量・ミュート）もこのファイルが自動で表示する。
+ *
+ *  ブラウザの仕様で、最初にクリック／タップするまで音は出せない場合がある。
  *  （最初の操作で自動的に解禁して、その場面のBGMを流し始める）
  * ===================================================================== */
 (function () {
@@ -166,6 +171,16 @@
     el.preload = 'auto';
     el.volume = 0;
     const t = { el, missing: false, extIdx: 0 };
+    // 別ページから移動してきた直後は、保存しておいた再生位置から続きを流す
+    const saved = loadPos();
+    if (saved && saved.scene === scene && Date.now() - saved.at < 20000) {
+      const resumeAt = saved.t + (Date.now() - saved.at) / 1000;
+      el.addEventListener('loadedmetadata', () => {
+        if (isFinite(el.duration) && el.duration > 0) {
+          try { el.currentTime = resumeAt % el.duration; } catch (e) { /* 無視 */ }
+        }
+      }, { once: true });
+    }
     el.addEventListener('error', () => {
       t.extIdx++;
       if (t.extIdx < BGM_EXTS.length) {
@@ -203,12 +218,36 @@
     }, 60);
   }
 
+  /** scene: 場面名 / null（BGMを止める） */
   function setScene(scene) {
-    if (!SCENES.includes(scene)) return;
+    if (scene !== null && !SCENES.includes(scene)) return;
     currentScene = scene;
-    trackFor(scene);
+    if (scene === null) { startFade(); return; }
+    const t = trackFor(scene);
+    if (!unlocked) {
+      // ページ移動直後など、操作なしで再生が許される場合もあるので、まず試す（ダメなら最初の操作を待つ）
+      try {
+        const pr = t.el.play();
+        if (pr && pr.then) pr.then(() => { unlocked = true; ready(); startFade(); }).catch(() => {});
+      } catch (e) { /* 最初の操作を待つ */ }
+    }
     startFade();
   }
+
+  /* ---------- 再生位置の保存（ページ移動で曲が頭に戻らないように） ---------- */
+  function loadPos() {
+    try { return JSON.parse(sessionStorage.getItem('lwAudioPos') || 'null'); } catch (e) { return null; }
+  }
+  function savePos() {
+    try {
+      const t = currentScene && tracks[currentScene];
+      if (t && !t.missing && !t.el.paused && t.el.currentTime > 0) {
+        sessionStorage.setItem('lwAudioPos', JSON.stringify({ scene: currentScene, t: t.el.currentTime, at: Date.now() }));
+      }
+    } catch (e) { /* 無視 */ }
+  }
+  setInterval(savePos, 400);
+  window.addEventListener('pagehide', savePos);
 
   /* ---------- 最初の操作で音を解禁 ---------- */
   function unlock() {
@@ -233,7 +272,54 @@
     startFade();
   }
 
+  /* ---------- 画面右下の🔊（音量・ミュート）を自動で表示 ---------- */
+  let uiEl = null;
+  function buildUI() {
+    if (uiEl || !document.body) return;
+    const style = document.createElement('style');
+    style.textContent = `
+.lw-sound-ui{ position:fixed; right:14px; bottom:14px; z-index:9000; display:flex; flex-direction:column; align-items:flex-end; gap:8px; font-family:inherit; }
+.lw-sound-btn{ width:42px; height:42px; border-radius:50%; background:#14172e; border:1px solid #2a3060; color:#c0d0f0; font-size:19px; cursor:pointer; padding:0; line-height:1; box-shadow:0 2px 10px rgba(0,0,0,.45); }
+.lw-sound-btn:hover{ background:#1e2240; }
+.lw-sound-panel{ background:#0a0d1e; border:1px solid #2a3060; border-radius:12px; padding:12px 14px; min-width:210px; box-shadow:0 4px 18px rgba(0,0,0,.55); }
+.lw-sound-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12px; color:#a0b0e0; margin-bottom:10px; }
+.lw-sound-row input[type=range]{ width:110px; }
+.lw-sound-mute{ display:flex; align-items:center; gap:6px; font-size:12px; color:#8898cc; cursor:pointer; }`;
+    document.head.appendChild(style);
+    uiEl = document.createElement('div');
+    uiEl.id = 'lw-sound-ui';
+    uiEl.className = 'lw-sound-ui';
+    uiEl.innerHTML = `
+  <div id="lw-sound-panel" class="lw-sound-panel" style="display:none">
+    <label class="lw-sound-row">🎵 BGM <input type="range" id="lw-vol-bgm" min="0" max="100"></label>
+    <label class="lw-sound-row">🔔 効果音 <input type="range" id="lw-vol-sfx" min="0" max="100"></label>
+    <label class="lw-sound-mute"><input type="checkbox" id="lw-mute"> すべてミュート</label>
+  </div>
+  <button id="lw-sound-btn" class="lw-sound-btn" title="サウンド設定">🔊</button>`;
+    document.body.appendChild(uiEl);
+    const $ = id => uiEl.querySelector('#' + id);
+    const render = () => {
+      $('lw-sound-btn').textContent = settings.muted ? '🔇' : '🔊';
+      $('lw-vol-bgm').value = Math.round(settings.bgm * 100);
+      $('lw-vol-sfx').value = Math.round(settings.sfx * 100);
+      $('lw-mute').checked = settings.muted;
+    };
+    $('lw-sound-btn').addEventListener('click', () => {
+      const panel = $('lw-sound-panel');
+      panel.style.display = panel.style.display === 'none' ? '' : 'none';
+    });
+    $('lw-vol-bgm').addEventListener('input', e => { setVolume('bgm', e.target.value / 100); });
+    $('lw-vol-sfx').addEventListener('input', e => { setVolume('sfx', e.target.value / 100); });
+    $('lw-vol-sfx').addEventListener('change', () => playSfx('coin')); // 音量の確認用に1回鳴らす
+    $('lw-mute').addEventListener('change', e => { setMuted(e.target.checked); render(); });
+    render();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', buildUI);
+  else buildUI();
+  function setUiVisible(v) { if (uiEl) uiEl.style.display = v ? '' : 'none'; }
+
   window.LwAudio = {
+    setUiVisible,
     sfx: playSfx,
     scene: setScene,
     setVolume, setMuted,
