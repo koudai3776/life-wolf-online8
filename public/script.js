@@ -54,6 +54,9 @@ const $=id=>document.getElementById(id);
 ══════════════════════════════════ */
 let _timerInterval=null, _timerEnd=0, _timerDur=0;
 
+/* 効果音（lwAudio.js。無ければ何もしない） */
+function sfx(n){ try{ if(window.LwAudio) LwAudio.sfx(n); }catch(e){} }
+let _lastTickSec=-1;
 function startCountdown(duration, ts){
   stopCountdown();
   if(!duration||duration<=0){
@@ -72,6 +75,8 @@ function _tick(){
   const pct=_timerDur>0?rem/_timerDur:0;
   $("timer-bar-fill").style.width=(pct*100)+"%";
   $("timer-bar-fill").style.background=pct>0.5?"#27ae60":pct>0.25?"#f39c12":"#e74c3c";
+  // 残り5秒からカウントダウン音（自分の操作が必要な時だけ）
+  if(rem>0&&rem<=5&&rem!==_lastTickSec&&G.subphase&&isAlive()){ _lastTickSec=rem; sfx("tick"); }
   if(rem<=0) stopCountdown();
 }
 function stopCountdown(){
@@ -436,12 +441,12 @@ function doNight(targetId){
   if(G.subphase!=="night"||!isAlive())return;
   if(G.myRole==="seer"&&G.seerDivineUsed)return; // 占い済み
   socket.emit("nightAction",{roomId:G.roomId,targetId});
-  G.myNightTarget=targetId; renderPlayers(); renderAction();
+  G.myNightTarget=targetId; sfx("pop"); renderPlayers(); renderAction();
 }
 function doVote(targetId){
   if(G.subphase!=="vote"||!isAlive())return;
   socket.emit("vote",{roomId:G.roomId,targetId});
-  G.myVote=targetId; renderPlayers(); renderAction();
+  G.myVote=targetId; sfx("pop"); renderPlayers(); renderAction();
 }
 function knightAccuse(targetId){
   if(!isAlive()||G.knightUsed)return;
@@ -589,6 +594,10 @@ function showGameOver(data){
   h+="</table>";
   $("final-roles").innerHTML=h;
   stopCountdown();
+  // 自分が勝ったか（役職・陣営が勝者と一致すれば勝ち）
+  const me=players.find(p=>p.name===G.myName);
+  const won=!!me&&(winner===me.role||winner===me.team||(winner==="fox"&&["fox","heretic"].includes(me.role)));
+  sfx(won?"win":"lose");
   showScreen("s-gameover");
 }
 
@@ -614,6 +623,7 @@ socket.on("rolesUpdated",d=>{ if(!G.isHost) G.rolePool=d.rolePool; });
 socket.on("errorMessage",msg=>{ ["login-err","lobby-err"].forEach(id=>{const e=$(id);if(e){e.textContent=msg;setTimeout(()=>e.textContent="",4000);}}); });
 
 socket.on("yourRole",d=>{
+  sfx("reveal");
   G.myRole=d.role; G.myRoleName=d.roleName; G.myRoleIcon=d.roleIcon; G.myTeam=d.team; G.myRoleDesc=d.desc||"";
 });
 socket.on("teamReveal",d=>{ G.allies=d; if($("s-game").classList.contains("active")) renderAction(); });
@@ -697,6 +707,7 @@ socket.on("timerStart",({duration,ts})=>{
 socket.on("nightStart",room=>{
   G.phase=room.phase; G.subphase="night"; G.round=room.round; G.players=room.players;
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.voteCast=0; G.voteTotal=0; G.wolfTally={};
+  sfx("night");
   updateGameScreen();
   addLog(`🌙 第${G.round}夜が始まりました`,"sys");
   addSysChat(`━━━━ 🌙 第${G.round}夜 ━━━━`);
@@ -710,12 +721,14 @@ socket.on("wolfTargetUpdate",d=>{
 
 /* 人狼陣営専用：誰が誰を狙ったかのログ（仲間の人狼にのみ届く） */
 socket.on("wolfTargetLog",d=>{
+  sfx("pop");
   addLog(d.text,"kill");
 });
 
 socket.on("dayStart",d=>{
   G.phase=d.room.phase; G.round=d.room.round; G.players=d.room.players;
   G.myVote=null; G.voteCast=0; G.voteTotal=0; G.subphase="discuss";
+  sfx((d.killedIds&&d.killedIds.length)?"attack":"phase");
   updateGameScreen();
   if(d.firstNightSafe){
     addLog("🌙 初夜は平和でした。誰も死亡しませんでした。","sys");
@@ -742,7 +755,7 @@ socket.on("discussStart",room=>{
 });
 
 socket.on("votePhaseStart",room=>{
-  G.subphase="vote";
+  G.subphase="vote"; sfx("vote");
   if(room){ G.players=room.players; }
   updateGameScreen();
   addSysChat("━━ 🗳️ 投票フェーズ開始 ━━");
@@ -766,12 +779,13 @@ socket.on("voteResult",d=>{
     addLog("  票なし","sys");
   }
   (d.logs||[]).forEach(l=>addLog(l,"exec"));
+  sfx("execute");
   renderPlayers();
 });
 
 socket.on("seerResult",d=>{
   G.seerDivineUsed=true;  // 今夜の占いを使用済みにする
-  G.seerResults[d.targetId]=d;
+  G.seerResults[d.targetId]=d; sfx("ability");
   const lbl=d.isWolf?"🐺 人狼":"⚪ 人狼ではない";
   addLog(`🔮【占い結果】${d.name} は ${lbl} でした`,"sys");
   renderAction();
@@ -779,6 +793,7 @@ socket.on("seerResult",d=>{
 
 /* 妖狐専用：襲撃を受けたが無傷だったことを個別通知（他には届かない） */
 socket.on("foxImmuneResult",d=>{
+  sfx("guard");
   addLog(d.message,"sys");
 });
 
@@ -796,6 +811,7 @@ socket.on("specChatMsg",d=>{
 
 /* 狩人専用：護衛の結果（村側には届かない） */
 socket.on("guardResult",d=>{
+  if(d.success) sfx("guard");
   addLog(d.message, d.success?"guard-ok":"sys");
 });
 
@@ -804,9 +820,16 @@ socket.on("knightResult",d=>{
   if(d.dead) d.dead.forEach(id=>{ const p=G.players.find(p=>p.id===id); if(p) p.alive=false; });
   // 自分自身が断罪した場合のみ、自分のUI状態を「使用済み」にする（他の騎士には影響させない）
   if(d.accuserId===socket.id) G.knightUsed=true;
+  sfx("execute");
   (d.logs||[]).forEach(l=>addLog(l,"exec"));
   renderPlayers(); renderAction();
 });
 
 socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat));
 socket.on("gameOver",d=>showGameOver(d));
+
+/* ボタンを押した時のクリック音（🔊の音量操作そのものでは鳴らさない） */
+document.addEventListener("click",e=>{
+  if(e.target.closest&&e.target.closest("#lw-sound-ui")) return;
+  if(e.target.closest&&e.target.closest("button")) sfx("click");
+});
