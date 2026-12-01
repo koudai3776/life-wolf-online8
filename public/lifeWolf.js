@@ -1675,6 +1675,48 @@ socket.on('lw:squareEvent', ({ playerId, playerName, event: ev, room, myAsset, p
   }
 });
 
+/* ===== フェーズ切替の演出：画面の中央に「◯◯フェーズに移動します」＋ 3・2・1 ===== */
+const LW_TRANSITION_LABELS = {
+  ability: '⚡ 能力使用フェーズ',
+  council: '💬 会議フェーズ',
+  vote   : '🗳️ 投票フェーズ',
+  wolf   : '🐺 人狼行動フェーズ',
+  move   : '🎲 移動フェーズ',
+};
+let lwTransTimer = null;
+socket.on('lw:phaseTransition', ({ next, seconds }) => {
+  closeShopModal && closeShopModal();
+  let ov = document.getElementById('lw-transition');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'lw-transition';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:9500;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(5,7,18,.78);backdrop-filter:blur(2px);color:#e8ecff;text-align:center;';
+    ov.innerHTML = '<div id="lw-trans-label" style="font-size:clamp(22px,3.2vw,40px);font-weight:800;letter-spacing:2px"></div>'
+      + '<div style="font-size:clamp(13px,1.6vw,18px);color:#a0b0e0;margin-top:6px">に移動します</div>'
+      + '<div id="lw-trans-num" style="font-size:clamp(90px,16vw,200px);font-weight:900;line-height:1;margin-top:18px;color:#ddb0ff;text-shadow:0 0 40px rgba(150,80,255,.7)"></div>';
+    document.body.appendChild(ov);
+    const st = document.createElement('style');
+    st.textContent = '@keyframes lwTransPop{0%{transform:scale(1.6);opacity:0}25%{opacity:1}100%{transform:scale(1);opacity:1}}';
+    document.head.appendChild(st);
+  }
+  document.getElementById('lw-trans-label').textContent = LW_TRANSITION_LABELS[next] || 'つぎのフェーズ';
+  ov.style.display = 'flex';
+  if (lwTransTimer) clearInterval(lwTransTimer);
+  let n = seconds || 3;
+  const show = () => {
+    const el = document.getElementById('lw-trans-num');
+    el.textContent = n;
+    el.style.animation = 'none'; void el.offsetWidth; el.style.animation = 'lwTransPop .8s ease-out';
+    if (window.LwAudio) LwAudio.sfx('tick');
+  };
+  show();
+  lwTransTimer = setInterval(() => {
+    n--;
+    if (n <= 0) { clearInterval(lwTransTimer); lwTransTimer = null; ov.style.display = 'none'; return; }
+    show();
+  }, 1000);
+});
+
 /* ===== STEP4 能力使用フェーズ（ラウンド全員同時・画面切替） ===== */
 socket.on('lw:abilityPhaseStart', ({ round, duration }) => {
   if (window.LwAudio) LwAudio.sfx('phase');

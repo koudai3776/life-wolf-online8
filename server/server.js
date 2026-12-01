@@ -483,7 +483,25 @@ function lwCpuTryShopping(room, roomId, cpu) {
  *  占い師・探偵・詐欺師など「情報・自己バフ系」の役職のみが対象。
  *  人狼・ギャンブラー・警備員は投票フェーズ後の「人狼行動フェーズ」で、
  *  弁護士は投票フェーズ中に、それぞれ別途行動する（人狼ONLINE方式）。 */
+/* ── フェーズ切替の演出：全員の画面に「◯◯フェーズに移動します 3,2,1」を出してから次のフェーズへ ── */
+const LW_TRANSITION_SEC = 3;
+function lwCountdown(room, roomId, next, fn) {
+    if (room._lwTransition) return;                                      // 演出中の二重起動を防ぐ
+    if (room.phase === 'gameover' || room._lwFinalizing) return;
+    room._lwTransition = true;
+    room.phase = 'transition';                                           // 演出中は各フェーズの操作を受け付けない
+    io.to('lw:' + roomId).emit('lw:phaseTransition', { next, seconds: LW_TRANSITION_SEC, round: room.round });
+    setTimeout(() => {
+        room._lwTransition = false;
+        if (room.phase !== 'transition') return;                         // 演出中にゲームが終わった等
+        fn();
+    }, LW_TRANSITION_SEC * 1000);
+}
+
 function lwRoundAbilityPhase(room, roomId) {
+    lwCountdown(room, roomId, 'ability', () => lwRoundAbilityPhaseImpl(room, roomId));
+}
+function lwRoundAbilityPhaseImpl(room, roomId) {
     if (room.phase === 'gameover' || room._lwFinalizing) return; // 勝利確定後の二重起動防止
     room.phase = 'ability';
     room.resetRoundProtections(); // 前ラウンドの弁護/護衛効果をクリア
@@ -636,6 +654,9 @@ function lwAfterRoundAbility(room, roomId) {
 
 /** 会議フェーズ */
 function lwCouncilStart(room, roomId) {
+    lwCountdown(room, roomId, 'council', () => lwCouncilStartImpl(room, roomId));
+}
+function lwCouncilStartImpl(room, roomId) {
     room.phase = 'council';
     const councilDuration = room.lwTimeConfig ? room.lwTimeConfig.council : 90;
     io.to('lw:' + roomId).emit('lw:councilStart', { round: room.round, duration: councilDuration });
@@ -645,6 +666,9 @@ function lwCouncilStart(room, roomId) {
 /** 投票フェーズ */
 function lwVoteStart(room, roomId) {
     if (room._councilTimer) { clearTimeout(room._councilTimer); room._councilTimer = null; }
+    lwCountdown(room, roomId, 'vote', () => lwVoteStartImpl(room, roomId));
+}
+function lwVoteStartImpl(room, roomId) {
     room.phase = 'voting';
     room.votes = {};
 
@@ -826,8 +850,10 @@ function lwAfterVotePhase(room, roomId) {
         setTimeout(() => lwEndGame(room, roomId), 1500);
     } else {
         setTimeout(() => {
-            room.advanceRound(); // ここで初めてラウンド番号を進める
-            lwStartRoundTurn(room, roomId);
+            lwCountdown(room, roomId, 'move', () => {
+                room.advanceRound(); // ここで初めてラウンド番号を進める
+                lwStartRoundTurn(room, roomId);
+            });
         }, 1500);
     }
 }
@@ -835,6 +861,9 @@ function lwAfterVotePhase(room, roomId) {
 /** 人狼行動フェーズ（投票フェーズの直後・毎ラウンド）
  *  人狼・ギャンブラーが資産を狙い、警備員がそれを守る（人狼ONLINEの「夜」に相当）。 */
 function lwWolfActionPhase(room, roomId) {
+    lwCountdown(room, roomId, 'wolf', () => lwWolfActionPhaseImpl(room, roomId));
+}
+function lwWolfActionPhaseImpl(room, roomId) {
     if (room.phase === 'gameover' || room._lwFinalizing) return; // 勝利確定後の二重起動防止
     room.phase = 'wolfAction';
 
