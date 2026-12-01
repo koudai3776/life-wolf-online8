@@ -195,7 +195,10 @@
     return t;
   }
 
-  function targetVolume() { return settings.muted ? 0 : settings.bgm; }
+  // 「BGMを再生しますか？」で「いいえ」を選んだ間は、BGMだけを止める（効果音はそのまま）
+  function getChoice() { try { return sessionStorage.getItem('lwBgmChoice'); } catch (e) { return null; } }
+  function setChoice(v) { try { sessionStorage.setItem('lwBgmChoice', v); } catch (e) { /* 無視 */ } }
+  function targetVolume() { return (settings.muted || getChoice() === 'off') ? 0 : settings.bgm; }
 
   /** 全トラックの音量を、場面に応じた目標へなめらかに近づける（クロスフェード） */
   function startFade() {
@@ -254,9 +257,45 @@
     if (unlocked) return;
     ready();
     unlocked = true;
+    hideHint();
     if (currentScene) startFade();
   }
-  ['pointerdown', 'keydown', 'touchstart'].forEach(ev =>
+
+  /* ---------- 「BGMを再生しますか？」確認（TOPページ用） ---------- */
+  function gate() {
+    if (getChoice() || !document.body) return;   // このタブで答え済みなら出さない
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(5,7,18,.88);display:flex;align-items:center;justify-content:center;font-family:inherit;';
+    ov.innerHTML = `<div style="background:#0a0d1e;border:1px solid #2a3060;border-radius:16px;padding:28px 26px;max-width:340px;width:86%;text-align:center;box-shadow:0 8px 40px rgba(0,0,0,.7)">
+      <div style="font-size:34px;margin-bottom:8px">🎵</div>
+      <div style="font-size:16px;font-weight:700;color:#e0e8ff;margin-bottom:6px">BGMを再生しますか？</div>
+      <div style="font-size:12px;color:#8898cc;margin-bottom:20px;line-height:1.7">ゲームが始まるまで流れます。<br>あとから右下の🔊で変更できます。</div>
+      <div style="display:flex;gap:12px;justify-content:center">
+        <button data-a="on" style="flex:1;padding:11px 0;border-radius:10px;border:1px solid #7744cc;background:#3b2a6a;color:#ddb0ff;font-size:15px;font-weight:700;cursor:pointer">はい</button>
+        <button data-a="off" style="flex:1;padding:11px 0;border-radius:10px;border:1px solid #2a3060;background:#14172e;color:#a0b0d0;font-size:15px;cursor:pointer">いいえ</button>
+      </div></div>`;
+    ov.addEventListener('click', e => {
+      const a = e.target.closest && e.target.closest('button[data-a]');
+      if (!a) return;
+      setChoice(a.dataset.a);
+      if (a.dataset.a === 'on') { unlock(); if (currentScene) setScene(currentScene); }
+      else startFade();
+      ov.remove();
+    });
+    document.body.appendChild(ov);
+  }
+
+  /* ---------- 「はい」と答えたのに止められた時の案内（ページ移動直後など） ---------- */
+  let hintEl = null;
+  function hideHint() { if (hintEl) { hintEl.remove(); hintEl = null; } }
+  setTimeout(() => {
+    if (unlocked || getChoice() !== 'on' || !currentScene || !document.body) return;
+    hintEl = document.createElement('div');
+    hintEl.textContent = '🔇 画面をタップするとBGMが流れます';
+    hintEl.style.cssText = 'position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:9000;background:#14172e;border:1px solid #7744cc;color:#ddb0ff;padding:8px 16px;border-radius:20px;font-size:13px;pointer-events:none;box-shadow:0 2px 12px rgba(0,0,0,.5)';
+    document.body.appendChild(hintEl);
+  }, 1200);
+  ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'].forEach(ev =>
     document.addEventListener(ev, unlock, { passive: true }));
 
   /* ---------- 設定操作 ---------- */
@@ -264,7 +303,7 @@
     v = Math.min(1, Math.max(0, v));
     settings[kind] = v;
     saveSettings();
-    if (kind === 'bgm') startFade();
+    if (kind === 'bgm') { if (v > 0 && getChoice() === 'off') setChoice('on'); startFade(); }
   }
   function setMuted(m) {
     settings.muted = !!m;
@@ -319,6 +358,7 @@
   function setUiVisible(v) { if (uiEl) uiEl.style.display = v ? '' : 'none'; }
 
   window.LwAudio = {
+    gate,
     setUiVisible,
     sfx: playSfx,
     scene: setScene,
