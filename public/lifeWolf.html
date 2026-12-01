@@ -473,6 +473,21 @@
 </div>
 
 <script src="/socket.io/socket.io.js"></script>
+<!-- 🔊 サウンド設定（右下固定） -->
+<div id="lw-sound-ui" class="lw-sound-ui">
+  <div id="lw-sound-panel" class="lw-sound-panel" style="display:none">
+    <label class="lw-sound-row">🎵 BGM
+      <input type="range" id="lw-vol-bgm" min="0" max="100" oninput="onSoundChange('bgm', this.value)">
+    </label>
+    <label class="lw-sound-row">🔔 効果音
+      <input type="range" id="lw-vol-sfx" min="0" max="100" onchange="onSoundChange('sfx', this.value)" oninput="LwAudio.setVolume('sfx', this.value/100)">
+    </label>
+    <label class="lw-sound-mute"><input type="checkbox" id="lw-mute" onchange="onSoundChange('mute', this.checked)"> すべてミュート</label>
+  </div>
+  <button id="lw-sound-btn" class="lw-sound-btn" onclick="toggleSoundPanel()" title="サウンド設定">🔊</button>
+</div>
+
+<script src="lwAudio.js"></script>
 <script src="lifeWolf.js"></script>
 </body>
 </html>

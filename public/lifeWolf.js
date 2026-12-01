@@ -98,7 +98,10 @@ function startTimerUI(seconds, color) {
     if (remain < 0) { hideTimer(); return; }
     $('gh-timer-text').textContent = remain + 's';
     fill.style.width = (remain / seconds * 100) + '%';
-    if (remain <= 5) fill.style.background = '#ee4444';
+    if (remain <= 5) {
+      fill.style.background = '#ee4444';
+      if (remain > 0 && window.LwAudio) LwAudio.sfx('tick');
+    }
   }, 1000);
 }
 function hideTimer() {
@@ -410,6 +413,7 @@ function startGame() {
 /* ===== 画面切替 ===== */
 function showScreen(id) {
   ['s-lobby','s-room','s-game'].forEach(s => $(s).style.display = s === id ? '' : 'none');
+  if (window.LwAudio) LwAudio.scene(id === 's-game' ? 'day' : 'lobby');
 }
 
 /* ルール設定画面（s-room）から、ルーム作成／参加画面（s-lobby）へ戻る。
@@ -503,6 +507,7 @@ async function animateMove(playerId, oldPos, newPos) {
       const oldPiece = prevContainer.querySelector(`#piece-${playerId}`);
       if (oldPiece) oldPiece.remove();
     }
+    if (window.LwAudio) LwAudio.sfx('step');
     // 新マスに追加
     const container = $(`pieces-${pos}`);
     if (container) {
@@ -1386,6 +1391,7 @@ socket.on('lw:gameStarted', ({ room }) => {
 
 /* 役職確認モーダルを開く */
 socket.on('lw:roleReveal', (info) => {
+  if (window.LwAudio) LwAudio.sfx('reveal');
   G.myRole        = info.role;
   G.myRoleName    = info.roleName;
   G.myRoleIcon    = info.roleIcon;
@@ -1533,7 +1539,7 @@ function fillRulesModal() {
   $('rules-battle-desc').textContent  = LW_RULES_TEXT[G.elimination] || '';
   $('rules-elim-desc').textContent    = G.elimination === 'survive'
     ? '処刑されても脱落せず、資産が半分になって続行します。'
-    : '処刑されたら即座にゲームから脱落します。';
+    : '処刑されるか、人狼陣営に襲撃されると脱落します。';
 }
 
 /* ルール確認モーダルを閉じてゲーム開始 */
@@ -1559,10 +1565,13 @@ socket.on('lw:turnStart', ({ currentTurn, round, player }) => {
   renderPlayerList();
   renderAction();
   addLog(`${player.name} の手番（ラウンド ${round}）`, 'log-sys');
+  if (window.LwAudio) LwAudio.scene('day');
+  if (player.id === G.myId && window.LwAudio) LwAudio.sfx('myTurn');
 });
 
 /* サイコロ結果 */
 socket.on('lw:diceResult', async ({ playerId, dice, moveResult }) => {
+  if (window.LwAudio) LwAudio.sfx('dice');
   const myToken = G.turnToken; // この時点の手番を記録しておく
   const p = G.players.find(q => q.id === playerId);
   addLog(`🎲 ${p?.name || '?'} → ${dice} の目`, 'log-sys');
@@ -1622,6 +1631,14 @@ socket.on('lw:squareEvent', ({ playerId, playerName, event: ev, room, myAsset, p
   renderGameHeader();
   renderPlayerList();
 
+  // 効果音（増減の方向は全員に見える情報なので、全員に鳴らす。他人のイベントは控えめに）
+  if (window.LwAudio) {
+    const sq = ev.squareType;
+    const name = sq === 'social' ? 'social' : sq === 'fate' && ev.direction === 'up' ? 'fate'
+      : ev.direction === 'up' ? 'gain' : ev.direction === 'down' ? 'loss' : 'neutral';
+    LwAudio.sfx(name);
+  }
+
   // イベントカードを表示
   const isMe = playerId === G.myId;
   showEventCard(playerName, ev, isMe);
@@ -1645,6 +1662,8 @@ socket.on('lw:squareEvent', ({ playerId, playerName, event: ev, room, myAsset, p
 
 /* ===== STEP4 能力使用フェーズ（ラウンド全員同時・画面切替） ===== */
 socket.on('lw:abilityPhaseStart', ({ round, duration }) => {
+  if (window.LwAudio) LwAudio.sfx('phase');
+  if (window.LwAudio) LwAudio.scene('day');
   G.phase = 'ability';
   G.abilityInfo = null;
   G.myAbilityLocked = false;
@@ -1685,6 +1704,8 @@ socket.on('lw:abilitySelected', ({ targetId, locked }) => {
 
 /* ===== 🐺 人狼行動フェーズ（投票フェーズの後・毎ラウンド） ===== */
 socket.on('lw:wolfPhaseStart', ({ round, duration }) => {
+  if (window.LwAudio) LwAudio.sfx('night');
+  if (window.LwAudio) LwAudio.scene('night');
   G.phase = 'wolfAction';
   G.wolfAbilityInfo = null;
   G.myWolfAbilityLocked = false;
@@ -1739,6 +1760,7 @@ socket.on('lw:voteGuardSelected', ({ targetId }) => {
 
 /* 能力使用結果（本人のみ受信） */
 socket.on('lw:abilityResult', (result) => {
+  if (window.LwAudio) LwAudio.sfx('ability');
   if (typeof result.isWolf === 'boolean') {
     const label = result.isWolf ? '🐺 人狼' : '🕊️ 人狼ではない';
     addLog(`🔮 占い結果：${result.targetName} は「${label}」でした`, 'log-fate');
@@ -1788,6 +1810,7 @@ socket.on('lw:itemResult', (result) => {
     if (box) box.innerHTML = `<div class="lwp-shop-result err">❌ ${msg}</div>`;
     return;
   }
+  if (window.LwAudio) LwAudio.sfx(result && result.purchased ? 'coin' : 'item');
   if (typeof result.asset === 'number') G.myAsset = result.asset;
   if (Array.isArray(result.inventory)) G.myInventory = result.inventory;
   renderGameHeader();
@@ -1826,6 +1849,7 @@ socket.on('lw:abilityUsed', ({ playerName }) => {
 
 /* 脱落あり：夜の襲撃結果（全員に公開。誰が襲撃・護衛したかは伏せる） */
 socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => {
+  if (window.LwAudio) LwAudio.sfx(none ? 'neutral' : blocked ? 'guard' : 'attack');
   if (room) { G.players = room.players; renderPlayerList(); renderPhasePlayerList(); }
   if (none) {
     addLog('🌙 昨夜は襲撃がありませんでした', 'log-sys');
@@ -1842,16 +1866,19 @@ socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => 
 
 /* お守りが襲撃の身代わりになった（本人のみ受信） */
 socket.on('lw:charmSaved', () => {
+  if (window.LwAudio) LwAudio.sfx('guard');
   addLog('🍀 お守りが身代わりになり、襲撃から生還しました！', 'log-fate');
 });
 
 /* 警備員：護衛が成功した（本人のみ受信） */
 socket.on('lw:guardSuccess', ({ targetName }) => {
+  if (window.LwAudio) LwAudio.sfx('guard');
   addLog(`💂 護衛成功：${targetName} への襲撃を防ぎました！`, 'log-fate');
 });
 
 /* 自分の資産が何者かに奪われた（暗殺の被害） */
 socket.on('lw:assetStolen', ({ amount, asset }) => {
+  if (window.LwAudio) LwAudio.sfx('steal');
   G.myAsset = asset;
   renderGameHeader();
   renderPlayerList();
@@ -1860,6 +1887,8 @@ socket.on('lw:assetStolen', ({ amount, asset }) => {
 
 /* ===== ③ 会議フェーズ（画面切替・全員参加） ===== */
 socket.on('lw:councilStart', ({ round, duration }) => {
+  if (window.LwAudio) LwAudio.sfx('phase');
+  if (window.LwAudio) LwAudio.scene('day');
   G.phase = 'council';
   hideTimer();
   showPhaseView('ph-council');
@@ -1881,6 +1910,8 @@ socket.on('lw:phaseChatMsg', (msg) => {
 
 /* ===== ④ 投票フェーズ（画面切替・全員参加） ===== */
 socket.on('lw:voteStart', ({ players, duration, round }) => {
+  if (window.LwAudio) LwAudio.sfx('phase');
+  if (window.LwAudio) LwAudio.scene('vote');
   G.phase          = 'voting';
   G.myVoted        = false;
   G.myVoteTargetId = null;
@@ -1927,6 +1958,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
     });
   }
 
+  if (window.LwAudio) LwAudio.sfx(executed ? 'execute' : (blockedByLawyer || blockedByCharm) ? 'guard' : 'neutral');
   if (executed) {
     const penalty = elimination === 'survive' ? '資産が半減しました' : '脱落しました';
     addLog(`⚖️ ${targetName} が最多票で処理対象に → ${penalty}`, 'log-wolf');
@@ -1945,6 +1977,11 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
 
 /* ===== ⑥ ゲーム終了 ===== */
 socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText }) => {
+  if (window.LwAudio) {
+    const myTeam = G.myRoleTeam === 'wolf' ? 'wolf' : 'village';
+    LwAudio.sfx(teamWinner === null || teamWinner === undefined ? 'neutral' : teamWinner === myTeam ? 'win' : 'lose');
+    LwAudio.scene('result');
+  }
   G.phase = 'gameover';
   hideTimer();
   hideLwHostBtns();
@@ -1953,6 +1990,37 @@ socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText }) => {
   if (reasonText) addLog(reasonText, teamWinner === 'wolf' ? 'log-wolf' : 'log-sys');
   showGameOver(results, { teamWinner, reason, reasonText });
 });
+
+/* ===== 🔊 サウンド設定（画面右下のボタン） ===== */
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#lw-sound-ui')) return; // 音量操作そのものでは鳴らさない
+  if (e.target.closest('button') && window.LwAudio) LwAudio.sfx('click');
+});
+
+function toggleSoundPanel() {
+  const panel = $('lw-sound-panel');
+  if (panel) panel.style.display = panel.style.display === 'none' ? '' : 'none';
+}
+function renderSoundUI() {
+  if (!window.LwAudio) return;
+  const s = LwAudio.settings;
+  const btn = $('lw-sound-btn');
+  if (btn) btn.textContent = s.muted ? '🔇' : '🔊';
+  const b = $('lw-vol-bgm'), f = $('lw-vol-sfx'), m = $('lw-mute');
+  if (b) b.value = Math.round(s.bgm * 100);
+  if (f) f.value = Math.round(s.sfx * 100);
+  if (m) m.checked = s.muted;
+}
+function onSoundChange(kind, value) {
+  if (!window.LwAudio) return;
+  if (kind === 'mute') LwAudio.setMuted(value);
+  else {
+    LwAudio.setVolume(kind, value / 100);
+    if (kind === 'sfx') LwAudio.sfx('coin'); // 音量の確認用に1回鳴らす
+  }
+  renderSoundUI();
+}
+renderSoundUI();
 
 /* ===== 初期化 ===== */
 showScreen('s-lobby');
