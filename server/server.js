@@ -1208,10 +1208,13 @@ io.on('connection', socket => {
 
         const pool  = room.rolePool || {};
         const total = Object.values(pool).reduce((s, n) => s + n, 0);
-        if (total > 0 && total !== room.players.length) {
+        if (total === 0) {
+            socket.emit('errorMessage', '役職が選択されていません。役職を選んでからスタートしてください'); return;
+        }
+        if (total !== room.players.length) {
             socket.emit('errorMessage', `役職数(${total})とプレイヤー数(${room.players.length})が一致しません`); return;
         }
-        if (total > 0 && !['wolf', 'alpha', 'pup'].some(id => pool[id] > 0)) {
+        if (!['wolf', 'alpha', 'pup'].some(id => pool[id] > 0)) {
             socket.emit('errorMessage', '人狼系の役職が必要です'); return;
         }
         if (pool.lover > 0 && pool.lover % 2 !== 0) {
