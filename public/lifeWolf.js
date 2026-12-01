@@ -413,7 +413,14 @@ function startGame() {
 /* ===== 画面切替 ===== */
 function showScreen(id) {
   ['s-lobby','s-room','s-game'].forEach(s => $(s).style.display = s === id ? '' : 'none');
-  if (window.LwAudio) LwAudio.scene(id === 's-game' ? 'day' : 'lobby');
+  if (id === 's-game') lwScene('day'); else if (window.LwAudio) LwAudio.scene('lobby');
+}
+
+/* ゲーム中のBGM切替。役職確認・ルール確認が終わって「ゲームスタート」を押すまでは無音にする */
+let lwHoldBgm = false;
+function lwScene(name) {
+  if (!window.LwAudio) return;
+  LwAudio.scene(lwHoldBgm ? null : name);
 }
 
 /* ルール設定画面（s-room）から、ルーム作成／参加画面（s-lobby）へ戻る。
@@ -1378,6 +1385,7 @@ socket.on('lw:gameStarted', ({ room }) => {
   G.phase      = 'roleReveal';
   G.elimination = room.elimination || G.elimination;
 
+  lwHoldBgm = true;   // 役職確認・ルール確認の間はBGMなし（ロビーBGMもここで止まる）
   showScreen('s-game');
   buildBoard();
   renderPieces(G.players);
@@ -1545,6 +1553,8 @@ function fillRulesModal() {
 /* ルール確認モーダルを閉じてゲーム開始 */
 function confirmRules() {
   $('rules-modal').style.display = 'none';
+  lwHoldBgm = false;  // ここからゲーム中のBGMを流す
+  lwScene('day');
   G.phase = 'rolling';
   renderAction();
   addLogSep('ゲーム開始');
@@ -1565,7 +1575,7 @@ socket.on('lw:turnStart', ({ currentTurn, round, player }) => {
   renderPlayerList();
   renderAction();
   addLog(`${player.name} の手番（ラウンド ${round}）`, 'log-sys');
-  if (window.LwAudio) LwAudio.scene('day');
+  lwScene('day');
   if (player.id === G.myId && window.LwAudio) LwAudio.sfx('myTurn');
 });
 
@@ -1663,7 +1673,7 @@ socket.on('lw:squareEvent', ({ playerId, playerName, event: ev, room, myAsset, p
 /* ===== STEP4 能力使用フェーズ（ラウンド全員同時・画面切替） ===== */
 socket.on('lw:abilityPhaseStart', ({ round, duration }) => {
   if (window.LwAudio) LwAudio.sfx('phase');
-  if (window.LwAudio) LwAudio.scene('day');
+  lwScene('day');
   G.phase = 'ability';
   G.abilityInfo = null;
   G.myAbilityLocked = false;
@@ -1705,7 +1715,7 @@ socket.on('lw:abilitySelected', ({ targetId, locked }) => {
 /* ===== 🐺 人狼行動フェーズ（投票フェーズの後・毎ラウンド） ===== */
 socket.on('lw:wolfPhaseStart', ({ round, duration }) => {
   if (window.LwAudio) LwAudio.sfx('night');
-  if (window.LwAudio) LwAudio.scene('night');
+  lwScene('night');
   G.phase = 'wolfAction';
   G.wolfAbilityInfo = null;
   G.myWolfAbilityLocked = false;
@@ -1888,7 +1898,7 @@ socket.on('lw:assetStolen', ({ amount, asset }) => {
 /* ===== ③ 会議フェーズ（画面切替・全員参加） ===== */
 socket.on('lw:councilStart', ({ round, duration }) => {
   if (window.LwAudio) LwAudio.sfx('phase');
-  if (window.LwAudio) LwAudio.scene('day');
+  lwScene('day');
   G.phase = 'council';
   hideTimer();
   showPhaseView('ph-council');
@@ -1911,7 +1921,7 @@ socket.on('lw:phaseChatMsg', (msg) => {
 /* ===== ④ 投票フェーズ（画面切替・全員参加） ===== */
 socket.on('lw:voteStart', ({ players, duration, round }) => {
   if (window.LwAudio) LwAudio.sfx('phase');
-  if (window.LwAudio) LwAudio.scene('vote');
+  lwScene('vote');
   G.phase          = 'voting';
   G.myVoted        = false;
   G.myVoteTargetId = null;
