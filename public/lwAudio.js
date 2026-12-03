@@ -350,7 +350,7 @@
     if (uiEl || !document.body) return;
     const style = document.createElement('style');
     style.textContent = `
-.lw-sound-ui{ position:fixed; right:14px; bottom:14px; z-index:9000; display:flex; flex-direction:column; align-items:flex-end; gap:8px; font-family:inherit; }
+.lw-sound-ui{ position:fixed; right:20px; bottom:14px; z-index:9000; display:flex; flex-direction:column; align-items:flex-end; gap:8px; font-family:inherit; }
 .lw-sound-btn{ width:42px; height:42px; border-radius:50%; background:#14172e; border:1px solid #2a3060; color:#c0d0f0; font-size:19px; cursor:pointer; padding:0; line-height:1; box-shadow:0 2px 10px rgba(0,0,0,.45); }
 .lw-sound-btn:hover{ background:#1e2240; }
 .lw-sound-panel{ background:#0a0d1e; border:1px solid #2a3060; border-radius:12px; padding:12px 14px; min-width:210px; box-shadow:0 4px 18px rgba(0,0,0,.55); }
