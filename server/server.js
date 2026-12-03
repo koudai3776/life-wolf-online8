@@ -357,9 +357,20 @@ function lwParseMaxRounds(v, def) {
 /** フェーズタイマー開始（人狼ONLINEの startTimer と同一仕様：0 = 無制限＝setTimeoutを張らない） */
 function lwStartTimer(room, timerKey, seconds, callback) {
     if (room[timerKey]) { clearTimeout(room[timerKey]); room[timerKey] = null; }
+    room._tm = null;
     if (seconds && seconds > 0) {
         room[timerKey] = setTimeout(() => { room[timerKey] = null; callback(); }, seconds * 1000);
+        // 時間延長（過半数の賛成で+60秒・各フェーズ1回）用の情報
+        room._tm = { key: timerKey, deadline: Date.now() + seconds * 1000, cb: callback, extended: false, votes: new Set() };
     }
+}
+
+const LW_EXTEND_SEC = 60;
+const LW_EXTEND_PHASE_KEY = { ability: '_abilityTimer', council: '_councilTimer', voting: '_voteTimer', wolfAction: '_wolfTimer' };
+/** 延長の投票権がある人（活動中の人間。人狼行動フェーズは人狼陣営のみ） */
+function lwExtendVoters(room) {
+    return room.players.filter(p => !p.cpu && room.isActive(p) &&
+        (room.phase !== 'wolfAction' || (room.roles[p.role] || {}).team === 'wolf'));
 }
 
 /** サイコロ〜移動〜マスイベント処理（人間・CPU 両対応） */
@@ -1598,6 +1609,34 @@ io.on('connection', socket => {
         const room = lwRooms[roomId];
         if (!room || room.phase !== 'ability') return;
         lwQueueAbility(room, roomId, socket.id, targetId);
+    });
+
+    /* 時間延長：過半数が押すと、そのフェーズに限り1回だけ +60秒 */
+    socket.on('lw:extendTime', ({ roomId }) => {
+        const room = lwRooms[roomId];
+        if (!room) return;
+        const key = LW_EXTEND_PHASE_KEY[room.phase];
+        const tm = room._tm;
+        if (!key || !tm || tm.key !== key || !room[key] || tm.extended) return;
+        const voters = lwExtendVoters(room);
+        if (!voters.some(p => p.id === socket.id)) return;
+        tm.votes.add(socket.id);
+        const ids = new Set(voters.map(p => p.id));
+        const count = [...tm.votes].filter(id => ids.has(id)).length;
+        const need = Math.floor(voters.length / 2) + 1;
+        const targets = room.phase === 'wolfAction' ? voters.map(p => p.id) : null;
+        if (count < need) {
+            if (targets) targets.forEach(id => io.to(id).emit('lw:extendProgress', { count, need }));
+            else io.to('lw:' + roomId).emit('lw:extendProgress', { count, need });
+            return;
+        }
+        // 成立：残り時間に +60秒
+        tm.extended = true;
+        clearTimeout(room[key]);
+        const remain = Math.max(0, tm.deadline - Date.now()) + LW_EXTEND_SEC * 1000;
+        tm.deadline = Date.now() + remain;
+        room[key] = setTimeout(() => { room[key] = null; tm.cb(); }, remain);
+        io.to('lw:' + roomId).emit('lw:timeExtended', { seconds: LW_EXTEND_SEC, phase: room.phase }); // 人狼行動フェーズでも全員のタイマーを延ばす
     });
 
     /* ショップタイム：「買い物を終える」。全員（人間・活動中）が押したら能力フェーズを早期終了 */

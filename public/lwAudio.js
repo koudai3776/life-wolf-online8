@@ -164,6 +164,9 @@
     steal()  { tone({ freq: 700, to: 200, type: 'sawtooth', dur: 0.3, vol: 0.25 }); },
     coin()   { tone({ freq: 1318, type: 'square', dur: 0.08, vol: 0.18 }); tone({ freq: 1760, type: 'square', start: 0.08, dur: 0.3, vol: 0.18 }); },
     item()   { tone({ freq: 440, to: 880, type: 'triangle', dur: 0.18, vol: 0.28 }); tone({ freq: 660, to: 1320, type: 'triangle', start: 0.1, dur: 0.2, vol: 0.2 }); },
+    extendVote() { tone({ freq: N.E5, type: 'sine', dur: 0.09, vol: 0.28 }); tone({ freq: N.A5, type: 'sine', start: 0.07, dur: 0.14, vol: 0.24 }); },
+    extend() { [N.G4, N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.07, dur: 0.22, vol: 0.28 }));
+               tone({ freq: N.C5, type: 'sine', start: 0.4, dur: 0.6, vol: 0.18 }); },
     tick()   { tone({ freq: 1000, type: 'square', dur: 0.04, vol: 0.12 }); },
     win()    { [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.13, dur: 0.3, vol: 0.35 }));
                [N.C5, N.E5, N.G5].forEach(f => tone({ freq: f, type: 'triangle', start: 0.6, dur: 1.1, vol: 0.28 })); },

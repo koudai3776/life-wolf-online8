@@ -798,6 +798,9 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .gh-timer { display:flex; align-items:center; gap:8px; flex-shrink:0; }
 #gh-timer-text { font-size:18px; font-weight:800; min-width:42px; text-align:right; font-variant-numeric:tabular-nums; color:#e0e4f8; }
 .gh-timer-bar-wrap { width:90px; height:7px; background:#1a1d35; border-radius:4px; overflow:hidden; }
+.gh-extend-btn { font-size:12px; font-weight:700; padding:4px 10px; border-radius:14px; border:1px solid #6a5acd; background:#1d1a3a; color:#cfc8ff; cursor:pointer; white-space:nowrap; }
+.gh-extend-btn:hover:not(:disabled) { background:#2c2760; }
+.gh-extend-btn.voted { opacity:.75; cursor:default; border-color:#4a8; color:#bfe8cf; }
 .gh-timer-bar-fill { height:100%; border-radius:4px; background:#7744cc; transition:width .3s linear, background .3s; }
 
 .lwp-main { display:flex; flex:1; overflow:hidden; gap:0; }

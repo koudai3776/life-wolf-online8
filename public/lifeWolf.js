@@ -88,21 +88,44 @@ function showPhaseView(phaseClass) {
 function startTimerUI(seconds, color) {
   hideTimer();
   $('gh-timer-box').style.display = '';
-  let remain = seconds;
+  G.timerRemain = seconds; G.timerTotal = seconds; G.timerColor = color || '#7744cc';
   const fill = $('gh-timer-bar-fill');
-  fill.style.background = color || '#7744cc';
+  fill.style.background = G.timerColor;
   fill.style.width = '100%';
-  $('gh-timer-text').textContent = remain + 's';
+  $('gh-timer-text').textContent = G.timerRemain + 's';
+  resetExtendBtn();
   G.timerInterval = setInterval(() => {
-    remain--;
-    if (remain < 0) { hideTimer(); return; }
-    $('gh-timer-text').textContent = remain + 's';
-    fill.style.width = (remain / seconds * 100) + '%';
-    if (remain <= 5) {
+    G.timerRemain--;
+    if (G.timerRemain < 0) { hideTimer(); return; }
+    $('gh-timer-text').textContent = G.timerRemain + 's';
+    fill.style.width = Math.min(100, G.timerRemain / G.timerTotal * 100) + '%';
+    if (G.timerRemain <= 5) {
       fill.style.background = '#ee4444';
-      if (remain > 0 && window.LwAudio) LwAudio.sfx('tick');
+      if (G.timerRemain > 0 && window.LwAudio) LwAudio.sfx('tick');
     }
   }, 1000);
+}
+
+/* ===== 時間延長ボタン（過半数が押すと +60秒・各フェーズ1回） ===== */
+function resetExtendBtn() {
+  const btn = $('gh-extend-btn');
+  if (!btn) return;
+  G.extendVoted = false; G.extendDone = false;
+  const me = G.players.find(p => p.id === G.myId);
+  const canUse = G.phase !== 'rolling' && G.phase !== 'moving' && me && me.alive &&
+    !(G.phase === 'wolfAction' && G.myRoleTeam !== 'wolf');
+  btn.style.display = canUse ? '' : 'none';
+  btn.disabled = false;
+  btn.classList.remove('voted');
+  btn.textContent = '⏱ +60秒';
+}
+function pressExtend() {
+  if (G.extendVoted || G.extendDone) return;
+  G.extendVoted = true;
+  const btn = $('gh-extend-btn');
+  btn.disabled = true; btn.classList.add('voted'); btn.textContent = '⏱ 賛成済み…';
+  if (window.LwAudio) LwAudio.sfx('extendVote');
+  socket.emit('lw:extendTime', { roomId: G.roomId });
 }
 function hideTimer() {
   if (G.timerInterval) { clearInterval(G.timerInterval); G.timerInterval = null; }
@@ -1826,6 +1849,26 @@ socket.on('lw:phaseTransition', ({ next, seconds }) => {
 });
 
 /* ===== STEP4 能力使用フェーズ（ラウンド全員同時・画面切替） ===== */
+socket.on('lw:extendProgress', ({ count, need }) => {
+  const btn = $('gh-extend-btn');
+  if (!btn || G.extendDone) return;
+  if (!G.extendVoted) { btn.textContent = `⏱ +60秒 ${count}/${need}`; }
+  else btn.textContent = `⏱ 賛成済み ${count}/${need}`;
+  if (window.LwAudio && !G.extendVoted) LwAudio.sfx('extendVote'); // 他の人が押した合図
+});
+socket.on('lw:timeExtended', ({ seconds }) => {
+  if (!G.timerInterval) return;
+  G.extendDone = true;
+  G.timerRemain += seconds; G.timerTotal += seconds;
+  $('gh-timer-text').textContent = G.timerRemain + 's';
+  const fill = $('gh-timer-bar-fill');
+  fill.style.width = Math.min(100, G.timerRemain / G.timerTotal * 100) + '%';
+  if (G.timerRemain > 5) fill.style.background = G.timerColor;
+  const btn = $('gh-extend-btn');
+  if (btn) { btn.disabled = true; btn.classList.add('voted'); btn.textContent = '⏱ 延長済み'; }
+  if (window.LwAudio) LwAudio.sfx('extend');
+  addLog(`⏱ 過半数の賛成で時間が${seconds}秒延長されました`);
+});
 socket.on('lw:shopProgress', (pr) => { G.shopProgress = pr; if (G.phase === 'ability' && G.shopOnly) renderAbilityPanel(); });
 
 socket.on('lw:abilityPhaseStart', ({ round, duration, shopOnly }) => {
