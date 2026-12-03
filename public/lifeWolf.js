@@ -688,7 +688,7 @@ function renderAction() {
   if (G.phase === 'rolling') {
     panel.innerHTML = `
       <div class="dice-area">
-        <div class="dice-hint">クリックしてサイコロを振る</div>
+        <div class="dice-hint">クリック または Enterキーでサイコロを振る</div>
         <div class="dice" id="dice-el" onclick="rollDice()">🎲</div>
       </div>
       <button class="lw-action-btn primary" onclick="rollDice()">🎲 サイコロを振る！</button>`;
@@ -1291,6 +1291,24 @@ function showGameOver(results, info = {}) {
   $('gameover-list').innerHTML = bannerHtml + rowsHtml;
   $('gameover-modal').style.display = '';
 }
+
+/* Enterキーでもサイコロを振れる（自分の手番のときだけ。入力欄・ボタン操作中・モーダル表示中は反応しない） */
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const t = e.target;
+  if (t && (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName) || t.isContentEditable)) return;
+  if (G.phase !== 'rolling' || G.rolling) return;
+  const game = $('s-game');
+  if (!game || game.style.display === 'none') return;
+  // 役職確認・ルール確認・ゲーム終了のモーダル、フェーズ切替の演出が出ている間は振らない
+  const blocked = ['role-modal', 'rules-modal', 'gameover-modal', 'lw-transition'].some(id => {
+    const el = document.getElementById(id);
+    return el && getComputedStyle(el).display !== 'none';
+  });
+  if (blocked) return;
+  e.preventDefault();
+  rollDice();
+});
 
 /* ===== サイコロを振る ===== */
 function rollDice() {
