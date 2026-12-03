@@ -1317,23 +1317,67 @@ function rollDice() {
   if (!cur || cur.id !== G.myId) return;
   if (G.phase !== 'rolling') return;
   G.rolling = true;
+  // 演出（画面中央に転がるサイコロ）はサーバーから出目が届いた時に、全員の画面で同じように再生する
+  socket.emit('lw:rollDice', { roomId: G.roomId });
+}
 
-  // ダイスアニメーション
-  const diceEl = $('dice-el');
-  if (diceEl) diceEl.classList.add('rolling');
+/* ===== サイコロの演出：面に目が描かれた立体のサイコロが、画面の中央へ転がってくる ===== */
+const LW_DICE_PIPS = { 1:[5], 2:[1,9], 3:[1,5,9], 4:[1,3,7,9], 5:[1,3,5,7,9], 6:[1,3,4,6,7,9] };
+// その目を正面に向けるためのサイコロの回転角（x, y）
+const LW_DICE_FACE_ROT = { 1:[0,0], 6:[0,180], 3:[0,-90], 4:[0,90], 2:[-90,0], 5:[90,0] };
+const lwSleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-  // サイコロアニメーション（見た目だけ）
-  let count = 0;
-  const interval = setInterval(() => {
-    if (diceEl) diceEl.textContent = DICE_FACES[Math.floor(Math.random() * 6)];
-    count++;
-    if (count >= 8) {
-      clearInterval(interval);
-      if (diceEl) diceEl.classList.remove('rolling');
-      // サーバーに実際のロールを依頼
-      socket.emit('lw:rollDice', { roomId: G.roomId });
-    }
-  }, 80);
+async function lwShowDice(dice, fromRect) {
+  const old = document.getElementById('lw-dice-overlay');
+  if (old) old.remove();
+  const ov = document.createElement('div');
+  ov.id = 'lw-dice-overlay'; ov.className = 'lw-dice-overlay';
+  let faces = '';
+  for (let n = 1; n <= 6; n++) {
+    const cells = Array.from({ length: 9 }, (_, i) => (LW_DICE_PIPS[n].includes(i + 1) ? '<i></i>' : '<span></span>')).join('');
+    faces += `<div class="lw-dice-face f${n}">${cells}</div>`;
+  }
+  ov.innerHTML = `<div class="lw-dice-fly"><div class="lw-dice-shadow"></div>
+    <div class="lw-dice-tilt"><div class="lw-dice-cube">${faces}</div></div></div>`;
+  document.body.appendChild(ov);
+
+  const fly  = ov.querySelector('.lw-dice-fly');
+  const cube = ov.querySelector('.lw-dice-cube');
+
+  // 飛び出す位置：自分の手番ならパネルのサイコロの位置から、他の人の手番なら画面の上から
+  let dx = 0, dy = -window.innerHeight * 0.6;
+  if (fromRect) {
+    dx = fromRect.left + fromRect.width / 2 - window.innerWidth / 2;
+    dy = fromRect.top + fromRect.height / 2 - window.innerHeight / 2;
+  }
+
+  const FLY_MS = 1300, HOLD_MS = 900, OUT_MS = 300;
+  const [rx, ry] = LW_DICE_FACE_ROT[dice] || [0, 0];
+  const spinX = 720 + Math.floor(Math.random() * 3) * 90, spinY = 900 + Math.floor(Math.random() * 3) * 90;
+
+  ov.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: 'forwards' });
+  fly.animate([
+    { transform: `translate(${dx}px,${dy}px) scale(.35)`, opacity: 0, offset: 0,    easing: 'ease-in' },
+    { transform: `translate(${dx * .6}px,${dy * .6}px) scale(.55)`, opacity: 1, offset: .08, easing: 'cubic-bezier(.5,0,.9,.6)' },
+    { transform: 'translate(0,0) scale(1)',        opacity: 1, offset: .42, easing: 'ease-out' },   // 1回目に着地
+    { transform: 'translate(0,-62px) scale(1.04)', opacity: 1, offset: .58, easing: 'ease-in' },    // 大きく弾む
+    { transform: 'translate(0,0) scale(1)',        opacity: 1, offset: .72, easing: 'ease-out' },
+    { transform: 'translate(0,-18px) scale(1.01)', opacity: 1, offset: .83, easing: 'ease-in' },    // 小さく弾む
+    { transform: 'translate(0,0) scale(1)',        opacity: 1, offset: .92 },
+    { transform: 'translate(0,0) scale(1)',        opacity: 1, offset: 1 },
+  ], { duration: FLY_MS, fill: 'forwards' });
+  cube.animate([
+    { transform: `rotateX(${rx + spinX}deg) rotateY(${ry + spinY}deg) rotateZ(200deg)` },
+    { transform: `rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(0deg)` },
+  ], { duration: FLY_MS, easing: 'cubic-bezier(.2,.6,.3,1)', fill: 'forwards' });
+
+  // 効果音：転がる音は出だしに、2回目の弾みに小さなコツッ
+  if (window.LwAudio) { LwAudio.sfx('dice'); setTimeout(() => LwAudio.sfx('click'), FLY_MS * 0.72); }
+
+  await lwSleep(FLY_MS + HOLD_MS);
+  const out = ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: OUT_MS, fill: 'forwards' });
+  await lwSleep(OUT_MS);
+  ov.remove();
 }
 
 /* ===== Socket.IO イベント ===== */
@@ -1618,7 +1662,6 @@ socket.on('lw:turnStart', ({ currentTurn, round, player }) => {
 
 /* サイコロ結果 */
 socket.on('lw:diceResult', async ({ playerId, dice, moveResult }) => {
-  if (window.LwAudio) LwAudio.sfx('dice');
   const myToken = G.turnToken; // この時点の手番を記録しておく
   const p = G.players.find(q => q.id === playerId);
   addLog(`🎲 ${p?.name || '?'} → ${dice} の目`, 'log-sys');
@@ -1630,8 +1673,14 @@ socket.on('lw:diceResult', async ({ playerId, dice, moveResult }) => {
   // バックグラウンドタブ等でこの処理が遅延している間に次の手番が始まっていたら、
   // 以降の画面更新（'moving'/'waiting'表示）は行わない（新しい状態を上書きしてしまうため）
   if (G.turnToken !== myToken) return;
+  const srcEl = document.getElementById('dice-el');   // 自分の手番なら、パネルのサイコロの位置から飛び出させる
+  const fromRect = (srcEl && srcEl.offsetParent !== null) ? srcEl.getBoundingClientRect() : null;
   G.phase = 'moving';
   renderAction();
+
+  // 画面の中央に、立体のサイコロが転がる演出（全員の画面で同じ出目を見せる）
+  await lwShowDice(dice, fromRect);
+  if (G.turnToken !== myToken) return;
 
   // コマを1マスずつ動かすアニメーション
   if (moveResult) {
