@@ -1196,6 +1196,7 @@ function renderVotePanel() {
     return;
   }
   const votedPlayer = G.myVoted && G.myVoteTargetId ? G.players.find(p => p.id === G.myVoteTargetId) : null;
+  const skipped     = G.myVoted && !G.myVoteTargetId;   // スキップを選んだ状態
   const voteStatus  = votedPlayer ? `<b>${votedPlayer.name}</b>` : (G.myVoted ? '<b>スキップ</b>' : '（未投票）');
 
   const cast   = G.voteProgress ? G.voteProgress.voted : 0;
@@ -1224,7 +1225,7 @@ function renderVotePanel() {
       <span style="color:#a0b0c0;font-size:13px;margin-left:8px">あと${remain}人</span>
     </div>
     <div class="ap-info" style="margin-top:10px">左のプレイヤー一覧から投票してください</div>
-    <button class="lw-action-btn" style="margin-top:10px" onclick="castVote(null)">⏭ 投票をスキップ</button>
+    <button class="lw-action-btn${skipped ? ' voted-skip' : ''}" style="margin-top:10px" onclick="castVote(null)">${skipped ? '✅ スキップ済' : '⏭ 投票をスキップ'}</button>
     ${guardHtml}`;
 }
 

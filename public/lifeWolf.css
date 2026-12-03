@@ -369,6 +369,8 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .lw-action-btn.primary{background:linear-gradient(135deg,#5533bb,#8844ee);color:#fff}
 .lw-action-btn.primary:hover{opacity:.9}
 .lw-action-btn:disabled{opacity:.35;cursor:not-allowed}
+/* 投票をスキップした状態（プレイヤー横の「投票済」と同じ配色） */
+.lw-action-btn.voted-skip{background:#3a2a0a;border-color:#dd9933;color:#ffcc66;border:1px solid #dd9933}
 
 /* 移動中インジケーター */
 .moving-indicator{text-align:center;color:#8877ee;font-size:13px;padding:20px 0;animation:pulse .8s ease-in-out infinite}
