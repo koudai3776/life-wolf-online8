@@ -500,6 +500,7 @@ function lwCountdown(room, roomId, next, fn) {
     }, LW_TRANSITION_SEC * 1000);
 }
 
+const LW_SHOP_TIME_SEC = 20; // ショップタイム（能力使用者なし）の長さ
 function lwRoundAbilityPhase(room, roomId) {
     lwCountdown(room, roomId, 'ability', () => lwRoundAbilityPhaseImpl(room, roomId));
 }
@@ -520,13 +521,19 @@ function lwRoundAbilityPhaseImpl(room, roomId) {
     room._abilityLocked = new Set();                      // 一度選択したら変更不可な役職が確定済みかどうか
     room._abilityQueue  = {};                              // actorId -> targetId（タイムアップ or ホスト操作でまとめて実行）
 
-    const abilityDuration = room.lwTimeConfig ? room.lwTimeConfig.ability : 60;
-    io.to('lw:' + roomId).emit('lw:abilityPhaseStart', { round: room.round, duration: abilityDuration });
+    let abilityDuration = room.lwTimeConfig ? room.lwTimeConfig.ability : 60;
+    // 能力を使える人がいない場合は「ショップタイム」として買い物のためにフェーズを残す（最大20秒・全員が「買い物を終える」で早期終了）
+    const shopOnly = actors.length === 0;
+    room._shopOnly = shopOnly;
+    room._shopDone = new Set();
+    if (shopOnly) {
+        const hasHuman = room.players.some(p => !p.cpu && room.isActive(p));
+        abilityDuration = hasHuman ? Math.min(abilityDuration, LW_SHOP_TIME_SEC) : 4;
+    }
+    io.to('lw:' + roomId).emit('lw:abilityPhaseStart', { round: room.round, duration: abilityDuration, shopOnly });
 
     // クールダウンを1ターン分減らす（全員一律。人狼・警備員・弁護士など、このフェーズの対象外の役職のCTもここで減る）
     room.players.forEach(p => { if (p.abilityCooldown > 0) p.abilityCooldown--; });
-
-    if (actors.length === 0) { lwAfterRoundAbility(room, roomId); return; }
 
     actors.forEach(p => {
         const def           = room.roles[p.role];
@@ -575,6 +582,8 @@ function lwForceAbilityPhase(room, roomId) {
     if (room._abilityTimer) { clearTimeout(room._abilityTimer); room._abilityTimer = null; }
     room._abilityActors = null;
     room._abilityLocked = null;
+    room._shopOnly = false;
+    room._shopDone = null;
     lwResolveAllAbilities(room, roomId);
 }
 
@@ -1589,6 +1598,19 @@ io.on('connection', socket => {
         const room = lwRooms[roomId];
         if (!room || room.phase !== 'ability') return;
         lwQueueAbility(room, roomId, socket.id, targetId);
+    });
+
+    /* ショップタイム：「買い物を終える」。全員（人間・活動中）が押したら能力フェーズを早期終了 */
+    socket.on('lw:shopDone', ({ roomId }) => {
+        const room = lwRooms[roomId];
+        if (!room || room.phase !== 'ability' || !room._shopOnly || !room._shopDone) return;
+        const me = room.players.find(p => p.id === socket.id);
+        if (!me || me.cpu || !room.isActive(me)) return;
+        room._shopDone.add(socket.id);
+        const humans = room.players.filter(p => !p.cpu && room.isActive(p));
+        const done = humans.filter(p => room._shopDone.has(p.id)).length;
+        io.to('lw:' + roomId).emit('lw:shopProgress', { done, total: humans.length });
+        if (done >= humans.length) lwForceAbilityPhase(room, roomId);
     });
 
     /* ショップ：アイテム購入（能力フェーズ中のみ。持ち物バッグに追加されるだけで効果はまだ発動しない。誰が何を買ったかは非公開） */

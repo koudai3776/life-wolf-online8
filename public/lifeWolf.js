@@ -841,6 +841,19 @@ function ackEvent() {
 function renderAbilityPanel() {
   const panel = $('lwp-action');
   const info  = G.abilityInfo;
+  // ショップタイム（能力を使える人がいない）：買い物専用
+  if (G.shopOnly) {
+    const done = G.shopDone;
+    const prog = G.shopProgress ? `（${G.shopProgress.done}/${G.shopProgress.total}人 完了）` : '';
+    panel.innerHTML = `<div class="ap-title lwp-title-ability">🛒 ショップタイム</div>
+      <div class="ap-info">今回は能力を使えるプレイヤーがいないため、買い物の時間です。<br>上の「🛒 ショップ」「🎒 持ち物」から購入できます。</div>
+      ${done
+        ? `<div class="ap-status">✅ 買い物を終えました。他のプレイヤーを待っています…${prog}</div>`
+        : `<button class="lw-action-btn" id="btn-shop-done" style="margin-top:8px">✅ 買い物を終える ${prog}</button>`}`;
+    const b = $('btn-shop-done');
+    if (b) b.onclick = () => { G.shopDone = true; socket.emit('lw:shopDone', { roomId: G.roomId }); renderAbilityPanel(); };
+    return;
+  }
   if (!info) {
     panel.innerHTML = `<div class="ap-title lwp-title-ability">🧠 能力使用フェーズ</div>
       <div class="ap-info">他のプレイヤーが能力を使用中…</div>`;
@@ -1822,11 +1835,14 @@ socket.on('lw:phaseTransition', ({ next, seconds }) => {
 });
 
 /* ===== STEP4 能力使用フェーズ（ラウンド全員同時・画面切替） ===== */
-socket.on('lw:abilityPhaseStart', ({ round, duration }) => {
+socket.on('lw:shopProgress', (pr) => { G.shopProgress = pr; if (G.phase === 'ability' && G.shopOnly) renderAbilityPanel(); });
+
+socket.on('lw:abilityPhaseStart', ({ round, duration, shopOnly }) => {
   if (window.LwAudio) LwAudio.sfx('phase');
   lwScene('day', 'ability');
   G.phase = 'ability';
   G.abilityInfo = null;
+  G.shopOnly = !!shopOnly; G.shopDone = false; G.shopProgress = null;
   G.myAbilityLocked = false;
   G.myAbilityTargetId = null;
   hideTimer();
@@ -1839,7 +1855,7 @@ socket.on('lw:abilityPhaseStart', ({ round, duration }) => {
   if (G_shopCategory) renderShopModal();
   renderLwHostBtns();
   updatePhaseChatAccess();
-  addLogSep(`🧠 能力使用フェーズ（ラウンド${round}）`);
+  addLogSep(shopOnly ? `🛒 ショップタイム（ラウンド${round}）` : `🧠 能力使用フェーズ（ラウンド${round}）`);
   addPhaseChatSep(`ラウンド${round} 能力使用フェーズ`);
   if (duration) startTimerUI(duration, '#9966dd');
 });
