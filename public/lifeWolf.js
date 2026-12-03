@@ -564,23 +564,18 @@ const phaseLabels = {
 /* 能力の種類ごとの表示設定（人狼ONLINEの夜フェーズ表示に準拠） */
 /* 脱落設定ごとのルール説明文（ロビーで確定した設定に応じて出し分け） */
 const LW_RULES_TEXT = {
-  elim: '人狼陣営が全滅で村人陣営、人狼陣営が村人陣営以上の人数になれば人狼陣営の勝利\n処刑に加えて、人狼陣営が毎ラウンド1人を襲撃して脱落させます。ラウンド数の制限はなく、決着がつくまで続きます',
-  survive: '処刑されても資産が半減して続行します\n規定ラウンド終了時に、陣営メンバーの平均資産が多い方が勝利',
+  elim: '処刑されるか、人狼陣営に襲撃されると脱落します。\n人狼陣営が全滅すれば村人陣営の勝利、人狼陣営が村人陣営以上の人数になれば人狼陣営の勝利です。ラウンド数の制限はなく、決着がつくまで続きます。',
+  survive: '処刑されても脱落せず、資産が半分になって続行します。\n規定ラウンド終了時に、陣営メンバーの平均資産が多い方が勝利します。',
 };
 
-function lwBattleLabel() { return '🐺 陣営戦'; }
 function lwElimLabel()   { return G.elimination === 'survive' ? '🟡 脱落なし' : '🔴 脱落あり'; }
 
 /* ヘッダー右上のルールバッジ（常時表示・ホバーでルール説明） */
 function renderLwRulesBadges() {
-  const battleChip = $('gh-battle-chip');
-  const elimChip    = $('gh-elim-chip');
-  if (!battleChip || !elimChip) return;
-  battleChip.textContent = lwBattleLabel();
-  elimChip.textContent   = lwElimLabel();
-  const ruleText = LW_RULES_TEXT[G.elimination] || '';
-  battleChip.title = ruleText;
-  elimChip.title    = ruleText;
+  const elimChip = $('gh-elim-chip');
+  if (!elimChip) return;
+  elimChip.textContent = lwElimLabel();
+  elimChip.title       = LW_RULES_TEXT[G.elimination] || '';
 }
 
 const LW_ABILITY_UI = {
@@ -1649,12 +1644,8 @@ socket.on('lw:allRoleConfirmed', () => {
 
 /* ルール確認モーダルの中身を今回の対戦形式・脱落設定に合わせて埋める */
 function fillRulesModal() {
-  $('rules-battle-title').textContent = `対戦形式：${lwBattleLabel()}`;
-  $('rules-elim-title').textContent   = `脱落設定：${lwElimLabel()}`;
-  $('rules-battle-desc').textContent  = LW_RULES_TEXT[G.elimination] || '';
-  $('rules-elim-desc').textContent    = G.elimination === 'survive'
-    ? '処刑されても脱落せず、資産が半分になって続行します。'
-    : '処刑されるか、人狼陣営に襲撃されると脱落します。';
+  $('rules-elim-title').textContent = `脱落設定：${lwElimLabel()}`;
+  $('rules-elim-desc').textContent  = LW_RULES_TEXT[G.elimination] || '';
 }
 
 /* ルール確認モーダルを閉じてゲーム開始 */
