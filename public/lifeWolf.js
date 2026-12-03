@@ -846,7 +846,7 @@ function renderAbilityPanel() {
     const done = G.shopDone;
     const prog = G.shopProgress ? `（${G.shopProgress.done}/${G.shopProgress.total}人 完了）` : '';
     panel.innerHTML = `<div class="ap-title lwp-title-ability">🛒 ショップタイム</div>
-      <div class="ap-info">今回は能力を使えるプレイヤーがいないため、買い物の時間です。<br>上の「🛒 ショップ」「🎒 持ち物」から購入できます。</div>
+      <div class="ap-info">今回は能力を使えるプレイヤーがいないため、買い物の時間です。<br>右上の「闇市場」「アイテム」から購入できます。</div>
       ${done
         ? `<div class="ap-status">✅ 買い物を終えました。他のプレイヤーを待っています…${prog}</div>`
         : `<button class="lw-action-btn" id="btn-shop-done" style="margin-top:8px">✅ 買い物を終える ${prog}</button>`}`;
