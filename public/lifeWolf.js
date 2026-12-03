@@ -366,23 +366,34 @@ function changeRole(role, delta) {
   const max = 8;
   G.rolePool[role] = Math.max(0, Math.min(max, (G.rolePool[role] || 0) + delta));
   if (role === 'werewolf' && G.rolePool[role] < 1) G.rolePool[role] = 1; // 人狼は最低1
+  G.rolesCustom = true;   // 手動で変えたら、人数が変わっても自動では上書きしない
   renderRoleCounters();
 }
 
-function setRoleDefault() {
-  const n = G.players.length;
-  const empty = { werewolf:1, seer:0, detective:0, lawyer:0, guard:0, priest:0, scammer:0, gambler:0, spy:0, villager:0 };
-  if      (n <= 3) G.rolePool = { ...empty };
-  else if (n === 4) G.rolePool = { ...empty, seer:1 };
-  else if (n === 5) G.rolePool = { ...empty, seer:1, detective:1 };
-  else if (n === 6) G.rolePool = { ...empty, werewolf:2, seer:1, detective:1 };
-  else if (n === 7) G.rolePool = { ...empty, werewolf:2, seer:1, detective:1, guard:1 };
-  else              G.rolePool = { ...empty, werewolf:2, seer:1, detective:1, guard:1, lawyer:1 };
+/* 人数に合わせた役職のデフォルト構成（市民は必ず入り、合計は必ず人数ぴったり）
+ *   3人: 人狼1 / 4人: +占い師 / 5人: +探偵 / 6人: 人狼2 / 7人: +警備員 / 8人: +弁護士。残りは市民 */
+function defaultRolePool(n) {
+  const pool = { werewolf:1, seer:0, detective:0, lawyer:0, guard:0, priest:0, scammer:0, gambler:0, spy:0, villager:0 };
+  if (n >= 4) pool.seer = 1;
+  if (n >= 5) pool.detective = 1;
+  if (n >= 6) pool.werewolf = 2;
+  if (n >= 7) pool.guard = 1;
+  if (n >= 8) pool.lawyer = 1;
+  const specials = Object.keys(pool).filter(r => r !== 'villager').reduce((a, r) => a + pool[r], 0);
+  pool.villager = Math.max(0, n - specials);
+  return pool;
+}
+
+/** n人用のデフォルトを入れる。手動で調整した後（G.rolesCustom）は人数が変わっても上書きしない */
+function setRoleDefault(n) {
+  G.rolesCustom = false;
+  G.rolePool = defaultRolePool(typeof n === 'number' ? n : G.players.length);
   renderRoleCounters();
 }
 
 function clearRoles() {
   G.rolePool = { werewolf:1, seer:0, detective:0, lawyer:0, guard:0, priest:0, scammer:0, gambler:0, spy:0, villager:0 };
+  G.rolesCustom = true;
   renderRoleCounters();
 }
 
@@ -435,6 +446,8 @@ function backToRoomSetup() {
 
 /* ===== ルームプレイヤーリスト描画 ===== */
 function renderRoomPlayers(players) {
+  // 人数が変わったら、手動調整前ならデフォルト構成を人数に合わせて入れ直す（ホストのみ）
+  if (G.isHost && !G.rolesCustom) { G.rolePool = defaultRolePool(players.length); renderRoleCounters(); }
   $('room-players').innerHTML = players.map(p => `
     <div class="rs-player-row">
       <div class="rs-player-avatar" style="background:${p.color}">
