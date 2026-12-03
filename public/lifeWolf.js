@@ -1339,9 +1339,12 @@ async function lwShowDice(dice, fromRect) {
   }
   ov.innerHTML = `<div class="lw-dice-fly"><div class="lw-dice-shadow"></div>
     <div class="lw-dice-tilt"><div class="lw-dice-cube">${faces}</div></div></div>`;
+  ov.insertAdjacentHTML('beforeend', `<div class="lw-dice-label" style="opacity:0">出目 <b>${dice}</b></div>`);
   document.body.appendChild(ov);
 
   const fly  = ov.querySelector('.lw-dice-fly');
+  const tilt = ov.querySelector('.lw-dice-tilt');
+  const label = ov.querySelector('.lw-dice-label');
   const cube = ov.querySelector('.lw-dice-cube');
 
   // 飛び出す位置：自分の手番ならパネルのサイコロの位置から、他の人の手番なら画面の上から
@@ -1370,6 +1373,16 @@ async function lwShowDice(dice, fromRect) {
     { transform: `rotateX(${rx + spinX}deg) rotateY(${ry + spinY}deg) rotateZ(200deg)` },
     { transform: `rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(0deg)` },
   ], { duration: FLY_MS, easing: 'cubic-bezier(.2,.6,.3,1)', fill: 'forwards' });
+
+  // 止まる直前に斜めの角度をまっすぐに戻し、出た目の面だけが見えるようにする（上や横の面の数字と読み違えないため）
+  tilt.animate([
+    { transform: 'rotateX(-22deg) rotateY(-28deg)' },
+    { transform: 'rotateX(0deg) rotateY(0deg)' },
+  ], { duration: 380, delay: FLY_MS - 300, easing: 'ease-out', fill: 'forwards' });
+  label.animate([
+    { opacity: 0, transform: 'translate(-50%,10px)' },
+    { opacity: 1, transform: 'translate(-50%,0)' },
+  ], { duration: 300, delay: FLY_MS - 120, easing: 'ease-out', fill: 'forwards' });
 
   // 効果音：転がる音は出だしに、2回目の弾みに小さなコツッ
   if (window.LwAudio) { LwAudio.sfx('dice'); setTimeout(() => LwAudio.sfx('click'), FLY_MS * 0.72); }

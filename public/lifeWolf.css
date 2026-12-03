@@ -948,3 +948,9 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .lw-dice-face.f4{ transform:rotateY(-90deg) translateZ(55px); }
 .lw-dice-face.f2{ transform:rotateX(90deg)  translateZ(55px); }
 .lw-dice-face.f5{ transform:rotateX(-90deg) translateZ(55px); }
+.lw-dice-label{
+  position:absolute; left:50%; top:calc(50% + 105px); transform:translate(-50%,0);
+  padding:8px 26px; border-radius:30px; background:rgba(20,23,46,.92); border:1px solid #7744cc;
+  color:#ddb0ff; font-size:22px; font-weight:800; letter-spacing:2px; box-shadow:0 4px 18px rgba(0,0,0,.5);
+}
+.lw-dice-label b{ color:#ffd23f; font-size:30px; margin-left:4px; }
