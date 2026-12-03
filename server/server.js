@@ -1427,7 +1427,7 @@ io.on('connection', socket => {
         if (room.players.length >= 8) { socket.emit('lw:error', { message: '満員です（最大8人）' }); return; }
         const cpuCount = room.players.filter(p => p.cpu).length;
         const cpuNames = ['CPU1', 'CPU2', 'CPU3', 'CPU4', 'CPU5', 'CPU6', 'CPU7'];
-        room.addPlayer('cpu_' + Date.now(), cpuNames[cpuCount] || `CPU${cpuCount + 1}`, true);
+        room.addPlayer('cpu_' + uuidv4(), cpuNames[cpuCount] || `CPU${cpuCount + 1}`, true);
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
     socket.on('lw:removeCpu', ({ roomId }) => {
