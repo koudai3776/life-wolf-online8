@@ -363,6 +363,7 @@ function lwStartTimer(room, timerKey, seconds, callback) {
 }
 
 /** サイコロ〜移動〜マスイベント処理（人間・CPU 両対応） */
+const LW_DICE_ANIM_MS = 2500;   // クライアントのサイコロ演出の長さ(lifeWolf.js の FLY+HOLD+OUT)に合わせる
 function lwProcessTurn(room, roomId, playerId) {
     const cur = room.players.find(p => p.id === playerId);
     // 非活動プレイヤー（脱落・資産0でリタイア）に手番が回ってきた場合はゲームが停止しないよう
@@ -375,7 +376,8 @@ function lwProcessTurn(room, roomId, playerId) {
     const move  = room.movePlayer(playerId, dice);
     io.to('lw:' + roomId).emit('lw:diceResult', { playerId, dice, moveResult: move });
 
-    const animMs = dice * 220 + 600;
+    // サイコロの演出(約2.5秒) → コマの移動(1マス220ms) → 止まってから少し間をおいてマスイベント
+    const animMs = LW_DICE_ANIM_MS + dice * 220 + 600;
     setTimeout(() => {
         if (!move) { lwAdvanceTurn(room, roomId); return; }
 

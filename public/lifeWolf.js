@@ -1660,8 +1660,14 @@ socket.on('lw:turnStart', ({ currentTurn, round, player }) => {
   if (player.id === G.myId && window.LwAudio) LwAudio.sfx('myTurn');
 });
 
-/* サイコロ結果 */
-socket.on('lw:diceResult', async ({ playerId, dice, moveResult }) => {
+/* サイコロ結果
+ * 「サイコロの演出 → コマの移動 → 止まったマスのイベント」の順に必ず進める。
+ * マスイベント(lw:squareEvent)は、この処理(演出と移動)が終わるまで待ってから表示する。 */
+let lwDicePromise = Promise.resolve();
+socket.on('lw:diceResult', (d) => {
+  lwDicePromise = lwHandleDiceResult(d).catch(err => console.error(err));
+});
+async function lwHandleDiceResult({ playerId, dice, moveResult }) {
   const myToken = G.turnToken; // この時点の手番を記録しておく
   const p = G.players.find(q => q.id === playerId);
   addLog(`🎲 ${p?.name || '?'} → ${dice} の目`, 'log-sys');
@@ -1703,7 +1709,7 @@ socket.on('lw:diceResult', async ({ playerId, dice, moveResult }) => {
   if (G.turnToken !== myToken) return; // アニメーション中に次の手番が始まっていないか再確認
   G.phase = 'waiting';
   renderAction();
-});
+}
 
 /* ラウンド終了（全員の移動が完了） */
 socket.on('lw:roundEnd', ({ round }) => {
@@ -1711,7 +1717,11 @@ socket.on('lw:roundEnd', ({ round }) => {
 });
 
 /* マスイベント発生 */
-socket.on('lw:squareEvent', ({ playerId, playerName, event: ev, room, myAsset, playerAssets }) => {
+socket.on('lw:squareEvent', (d) => {
+  // サイコロの演出とコマの移動が終わってから、止まったマスのイベントを処理する
+  lwDicePromise = lwDicePromise.then(() => lwHandleSquareEvent(d)).catch(err => console.error(err));
+});
+function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, playerAssets }) {
   // プレイヤー状態を更新
   G.players = room.players;
   G.phase = 'event';
@@ -1754,7 +1764,7 @@ socket.on('lw:squareEvent', ({ playerId, playerName, event: ev, room, myAsset, p
   } else {
     addLog(`${ev.icon} ${playerName}：${ev.name}  ${showAmount ? amtText : dirText}`, logCls);
   }
-});
+}
 
 /* ===== フェーズ切替の演出：画面の中央に「◯◯フェーズに移動します」＋ 3・2・1 ===== */
 const LW_TRANSITION_LABELS = {
