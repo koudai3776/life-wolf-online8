@@ -180,7 +180,7 @@
   }
 
   /* ---------- BGM ---------- */
-  const SCENES = ['lobby', 'day', 'vote', 'night', 'result'];
+  const SCENES = ['lobby', 'day', 'vote', 'night', 'result', 'werewolf'];
   const tracks = {};          // scene -> { el, missing }
   let currentScene = null;    // 流したい場面
   let unlocked = false;       // 最初の操作が済んだか

@@ -90,8 +90,12 @@ function stopCountdown(){
 function showScreen(id){
   document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
   $(id).classList.add("active");
-  // BGM: ログイン／ロビーの間だけ流し、ゲームが始まったら止める
-  if (window.LwAudio) LwAudio.scene((id === "s-login" || id === "s-lobby") ? "lobby" : null);
+  // BGM: ログイン／ロビーはロビー曲、ゲーム開始後はゲーム曲（頭から）、終了画面では止める
+  if (window.LwAudio) {
+    if (id === "s-login" || id === "s-lobby") LwAudio.scene("lobby");
+    else if (id === "s-game") { if (LwAudio.sceneName !== "werewolf") LwAudio.scene("werewolf", true); }
+    else LwAudio.scene(null);
+  }
 }
 function showErr(id,msg){const e=$(id);if(e){e.textContent=msg;setTimeout(()=>e.textContent="",4000);}}
 
