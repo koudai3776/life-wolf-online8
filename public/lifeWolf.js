@@ -1964,6 +1964,7 @@ const LW_TRANSITION_LABELS = {
 };
 let lwTransTimer = null;
 socket.on('lw:phaseTransition', ({ next, seconds }) => {
+  lwStopHowls();
   lwHideResultModal();
   closeShopModal && closeShopModal();
   let ov = document.getElementById('lw-transition');
@@ -2065,9 +2066,23 @@ socket.on('lw:abilitySelected', ({ targetId, locked }) => {
 });
 
 /* ===== 🐺 人狼行動フェーズ（投票フェーズの後・毎ラウンド） ===== */
+/* 人狼行動フェーズ中、ときどき遠くで狼が遠吠えする（12〜22秒おき・左右の位置や高さはランダム） */
+let lwHowlTimer = null;
+function lwStartHowls() {
+  lwStopHowls();
+  const next = (ms) => { lwHowlTimer = setTimeout(() => {
+    if (G.phase !== 'wolfAction') { lwHowlTimer = null; return; }
+    if (window.LwAudio) LwAudio.sfx('howl');
+    next(12000 + Math.random() * 10000);
+  }, ms); };
+  next(1800);
+}
+function lwStopHowls() { if (lwHowlTimer) { clearTimeout(lwHowlTimer); lwHowlTimer = null; } }
+
 socket.on('lw:wolfPhaseStart', ({ round, duration }) => {
   if (window.LwAudio) LwAudio.sfx('night');
   lwScene('night', 'wolf');
+  lwStartHowls();
   G.phase = 'wolfAction';
   G.wolfAbilityInfo = null;
   G.myWolfAbilityLocked = false;
@@ -2415,6 +2430,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
 
 /* ===== ⑥ ゲーム終了 ===== */
 socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText }) => {
+  lwStopHowls();
   lwHideResultModal();
   if (window.LwAudio) {
     const myTeam = G.myRoleTeam === 'wolf' ? 'wolf' : 'village';

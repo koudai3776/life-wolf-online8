@@ -124,6 +124,65 @@
     src.start(t0, Math.random() * 0.5, dur + 0.05);
   }
 
+  /** 狼の遠吠え（合成）。音程を 低→高→伸ばし→下降 と動かし、ビブラート・息のノイズ・こだまを付ける */
+  function howl(opts) {
+    if (!ready()) return;
+    const { vol = 0.35, pitch = 1, pan = 0 } = opts || {};
+    const v = vol * sfxGain();
+    if (v <= 0) return;
+    const t0 = ctx.currentTime + 0.02;
+    const base = 330 * pitch, peak = 560 * pitch, end = 360 * pitch;
+    const dur = 2.6;
+
+    // 出口：左右の位置 → こだま（フィードバックディレイ）→ master
+    const out = ctx.createGain(); out.gain.value = 1;
+    let dest = out;
+    if (ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = pan; out.connect(pn); dest = pn; }
+    const delay = ctx.createDelay(1.0); delay.delayTime.value = 0.32;
+    const fb = ctx.createGain(); fb.gain.value = 0.35;
+    const wet = ctx.createGain(); wet.gain.value = 0.45;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
+    dest.connect(master);
+    dest.connect(delay); delay.connect(lp); lp.connect(fb); fb.connect(delay); lp.connect(wet); wet.connect(master);
+
+    // 声（2つのオシレーターを少しずらして厚みを出す）
+    const voice = ctx.createGain();
+    const vf = ctx.createBiquadFilter(); vf.type = 'bandpass'; vf.frequency.value = 900; vf.Q.value = 0.8;
+    voice.connect(vf); vf.connect(out);
+    voice.gain.setValueAtTime(0.0001, t0);
+    voice.gain.exponentialRampToValueAtTime(v, t0 + 0.35);
+    voice.gain.setValueAtTime(v, t0 + dur - 0.9);
+    voice.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 5.2;
+    const lfoAmt = ctx.createGain(); lfoAmt.gain.setValueAtTime(0, t0); lfoAmt.gain.linearRampToValueAtTime(9 * pitch, t0 + 1.0);
+    lfo.connect(lfoAmt);
+    [['triangle', 1, 1], ['sawtooth', 1.005, 0.18]].forEach(([type, det, g]) => {
+      const o = ctx.createOscillator(); o.type = type;
+      const og = ctx.createGain(); og.gain.value = g;
+      o.frequency.setValueAtTime(base * det, t0);
+      o.frequency.exponentialRampToValueAtTime(peak * det, t0 + 0.55);
+      o.frequency.setValueAtTime(peak * det, t0 + 1.5);
+      o.frequency.exponentialRampToValueAtTime(end * det, t0 + dur);
+      lfoAmt.connect(o.frequency);
+      o.connect(og); og.connect(voice);
+      o.start(t0); o.stop(t0 + dur + 0.05);
+    });
+    lfo.start(t0); lfo.stop(t0 + dur + 0.05);
+
+    // 息っぽさ
+    if (noiseBuf) {
+      const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+      const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 1400; nf.Q.value = 1.2;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, t0);
+      ng.gain.exponentialRampToValueAtTime(v * 0.12, t0 + 0.3);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      n.connect(nf); nf.connect(ng); ng.connect(out);
+      n.start(t0); n.stop(t0 + dur + 0.05);
+    }
+  }
+
   const N = { C4: 261.6, D4: 293.7, E4: 329.6, F4: 349.2, G4: 392, A4: 440, B4: 493.9,
               C5: 523.3, D5: 587.3, E5: 659.3, G5: 784, A5: 880, C6: 1046.5 };
 
@@ -167,6 +226,7 @@
     extendVote() { tone({ freq: N.E5, type: 'sine', dur: 0.09, vol: 0.28 }); tone({ freq: N.A5, type: 'sine', start: 0.07, dur: 0.14, vol: 0.24 }); },
     extend() { [N.G4, N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.07, dur: 0.22, vol: 0.28 }));
                tone({ freq: N.C5, type: 'sine', start: 0.4, dur: 0.6, vol: 0.18 }); },
+    howl()   { howl({ vol: 0.32, pitch: 0.92 + Math.random() * 0.16, pan: Math.random() * 1.2 - 0.6 }); },
     tick()   { tone({ freq: 1000, type: 'square', dur: 0.04, vol: 0.12 }); },
     win()    { [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.13, dur: 0.3, vol: 0.35 }));
                [N.C5, N.E5, N.G5].forEach(f => tone({ freq: f, type: 'triangle', start: 0.6, dur: 1.1, vol: 0.28 })); },
