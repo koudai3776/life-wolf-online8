@@ -926,12 +926,12 @@ function renderAbilityPanel() {
     ${memoHtml}
     ${changeHint}
     ${info.selfTargetable ? '<div class="ap-info">← 左のプレイヤー一覧、自分の行のボタンから発動できます</div>' : ''}
-    <button class="lw-action-btn" style="margin-top:10px" onclick="skipAbility()">⏭ 能力を使わない</button>`;
+    <button class="lw-action-btn${G.myAbilitySkipped ? ' voted-skip' : ''}" style="margin-top:10px" onclick="skipAbility()">${G.myAbilitySkipped ? '✅ 能力を使わない（選択済）' : '⏭ 能力を使わない'}</button>`;
 }
 
 function useAbility(targetId) {
   if (G.myAbilityLocked) return;
-  G.myAbilityTargetId = targetId;
+  G.myAbilityTargetId = targetId; G.myAbilitySkipped = false;
   if (G.abilityInfo && G.abilityInfo.lockable) G.myAbilityLocked = true;
   socket.emit('lw:useAbility', { roomId: G.roomId, targetId });
   renderAbilityPanel();
@@ -940,7 +940,7 @@ function useAbility(targetId) {
 function skipAbility() {
   if (G.myAbilityLocked) return;
   const wasLockable = G.abilityInfo && G.abilityInfo.lockable;
-  G.myAbilityTargetId = null;
+  G.myAbilityTargetId = null; G.myAbilitySkipped = true;
   if (wasLockable) G.myAbilityLocked = true;
   socket.emit('lw:skipAbility', { roomId: G.roomId });
   renderAbilityPanel();
@@ -984,19 +984,19 @@ function renderWolfAbilityPanel() {
     <div class="ap-title lwp-title-wolf">${cfg.icon || '🐺'} ${info.ability.name}${cfg.question ? ` — ${cfg.question}` : ''}</div>
     <div class="ap-status">${statusLine}</div>
     <div class="ap-info" style="margin-top:6px">制限時間内なら対象を選び直せます</div>
-    <button class="lw-action-btn" style="margin-top:10px" onclick="skipWolfAbility()">⏭ 能力を使わない</button>`;
+    <button class="lw-action-btn${G.myWolfSkipped ? ' voted-skip' : ''}" style="margin-top:10px" onclick="skipWolfAbility()">${G.myWolfSkipped ? '✅ 能力を使わない（選択済）' : '⏭ 能力を使わない'}</button>`;
 }
 
 function useWolfAbility(targetId) {
   if (G.myWolfAbilityLocked) return;
-  G.myWolfAbilityTargetId = targetId;
+  G.myWolfAbilityTargetId = targetId; G.myWolfSkipped = false;
   socket.emit('lw:useWolfAbility', { roomId: G.roomId, targetId });
   renderWolfAbilityPanel();
   renderPhasePlayerList();
 }
 function skipWolfAbility() {
   if (G.myWolfAbilityLocked) return;
-  G.myWolfAbilityTargetId = null;
+  G.myWolfAbilityTargetId = null; G.myWolfSkipped = true;
   socket.emit('lw:skipWolfAbility', { roomId: G.roomId });
   renderWolfAbilityPanel();
   renderPhasePlayerList();
@@ -1242,7 +1242,7 @@ function renderVotePanel() {
         <div class="ap-title lwp-title-ability" style="font-size:14px">⚖️ ${G.voteGuardInfo.ability.name}（並行して選べます）</div>
         <div class="ap-info">${G.voteGuardInfo.ability.desc}</div>
         <div class="ap-status">護衛先：${guardTarget ? `<b>${guardTarget.name}</b>` : '（未選択）'}</div>
-        <button class="lw-action-btn" style="margin-top:6px" onclick="skipVoteGuard()">⏭ 護衛しない</button>
+        <button class="lw-action-btn${G.myGuardSkipped ? ' voted-skip' : ''}" style="margin-top:6px" onclick="skipVoteGuard()">${G.myGuardSkipped ? '✅ 護衛しない（選択済）' : '⏭ 護衛しない'}</button>
       </div>`;
   }
 
@@ -1268,13 +1268,13 @@ function castVote(targetId) {
 }
 
 function useVoteGuard(targetId) {
-  G.myVoteGuardTargetId = targetId;
+  G.myVoteGuardTargetId = targetId; G.myGuardSkipped = false;
   socket.emit('lw:useVoteGuard', { roomId: G.roomId, targetId });
   renderVotePanel();
   renderPhasePlayerList();
 }
 function skipVoteGuard() {
-  G.myVoteGuardTargetId = null;
+  G.myVoteGuardTargetId = null; G.myGuardSkipped = true;
   socket.emit('lw:skipVoteGuard', { roomId: G.roomId });
   renderVotePanel();
   renderPhasePlayerList();
@@ -1877,7 +1877,7 @@ socket.on('lw:abilityPhaseStart', ({ round, duration, shopOnly }) => {
   G.abilityInfo = null;
   G.shopOnly = !!shopOnly; G.shopDone = false; G.shopProgress = null;
   G.myAbilityLocked = false;
-  G.myAbilityTargetId = null;
+  G.myAbilityTargetId = null; G.myAbilitySkipped = false;
   hideTimer();
   showPhaseView('ph-ability');
   $('g-phase').textContent = phaseLabels.ability;
@@ -1905,6 +1905,7 @@ socket.on('lw:abilityPhase', (info) => {
 /* 対象の選択・変更が確定した（本人のみ受信）。人狼ONLINEと同様に、押した瞬間ボタンの表示が変わる */
 socket.on('lw:abilitySelected', ({ targetId, locked }) => {
   G.myAbilityTargetId = targetId;
+  if (targetId) G.myAbilitySkipped = false;
   G.myAbilityLocked    = locked;
   if (G.phase === 'ability') {
     renderAbilityPanel();
@@ -1919,7 +1920,7 @@ socket.on('lw:wolfPhaseStart', ({ round, duration }) => {
   G.phase = 'wolfAction';
   G.wolfAbilityInfo = null;
   G.myWolfAbilityLocked = false;
-  G.myWolfAbilityTargetId = null;
+  G.myWolfAbilityTargetId = null; G.myWolfSkipped = false;
   hideTimer();
   showPhaseView('ph-wolf');
   $('g-phase').textContent = phaseLabels.wolfAction;
@@ -1945,6 +1946,7 @@ socket.on('lw:wolfPhase', (info) => {
 
 socket.on('lw:wolfAbilitySelected', ({ targetId }) => {
   G.myWolfAbilityTargetId = targetId;
+  if (targetId) G.myWolfSkipped = false;
   if (G.phase === 'wolfAction') {
     renderWolfAbilityPanel();
     renderPhasePlayerList();
@@ -1954,7 +1956,7 @@ socket.on('lw:wolfAbilitySelected', ({ targetId }) => {
 /* ===== ⚖️ 弁護士：投票フェーズ中に並行して届く護衛先の詳細（本人のみ受信） ===== */
 socket.on('lw:voteGuardPhase', (info) => {
   G.voteGuardInfo = info;
-  G.myVoteGuardTargetId = null;
+  G.myVoteGuardTargetId = null; G.myGuardSkipped = false;
   if (G.phase === 'voting') {
     renderVotePanel();
     renderPhasePlayerList();
@@ -1962,6 +1964,7 @@ socket.on('lw:voteGuardPhase', (info) => {
 });
 socket.on('lw:voteGuardSelected', ({ targetId }) => {
   G.myVoteGuardTargetId = targetId;
+  if (targetId) G.myGuardSkipped = false;
   if (G.phase === 'voting') {
     renderVotePanel();
     renderPhasePlayerList();
@@ -2127,7 +2130,7 @@ socket.on('lw:voteStart', ({ players, duration, round }) => {
   G.myVoteTargetId = null;
   G.voteProgress   = { voted: 0, total: players ? players.length : G.players.filter(p => p.alive).length };
   G.voteGuardInfo       = null;
-  G.myVoteGuardTargetId = null;
+  G.myVoteGuardTargetId = null; G.myGuardSkipped = false;
   hideTimer();
   $('g-phase').textContent = phaseLabels.voting;
   $('lw-game-header').className = 'game-header ph-voting';
