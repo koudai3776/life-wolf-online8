@@ -227,6 +227,14 @@
     extend() { [N.G4, N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.07, dur: 0.22, vol: 0.28 }));
                tone({ freq: N.C5, type: 'sine', start: 0.4, dur: 0.6, vol: 0.18 }); },
     howl()   { howl({ vol: 0.32, pitch: 0.92 + Math.random() * 0.16, pan: Math.random() * 1.2 - 0.6 }); },
+    // 心臓の鼓動「ドクン」（低い2連打）
+    heartbeat() { tone({ freq: 70, to: 42, type: 'sine', dur: 0.2, vol: 0.75 });
+                  tone({ freq: 58, to: 36, type: 'sine', start: 0.2, dur: 0.24, vol: 0.6 }); },
+    // 映画予告のような重低音のインパクト「ドォン……」（長い余韻つき）
+    impact() { tone({ freq: 90, to: 28, type: 'sine', dur: 2.6, vol: 0.85, attack: 0.004 });
+               tone({ freq: 45, to: 30, type: 'triangle', dur: 2.2, vol: 0.4 });
+               noise({ dur: 0.9, vol: 0.45, filter: 'lowpass', freq: 900, to: 60 });
+               noise({ dur: 0.12, vol: 0.3, filter: 'bandpass', freq: 2500, q: 0.7 }); },
     tick()   { tone({ freq: 1000, type: 'square', dur: 0.04, vol: 0.12 }); },
     win()    { [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.13, dur: 0.3, vol: 0.35 }));
                [N.C5, N.E5, N.G5].forEach(f => tone({ freq: f, type: 'triangle', start: 0.6, dur: 1.1, vol: 0.28 })); },

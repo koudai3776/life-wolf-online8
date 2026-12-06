@@ -205,10 +205,13 @@
     sfx('night');
     const q1 = el('line', 'そして、最後に生き残るのは――', box);
     await wait(50); q1.classList.add('show');
-    await wait(1500);
+    // 鼓動で溜めて……
+    await wait(300); sfx('heartbeat');
+    await wait(800); sfx('heartbeat');
+    await wait(900);
     const q2 = el('line big', '<span class="hu">人間</span>か、それとも<span class="wo">人狼</span>か。', box);
     await wait(50); q2.classList.add('show');
-    shake();
+    sfx('impact'); shake();   // ……「ドォン」
     await wait(2300);
     q1.classList.add('hide'); q2.classList.add('hide');
     await wait(700); box.innerHTML = '';
