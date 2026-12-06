@@ -368,6 +368,8 @@ function openPopup(url, windowName){
     var h = document.documentElement;
     var reveal = function(){
       h.classList.add('intro-go');
+      // 月と狼が転がり降りて着地した瞬間に、遠吠えを1回
+      setTimeout(function(){ if (window.LwAudio) LwAudio.sfx('howl'); }, 6500);
       setTimeout(function(){ h.classList.remove('intro-wait','intro-go'); }, 7200);
     };
     // 最初の1回だけオープニングムービーを流し、終わったらTOP画面を浮かび上がらせる
