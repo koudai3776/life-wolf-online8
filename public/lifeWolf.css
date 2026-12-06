@@ -964,3 +964,20 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .go-btns .go-sub { background:#1d2142; border:1px solid #3a4480; color:#c8d0f5; box-shadow:none; }
 .go-btns .go-sub:hover { background:#2a3060; }
 .go-wait { text-align:center; font-size:13px; color:#a0b0e0; padding:8px; border:1px dashed #3a4480; border-radius:8px; }
+
+/* 結果モーダル（投票結果・襲撃結果） */
+.res-card.vote  { border-color:#7a5a20; box-shadow:0 0 60px rgba(220,150,50,.25); }
+.res-card.night { border-color:#602030; box-shadow:0 0 60px rgba(200,50,80,.3); }
+.res-icon { font-size:56px; line-height:1; margin-bottom:10px; }
+.res-main { font-size:20px; font-weight:900; color:#f0f2ff; margin-bottom:6px; line-height:1.4; }
+.res-main b { color:#ffcc66; }
+.res-sub  { font-size:13px; color:#8898cc; margin-bottom:16px; line-height:1.6; }
+.res-tally { text-align:left; background:#070910; border:1px solid #1c2040; border-radius:10px; padding:12px 14px; margin-bottom:18px; }
+.res-tally-title { font-size:10px; font-weight:700; color:#5060a0; letter-spacing:1px; margin-bottom:8px; }
+.res-row { display:flex; align-items:center; gap:8px; margin:6px 0; font-size:13px; color:#d0d6f5; }
+.res-row .nm { width:30%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.res-row .bar { flex:1; height:10px; background:#1a1d35; border-radius:5px; overflow:hidden; }
+.res-row .bar i { display:block; height:100%; background:linear-gradient(90deg,#aa6622,#ffaa44); border-radius:5px; }
+.res-row.top .nm { color:#ffcc66; font-weight:700; }
+.res-row .ct { width:34px; text-align:right; font-variant-numeric:tabular-nums; }
+.res-me { background:#2a0a10; border:1px solid #803040; color:#ffb0b8; border-radius:10px; padding:10px; font-size:14px; font-weight:700; margin-bottom:16px; }

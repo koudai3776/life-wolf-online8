@@ -859,11 +859,30 @@ function lwFinishVote(room, roomId) {
 
     io.to('lw:' + roomId).emit('lw:voteResult', payload);
 
-     // 処刑/資産半減の結果、陣営勝利条件を満たしていないか確認
-    if (lwCheckWinner(room, roomId)) return;
+    // 投票結果ウィンドウを全員が確認（or 10秒）→ 勝敗判定 → 人狼行動フェーズへ
+    lwResultGate(room, roomId, () => lwWolfActionPhase(room, roomId));
+}
 
-    // 投票終了 → 人狼行動フェーズへ（そちらの終了後に次ラウンド/ゲーム終了の判定を行う）
-    setTimeout(() => lwWolfActionPhase(room, roomId), 1500);
+/** 結果ウィンドウ（投票結果・襲撃結果）の確認待ち。
+ *  活動中の人間が全員「確認しました」を押すか、10秒経ったら勝敗判定 → next() へ進む */
+const LW_RESULT_ACK_SEC = 10;
+function lwResultGate(room, roomId, next) {
+    if (room.phase === 'gameover' || room._lwFinalizing) return;
+    room.phase = 'resultAck';
+    room._ackSet = new Set();
+    const voters = room.players.filter(p => !p.cpu && room.isActive(p)).map(p => p.id);
+    room._ackVoters = new Set(voters);
+    const finish = () => {
+        if (room.phase !== 'resultAck') return;
+        if (room._ackTimer) { clearTimeout(room._ackTimer); room._ackTimer = null; }
+        room._ackSet = null; room._ackVoters = null; room._ackFinish = null;
+        room.phase = 'resultDone';
+        if (lwCheckWinner(room, roomId)) return;
+        next();
+    };
+    room._ackFinish = finish;
+    io.to('lw:' + roomId).emit('lw:resultAckStart', { seconds: LW_RESULT_ACK_SEC, total: voters.length });
+    room._ackTimer = setTimeout(finish, (voters.length ? LW_RESULT_ACK_SEC : 3) * 1000);
 }
 
 /** 人狼行動フェーズの終了後、規定ラウンドに達していればゲーム終了、そうでなければ次ラウンドへ */
@@ -1076,8 +1095,8 @@ function lwResolveNightAttack(room, roomId, queue) {
         }
     }
 
-    if (lwCheckWinner(room, roomId)) return;
-    lwAfterVotePhase(room, roomId);
+    // 襲撃結果ウィンドウを全員が確認（or 10秒）→ 勝敗判定 → 次ラウンドへ
+    lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId));
 }
 
 /* ── ゲーム終了 ── */
@@ -1091,7 +1110,7 @@ function lwFinalizeGame(room, roomId, result) {
     room._lwFinalizing = true;
 
       // 進行中の全タイマーを停止
-    ['_eventTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer'].forEach(k => {
+    ['_eventTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => {
         if (room[k]) { clearTimeout(room[k]); room[k] = null; }
     });
 
@@ -1220,7 +1239,7 @@ function lwRemovePlayer(socket, roomId) {
     room.players.splice(idx, 1);
     socket.leave('lw:' + roomId);
     if (room.players.filter(p => !p.cpu).length === 0) {
-        ['_eventTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
+        ['_eventTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
         delete lwRooms[roomId];
         return;
     }
@@ -1611,6 +1630,15 @@ io.on('connection', socket => {
         }
         if (room.phase !== 'lobby') return;
         socket.emit('lw:returnedToRoom', { roomId, room: room.sanitize(), isHost: room.host === socket.id });
+    });
+
+    /* 結果ウィンドウの「確認しました」 */
+    socket.on('lw:resultAck', ({ roomId }) => {
+        const room = lwRooms[roomId];
+        if (!room || room.phase !== 'resultAck' || !room._ackVoters || !room._ackVoters.has(socket.id)) return;
+        room._ackSet.add(socket.id);
+        io.to('lw:' + roomId).emit('lw:resultAckProgress', { done: room._ackSet.size, total: room._ackVoters.size });
+        if (room._ackSet.size >= room._ackVoters.size && room._ackFinish) room._ackFinish();
     });
 
     /* 部屋から抜ける（タイトルに戻る時） */

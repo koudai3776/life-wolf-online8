@@ -1322,6 +1322,7 @@ function lwBackToTitle() {
 function lwResetGameClient() {
   hideTimer();
   ['g-log', 'lwp-log', 'lwp-chat-messages'].forEach(id => { const e = $(id); if (e) e.innerHTML = ''; });
+  lwHideResultModal();
   ['gameover-modal', 'rules-modal', 'lw-transition', 'lw-round-banner'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
   if (typeof closeShopModal === 'function') closeShopModal();
   Object.assign(G, {
@@ -1424,7 +1425,7 @@ document.addEventListener('keydown', (e) => {
   const game = $('s-game');
   if (!game || game.style.display === 'none') return;
   // 役職確認・ルール確認・ゲーム終了のモーダル、フェーズ切替の演出が出ている間は振らない
-  const blocked = ['role-modal', 'rules-modal', 'gameover-modal', 'lw-transition'].some(id => {
+  const blocked = ['role-modal', 'rules-modal', 'gameover-modal', 'lw-transition', 'result-modal'].some(id => {
     const el = document.getElementById(id);
     return el && getComputedStyle(el).display !== 'none';
   });
@@ -1939,6 +1940,7 @@ const LW_TRANSITION_LABELS = {
 };
 let lwTransTimer = null;
 socket.on('lw:phaseTransition', ({ next, seconds }) => {
+  lwHideResultModal();
   closeShopModal && closeShopModal();
   let ov = document.getElementById('lw-transition');
   if (!ov) {
@@ -2185,6 +2187,45 @@ socket.on('lw:abilityUsed', ({ playerName }) => {
 });
 
 /* 脱落あり：夜の襲撃結果（全員に公開。誰が襲撃・護衛したかは伏せる） */
+/* ===== 結果モーダル（投票結果・襲撃結果） ===== */
+let lwResTimer = null;
+function lwShowResultModal(kind, header, html) {
+  const card = $('res-card');
+  card.className = 'role-modal-card res-card ' + kind;
+  card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
+  $('res-header').textContent = header;
+  $('res-body').innerHTML = html;
+  const me = G.players.find(p => p.id === G.myId);
+  const canAck = me && me.alive && !(G.elimination === 'survive' && G.myAsset === 0);
+  $('res-btn').style.display = canAck ? '' : 'none';
+  $('res-btn').disabled = false;
+  $('res-btn').textContent = '✅ 確認しました';
+  $('res-progress').textContent = '';
+  $('res-timer').textContent = '10';
+  $('result-modal').style.display = '';
+}
+function lwHideResultModal() {
+  if (lwResTimer) { clearInterval(lwResTimer); lwResTimer = null; }
+  const m = $('result-modal'); if (m) m.style.display = 'none';
+}
+function lwResultAck() {
+  $('res-btn').disabled = true;
+  $('res-btn').textContent = '✅ 確認済み';
+  socket.emit('lw:resultAck', { roomId: G.roomId });
+}
+socket.on('lw:resultAckStart', ({ seconds, total }) => {
+  if ($('result-modal').style.display === 'none') return;
+  let sec = seconds;
+  $('res-timer').textContent = sec;
+  $('res-progress').textContent = total ? `0 / ${total} 人が確認しました` : '';
+  if (lwResTimer) clearInterval(lwResTimer);
+  lwResTimer = setInterval(() => { sec = Math.max(0, sec - 1); $('res-timer').textContent = sec; if (!sec) { clearInterval(lwResTimer); lwResTimer = null; } }, 1000);
+});
+socket.on('lw:resultAckProgress', ({ done, total }) => {
+  $('res-progress').textContent = `${done} / ${total} 人が確認しました`;
+});
+const lwEsc = t => String(t).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+
 socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => {
   if (window.LwAudio) LwAudio.sfx(none ? 'neutral' : blocked ? 'guard' : 'attack');
   if (room) { G.players = room.players; renderPlayerList(); renderPhasePlayerList(); }
@@ -2196,6 +2237,15 @@ socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => 
     addLog(`🌙 襲撃の犠牲者：${victimName} が脱落しました`, 'log-wolf');
   }
   const msg = none ? '昨夜は襲撃がありませんでした' : blocked ? '襲撃は阻止されました' : `${victimName} が襲撃され、脱落しました`;
+  {
+    const isMe = victimId === G.myId && !none && !blocked;
+    const html = (none || blocked)
+      ? `<div class="res-icon">🌅</div><div class="res-main">平和な朝でした</div>
+         <div class="res-sub">${none ? '昨夜は襲撃がありませんでした。' : '何者かが襲撃を防ぎました。'}<br>誰も脱落しませんでした。</div>`
+      : `<div class="res-icon">🐺</div><div class="res-main"><b>${lwEsc(victimName)}</b> が<br>人狼に襲撃され、脱落しました</div>
+         <div class="res-sub">夜が明けました…</div>${isMe ? '<div class="res-me">☠️ あなたは脱落しました</div>' : ''}`;
+    lwShowResultModal('night', '🌙 夜が明けました', html);
+  }
   const panel = $('lwp-action');
   if (panel) panel.innerHTML = `<div class="ap-title lwp-title-wolf">🌙 襲撃結果</div>
     <div class="ap-info">${msg}</div><div class="ap-info" style="margin-top:6px">次のラウンドへ進みます…</div>`;
@@ -2306,6 +2356,31 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
   } else {
     addLog('⚖️ 投票がまとまらず、今回は処理なし', 'log-sys');
   }
+  {
+    let rows = '';
+    if (breakdown && breakdown.length) {
+      const list = breakdown.slice().sort((a, b) => b.count - a.count);
+      const max = list[0].count || 1;
+      rows = `<div class="res-tally"><div class="res-tally-title">🗳️ 得票数</div>${list.map((b, i) => `
+        <div class="res-row${i === 0 && b.count === max ? ' top' : ''}"><span class="nm">${lwEsc(b.targetName)}</span>
+        <span class="bar"><i style="width:${Math.round(b.count / max * 100)}%"></i></span><span class="ct">${b.count}票</span></div>`).join('')}</div>`;
+    }
+    const isMe = executed && targetId === G.myId;
+    let main, sub, icon;
+    if (executed) {
+      icon = '⚖️';
+      main = `<b>${lwEsc(targetName)}</b> が追放されました`;
+      sub  = elimination === 'survive' ? '処刑の効果：資産が半分になりました' : '処刑の効果：脱落しました';
+    } else if (blockedByLawyer || blockedByCharm) {
+      icon = blockedByCharm ? '🍀' : '🛡️';
+      main = `<b>${lwEsc(targetName)}</b> は処刑を免れました`;
+      sub  = blockedByCharm ? 'お守りの効果で守られました' : '何者かに守られました';
+    } else {
+      icon = '🤝'; main = '今回は追放なし'; sub = '投票がまとまりませんでした（同数・スキップ多数など）';
+    }
+    const meLine = isMe ? `<div class="res-me">${elimination === 'survive' ? '💸 あなたの資産が半分になりました' : '☠️ あなたは脱落しました'}</div>` : '';
+    lwShowResultModal('vote', '🗳️ 投票結果', `<div class="res-icon">${icon}</div><div class="res-main">${main}</div><div class="res-sub">${sub}</div>${meLine}${rows}`);
+  }
   const blockedMsg = blockedByLawyer ? `${targetName} は処刑を免れました` : blockedByCharm ? `${targetName} はお守りで処刑を免れました` : '今回は処理なし';
   $('lwp-action').innerHTML = `<div class="ap-title lwp-title-voting">⚖️ 投票結果</div>
     <div class="ap-info">${executed ? `${targetName} が処理されました` : blockedMsg}</div>
@@ -2314,6 +2389,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
 
 /* ===== ⑥ ゲーム終了 ===== */
 socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText }) => {
+  lwHideResultModal();
   if (window.LwAudio) {
     const myTeam = G.myRoleTeam === 'wolf' ? 'wolf' : 'village';
     LwAudio.sfx(teamWinner === null || teamWinner === undefined ? 'neutral' : teamWinner === myTeam ? 'win' : 'lose');

@@ -453,6 +453,19 @@
   </div>
 </div>
 
+<!-- ===== 結果モーダル（投票結果・襲撃結果。全員の確認 or 10秒で次へ） ===== -->
+<div id="result-modal" class="role-modal-wrap" style="display:none">
+  <div class="role-modal-overlay">
+    <div class="role-modal-card res-card" id="res-card">
+      <div class="rmc-header" id="res-header">投票結果</div>
+      <div id="res-body"></div>
+      <button class="rmc-btn" id="res-btn" onclick="lwResultAck()">✅ 確認しました</button>
+      <div class="rmc-progress" id="res-progress"></div>
+      <div class="rmc-timer"><span>自動で進むまで</span><span class="rmc-timer-count" id="res-timer">10</span><span>秒</span></div>
+    </div>
+  </div>
+</div>
+
 <!-- ===== ゲーム終了モーダル ===== -->
 <div id="gameover-modal" class="role-modal-wrap" style="display:none">
   <div class="role-modal-overlay">
