@@ -208,7 +208,7 @@
     await wait(1500);
     const q2 = el('line big', '<span class="hu">人間</span>か、それとも<span class="wo">人狼</span>か。', box);
     await wait(50); q2.classList.add('show');
-    sfx('howl'); shake();
+    shake();
     await wait(2300);
     q1.classList.add('hide'); q2.classList.add('hide');
     await wait(700); box.innerHTML = '';
