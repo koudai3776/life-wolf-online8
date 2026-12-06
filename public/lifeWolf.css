@@ -981,3 +981,11 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .res-row.top .nm { color:#ffcc66; font-weight:700; }
 .res-row .ct { width:34px; text-align:right; font-variant-numeric:tabular-nums; }
 .res-me { background:#2a0a10; border:1px solid #803040; color:#ffb0b8; border-radius:10px; padding:10px; font-size:14px; font-weight:700; margin-bottom:16px; }
+
+/* 能力フェーズ中の買い物案内・買えるアイテムがある時のボタンの光 */
+.lw-shop-hint { margin-top:14px; padding:8px 10px; border-radius:8px; background:#1a1430; border:1px dashed #6a4ab0; color:#c8b4ff; font-size:12px; }
+.gh-shop-btn.glow { animation: lwShopGlow 1.6s ease-in-out infinite; border-color:#c090ff; }
+@keyframes lwShopGlow {
+  0%,100% { box-shadow:0 0 0 rgba(180,120,255,0); }
+  50%     { box-shadow:0 0 14px rgba(180,120,255,.85); }
+}

@@ -664,6 +664,7 @@ const LW_ABILITY_UI = {
 };
 
 function renderGameHeader() {
+  lwUpdateShopGlow();
   $('g-round').textContent     = G.round;
   $('g-my-asset').textContent  = fmt(typeof G.myAsset === 'number' ? G.myAsset : 1000000);
   const cur = G.players[G.currentTurn];
@@ -864,6 +865,29 @@ function ackEvent() {
 
 /* ===== STEP4 能力使用フェーズ UI（lwp-action に表示） ===== */
 function renderAbilityPanel() {
+  lwRenderAbilityPanelInner();
+  // 能力フェーズ中は買い物もできることを、パネルの下に案内する（ショップタイムは専用の案内があるので除く）
+  if (G.phase === 'ability' && !G.shopOnly) {
+    const panel = $('lwp-action');
+    if (panel) panel.insertAdjacentHTML('beforeend',
+      '<div class="lw-shop-hint">🛒 このフェーズ中は、右上の「闇市場」「アイテム」で買い物もできます</div>');
+  }
+  lwUpdateShopGlow();
+}
+
+/* 買えるアイテムがある時だけ、右上の「闇市場」「アイテム」ボタンを光らせる */
+function lwUpdateShopGlow() {
+  const btns = document.querySelectorAll('.gh-shop-btn');
+  if (!btns.length) return;
+  const me = (G.players || []).find(p => p.id === G.myId);
+  const canShop = G.phase === 'ability' && me && me.alive && !G.shopUsedThisRound && typeof G.myAsset === 'number';
+  ['black', 'item'].forEach((cat, i) => {
+    const ok = canShop && LW_SHOP_ITEMS.some(it => it.category === cat && (!it.elimOnly || G.elimination === 'elim') && G.myAsset >= it.price);
+    if (btns[i]) btns[i].classList.toggle('glow', !!ok);
+  });
+}
+
+function lwRenderAbilityPanelInner() {
   const panel = $('lwp-action');
   const info  = G.abilityInfo;
   // ショップタイム（能力を使える人がいない）：買い物専用
@@ -2010,6 +2034,7 @@ socket.on('lw:abilityPhaseStart', ({ round, duration, shopOnly }) => {
   renderPhasePlayerList();
   renderAbilityPanel();
   G.shopUsedThisRound = false;
+  lwUpdateShopGlow();
   const shopBtns = $('gh-shop-btns'); if (shopBtns) shopBtns.style.display = 'flex';
   if (G_shopCategory) renderShopModal();
   renderLwHostBtns();
@@ -2160,6 +2185,7 @@ socket.on('lw:itemResult', (result) => {
   if (result.purchased) {
     // 購入のみ（持ち物バッグに追加された。効果はまだ発動していない）
     G.shopUsedThisRound = true;
+    lwUpdateShopGlow();
     addLog(`${result.itemIcon} ${result.itemName} を購入し、持ち物バッグに入れました`, 'log-sys');
     msgHtml = `✅ ${result.itemName} を購入しました（持ち物バッグから好きな時に使えます）`;
   } else if (result.revealRole) {
