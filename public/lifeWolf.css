@@ -1063,3 +1063,30 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 @media (prefers-reduced-motion: reduce) {
   #lw-drama .ld-rays, #lw-night-fx .nf-fog, #lw-drama .ld-confetti { animation:none; display:none; }
 }
+
+/* ================= ボード上の演出 ================= */
+.lw-burst { position:fixed; z-index:9200; pointer-events:none; line-height:1; will-change:transform,opacity; filter:drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
+.lw-edge-flash { position:fixed; inset:0; z-index:9150; pointer-events:none; }
+.piece.lw-shine { animation:lwShine 1.8s ease-out; }
+@keyframes lwShine {
+  0%   { box-shadow:0 0 0 2px #fff, 0 0 0 rgba(255,220,100,0); }
+  30%  { box-shadow:0 0 0 3px #fff6c0, 0 0 26px 10px rgba(255,220,100,.95); }
+  100% { box-shadow:0 0 0 2px #fff, 0 0 0 rgba(255,220,100,0); }
+}
+#lw-myturn { position:fixed; top:74px; left:50%; z-index:9450; pointer-events:none; transform:translate(-50%,-120%); opacity:0;
+  padding:12px 30px; border-radius:30px; font-size:clamp(18px,2.4vw,26px); font-weight:900; color:#fff; letter-spacing:2px;
+  background:linear-gradient(135deg,#6a3ae0,#b04ae0); box-shadow:0 8px 30px rgba(140,70,255,.55), 0 0 0 2px rgba(255,255,255,.25) inset; white-space:nowrap; }
+/* ⑧ 残り5秒：タイマーが赤く点滅 */
+#gh-timer-box.urgent #gh-timer-text { color:#ff5a5a; animation:lwUrgent 1s steps(2,start) infinite; }
+@keyframes lwUrgent { to { visibility:hidden; } }
+/* ⑨ フェーズ切替の背景：夜は星空、朝は朝焼け */
+#lw-transition.lw-trans-night { background:
+  radial-gradient(1.5px 1.5px at 12% 20%,#fff 0,transparent 100%), radial-gradient(1px 1px at 30% 70%,#cce 0,transparent 100%),
+  radial-gradient(2px 2px at 48% 14%,#fff 0,transparent 100%), radial-gradient(1px 1px at 66% 40%,#cce 0,transparent 100%),
+  radial-gradient(1.5px 1.5px at 82% 24%,#fff 0,transparent 100%), radial-gradient(1px 1px at 90% 78%,#cce 0,transparent 100%),
+  radial-gradient(1.5px 1.5px at 22% 46%,#fff 0,transparent 100%), radial-gradient(1px 1px at 58% 86%,#cce 0,transparent 100%),
+  radial-gradient(circle at 82% 18%,rgba(255,240,200,.9) 0 34px,rgba(255,230,180,.25) 36px,transparent 90px),
+  linear-gradient(to bottom,#02030c,#0a1030 60%,#141a40) !important; }
+#lw-transition.lw-trans-morning { background:linear-gradient(to top,#ffcf8a 0%,#e08aa0 30%,#5a4a8a 65%,#1a1c3a 100%) !important; }
+#lw-transition.lw-trans-morning #lw-trans-num { color:#fff4d8 !important; text-shadow:0 0 40px rgba(255,190,120,.9) !important; }
+@media (prefers-reduced-motion: reduce) { #gh-timer-box.urgent #gh-timer-text { animation:none; } }

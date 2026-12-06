@@ -106,10 +106,15 @@ function startTimerUI(seconds, color) {
     if (G.timerRemain < 0) { hideTimer(); return; }
     $('gh-timer-text').textContent = G.timerRemain + 's';
     fill.style.width = Math.min(100, G.timerRemain / G.timerTotal * 100) + '%';
+    const box = $('gh-timer-box');
     if (G.timerRemain <= 5) {
       fill.style.background = '#ee4444';
-      if (G.timerRemain > 0 && window.LwAudio) LwAudio.sfx('tick');
-    }
+      if (box) box.classList.add('urgent');
+      if (G.timerRemain > 0) {
+        if (window.LwAudio) LwAudio.sfx('tick');
+        lwEdgeFlash('rgba(255,40,60,.28)');   // 残りわずか：画面の縁が脈打つ
+      }
+    } else if (box) box.classList.remove('urgent');
   }, 1000);
 }
 
@@ -137,6 +142,7 @@ function pressExtend() {
 function hideTimer() {
   if (G.timerInterval) { clearInterval(G.timerInterval); G.timerInterval = null; }
   const box = $('gh-timer-box');
+  if (box) box.classList.remove('urgent');
   if (box) box.style.display = 'none';
 }
 
@@ -1800,6 +1806,7 @@ function confirmRules() {
   $('rules-modal').style.display = 'none';
   lwHoldBgm = false;  // ここからゲーム中のBGMを流す
   lwShowRoundBanner(1);
+  if (G.pendingMyTurnFx) setTimeout(lwMyTurnFx, 1900);
   lwScene('day', 'move');
   G.phase = 'rolling';
   renderAction();
@@ -1846,7 +1853,7 @@ socket.on('lw:turnStart', ({ currentTurn, round, player }) => {
   if (round >= 2 && G.bannerRound !== round) { addLogSep(`ラウンド ${round}`); lwShowRoundBanner(round); }
   addLog(`${player.name} の手番（ラウンド ${round}）`, 'log-sys');
   lwScene('day', 'move');
-  if (player.id === G.myId && window.LwAudio) LwAudio.sfx('myTurn');
+  if (player.id === G.myId) { if (window.LwAudio) LwAudio.sfx('myTurn'); lwMyTurnFx(); }
 });
 
 /* サイコロ結果
@@ -1910,10 +1917,91 @@ socket.on('lw:squareEvent', (d) => {
   // サイコロの演出とコマの移動が終わってから、止まったマスのイベントを処理する
   lwDicePromise = lwDicePromise.then(() => lwHandleSquareEvent(d)).catch(err => console.error(err));
 });
+/* ================= ボード上の演出（お金・GOAL/START・自分の番） ================= */
+function lwRectCenter(el) {
+  if (el) { const r = el.getBoundingClientRect(); if (r.width) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+  const b = $('lw-view-board'); const r = b ? b.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+/** el の位置から絵文字を飛び散らせる */
+function lwBurst(el, chars, count, opts) {
+  const { spread = 140, rise = 90, size = 22, dur = 1100 } = opts || {};
+  const c = lwRectCenter(el);
+  const list = Array.isArray(chars) ? chars : [chars];
+  for (let i = 0; i < count; i++) {
+    const d = document.createElement('div');
+    d.className = 'lw-burst';
+    d.textContent = list[i % list.length];
+    d.style.left = c.x + 'px'; d.style.top = c.y + 'px'; d.style.fontSize = (size * (0.7 + Math.random() * 0.6)) + 'px';
+    document.body.appendChild(d);
+    const ang = Math.random() * Math.PI * 2, r = spread * (0.4 + Math.random() * 0.6);
+    const dx = Math.cos(ang) * r, dy = Math.sin(ang) * r * 0.6 - rise;
+    d.animate([
+      { transform: 'translate(-50%,-50%) scale(.3)', opacity: 0 },
+      { transform: `translate(calc(-50% + ${dx * 0.6}px), calc(-50% + ${dy * 0.6}px)) scale(1.1)`, opacity: 1, offset: 0.35 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy + 70}px)) scale(.9) rotate(${Math.random() * 300 - 150}deg)`, opacity: 0 },
+    ], { duration: dur + Math.random() * 400, easing: 'cubic-bezier(.2,.7,.4,1)' }).onfinish = () => d.remove();
+  }
+}
+/** 画面の縁を一瞬だけ色づかせる */
+function lwEdgeFlash(color) {
+  const d = document.createElement('div');
+  d.className = 'lw-edge-flash';
+  d.style.boxShadow = `inset 0 0 120px 30px ${color}`;
+  document.body.appendChild(d);
+  d.animate([{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: 900 }).onfinish = () => d.remove();
+}
+/** ⑤⑥ マスイベントの演出（他人の個人イベントは金額が非公開なので、大きさで差をつけない） */
+function lwSquareFx(playerId, ev) {
+  const isMe = playerId === G.myId;
+  const pieceEl = ev.isAll ? null : document.getElementById('piece-' + playerId);
+  const known = isMe || ev.isAll;
+  const big = known && Math.abs(ev.amount || 0) >= 200000;
+  if (ev.squareType === 'goal' || ev.squareType === 'start') {
+    if (pieceEl) { pieceEl.classList.remove('lw-shine'); void pieceEl.offsetWidth; pieceEl.classList.add('lw-shine'); setTimeout(() => pieceEl.classList.remove('lw-shine'), 1800); }
+    lwBurst(pieceEl, ['⭐', '✨', '🌟'], 20, { spread: 170, rise: 110, size: 24 });
+    return;
+  }
+  if (ev.direction === 'up') {
+    lwBurst(pieceEl, ['🪙', '💰', '🪙'], big ? 24 : 10, { spread: big ? 200 : 120, size: big ? 26 : 20 });
+    if (big) lwEdgeFlash('rgba(255,200,60,.45)');
+  } else if (ev.direction === 'down') {
+    if (known) {
+      lwShake(big ? 12 : 5);
+      if (big) lwEdgeFlash('rgba(255,40,60,.5)');
+    }
+    lwBurst(pieceEl, ['💸'], big ? 8 : 4, { spread: 80, rise: 30, size: 20 });
+  }
+}
+/** ⑦ 自分の番：上からバナーが降りてきて、コマが跳ねる */
+function lwMyTurnFx() {
+  // ルール確認画面が出ている間は出さず、「ゲームを始める」を押した時に出す
+  const rm = $('rules-modal'), ro = $('role-modal');
+  if ((rm && rm.style.display !== 'none') || (ro && ro.style.display !== 'none')) { G.pendingMyTurnFx = true; return; }
+  G.pendingMyTurnFx = false;
+  let b = document.getElementById('lw-myturn');
+  if (!b) { b = document.createElement('div'); b.id = 'lw-myturn'; document.body.appendChild(b); }
+  b.textContent = '🎲 あなたの番です！';
+  b.getAnimations().forEach(a => a.cancel());
+  b.animate([
+    { transform: 'translate(-50%,-120%)', opacity: 0 },
+    { transform: 'translate(-50%,0)', opacity: 1, offset: 0.15 },
+    { transform: 'translate(-50%,0)', opacity: 1, offset: 0.8 },
+    { transform: 'translate(-50%,-120%)', opacity: 0 },
+  ], { duration: 2200, easing: 'cubic-bezier(.3,1.4,.5,1)' });
+  const pc = document.getElementById('piece-' + G.myId);
+  if (pc && !lwReduceMotion) pc.animate([
+    { transform: 'translateY(0) scale(1.25)' }, { transform: 'translateY(-14px) scale(1.35)' },
+    { transform: 'translateY(0) scale(1.25)' }, { transform: 'translateY(-7px) scale(1.3)' }, { transform: 'translateY(0) scale(1.25)' },
+  ], { duration: 900, easing: 'ease-out' });
+}
+
 function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, playerAssets }) {
   // プレイヤー状態を更新
   G.players = room.players;
   G.phase = 'event';
+  // 自分のイベント・社会イベントは金額が届き、direction は付いてこないので金額から補う
+  if (!ev.direction && typeof ev.amount === 'number') ev.direction = ev.amount > 0 ? 'up' : ev.amount < 0 ? 'down' : 'flat';
 
   // 自分の資産を更新（playerAssets が来た場合は確実に自分のものを使う）
   if (playerAssets && G.myId in playerAssets) {
@@ -1933,6 +2021,8 @@ function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, p
       : ev.direction === 'up' ? 'gain' : ev.direction === 'down' ? 'loss' : 'neutral';
     LwAudio.sfx(name);
   }
+
+  lwSquareFx(playerId, ev);
 
   // イベントカードを表示
   const isMe = playerId === G.myId;
@@ -1983,6 +2073,8 @@ socket.on('lw:phaseTransition', ({ next, seconds }) => {
     document.head.appendChild(st);
   }
   document.getElementById('lw-trans-label').textContent = LW_TRANSITION_LABELS[next] || 'つぎのフェーズ';
+  // 昼→夜（人狼行動）は星空、夜→朝（移動）は朝焼けの背景にする
+  ov.className = next === 'wolf' ? 'lw-trans-night' : next === 'move' ? 'lw-trans-morning' : '';
   ov.style.display = 'flex';
   if (lwTransTimer) clearInterval(lwTransTimer);
   let n = seconds || 3;
@@ -2015,7 +2107,7 @@ socket.on('lw:timeExtended', ({ seconds }) => {
   $('gh-timer-text').textContent = G.timerRemain + 's';
   const fill = $('gh-timer-bar-fill');
   fill.style.width = Math.min(100, G.timerRemain / G.timerTotal * 100) + '%';
-  if (G.timerRemain > 5) fill.style.background = G.timerColor;
+  if (G.timerRemain > 5) { fill.style.background = G.timerColor; $('gh-timer-box').classList.remove('urgent'); }
   const btn = $('gh-extend-btn');
   if (btn) { btn.disabled = true; btn.classList.add('voted'); btn.textContent = '⏱ 延長済み'; }
   if (window.LwAudio) LwAudio.sfx('extend');
