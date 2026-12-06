@@ -363,9 +363,15 @@ function openPopup(url, windowName){
 </script>
 
 <script src="lwAudio.js"></script>
+<script src="opening.js"></script>
 <script>if (window.LwAudio) { LwAudio.hosting = true; LwAudio.scene('lobby'); var shown = LwAudio.gate(function(){
-    var h = document.documentElement; h.classList.add('intro-go');
-    setTimeout(function(){ h.classList.remove('intro-wait','intro-go'); }, 7200);
+    var h = document.documentElement;
+    var reveal = function(){
+      h.classList.add('intro-go');
+      setTimeout(function(){ h.classList.remove('intro-wait','intro-go'); }, 7200);
+    };
+    // 最初の1回だけオープニングムービーを流し、終わったらTOP画面を浮かび上がらせる
+    if (window.LwOpening) LwOpening.play(reveal); else reveal();
   });
   if (!shown) document.documentElement.classList.remove('intro-wait');
 }
