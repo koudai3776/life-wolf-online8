@@ -1090,3 +1090,8 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 #lw-transition.lw-trans-morning { background:linear-gradient(to top,#ffcf8a 0%,#e08aa0 30%,#5a4a8a 65%,#1a1c3a 100%) !important; }
 #lw-transition.lw-trans-morning #lw-trans-num { color:#fff4d8 !important; text-shadow:0 0 40px rgba(255,190,120,.9) !important; }
 @media (prefers-reduced-motion: reduce) { #gh-timer-box.urgent #gh-timer-text { animation:none; } }
+
+/* 霊界チャット・切断中の表示 */
+.lwp-cm-ghost { background:rgba(120,140,220,.08); border-left:3px solid #7a88cc; color:#b8c2ee; font-style:italic; }
+.lwp-cm-tag { font-size:10px; font-style:normal; color:#9aa6e0; background:#1e2448; border-radius:8px; padding:1px 6px; margin-right:6px; }
+.gp-offline { margin-right:4px; filter:grayscale(.2); }

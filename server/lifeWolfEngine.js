@@ -418,12 +418,14 @@ class LifeWolfRoom {
     this._eventTimer         = null;
   }
 
-  _newPlayer(id, name, cpu, color) {
+  _newPlayer(id, name, cpu, color, token) {
     return {
       id,
       name,
       cpu,
       color,
+      token           : cpu ? null : (token || require('crypto').randomUUID()), // 切断からの復帰用（本人にだけ渡す）
+      connected       : true,
       position        : 0,
       asset           : 1000000,
       alive           : true,
@@ -452,7 +454,7 @@ class LifeWolfRoom {
   /** ゲーム終了後、メンバーとルール設定（脱落設定・時間・ラウンド数・CT・奪う割合）は残したまま、
    *  ゲーム中のデータ（資産・位置・役職・各種タイマーや途中状態）を初期化してロビーの状態に戻す */
   resetForNewGame() {
-    this.players = this.players.map(p => this._newPlayer(p.id, p.name, p.cpu, p.color));
+    this.players = this.players.map(p => Object.assign(this._newPlayer(p.id, p.name, p.cpu, p.color, p.token), { connected: p.connected !== false }));
     Object.keys(this).forEach(k => { if (k.startsWith('_') && k !== '_lastStart') delete this[k]; });
     this.started          = false;
     this.phase            = 'lobby';
@@ -1050,6 +1052,7 @@ class LifeWolfRoom {
         position : p.position,
         alive    : p.alive,
         laps     : p.laps,
+        offline  : p.connected === false,
         // role / asset / lastAction は送らない
       })),
     };

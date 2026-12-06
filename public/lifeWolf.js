@@ -477,6 +477,7 @@ function lwScene(name, tag) {
 /* ルール設定画面（s-room）から、ルーム作成／参加画面（s-lobby）へ戻る。
    サーバー側のルーム参加状態もきれいにリセットするためページを再読み込みする。 */
 function backToRoomSetup() {
+  lwClearSession();
   location.reload();
 }
 
@@ -692,7 +693,7 @@ function renderPlayerList() {
     const isDead     = !p.alive;
     return `<div class="gp-row${isCur ? ' current' : ''}${isDead ? ' dead' : ''}${isBankrupt ? ' bankrupt' : ''}">
       <div class="gp-color" style="background:${p.color}"></div>
-      <span class="gp-name">${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}</span>
+      <span class="gp-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}</span>
       <span class="gp-pos">${lwPosLabel(p.position)}</span>
       ${isMe && isBankrupt ? `<span class="gp-asset bankrupt-text">💸 破産</span>` : ''}
     </div>`;
@@ -810,7 +811,7 @@ function renderPhasePlayerList() {
     return `<div class="lwp-pc${!p.alive ? ' dead' : ''}${isMe ? ' me' : ''}">
       <div class="lwp-pc-dot" style="background:${p.color}"></div>
       <div style="flex:1;min-width:0">
-        <div class="lwp-pc-name">${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}</div>
+        <div class="lwp-pc-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}</div>
         <div class="lwp-pc-tag">${p.alive ? lwPosLabel(p.position) : '脱落'}</div>
       </div>
       ${actionBtn}
@@ -1205,11 +1206,11 @@ function updatePhaseChatAccess() {
   if (!row || !note) return;
   const me = G.players.find(p => p.id === G.myId);
   if (me && !me.alive) {
-    // 脱落したプレイヤーは発言できない（入力欄ごと隠す）
-    if (input) { input.value = ''; input.blur(); }
-    row.style.display  = 'none';
+    // 脱落したプレイヤーは「霊界チャット」：脱落者どうしだけで話せる（生きている人には見えない）
+    row.style.display  = '';
     note.style.display = '';
-    note.textContent   = '☠️ 脱落したため発言できません（チャットの閲覧はできます）';
+    note.textContent   = '👻 霊界チャット：脱落したプレイヤーどうしだけで話せます（生きている人には見えません）';
+    if (input) input.placeholder = '👻 霊界のみんなに話しかけよう';
     return;
   }
   if (G.phase === 'wolfAction' && G.myRoleTeam !== 'wolf') {
@@ -1235,8 +1236,8 @@ function addPhaseChatMsg(msg) {
   const box = $('lwp-chat-messages');
   if (!box) return;
   const el = document.createElement('div');
-  el.className = 'lwp-cm' + (msg.isWolfChat ? ' lwp-cm-wolf' : '');
-  el.innerHTML = `<span class="lwp-cm-name" style="color:${msg.color}">${msg.name}：</span>${escapeHtml(msg.message)}`;
+  el.className = 'lwp-cm' + (msg.isWolfChat ? ' lwp-cm-wolf' : '') + (msg.ghost ? ' lwp-cm-ghost' : '');
+  el.innerHTML = `${msg.ghost ? '<span class="lwp-cm-tag">👻霊界</span>' : ''}<span class="lwp-cm-name" style="color:${msg.color}">${escapeHtml(msg.name)}：</span>${escapeHtml(msg.message)}`;
   box.appendChild(el);
   box.scrollTop = box.scrollHeight;
 }
@@ -1343,6 +1344,7 @@ function lwBackToRoom() {
   socket.emit('lw:backToRoom', { roomId: G.roomId });
 }
 function lwBackToTitle() {
+  lwClearSession();
   socket.emit('lw:leaveRoom', { roomId: G.roomId });
   if (window.parent !== window) window.parent.postMessage({ lwClose: true }, '*'); // TOPページ内のiframeで開いている場合
   else location.href = '/';
@@ -1549,10 +1551,87 @@ async function lwShowDice(dice, fromRect) {
 }
 
 /* ===== Socket.IO イベント ===== */
-socket.on('connect', () => { G.myId = socket.id; });
+/* ===== 切断からの復帰 =====
+ * 部屋に入ると、サーバーから自分専用の合言葉(token)が届く。タブを閉じるまで保存しておき、
+ * 再読み込み・通信の切断のあとに接続し直したら、自動でその合言葉を送って同じ席に戻る。 */
+function lwSaveSession(roomId, token) {
+  try { if (roomId && token) sessionStorage.setItem('lwSession', JSON.stringify({ roomId, token })); } catch (e) { /* 無視 */ }
+}
+function lwLoadSession() { try { return JSON.parse(sessionStorage.getItem('lwSession') || 'null'); } catch (e) { return null; } }
+function lwClearSession() { try { sessionStorage.removeItem('lwSession'); } catch (e) { /* 無視 */ } }
+
+socket.on('connect', () => {
+  const sess = lwLoadSession();
+  if (sess && sess.roomId && sess.token) {
+    socket.emit('lw:rejoin', { roomId: sess.roomId, token: sess.token });   // 自分のidはサーバーから届く
+  } else if (!G.roomId) {
+    G.myId = socket.id;
+  }
+});
+socket.on('lw:rejoinFailed', () => {
+  lwClearSession();
+  if (G.roomId) { location.reload(); return; }   // 部屋がもう無い → ロビーからやり直し
+  G.myId = socket.id;
+});
+socket.on('disconnect', () => {
+  if (G.roomId) addLog('📴 サーバーとの接続が切れました。再接続しています…', 'log-happen');
+});
+
+/* 他のプレイヤーの切断・復帰 */
+socket.on('lw:presence', ({ id, name, connected }) => {
+  const p = G.players.find(q => q.id === id);
+  if (p) p.offline = !connected;
+  addLog(connected ? `🔌 ${name} が復帰しました` : `📴 ${name} の接続が切れました（復帰を待っています）`, connected ? 'log-sys' : 'log-happen');
+  renderPlayerList();
+  if (document.getElementById('lw-view-phase').style.display !== 'none') renderPhasePlayerList();
+});
+
+/* 復帰：今のゲームの状態を受け取って画面を作り直す（このあとフェーズの通知が続けて届く） */
+socket.on('lw:resync', (d) => {
+  // 同じ画面のまま通信だけ切れて戻った場合は、ログやチャットを消さずに続ける
+  const sameGame = G.roomId === d.roomId && G.phase !== 'lobby' && G.phase !== 'gameover';
+  G.myId       = d.myId;
+  G.myName     = d.myName;
+  G.roomId     = d.roomId;
+  G.isHost     = d.isHost;
+  G.roomHostId = d.room.host;
+  lwSaveSession(d.roomId, d.myToken);
+  if (sameGame) { lwHideResultModal(); hideTimer(); } else lwResetGameClient();
+  G.players     = d.room.players;
+  G.round       = d.room.round;
+  G.currentTurn = d.room.currentTurn;
+  G.elimination = d.room.elimination || G.elimination;
+  if (d.room.timeConfig) G.lwTimeConfig = d.room.timeConfig;
+  if (d.room.maxRounds) G.lwMaxRounds = d.room.maxRounds;
+  const info = d.info || {};
+  Object.assign(G, {
+    myRole: info.role, myRoleName: info.roleName, myRoleIcon: info.roleIcon, myRoleColor: info.roleColor,
+    myRoleDesc: info.roleDesc, myRoleTeam: info.roleTeam, myAbilityName: info.abilityName, myAbilityDesc: info.abilityDesc,
+    myAsset: info.asset, myInventory: d.inventory || [], allies: d.allies,
+  });
+  $('role-modal').style.display = 'none';
+  lwBgmTag  = null;
+  lwHoldBgm = d.phase === 'roleReveal';
+  showScreen('s-game');
+  buildBoard();
+  renderPieces(G.players);
+  renderGameHeader();
+  renderLwRulesBadges();
+  renderLwRoleBadge();
+  renderPlayerList();
+  showBoardView();
+  addLog(sameGame ? '🔌 再接続しました' : '🔌 ゲームに復帰しました', 'log-sys');
+});
+socket.on('lw:resyncVote', ({ targetId }) => {
+  G.myVoted = true;
+  G.myVoteTargetId = targetId || null;
+  if (G.phase === 'voting') { renderVotePanel(); renderPhasePlayerList(); }
+});
 
 /* ルーム作成成功 */
-socket.on('lw:roomCreated', ({ roomId, room }) => {
+socket.on('lw:roomCreated', ({ roomId, room, myToken, myId }) => {
+  if (myId) G.myId = myId;
+  lwSaveSession(roomId, myToken);
   renderRoleDescriptions();
   G.roomId      = roomId;
   G.roomHostId  = room.host;
@@ -1582,7 +1661,9 @@ socket.on('lw:roomCreated', ({ roomId, room }) => {
 });
 
 /* ルーム参加成功 */
-socket.on('lw:roomJoined', ({ roomId, room }) => {
+socket.on('lw:roomJoined', ({ roomId, room, myToken, myId }) => {
+  if (myId) G.myId = myId;
+  lwSaveSession(roomId, myToken);
   G.roomId     = roomId;
   G.roomHostId = room.host;
   G.isHost     = false;
