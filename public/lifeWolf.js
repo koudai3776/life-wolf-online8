@@ -1674,6 +1674,7 @@ function fillRulesModal() {
 function confirmRules() {
   $('rules-modal').style.display = 'none';
   lwHoldBgm = false;  // ここからゲーム中のBGMを流す
+  lwShowRoundBanner(1);
   lwScene('day', 'move');
   G.phase = 'rolling';
   renderAction();
@@ -1684,6 +1685,29 @@ function confirmRules() {
 }
 
 /* 手番更新 */
+/* ===== ラウンド開始の演出：画面中央に「ラウンド N」を大きく表示（操作はふさがない） ===== */
+function lwShowRoundBanner(round) {
+  G.bannerRound = round;
+  let ov = document.getElementById('lw-round-banner');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'lw-round-banner';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:9400;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;';
+    ov.innerHTML = '<div style="text-align:center;padding:22px 64px;background:linear-gradient(90deg,transparent,rgba(5,7,18,.82) 20%,rgba(5,7,18,.82) 80%,transparent);">'
+      + '<div id="lw-rb-text" style="font-size:clamp(40px,8vw,96px);font-weight:900;letter-spacing:6px;color:#ffe6a0;text-shadow:0 0 36px rgba(255,170,60,.7)"></div></div>';
+    document.body.appendChild(ov);
+  }
+  document.getElementById('lw-rb-text').textContent = `ラウンド ${round}`;
+  if (window.LwAudio) LwAudio.sfx('phase');
+  ov.getAnimations().forEach(a => a.cancel());
+  ov.animate([
+    { opacity: 0, transform: 'scale(1.4)' },
+    { opacity: 1, transform: 'scale(1)', offset: 0.18 },
+    { opacity: 1, transform: 'scale(1)', offset: 0.78 },
+    { opacity: 0, transform: 'scale(0.96)' },
+  ], { duration: 1900, easing: 'ease-out' });
+}
+
 socket.on('lw:turnStart', ({ currentTurn, round, player }) => {
   G.turnToken   = (G.turnToken || 0) + 1; // 古いdiceResult処理が後から状態を上書きしないようにする識別子
   G.currentTurn = currentTurn;
@@ -1694,6 +1718,7 @@ socket.on('lw:turnStart', ({ currentTurn, round, player }) => {
   renderGameHeader();
   renderPlayerList();
   renderAction();
+  if (round >= 2 && G.bannerRound !== round) { addLogSep(`ラウンド ${round}`); lwShowRoundBanner(round); }
   addLog(`${player.name} の手番（ラウンド ${round}）`, 'log-sys');
   lwScene('day', 'move');
   if (player.id === G.myId && window.LwAudio) LwAudio.sfx('myTurn');
