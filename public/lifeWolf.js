@@ -680,7 +680,7 @@ function renderPlayerList() {
       <div class="gp-color" style="background:${p.color}"></div>
       <span class="gp-name">${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}</span>
       <span class="gp-pos">Sq.${p.position}</span>
-      ${isMe ? `<span class="gp-asset${isBankrupt ? ' bankrupt-text' : ''}">${isBankrupt ? '💸 破産' : fmt(myAsset) + '円'}</span>` : ''}
+      ${isMe && isBankrupt ? `<span class="gp-asset bankrupt-text">💸 破産</span>` : ''}
     </div>`;
   }).join('');
 }
