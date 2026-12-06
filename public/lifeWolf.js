@@ -1281,6 +1281,81 @@ function skipVoteGuard() {
 }
 
 /* ===== ゲーム終了結果表示 ===== */
+/* ===== ゲーム終了後の3ボタン：もう一度プレイ（ホストのみ）／ルームに戻る／タイトルに戻る ===== */
+function lwRenderGameOverBtns() {
+  const rb = $('go-btn-rematch'), wt = $('go-wait-host');
+  if (rb) rb.style.display = G.isHost ? '' : 'none';
+  if (wt) wt.style.display = G.isHost ? 'none' : '';
+}
+socket.on('lw:rematchError', ({ message }) => { const e = $('go-err'); if (e) { e.textContent = message; e.style.display = ''; } });
+function lwRematch() {
+  if (!G.isHost) return;
+  socket.emit('lw:rematch', { roomId: G.roomId });
+}
+function lwBackToRoom() {
+  socket.emit('lw:backToRoom', { roomId: G.roomId });
+}
+function lwBackToTitle() {
+  socket.emit('lw:leaveRoom', { roomId: G.roomId });
+  if (window.parent !== window) window.parent.postMessage({ lwClose: true }, '*'); // TOPページ内のiframeで開いている場合
+  else location.href = '/';
+}
+
+/* 新しいゲームを始める前に、前のゲームの画面・状態を片付ける（ページ再読み込みなしで再戦するため） */
+function lwResetGameClient() {
+  hideTimer();
+  ['g-log', 'lwp-log', 'lwp-chat-messages'].forEach(id => { const e = $(id); if (e) e.innerHTML = ''; });
+  ['gameover-modal', 'rules-modal', 'lw-transition', 'lw-round-banner'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
+  if (typeof closeShopModal === 'function') closeShopModal();
+  Object.assign(G, {
+    phase: 'lobby', round: 0, currentTurn: 0, myAsset: 1000000, rolling: false, councilMsgs: [],
+    myVoted: false, myVoteTargetId: null, voteProgress: null,
+    myAbilityLocked: false, myAbilityTargetId: null, myAbilitySkipped: false, abilityMemo: [], abilityInfo: null,
+    myWolfAbilityLocked: false, myWolfAbilityTargetId: null, myWolfSkipped: false, wolfAbilityInfo: null,
+    voteGuardInfo: null, myVoteGuardTargetId: null, myGuardSkipped: false,
+    myInventory: [], allies: null, bannerRound: null, shopOnly: false, shopDone: false, shopProgress: null,
+    extendVoted: false, extendDone: false,
+  });
+}
+
+/* ホストが交代した時（元ホストが抜けた）、新ホストにホスト用の操作UIを出す */
+function lwApplyHostChange(room) {
+  const newHostId = room.host;
+  const nowHost = newHostId === G.myId;
+  const wasHost = G.isHost;
+  G.roomHostId = newHostId;
+  G.isHost = nowHost;
+  if (nowHost && !wasHost) {
+    $('rs-cpu-row').style.display       = '';
+    $('rs-role-section').style.display  = '';
+    $('rs-mode-view').style.display     = 'none';
+    $('rs-rounds-view').style.display   = 'none';
+    $('rs-time-section').style.display  = '';
+    $('rs-time-view').style.display     = 'none';
+    $('btn-start').style.display        = '';
+    $('waiting-msg').style.display      = 'none';
+    setElimination(G.elimination);
+    renderLwTimerButtons();
+    renderLwRoundsVal();
+    setRoleDefault();
+  }
+  if ($('gameover-modal').style.display !== 'none') lwRenderGameOverBtns();
+}
+
+/* 「ルームに戻る」：部屋・メンバー・設定はそのままルーム画面へ */
+socket.on('lw:returnedToRoom', ({ room }) => {
+  lwResetGameClient();
+  lwHoldBgm = false;
+  G.players = room.players;
+  G.elimination = room.elimination || G.elimination;
+  if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
+  if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
+  showScreen('s-room');
+  lwApplyHostChange(room);
+  if (!G.isHost) { renderLwModeView(); renderLwTimerView(); renderLwRoundsView(); }
+  renderRoomPlayers(room.players);
+});
+
 function showGameOver(results, info = {}) {
   const { teamWinner, reasonText } = info;
 
@@ -1319,6 +1394,7 @@ function showGameOver(results, info = {}) {
   `).join('');
 
   $('gameover-list').innerHTML = bannerHtml + rowsHtml;
+  lwRenderGameOverBtns();
   $('gameover-modal').style.display = '';
 }
 
@@ -1484,6 +1560,7 @@ socket.on('lw:roomJoined', ({ roomId, room }) => {
 
 /* プレイヤー更新（誰かが入退室・CPU増減） */
 socket.on('lw:roomUpdate', ({ room }) => {
+  if (G.roomHostId && room.host !== G.roomHostId) lwApplyHostChange(room);
   G.players     = room.players;
   G.elimination = room.elimination || G.elimination;
   renderRoleDescriptions();
@@ -1502,6 +1579,7 @@ socket.on('lw:error', ({ message }) => { showErr(message); });
 
 /* ゲーム開始 */
 socket.on('lw:gameStarted', ({ room }) => {
+  lwResetGameClient();
   G.players    = room.players;
   G.round      = room.round;
   G.currentTurn= room.currentTurn;

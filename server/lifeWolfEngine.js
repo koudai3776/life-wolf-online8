@@ -418,10 +418,8 @@ class LifeWolfRoom {
     this._eventTimer         = null;
   }
 
-  addPlayer(id, name, cpu = false) {
-    if (this.players.length >= 8) return false;
-    const color = PLAYER_COLORS[this.players.length % PLAYER_COLORS.length];
-    this.players.push({
+  _newPlayer(id, name, cpu, color) {
+    return {
       id,
       name,
       cpu,
@@ -441,8 +439,32 @@ class LifeWolfRoom {
       voteShield      : false, // 根回し：次の投票で自分への票を-1
       itemPurchasesThisRound: 0, // ショップ購入回数（1ラウンド1回まで）
       inventory       : [], // 持ち物バッグ（購入済み・未使用のアイテムID一覧）
-    });
+    };
+  }
+
+  addPlayer(id, name, cpu = false) {
+    if (this.players.length >= 8) return false;
+    const color = PLAYER_COLORS[this.players.length % PLAYER_COLORS.length];
+    this.players.push(this._newPlayer(id, name, cpu, color));
     return true;
+  }
+
+  /** ゲーム終了後、メンバーとルール設定（脱落設定・時間・ラウンド数・CT・奪う割合）は残したまま、
+   *  ゲーム中のデータ（資産・位置・役職・各種タイマーや途中状態）を初期化してロビーの状態に戻す */
+  resetForNewGame() {
+    this.players = this.players.map(p => this._newPlayer(p.id, p.name, p.cpu, p.color));
+    Object.keys(this).forEach(k => { if (k.startsWith('_') && k !== '_lastStart') delete this[k]; });
+    this.started          = false;
+    this.phase            = 'lobby';
+    this.currentTurn      = 0;
+    this.round            = 0;
+    this.attackCT         = 0;
+    this._lastAttackRound = -99;
+    this._eliminationSeq  = 0;
+    this.votes            = {};
+    this._roleConfirmed   = new Set();
+    this._roleRevealTimer = null;
+    this._eventTimer      = null;
   }
 
   /* ===== 役職をプールから配布（ホストが設定した構成で） ===== */

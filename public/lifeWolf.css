@@ -957,3 +957,10 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
   color:#ddb0ff; font-size:22px; font-weight:800; letter-spacing:2px; box-shadow:0 4px 18px rgba(0,0,0,.5);
 }
 .lw-dice-label b{ color:#ffd23f; font-size:30px; margin-left:4px; }
+
+/* ゲーム終了モーダルのボタン */
+.go-btns { display:flex; flex-direction:column; gap:8px; margin-top:14px; }
+.go-btns .rmc-btn { margin-top:0; }
+.go-btns .go-sub { background:#1d2142; border:1px solid #3a4480; color:#c8d0f5; box-shadow:none; }
+.go-btns .go-sub:hover { background:#2a3060; }
+.go-wait { text-align:center; font-size:13px; color:#a0b0e0; padding:8px; border:1px dashed #3a4480; border-radius:8px; }

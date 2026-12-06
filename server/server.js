@@ -1137,6 +1137,97 @@ function lwEndGame(room, roomId) {
     lwFinalizeGame(room, roomId, result);
 }
 
+/** ゲーム開始（初回の「ゲーム開始」と「もう一度プレイ」で共通）。設定は room._lastStart に保存し、再戦で再利用する */
+function lwStartGame(socket, room, roomId, params) {
+    const { rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct } = params;
+    room._lastStart = { rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct };
+    if (room.players.length < 3) {
+        socket.emit('lw:error', { message: '3人以上必要です（CPUを追加するか、プレイヤーの参加を待ってください）' });
+        return;
+    }
+    
+    // 役職構成のバリデーション（人狼ONLINEと同一仕様：
+    //   選択数の合計がある場合のみ、プレイヤー数と一致するか／人狼陣営が含まれるかをチェック）
+    const pool  = rolePool || {};
+    const total = Object.values(pool).reduce((s, n) => s + (n || 0), 0);
+    if (total > 0 && total !== room.players.length) {
+        socket.emit('lw:error', { message: `役職数(${total})とプレイヤー数(${room.players.length})が一致しません` });
+        return;
+    }
+    const wolfTeamCount = Object.keys(pool).reduce((s, r) => s + ((room.roles[r] || {}).team === 'wolf' ? (pool[r] || 0) : 0), 0);
+    if (total > 0 && wolfTeamCount === 0) {
+        socket.emit('lw:error', { message: '人狼陣営の役職が必要です' });
+        return;
+    }
+
+    // 脱落設定・役職プール・タイム設定・最大ラウンド数を反映
+    if (elimination === 'elim' || elimination === 'survive') room.elimination = elimination;
+    if (timeConfig) {
+        room.lwTimeConfig = {
+            ability : lwParseSeconds(timeConfig.ability, 60),
+            council : lwParseSeconds(timeConfig.council, 90),
+            vote    : lwParseSeconds(timeConfig.vote,    60),
+            wolf    : lwParseSeconds(timeConfig.wolf,    60),
+        };
+    }
+    if (maxRounds !== undefined) room.maxRounds = lwParseMaxRounds(maxRounds, room.maxRounds);
+    // 脱落あり：ラウンド数の設定は無く、人数で決着がつくまで続く（無限ループ防止の上限だけ内部で持つ）
+    if (room.elimination === 'elim') room.maxRounds = LW_ELIM_SAFETY_MAX_ROUNDS;
+    // CT設定（能力を持つ役職のみ・0〜5）と奪う割合（脱落なしのみ・5〜40%）を反映
+    room.ctSettings = {};
+    if (ctSettings && typeof ctSettings === 'object') {
+        CT_ROLES.forEach(r => { if (ctSettings[r] !== undefined) room.ctSettings[r] = ctSettings[r]; });
+    }
+    if (stealPct !== undefined) room.stealPct = stealPct;
+    room.assignRolesFromPool(rolePool || {});
+    room.started        = true;
+    room.phase          = 'roleReveal';
+    room.round          = 1;
+    room._roleConfirmed = new Set();
+
+     // 全員にゲーム開始を通知（役職・資産情報は含まない）
+    io.to('lw:' + roomId).emit('lw:gameStarted', { room: room.sanitize() });
+
+    // 各プレイヤーに役職を個別送信
+    room.players.forEach(p => {
+        const info = room.privateInfo(p.id);
+        if (info) io.to(p.id).emit('lw:roleReveal', info);
+    });
+
+    // 人狼陣営チーム情報（陣営が複数人の場合、互いの正体を教える。人狼ONLINEと同一仕様）
+    const wolves   = room.players.filter(p => (room.roles[p.role] || room.roles.villager).team === 'wolf');
+    const wolfInfo = wolves.map(w => ({ id: w.id, name: w.name }));
+    wolves.forEach(p => {
+        if (!p.cpu) io.to(p.id).emit('lw:teamReveal', { type: 'wolf', members: wolfInfo });
+    });
+
+    // 15秒で全員自動確認 → ゲーム開始
+    room._roleRevealTimer = setTimeout(() => {
+        if (room.phase !== 'roleReveal') return;
+        room.phase = 'rolling';
+        const cur  = room.currentPlayer();
+        io.to('lw:' + roomId).emit('lw:allRoleConfirmed', {});
+        io.to('lw:' + roomId).emit('lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: cur });
+    }, 15000);
+}
+
+/** プレイヤーを部屋から外す（ホストなら次の人間へ引き継ぎ、誰もいなければ部屋を削除） */
+function lwRemovePlayer(socket, roomId) {
+    const room = lwRooms[roomId];
+    if (!room) return;
+    const idx = room.players.findIndex(p => p.id === socket.id);
+    if (idx === -1) return;
+    room.players.splice(idx, 1);
+    socket.leave('lw:' + roomId);
+    if (room.players.filter(p => !p.cpu).length === 0) {
+        ['_eventTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
+        delete lwRooms[roomId];
+        return;
+    }
+    if (room.host === socket.id) { const next = room.players.find(p => !p.cpu); if (next) room.host = next.id; }
+    io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+}
+
 /* ── ターン管理 ── */
 
 function lwStartRoundTurn(room, roomId) {
@@ -1490,78 +1581,40 @@ io.on('connection', socket => {
     });
 
     /* ゲーム開始 */
-    socket.on('lw:startGame', ({ roomId, rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct }) => {
-        const room = lwRooms[roomId];
+    socket.on('lw:startGame', (params) => {
+        const room = lwRooms[params && params.roomId];
         if (!room || room.host !== socket.id) return;
-        if (room.players.length < 3) {
-            socket.emit('lw:error', { message: '3人以上必要です（CPUを追加するか、プレイヤーの参加を待ってください）' });
-            return;
-        }
-        
-        // 役職構成のバリデーション（人狼ONLINEと同一仕様：
-        //   選択数の合計がある場合のみ、プレイヤー数と一致するか／人狼陣営が含まれるかをチェック）
-        const pool  = rolePool || {};
-        const total = Object.values(pool).reduce((s, n) => s + (n || 0), 0);
-        if (total > 0 && total !== room.players.length) {
-            socket.emit('lw:error', { message: `役職数(${total})とプレイヤー数(${room.players.length})が一致しません` });
-            return;
-        }
-        const wolfTeamCount = Object.keys(pool).reduce((s, r) => s + ((room.roles[r] || {}).team === 'wolf' ? (pool[r] || 0) : 0), 0);
-        if (total > 0 && wolfTeamCount === 0) {
-            socket.emit('lw:error', { message: '人狼陣営の役職が必要です' });
-            return;
-        }
-
-        // 脱落設定・役職プール・タイム設定・最大ラウンド数を反映
-        if (elimination === 'elim' || elimination === 'survive') room.elimination = elimination;
-        if (timeConfig) {
-            room.lwTimeConfig = {
-                ability : lwParseSeconds(timeConfig.ability, 60),
-                council : lwParseSeconds(timeConfig.council, 90),
-                vote    : lwParseSeconds(timeConfig.vote,    60),
-                wolf    : lwParseSeconds(timeConfig.wolf,    60),
-            };
-        }
-        if (maxRounds !== undefined) room.maxRounds = lwParseMaxRounds(maxRounds, room.maxRounds);
-        // 脱落あり：ラウンド数の設定は無く、人数で決着がつくまで続く（無限ループ防止の上限だけ内部で持つ）
-        if (room.elimination === 'elim') room.maxRounds = LW_ELIM_SAFETY_MAX_ROUNDS;
-        // CT設定（能力を持つ役職のみ・0〜5）と奪う割合（脱落なしのみ・5〜40%）を反映
-        room.ctSettings = {};
-        if (ctSettings && typeof ctSettings === 'object') {
-            CT_ROLES.forEach(r => { if (ctSettings[r] !== undefined) room.ctSettings[r] = ctSettings[r]; });
-        }
-        if (stealPct !== undefined) room.stealPct = stealPct;
-        room.assignRolesFromPool(rolePool || {});
-        room.started        = true;
-        room.phase          = 'roleReveal';
-        room.round          = 1;
-        room._roleConfirmed = new Set();
-
-         // 全員にゲーム開始を通知（役職・資産情報は含まない）
-        io.to('lw:' + roomId).emit('lw:gameStarted', { room: room.sanitize() });
-
-        // 各プレイヤーに役職を個別送信
-        room.players.forEach(p => {
-            const info = room.privateInfo(p.id);
-            if (info) io.to(p.id).emit('lw:roleReveal', info);
-        });
-
-        // 人狼陣営チーム情報（陣営が複数人の場合、互いの正体を教える。人狼ONLINEと同一仕様）
-        const wolves   = room.players.filter(p => (room.roles[p.role] || room.roles.villager).team === 'wolf');
-        const wolfInfo = wolves.map(w => ({ id: w.id, name: w.name }));
-        wolves.forEach(p => {
-            if (!p.cpu) io.to(p.id).emit('lw:teamReveal', { type: 'wolf', members: wolfInfo });
-        });
-
-        // 15秒で全員自動確認 → ゲーム開始
-        room._roleRevealTimer = setTimeout(() => {
-            if (room.phase !== 'roleReveal') return;
-            room.phase = 'rolling';
-            const cur  = room.currentPlayer();
-            io.to('lw:' + roomId).emit('lw:allRoleConfirmed', {});
-            io.to('lw:' + roomId).emit('lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: cur });
-        }, 15000);
+        lwStartGame(socket, room, params.roomId, params);
     });
+
+    /* ゲーム終了後：もう一度プレイ（ホストのみ）。メンバーとルール設定はそのまま、ゲーム内のデータだけ初期化して再開 */
+    socket.on('lw:rematch', ({ roomId }) => {
+        const room = lwRooms[roomId];
+        if (!room || room.host !== socket.id || !room._lastStart) return;
+        if (room.phase !== 'gameover' && room.phase !== 'lobby') return;
+        const poolTotal = Object.values(room._lastStart.rolePool || {}).reduce((t, n) => t + (n || 0), 0);
+        if (poolTotal > 0 && poolTotal !== room.players.length) {
+            socket.emit('lw:rematchError', { message: 'メンバーの人数が変わったため、そのままでは再開できません。「ルームに戻る」から役職を設定し直してください' });
+            return;
+        }
+        if (room.phase === 'gameover') room.resetForNewGame();
+        lwStartGame(socket, room, roomId, room._lastStart);
+    });
+
+    /* ゲーム終了後：ルームに戻る（押した人から順に。部屋・メンバー・設定は保存したまま） */
+    socket.on('lw:backToRoom', ({ roomId }) => {
+        const room = lwRooms[roomId];
+        if (!room || !room.players.some(p => p.id === socket.id)) return;
+        if (room.phase === 'gameover') {
+            room.resetForNewGame();
+            io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+        }
+        if (room.phase !== 'lobby') return;
+        socket.emit('lw:returnedToRoom', { roomId, room: room.sanitize(), isHost: room.host === socket.id });
+    });
+
+    /* 部屋から抜ける（タイトルに戻る時） */
+    socket.on('lw:leaveRoom', ({ roomId }) => { lwRemovePlayer(socket, roomId); });
 
     /* 役職確認ボタン */
     socket.on('lw:roleConfirm', ({ roomId }) => {
@@ -1779,6 +1832,7 @@ io.on('connection', socket => {
             const room = lwRooms[rid];
             const idx  = room.players.findIndex(p => p.id === socket.id);
             if (idx === -1) continue;
+            if (room.phase === 'gameover') { lwRemovePlayer(socket, rid); continue; } // 終了画面のまま切断した人は部屋から外す
             if (!room.started) {
                 room.players.splice(idx, 1);
                 if (room.players.length === 0) {

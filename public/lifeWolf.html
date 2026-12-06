@@ -459,7 +459,13 @@
     <div class="role-modal-card gameover-card">
       <div class="rmc-header">🏆 ゲーム終了 — 最終結果</div>
       <div id="gameover-list"></div>
-      <button class="rmc-btn" onclick="location.reload()">🔁 ロビーに戻る</button>
+      <div class="go-btns">
+        <div class="go-wait" id="go-err" style="display:none;color:#ffb0a0;border-color:#a05040"></div>
+        <button class="rmc-btn" id="go-btn-rematch" onclick="lwRematch()">▶ もう一度プレイ</button>
+        <div class="go-wait" id="go-wait-host" style="display:none">⏳ ホストが「もう一度プレイ」を押すのを待っています</div>
+        <button class="rmc-btn go-sub" onclick="lwBackToRoom()">🏠 ルームに戻る</button>
+        <button class="rmc-btn go-sub" onclick="lwBackToTitle()">🚪 タイトルに戻る</button>
+      </div>
     </div>
   </div>
 </div>
