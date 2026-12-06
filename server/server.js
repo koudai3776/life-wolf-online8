@@ -865,7 +865,7 @@ function lwFinishVote(room, roomId) {
 
 /** 結果ウィンドウ（投票結果・襲撃結果）の確認待ち。
  *  活動中の人間が全員「確認しました」を押すか、10秒経ったら勝敗判定 → next() へ進む */
-const LW_RESULT_ACK_SEC = 10;
+const LW_RESULT_ACK_SEC = 13; // 画面の演出(約3秒) + ウィンドウ表示10秒
 function lwResultGate(room, roomId, next) {
     if (room.phase === 'gameover' || room._lwFinalizing) return;
     room.phase = 'resultAck';
