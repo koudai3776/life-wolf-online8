@@ -33,6 +33,13 @@ const SQUARES = [
   {idx:29, type:'goal',   label:'GOAL',      icon:'🏆', x:58, y:86},
 ];
 
+/* プレイヤー欄の現在地表示：0=START / 29=GOAL / それ以外は「Nマス目」 */
+function lwPosLabel(pos) {
+  if (pos === 0) return 'START';
+  if (pos === SQUARES.length - 1) return 'GOAL';
+  return `${pos}マス目`;
+}
+
 const DICE_FACES = ['⚀','⚁','⚂','⚃','⚄','⚅'];
 
 /* ===== 状態 ===== */
@@ -679,7 +686,7 @@ function renderPlayerList() {
     return `<div class="gp-row${isCur ? ' current' : ''}${isDead ? ' dead' : ''}${isBankrupt ? ' bankrupt' : ''}">
       <div class="gp-color" style="background:${p.color}"></div>
       <span class="gp-name">${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}</span>
-      <span class="gp-pos">Sq.${p.position}</span>
+      <span class="gp-pos">${lwPosLabel(p.position)}</span>
       ${isMe && isBankrupt ? `<span class="gp-asset bankrupt-text">💸 破産</span>` : ''}
     </div>`;
   }).join('');
@@ -797,7 +804,7 @@ function renderPhasePlayerList() {
       <div class="lwp-pc-dot" style="background:${p.color}"></div>
       <div style="flex:1;min-width:0">
         <div class="lwp-pc-name">${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}</div>
-        <div class="lwp-pc-tag">${p.alive ? `Sq.${p.position}` : '脱落'}</div>
+        <div class="lwp-pc-tag">${p.alive ? lwPosLabel(p.position) : '脱落'}</div>
       </div>
       ${actionBtn}
     </div>`;
