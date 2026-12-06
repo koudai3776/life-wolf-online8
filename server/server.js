@@ -1082,8 +1082,9 @@ function lwResolveNightAttack(room, roomId, queue) {
         room      : room.sanitize(),
         none      : !!res.none,
         blocked   : !!res.blocked,
-        victimId  : res.victim ? res.victim.id   : null,
-        victimName: res.victim ? res.victim.name : null,
+        // 防がれた場合は、誰が狙われたかを全員には送らない（警備員の推理に使われないように）
+        victimId  : res.victim && !res.blocked ? res.victim.id   : null,
+        victimName: res.victim && !res.blocked ? res.victim.name : null,
     });
     if (res.blocked) {
         // 護衛が成功した警備員にだけ知らせる
