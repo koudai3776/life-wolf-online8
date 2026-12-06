@@ -52,6 +52,10 @@
 #lwop .line.show{opacity:1;filter:blur(0);transform:none}
 #lwop .line.hide{opacity:0;filter:blur(10px);transform:translateY(-10px)}
 #lwop .line.red{color:#ff4e5c;font-size:clamp(30px,6vw,72px);font-weight:900;letter-spacing:.12em;text-shadow:0 0 30px rgba(255,30,50,.9),0 0 80px rgba(255,0,30,.5)}
+#lwop.s-hush .sky,#lwop.s-hush .moon{filter:brightness(.45);transition:filter 1.2s}
+#lwop .line.big{font-size:clamp(28px,5vw,60px);font-weight:900;letter-spacing:.1em;margin-top:10px}
+#lwop .line.big .hu{color:#8fd0ff;text-shadow:0 0 26px rgba(90,170,255,.9)}
+#lwop .line.big .wo{color:#ff4e5c;text-shadow:0 0 30px rgba(255,30,50,.95)}
 #lwop .word{position:absolute;font-size:clamp(56px,14vw,170px);font-weight:900;letter-spacing:.1em;
   background:linear-gradient(180deg,#fff 0%,#ffd0d0 45%,#ff3040 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
   filter:drop-shadow(0 0 24px rgba(255,40,60,.8));animation:lwopWord .9s cubic-bezier(.2,1.6,.4,1) both}
@@ -193,6 +197,22 @@
       await wait(260);
       n.remove();
     }
+
+    // ④' 問いかけ（暗転して静かに → 最後の一文で盛り上げてタイトルへ）
+    root.classList.add('s-hush');
+    sfx('phase');
+    await lines(['誰を信じるのか。', '誰が嘘をついているのか。'], 1100);
+    sfx('night');
+    const q1 = el('line', 'そして、最後に生き残るのは――', box);
+    await wait(50); q1.classList.add('show');
+    await wait(1500);
+    const q2 = el('line big', '<span class="hu">人間</span>か、それとも<span class="wo">人狼</span>か。', box);
+    await wait(50); q2.classList.add('show');
+    sfx('howl'); shake();
+    await wait(2300);
+    q1.classList.add('hide'); q2.classList.add('hide');
+    await wait(700); box.innerHTML = '';
+    root.classList.remove('s-hush');
 
     // ⑤ タイトル
     root.classList.remove('s-blood', 's-moon');
