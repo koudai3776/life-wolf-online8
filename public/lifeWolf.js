@@ -754,6 +754,7 @@ function addLogSep(text) {
 
 /* ===== フェーズ画面のプレイヤーリスト ===== */
 function renderPhasePlayerList() {
+  updatePhaseChatAccess();
   const el = $('lwp-player-list');
   if (!el) return;
   const voting    = G.phase === 'voting' && amIActive();
@@ -1165,6 +1166,15 @@ function updatePhaseChatAccess() {
   const note  = $('lwp-chat-note');
   const input = $('lwp-chat-input');
   if (!row || !note) return;
+  const me = G.players.find(p => p.id === G.myId);
+  if (me && !me.alive) {
+    // 脱落したプレイヤーは発言できない（入力欄ごと隠す）
+    if (input) { input.value = ''; input.blur(); }
+    row.style.display  = 'none';
+    note.style.display = '';
+    note.textContent   = '☠️ 脱落したため発言できません（チャットの閲覧はできます）';
+    return;
+  }
   if (G.phase === 'wolfAction' && G.myRoleTeam !== 'wolf') {
     row.style.display  = 'none';
     note.style.display = '';
