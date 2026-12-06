@@ -718,38 +718,37 @@ function renderAction() {
 }
 
 /* ===== ログ追加 ===== */
+/* ログに1行足す。読み返すためにスクロールしている最中は、勝手に最下部へ戻さない（最下部付近にいる時だけ追従） */
+function lwAppendLog(box, el) {
+  if (!box) return;
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.appendChild(el);
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
 function addLog(text, cls = 'log-sys') {
   const el  = document.createElement('div');
   el.className    = `log-entry ${cls}`;
   el.textContent  = text;
-  const log = $('g-log');
-  log.appendChild(el);
-  log.scrollTop   = log.scrollHeight;
+  lwAppendLog($('g-log'), el);
 
-  const plog = $('lwp-log');
-  if (plog) {
+  if ($('lwp-log')) {
     const el2 = document.createElement('div');
     el2.className   = 'le';
     el2.textContent = text;
-    plog.appendChild(el2);
-    plog.scrollTop  = plog.scrollHeight;
+    lwAppendLog($('lwp-log'), el2);
   }
 }
 function addLogSep(text) {
   const el  = document.createElement('div');
   el.className   = 'log-entry log-sep';
   el.textContent = `── ${text} ──`;
-  const log = $('g-log');
-  log.appendChild(el);
-  log.scrollTop  = log.scrollHeight;
+  lwAppendLog($('g-log'), el);
 
-  const plog = $('lwp-log');
-  if (plog) {
+  if ($('lwp-log')) {
     const el2 = document.createElement('div');
     el2.className   = 'le';
     el2.textContent = `── ${text} ──`;
-    plog.appendChild(el2);
-    plog.scrollTop  = plog.scrollHeight;
+    lwAppendLog($('lwp-log'), el2);
   }
 }
 
