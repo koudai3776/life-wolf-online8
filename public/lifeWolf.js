@@ -1618,6 +1618,10 @@ socket.on('lw:roleReveal', (info) => {
 
   const modal = $('role-modal');
   modal.style.display = '';
+  // 再戦時に前のゲームの「確認済み」状態が残らないよう、ボタンと進捗表示を初期状態に戻す
+  $('rmc-btn').disabled = false;
+  $('rmc-btn').textContent = '✅ 役職を確認しました';
+  $('rmc-progress').textContent = '他のプレイヤーの確認を待っています…';
 
   // アイコン・名前
   $('rmc-icon').textContent  = info.roleIcon;
