@@ -452,3 +452,6 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 .ww-extend-btn{font-size:12px;font-weight:700;padding:4px 10px;border-radius:14px;border:1px solid #6a5acd;background:#1d1a3a;color:#cfc8ff;cursor:pointer;white-space:nowrap}
 .ww-extend-btn:hover:not(:disabled){background:#2c2760}
 .ww-extend-btn.voted{opacity:.75;cursor:default;border-color:#4a8;color:#bfe8cf}
+
+/* 人狼陣営勝利の赤い月（写真の赤い月） */
+#ww-drama.win-wolf .ld-moon{background:url(image/moon_red.webp) center/cover no-repeat;box-shadow:0 0 90px 24px rgba(230,30,40,.55),0 0 200px 60px rgba(200,0,20,.25)}

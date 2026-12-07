@@ -1184,3 +1184,6 @@ document.addEventListener("click",e=>{
   if(e.target.closest&&e.target.closest("#lw-sound-ui")) return;
   if(e.target.closest&&e.target.closest("button")) sfx("click");
 });
+
+/* 人狼勝利の演出で使う赤い月の画像を先に読み込んでおく */
+try{ (new Image()).src='image/moon_red.webp'; }catch(e){}

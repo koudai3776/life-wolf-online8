@@ -1095,3 +1095,6 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .lwp-cm-ghost { background:rgba(120,140,220,.08); border-left:3px solid #7a88cc; color:#b8c2ee; font-style:italic; }
 .lwp-cm-tag { font-size:10px; font-style:normal; color:#9aa6e0; background:#1e2448; border-radius:8px; padding:1px 6px; margin-right:6px; }
 .gp-offline { margin-right:4px; filter:grayscale(.2); }
+
+/* 人狼陣営勝利の赤い月（写真の赤い月） */
+#lw-drama.win-wolf .ld-moon{background:url(image/moon_red.webp) center/cover no-repeat;box-shadow:0 0 90px 24px rgba(230,30,40,.55),0 0 200px 60px rgba(200,0,20,.25)}
