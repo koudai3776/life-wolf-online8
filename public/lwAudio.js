@@ -405,7 +405,14 @@
       const a = e.target.closest && e.target.closest('button[data-a]');
       if (!a) return;
       setChoice(a.dataset.a);
-      if (a.dataset.a === 'on') { unlock(); if (currentScene) setScene(currentScene); }
+      if (a.dataset.a === 'on') {
+        // 前回ミュート・BGM音量0のまま閉じていても、「はい」を選んだら聞こえるように戻す
+        if (settings.muted) settings.muted = false;
+        if (settings.bgm <= 0) settings.bgm = 0.35;
+        saveSettings();
+        if (renderUI) renderUI();
+        unlock(); if (currentScene) setScene(currentScene);
+      }
       else startFade();
       // 確認の箱を消して暗い画面で少し間をおき、そのあとTOP画面をゆっくり浮かび上がらせる
       const box = ov.firstElementChild;
@@ -448,7 +455,7 @@
   }
 
   /* ---------- 画面右下の🔊（音量・ミュート）を自動で表示 ---------- */
-  let uiEl = null;
+  let uiEl = null, renderUI = null;
   function buildUI() {
     if (uiEl || !document.body) return;
     const style = document.createElement('style');
@@ -488,6 +495,7 @@
     $('lw-vol-sfx').addEventListener('change', () => playSfx('coin')); // 音量の確認用に1回鳴らす
     $('lw-mute').addEventListener('change', e => { setMuted(e.target.checked); render(); });
     render();
+    renderUI = render;
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', buildUI);
   else buildUI();
