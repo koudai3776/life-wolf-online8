@@ -1402,6 +1402,7 @@ socket.on('lw:returnedToRoom', ({ room }) => {
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
   showScreen('s-room');
+  if (window.LwAudio) LwAudio.scene('lobby', true);   // ゲーム後にルームへ戻ったら、ロビー曲を最初から
   lwApplyHostChange(room);
   if (!G.isHost) { renderLwModeView(); renderLwTimerView(); renderLwRoundsView(); }
   renderRoomPlayers(room.players);
