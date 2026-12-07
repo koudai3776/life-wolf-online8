@@ -74,6 +74,7 @@
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     } catch (e) { ctx = null; }
+    if (ctx) setTimeout(loadHowl, 0);   // 遠吠えの素材を先に読み込んでおく
     return ctx;
   }
   function ready() {
@@ -124,7 +125,37 @@
     src.start(t0, Math.random() * 0.5, dur + 0.05);
   }
 
-  /** 狼の遠吠え（合成）。音程を 低→高→伸ばし→下降 と動かし、ビブラート・息のノイズ・こだまを付ける */
+  /* 狼の遠吠え（効果音ラボ「オオカミの遠吠え」）。最初に鳴らす時に読み込んで使い回す。
+   * 読み込めなかった場合は下の合成版で代用する。 */
+  let howlBuf = null, howlLoading = false;
+  function loadHowl() {
+    if (howlBuf || howlLoading || !ctx) return;
+    howlLoading = true;
+    fetch('audio/sfx/howl.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
+      .then(ab => new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej)))
+      .then(buf => { howlBuf = buf; })
+      .catch(() => {})
+      .finally(() => { howlLoading = false; });
+  }
+  function howlFile(opts) {
+    if (!ready()) return false;
+    if (!howlBuf) { loadHowl(); return false; }
+    const { vol = 0.35, pitch = 1, pan = 0 } = opts || {};
+    const v = vol * sfxGain() * 2.4;   // 素材の音量に合わせて調整
+    if (v <= 0) return true;
+    const src = ctx.createBufferSource();
+    src.buffer = howlBuf;
+    src.playbackRate.value = pitch;      // 毎回少しだけ高さを変える
+    const g = ctx.createGain(); g.gain.value = v;
+    src.connect(g);
+    let node = g;
+    if (ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = pan; g.connect(pn); node = pn; }
+    node.connect(master);
+    src.start();
+    return true;
+  }
+
+  /** 狼の遠吠え（合成・素材が読み込めない時の代用）。。音程を 低→高→伸ばし→下降 と動かし、ビブラート・息のノイズ・こだまを付ける */
   function howl(opts) {
     if (!ready()) return;
     const { vol = 0.35, pitch = 1, pan = 0 } = opts || {};
@@ -226,7 +257,8 @@
     extendVote() { tone({ freq: N.E5, type: 'sine', dur: 0.09, vol: 0.28 }); tone({ freq: N.A5, type: 'sine', start: 0.07, dur: 0.14, vol: 0.24 }); },
     extend() { [N.G4, N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.07, dur: 0.22, vol: 0.28 }));
                tone({ freq: N.C5, type: 'sine', start: 0.4, dur: 0.6, vol: 0.18 }); },
-    howl()   { howl({ vol: 0.32, pitch: 0.92 + Math.random() * 0.16, pan: Math.random() * 1.2 - 0.6 }); },
+    howl()   { const o = { vol: 0.32, pitch: 0.94 + Math.random() * 0.12, pan: Math.random() * 1.2 - 0.6 };
+               if (!howlFile(o)) { howl(o); } },
     // 心臓の鼓動「ドクン」（低い2連打）
     heartbeat() { tone({ freq: 70, to: 42, type: 'sine', dur: 0.2, vol: 0.75 });
                   tone({ freq: 58, to: 36, type: 'sine', start: 0.2, dur: 0.24, vol: 0.6 }); },
