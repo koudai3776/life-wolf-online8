@@ -56,6 +56,8 @@ let _timerInterval=null, _timerEnd=0, _timerDur=0;
 
 /* 効果音（lwAudio.js。無ければ何もしない） */
 function sfx(n){ try{ if(window.LwAudio) LwAudio.sfx(n); }catch(e){} }
+/* フェーズごとのBGM（夜＝night / 昼の議論＝werewolf / 投票＝vote）。場面が変わった時だけ曲を最初から流す */
+function wwScene(name){ try{ if(window.LwAudio && LwAudio.sceneName!==name) LwAudio.scene(name,true); }catch(e){} }
 let _lastTickSec=-1;
 function startCountdown(duration, ts){
   stopCountdown();
@@ -93,7 +95,7 @@ function showScreen(id){
   // BGM: ログイン／ロビーはロビー曲、ゲーム開始後はゲーム曲（頭から）、終了画面では止める
   if (window.LwAudio) {
     if (id === "s-login" || id === "s-lobby") LwAudio.scene("lobby");
-    else if (id === "s-game") { if (LwAudio.sceneName !== "werewolf") LwAudio.scene("werewolf", true); }
+    else if (id === "s-game") { if (LwAudio.sceneName === "lobby") LwAudio.scene(null); } // 曲は各フェーズの開始で切り替える
     else LwAudio.scene(null);
   }
 }
@@ -711,7 +713,7 @@ socket.on("timerStart",({duration,ts})=>{
 socket.on("nightStart",room=>{
   G.phase=room.phase; G.subphase="night"; G.round=room.round; G.players=room.players;
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.voteCast=0; G.voteTotal=0; G.wolfTally={};
-  sfx("night");
+  sfx("night"); wwScene("night");
   updateGameScreen();
   addLog(`🌙 第${G.round}夜が始まりました`,"sys");
   addSysChat(`━━━━ 🌙 第${G.round}夜 ━━━━`);
@@ -732,7 +734,7 @@ socket.on("wolfTargetLog",d=>{
 socket.on("dayStart",d=>{
   G.phase=d.room.phase; G.round=d.room.round; G.players=d.room.players;
   G.myVote=null; G.voteCast=0; G.voteTotal=0; G.subphase="discuss";
-  sfx((d.killedIds&&d.killedIds.length)?"attack":"phase");
+  sfx((d.killedIds&&d.killedIds.length)?"attack":"phase"); wwScene("werewolf");
   updateGameScreen();
   if(d.firstNightSafe){
     addLog("🌙 初夜は平和でした。誰も死亡しませんでした。","sys");
@@ -759,7 +761,7 @@ socket.on("discussStart",room=>{
 });
 
 socket.on("votePhaseStart",room=>{
-  G.subphase="vote"; sfx("vote");
+  G.subphase="vote"; sfx("vote"); wwScene("vote");
   if(room){ G.players=room.players; }
   updateGameScreen();
   addSysChat("━━ 🗳️ 投票フェーズ開始 ━━");
