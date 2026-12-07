@@ -405,6 +405,8 @@
       const a = e.target.closest && e.target.closest('button[data-a]');
       if (!a) return;
       setChoice(a.dataset.a);
+      // 前回、効果音の音量を0にしたまま閉じていても、新しく開いた時は効果音が鳴るように戻す（はい／いいえ共通）
+      if (settings.sfx <= 0) { settings.sfx = 0.6; saveSettings(); if (renderUI) renderUI(); }
       if (a.dataset.a === 'on') {
         // 前回ミュート・BGM音量0のまま閉じていても、「はい」を選んだら聞こえるように戻す
         if (settings.muted) settings.muted = false;
