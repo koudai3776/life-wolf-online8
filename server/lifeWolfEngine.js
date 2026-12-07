@@ -454,8 +454,11 @@ class LifeWolfRoom {
   /** ゲーム終了後、メンバーとルール設定（脱落設定・時間・ラウンド数・CT・奪う割合）は残したまま、
    *  ゲーム中のデータ（資産・位置・役職・各種タイマーや途中状態）を初期化してロビーの状態に戻す */
   resetForNewGame() {
-    this.players = this.players.map(p => Object.assign(this._newPlayer(p.id, p.name, p.cpu, p.color, p.token), { connected: p.connected !== false }));
+    this.players = this.players.filter(p => !p.quit)   // ゲームを抜けた人は部屋からも外す
+      .map(p => Object.assign(this._newPlayer(p.id, p.name, p.cpu, p.color, p.token), { connected: p.connected !== false }));
+    const gen = (this._gen || 0) + 1;   // 進行中だった遅延処理を無効にするための世代番号
     Object.keys(this).forEach(k => { if (k.startsWith('_') && k !== '_lastStart') delete this[k]; });
+    this._gen = gen;
     this.started          = false;
     this.phase            = 'lobby';
     this.currentTurn      = 0;
@@ -900,6 +903,7 @@ class LifeWolfRoom {
      elim    : 生存している（alive === true）
      survive : 資産が0より大きい（資産0＝事実上のリタイア） */
   isActive(p) {
+    if (p.quit) return false;   // ゲームを抜けた人は以後なにもしない
     if (this.elimination === 'survive') return p.asset > 0;
     return p.alive;
   }
@@ -1053,6 +1057,7 @@ class LifeWolfRoom {
         alive    : p.alive,
         laps     : p.laps,
         offline  : p.connected === false,
+        quit     : !!p.quit,
         // role / asset / lastAction は送らない
       })),
     };

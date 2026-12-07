@@ -460,6 +460,7 @@ function startGame() {
 /* ===== 画面切替 ===== */
 function showScreen(id) {
   ['s-lobby','s-room','s-game'].forEach(s => $(s).style.display = s === id ? '' : 'none');
+  setTimeout(() => { try { lwUpdateMenu(); } catch (e) { /* 無視 */ } }, 0);
   if (id === 's-game') lwScene('day'); else if (window.LwAudio) LwAudio.scene('lobby');
 }
 
@@ -1330,6 +1331,48 @@ function skipVoteGuard() {
 
 /* ===== ゲーム終了結果表示 ===== */
 /* ===== ゲーム終了後の3ボタン：もう一度プレイ（ホストのみ）／ルームに戻る／タイトルに戻る ===== */
+
+/* ===== ゲーム中メニュー：抜ける（全員）／中断してルームへ（ホスト） ===== */
+function lwMenuEl() {
+  let m = $('gm-menu');
+  if (!m) {
+    m = document.createElement('div'); m.id = 'gm-menu'; m.className = 'gm-menu';
+    m.innerHTML = '<button class="gm-toggle" title="メニュー" onclick="lwToggleMenu()">☰</button><div class="gm-panel" id="gm-panel"><button onclick="lwQuitGame()">🚪 ゲームを抜ける</button><button class="gm-abort" id="gm-abort" onclick="lwAbortGame()">⏹ ゲームを中断してルームへ</button></div>';
+    document.body.appendChild(m);
+  }
+  return m;
+}
+function lwUpdateMenu() {
+  const g = $('s-game'); const inGame = !!g && g.style.display !== 'none' && G.phase !== 'gameover' && G.phase !== 'lobby';
+  const m = lwMenuEl(); m.classList.toggle('show', inGame);
+  if (!inGame) $('gm-panel').classList.remove('open');
+  $('gm-abort').style.display = G.isHost ? '' : 'none';
+}
+function lwToggleMenu() { $('gm-panel').classList.toggle('open'); }
+function lwQuitGame() {
+  const msg = G.elimination === 'survive'
+    ? 'ゲームを抜けますか？\nこれ以降、あなたの手番や行動はなくなり、このゲームには戻れません。'
+    : 'ゲームを抜けますか？\nあなたは脱落扱いになり、このゲームには戻れません。';
+  if (!confirm(msg)) return;
+  socket.emit('lw:quitGame', { roomId: G.roomId });
+  lwClearSession(); $('gm-panel').classList.remove('open');
+  if (window.parent !== window) window.parent.postMessage({ lwClose: true }, '*'); else location.href = '/';
+}
+function lwAbortGame() {
+  if (!G.isHost) return;
+  if (!confirm('ゲームを中断して、全員をルームに戻しますか？\n（メンバーと設定はそのまま残ります）')) return;
+  socket.emit('lw:abortGame', { roomId: G.roomId }); $('gm-panel').classList.remove('open');
+}
+socket.on('lw:playerQuit', ({ name, room }) => {
+  G.players = room.players;
+  if (room.host && room.host !== G.roomHostId) lwApplyHostChange(room);
+  addLog(`🚪 ${name} がゲームを抜けました`, 'log-happen');
+  if (window.LwAudio) LwAudio.sfx('neutral');
+  renderPlayerList();
+  if ($('lw-view-phase') && $('lw-view-phase').style.display !== 'none') renderPhasePlayerList();
+  lwUpdateMenu();
+});
+
 function lwRenderGameOverBtns() {
   const rb = $('go-btn-rematch'), wt = $('go-wait-host');
   if (rb) rb.style.display = G.isHost ? '' : 'none';
@@ -1394,7 +1437,8 @@ function lwApplyHostChange(room) {
 }
 
 /* 「ルームに戻る」：部屋・メンバー・設定はそのままルーム画面へ */
-socket.on('lw:returnedToRoom', ({ room }) => {
+socket.on('lw:returnedToRoom', ({ room, aborted }) => {
+  if (aborted) setTimeout(() => { const e = $('room-err') || $('lobby-err'); if (e) { e.textContent = 'ホストがゲームを中断しました。ルームに戻りました'; setTimeout(() => e.textContent = '', 5000); } }, 50);
   lwResetGameClient();
   lwHoldBgm = false;
   G.players = room.players;
@@ -1448,6 +1492,7 @@ function showGameOver(results, info = {}) {
   $('gameover-list').innerHTML = bannerHtml + rowsHtml;
   lwRenderGameOverBtns();
   $('gameover-modal').style.display = '';
+  lwUpdateMenu();
 }
 
 /* Enterキーでもサイコロを振れる（自分の手番のときだけ。入力欄・ボタン操作中・モーダル表示中は反応しない） */
@@ -1923,6 +1968,7 @@ function lwShowRoundBanner(round) {
 }
 
 socket.on('lw:turnStart', ({ currentTurn, round, player }) => {
+  setTimeout(() => { try { lwUpdateMenu(); } catch (e) { /* 無視 */ } }, 0);
   G.turnToken   = (G.turnToken || 0) + 1; // 古いdiceResult処理が後から状態を上書きしないようにする識別子
   G.currentTurn = currentTurn;
   G.round       = round;

@@ -95,6 +95,7 @@ function stopCountdown(){
 function showScreen(id){
   document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
   $(id).classList.add("active");
+  try{ wwUpdateMenu(); }catch(e){}
   // BGM: ログイン／ロビーはロビー曲、ゲーム開始後はゲーム曲（頭から）、終了画面では止める
   if (window.LwAudio) {
     if (id === "s-login" || id === "s-lobby") LwAudio.scene("lobby");
@@ -701,6 +702,49 @@ socket.on("resync",d=>{
   addLog(same?"🔌 再接続しました":"🔌 ゲームに復帰しました","sys");
   // 占い結果は届いた後に今夜の使用状況を反映する
   setTimeout(()=>{ G.seerDivineUsed=d.seerUsed; renderAction(); renderPlayers(); },50);
+});
+
+
+/* ══════════════════════════════════
+   ゲーム中メニュー：抜ける（全員）／中断してルームへ（ホスト）
+══════════════════════════════════ */
+function wwMenuEl(){
+  let m=$("gm-menu");
+  if(!m){ m=document.createElement("div"); m.id="gm-menu"; m.className="gm-menu";
+    m.innerHTML='<button class="gm-toggle" title="メニュー" onclick="wwToggleMenu()">☰</button><div class="gm-panel" id="gm-panel"><button onclick="wwQuitGame()">🚪 ゲームを抜ける</button><button class="gm-abort" id="gm-abort" onclick="wwAbortGame()">⏹ ゲームを中断してルームへ</button></div>';
+    document.body.appendChild(m); }
+  return m;
+}
+function wwUpdateMenu(){
+  const inGame=$("s-game").classList.contains("active");
+  const m=wwMenuEl(); m.classList.toggle("show",inGame);
+  if(!inGame) $("gm-panel").classList.remove("open");
+  $("gm-abort").style.display=G.isHost?"":"none";
+}
+function wwToggleMenu(){ $("gm-panel").classList.toggle("open"); }
+function wwQuitGame(){
+  if(!confirm("ゲームを抜けますか？\nあなたは脱落（死亡）扱いになり、このゲームには戻れません。")) return;
+  socket.emit("quitGame",G.roomId);
+  wwClearSession(); $("gm-panel").classList.remove("open");
+  if(window.parent!==window) window.parent.postMessage({lwClose:true},"*"); else location.href="/";
+}
+function wwAbortGame(){
+  if(!G.isHost) return;
+  if(!confirm("ゲームを中断して、全員をルームに戻しますか？\n（メンバーと設定はそのまま残ります）")) return;
+  socket.emit("abortGame",G.roomId); $("gm-panel").classList.remove("open");
+}
+socket.on("playerQuit",({name,room})=>{
+  G.players=room.players;
+  if(room.hostId){ G.isHost=room.hostId===G.myId; }
+  addLog(`🚪 ${name} がゲームを抜けました（脱落扱い）`,"kill"); sfx("neutral");
+  if($("s-game").classList.contains("active")){ updateGameScreen(); wwUpdateMenu(); }
+});
+socket.on("gameAborted",({room})=>{
+  stopCountdown(); wwHideRoleModal(); wwHideResultModal(); wwHideTransition(); wwNight(false);
+  G.transitioning=false; G.players=room.players; G.isHost=room.hostId===G.myId;
+  if(window.LwAudio) LwAudio.scene("lobby",true);
+  showScreen("s-lobby"); renderLobby(room);
+  showErr("lobby-err","ホストがゲームを中断しました。ルームに戻りました");
 });
 
 /* ══════════════════════════════════

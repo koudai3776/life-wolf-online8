@@ -209,11 +209,13 @@ function wwCountdown(rid, next, fn) {
     const room = rooms[rid];
     if (!room || room._over || room._wwTransition) return;
     room._wwTransition = true;
+    const gen = room._gen;
     clearRoomTimer(rid);
     room._wwFrom  = room.subphase;   // 切り替え中のチャットを、元のフェーズ（夜なら人狼チャット）として扱うため
     room.subphase = 'transition';
     io.to(rid).emit('phaseTransition', { next, seconds: WW_TRANSITION_SEC, round: room.engine.round });
     setTimeout(() => {
+        if (room._gen !== gen) return;   // 中断されてロビーに戻った
         room._wwTransition = false;
         if (rooms[rid] !== room || room._over) return;
         fn();
@@ -262,6 +264,10 @@ function wwResetRoom(room) {
     room._ackFinish   = null;
     room.voteFinished = false;
     room._priv = {}; room._team = {}; room._overPayload = null;
+    room._wwTransition = false;
+    room._gen = (room._gen || 0) + 1;   // 進行中だった遅延処理を無効にする
+    room.players = room.players.filter(p => !p.quit);   // ゲームを抜けた人は部屋からも外す
+    if (!room.players.some(p => p.id === room.host)) { const n = room.players.find(p => !p.cpu); if (n) room.host = n.id; }
 }
 /** プレイヤーを部屋から外す（ホストなら次の人間へ引き継ぎ、人間がいなくなれば部屋を削除） */
 function wwRemovePlayer(rid, pid) {
@@ -644,7 +650,9 @@ function lwProcessTurn(room, roomId, playerId) {
 
     // サイコロの演出(約2.5秒) → コマの移動(1マス220ms) → 止まってから少し間をおいてマスイベント
     const animMs = LW_DICE_ANIM_MS + dice * 220 + 600;
+    const gen = room._gen;
     setTimeout(() => {
+        if (room._gen !== gen || room.phase !== 'moving') return;       // 中断・終了された
         if (!move) { lwAdvanceTurn(room, roomId); return; }
 
         const ev = room.processSquareEvent(move.squareType, playerId);
@@ -757,10 +765,12 @@ function lwCountdown(room, roomId, next, fn) {
     if (room._lwTransition) return;                                      // 演出中の二重起動を防ぐ
     if (room.phase === 'gameover' || room._lwFinalizing) return;
     room._lwTransition = true;
+    const gen = room._gen;
     room._priv = {};   // 前のフェーズの本人宛て通知は、復帰時に再送しない
     room.phase = 'transition';                                           // 演出中は各フェーズの操作を受け付けない
     io.to('lw:' + roomId).emit('lw:phaseTransition', { next, seconds: LW_TRANSITION_SEC, round: room.round });
     setTimeout(() => {
+        if (room._gen !== gen) return;                                   // 中断されてロビーに戻った
         room._lwTransition = false;
         if (room.phase !== 'transition') return;                         // 演出中にゲームが終わった等
         fn();
@@ -1609,7 +1619,8 @@ function lwAdvanceTurn(room, roomId) {
         // 全員の移動が終わった → 能力フェーズ → 会議 → 投票 へ
         // （規定ラウンドの最終ラウンドであっても、能力/会議/投票フェーズは必ず行う。
         //   ゲーム終了判定は投票フェーズが終わった後に行う）
-        setTimeout(() => lwRoundAbilityPhase(room, roomId), 1200);
+        const gen = room._gen;
+        setTimeout(() => { if (room._gen === gen && room.phase === 'advancing') lwRoundAbilityPhase(room, roomId); }, 1200);
     } else {
         lwStartRoundTurn(room, roomId);
     }
@@ -1737,6 +1748,32 @@ io.on('connection', socket => {
         const me = room.players.find(p => p.id === wwSid(socket));
         socket.emit(room.host === wwSid(socket) ? 'roomCreated' : 'joinedRoom', { roomId: rid, room: sanitize(room), back: true, myToken: me.token, myId: me.id, myName: me.name });
         broadcast(rid);
+    });
+
+    /* ゲームの途中で抜ける（本人は脱落＝突然死扱い。役職は公開しない） */
+    socket.on('quitGame', rid => {
+        const room = rooms[rid];
+        const pid = wwSid(socket);
+        const p = room && room.players.find(q => q.id === pid);
+        if (!room || !p || !room.started || room._over) return;
+        p.quit = true; p.alive = false; p.token = null; p.connected = false;
+        delete room.engine.votes[pid];
+        socket.leave(rid);
+        if (room.host === pid) { const n = room.players.find(q => !q.cpu && !q.quit && q.connected !== false) || room.players.find(q => !q.cpu && !q.quit); if (n) room.host = n.id; }
+        io.to(rid).emit('playerQuit', { name: p.name, room: sanitize(room) });
+        if (room.players.every(q => q.cpu || q.quit)) { room._over = true; clearRoomTimer(rid); delete rooms[rid]; return; }
+        const winner = room.engine.checkWinner();
+        if (winner) wwGameOver(rid, room, winner);
+    });
+
+    /* ホスト：ゲームを中断して、全員をルーム（ロビー）に戻す */
+    socket.on('abortGame', rid => {
+        const room = rooms[rid];
+        if (!room || room.host !== wwSid(socket) || !room.started) return;
+        room._over = true;
+        clearRoomTimer(rid);
+        wwResetRoom(room);
+        io.to(rid).emit('gameAborted', { roomId: rid, room: sanitize(room) });
     });
 
     /* 切断からの復帰（再読み込み・通信の切断のあとに自動で送られてくる） */
@@ -1991,6 +2028,7 @@ io.on('connection', socket => {
         if (!room || !room.players.some(p => p.id === lwSid(socket))) return;
         if (room.phase === 'gameover') {
             room.resetForNewGame();
+            if (!room.players.some(p => p.id === room.host)) { const n = room.players.find(p => !p.cpu); if (n) room.host = n.id; }
             io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
         }
         if (room.phase !== 'lobby') return;
@@ -2004,6 +2042,37 @@ io.on('connection', socket => {
         room._ackSet.add(lwSid(socket));
         io.to('lw:' + roomId).emit('lw:resultAckProgress', { done: room._ackSet.size, total: room._ackVoters.size });
         if (room._ackSet.size >= room._ackVoters.size && room._ackFinish) room._ackFinish();
+    });
+
+    /* ゲームの途中で抜ける（脱落あり＝脱落扱い／脱落なし＝以後の手番なし。役職は公開しない） */
+    socket.on('lw:quitGame', ({ roomId }) => {
+        const room = lwRooms[roomId];
+        const pid = lwSid(socket);
+        const p = room && room.players.find(q => q.id === pid);
+        if (!room || !p || !room.started || room.phase === 'gameover') return;
+        p.quit = true; p.token = null; p.connected = false;
+        if (room.elimination !== 'survive') p.alive = false;
+        if (room.votes) delete room.votes[pid];
+        socket.leave('lw:' + roomId);
+        if (room.host === pid) { const n = room.players.find(q => !q.cpu && !q.quit && q.connected !== false) || room.players.find(q => !q.cpu && !q.quit); if (n) room.host = n.id; }
+        io.to('lw:' + roomId).emit('lw:playerQuit', { name: p.name, room: room.sanitize() });
+        if (room.players.every(q => q.cpu || q.quit)) {
+            ['_eventTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
+            room.phase = 'gameover'; delete lwRooms[roomId]; return;
+        }
+        if (lwCheckWinner(room, roomId)) return;
+        // 抜けた人の手番中だったら、少し待って自動で進める
+        lwAutoRollIfOffline(room, roomId, p, 1500);
+    });
+
+    /* ホスト：ゲームを中断して、全員をルームに戻す（メンバー・設定はそのまま） */
+    socket.on('lw:abortGame', ({ roomId }) => {
+        const room = lwRooms[roomId];
+        if (!room || room.host !== lwSid(socket) || !room.started) return;
+        ['_eventTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
+        room.resetForNewGame();
+        if (!room.players.some(p => p.id === room.host)) { const n = room.players.find(p => !p.cpu); if (n) room.host = n.id; }
+        io.to('lw:' + roomId).emit('lw:returnedToRoom', { roomId, room: room.sanitize(), aborted: true });
     });
 
     /* 切断からの復帰（ページの再読み込み・通信の切断後に自動で送られてくる） */
