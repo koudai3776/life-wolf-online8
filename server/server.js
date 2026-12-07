@@ -35,6 +35,7 @@ function isWolfRole(role) { return ['wolf', 'alpha', 'pup'].includes(role); }
 function sanitize(room) {
     return {
         phase:      room.engine.phase,
+        hostId:     room.host,
         subphase:   room.subphase || 'night',
         round:      room.engine.round,
         players:    room.players.map(p => ({ id: p.id, name: p.name, cpu: p.cpu, alive: p.alive })),
@@ -181,6 +182,135 @@ function wwRoleRevealDone(rid) {
     phaseNight(rid);
 }
 
+/** ゲーム終了後、メンバーと設定（役職構成・時間）を残したまま、ロビーの状態に戻す */
+function wwResetRoom(room) {
+    if (room._ackTimer) { clearTimeout(room._ackTimer); room._ackTimer = null; }
+    if (room._rrTimer)  { clearTimeout(room._rrTimer);  room._rrTimer  = null; }
+    room.players.forEach(p => { p.alive = true; p.role = null; });
+    room.engine       = new GameEngine(room);
+    room.started      = false;
+    room.subphase     = 'waiting';
+    room.lastExecuted = null;
+    room._over        = false;
+    room._ackFinish   = null;
+    room.voteFinished = false;
+}
+/** プレイヤーを部屋から外す（ホストなら次の人間へ引き継ぎ、人間がいなくなれば部屋を削除） */
+function wwRemovePlayer(rid, pid) {
+    const room = rooms[rid];
+    if (!room) return;
+    const idx = room.players.findIndex(p => p.id === pid);
+    if (idx === -1) return;
+    room.players.splice(idx, 1);
+    if (room.players.filter(p => !p.cpu).length === 0) { clearRoomTimer(rid); delete rooms[rid]; return; }
+    if (room.host === pid) { const next = room.players.find(p => !p.cpu); if (next) room.host = next.id; }
+    broadcast(rid);
+}
+
+function wwStartGame(rid, socket) {
+    const room = rooms[rid];
+    if (!room) return;
+    if (room.players.length < 3) { socket.emit('errorMessage', '3人以上必要です'); return; }
+
+    const pool  = room.rolePool || {};
+    const total = Object.values(pool).reduce((s, n) => s + n, 0);
+    if (total === 0) {
+        socket.emit('errorMessage', '役職が選択されていません。役職を選んでからスタートしてください'); return;
+    }
+    if (total !== room.players.length) {
+        socket.emit('errorMessage', `役職数(${total})とプレイヤー数(${room.players.length})が一致しません`); return;
+    }
+    if (!['wolf', 'alpha', 'pup'].some(id => pool[id] > 0)) {
+        socket.emit('errorMessage', '人狼系の役職が必要です'); return;
+    }
+    if (pool.lover > 0 && pool.lover % 2 !== 0) {
+        socket.emit('errorMessage', `恋人は2人1組で選択してください（現在${pool.lover}人）`); return;
+    }
+    if (pool.shared === 1) {
+        socket.emit('errorMessage', '共有者は2人以上で選択してください（現在1人）'); return;
+    }
+
+    room.engine.startGame();
+    room.started  = true;
+    room.subphase = 'night';
+
+     // 各プレイヤーに役職を個別送信
+    room.players.forEach(p => {
+        if (p.cpu) return;
+        const r = ri(p.role);
+        io.to(p.id).emit('yourRole', { role: p.role, roleName: r.name, roleIcon: r.icon, team: r.team, desc: r.desc });
+    });
+
+    // 狼チーム情報
+    const wolves   = room.players.filter(p => isWolfRole(p.role));
+    const wolfInfo = wolves.map(w => ({ id: w.id, name: w.name }));
+    [...wolves, ...room.players.filter(p => p.role === 'fanatic')].forEach(p => {
+        if (!p.cpu) io.to(p.id).emit('teamReveal', { type: 'wolf', members: wolfInfo });
+    });
+
+    // 妖狐チーム情報
+    const foxes   = room.players.filter(p => p.role === 'fox');
+    const foxInfo = foxes.map(f => ({ id: f.id, name: f.name }));
+    [...foxes, ...room.players.filter(p => p.role === 'heretic')].forEach(p => {
+        if (!p.cpu) io.to(p.id).emit('teamReveal', { type: 'fox', members: foxInfo });
+    });
+
+    // 共有者
+    const shared = room.players.filter(p => p.role === 'shared');
+    shared.forEach(p => {
+        if (!p.cpu) io.to(p.id).emit('teamReveal', { type: 'shared', members: shared.map(s => ({ id: s.id, name: s.name })) });
+    });
+
+    // 恋人ペア
+    const lovers = room.players.filter(p => p.role === 'lover');
+    for (let i = 0; i + 1 < lovers.length; i += 2) {
+        const pair = lovers.slice(i, i + 2).map(p => ({ id: p.id, name: p.name }));
+        lovers.slice(i, i + 2).forEach(p => {
+            if (!p.cpu) io.to(p.id).emit('teamReveal', { type: 'lover', members: pair });
+        });
+    }
+
+    // 初期配役の集計（実際に割り当てられた役職から正確に集計。誰がどれかは含めない）
+    const roleCounts  = {};
+    room.players.forEach(p => { roleCounts[p.role] = (roleCounts[p.role] || 0) + 1; });
+    const roleSummary = Object.entries(roleCounts).map(([id, count]) => {
+        const r = ri(id);
+        return { id, name: r.name, icon: r.icon, team: r.team, count };
+    }).sort((a, b) => b.count - a.count); // 人数の多い順
+
+    io.to(rid).emit('gameStarted', { ...sanitize(room), roleSummary, totalPlayers: room.players.length, infoMode: room.infoMode || 'full' });
+    room._over = false;
+    wwRoleReveal(rid);   // 役職確認ウィンドウ（全員が確認 or 20秒）→ 第1夜をすぐ始める
+}
+
+/* ── 結果ウィンドウ（夜明け・投票結果）の確認待ち ──
+ * 生きている人間が全員「確認しました」を押すか、演出(約3秒)+10秒たったら next() へ進む */
+const WW_RESULT_ACK_SEC = 13;
+function wwResultGate(rid, next) {
+    const room = rooms[rid];
+    if (!room || room._over) return;
+    clearRoomTimer(rid);
+    room.subphase = 'resultAck';
+    const voters = room.players.filter(p => !p.cpu && p.alive).map(p => p.id);
+    room._ackVoters = new Set(voters);
+    room._ackSet = new Set();
+    const finish = () => {
+        if (room.subphase !== 'resultAck' || room._ackFinish !== finish) return;
+        if (room._ackTimer) { clearTimeout(room._ackTimer); room._ackTimer = null; }
+        room._ackFinish = null;
+        if (rooms[rid] !== room || room._over) return;
+        next();
+    };
+    room._ackFinish = finish;
+    io.to(rid).emit('resultAckStart', { seconds: WW_RESULT_ACK_SEC, total: voters.length });
+    room._ackTimer = setTimeout(finish, (voters.length ? WW_RESULT_ACK_SEC : 4) * 1000);
+}
+/** 生きている人の一覧を名前で（処刑・襲撃の前後を比べて、死亡した人を求めるため） */
+function wwAliveIds(room) { return new Set(room.players.filter(p => p.alive).map(p => p.id)); }
+function wwDiedSince(room, before) {
+    return room.players.filter(p => before.has(p.id) && !p.alive).map(p => ({ id: p.id, name: p.name }));
+}
+
 /** 夜フェーズ開始 */
 function phaseNight(rid) {
     const room = rooms[rid];
@@ -214,6 +344,7 @@ function phaseFinishNight(rid) {
     // CPU狼の自動行動は phaseNight() 開始時にすでに実施済み
 
     const wasFirst        = room.engine.round === 1;
+    const aliveBefore     = wwAliveIds(room);
     const events          = room.engine.resolveNight();
     const logs            = eventsToLogs(events);
     const killedIds       = events.filter(e => ['night_kill', 'pup_bonus_kill', 'joker_win'].includes(e.type)).map(e => e.id);
@@ -227,7 +358,8 @@ function phaseFinishNight(rid) {
     const winner          = room.engine.checkWinner();
 
     room.engine.startDay();
-    io.to(rid).emit('dayStart', { killedIds, logs, firstNightSafe: wasFirst, room: sanitize(room) });
+    const died = wwDiedSince(room, aliveBefore);
+    io.to(rid).emit('dayStart', { killedIds, logs, firstNightSafe: wasFirst, died, room: sanitize(room) });
 
     // ── 人狼陣営へ：襲撃が狩人に阻止されたことを個別通知（村側には一切知らせない） ──
     if (!wasFirst && wasBlocked) {
@@ -276,8 +408,10 @@ function phaseFinishNight(rid) {
         room.lastExecuted = null;
     }
 
-    if (winner) { wwGameOver(rid, room, winner); return; }
-    phaseDiscuss(rid);
+    // 夜明けのウィンドウ（第1夜で誰も死んでいなければ出さない）→ 勝敗 or 議論へ
+    const goOn = () => { if (winner) wwGameOver(rid, room, winner); else phaseDiscuss(rid); };
+    if (wasFirst && !died.length && !winner) goOn();
+    else wwResultGate(rid, goOn);
 }
 
 /** 議論フェーズ */
@@ -345,6 +479,7 @@ function phaseFinishVote(rid) {
         .sort(([, a], [, b]) => b.length - a.length)
         .map(([targetName, voters]) => ({ targetName, voters, count: voters.length }));
 
+    const aliveBefore = wwAliveIds(room);
     const events = room.engine.executeVote();
     const logs   = eventsToLogs(events);
 
@@ -354,14 +489,20 @@ function phaseFinishVote(rid) {
         if (exPlayer) room.lastExecuted = exPlayer;
     }
 
-    io.to(rid).emit('voteResult', { logs, breakdown, room: sanitize(room) });
+    const died = wwDiedSince(room, aliveBefore);
+    io.to(rid).emit('voteResult', {
+        logs, breakdown, room: sanitize(room), died,
+        executed: exEvent ? { id: exEvent.id, name: (room.players.find(p => p.id === exEvent.id) || {}).name } : null,
+    });
 
     const winner = room.engine.checkWinner();
-    if (winner) { wwGameOver(rid, room, winner); return; }
-
-    room.engine.startNight();
-    room.subphase = 'night-wait';
-    wwCountdown(rid, 'night', () => phaseNight(rid));
+    // 投票結果ウィンドウ → 勝敗 or 次の夜へ
+    wwResultGate(rid, () => {
+        if (winner) { wwGameOver(rid, room, winner); return; }
+        room.engine.startNight();
+        room.subphase = 'night-wait';
+        wwCountdown(rid, 'night', () => phaseNight(rid));
+    });
 }
 
 
@@ -1497,77 +1638,42 @@ io.on('connection', socket => {
     socket.on('startGame', rid => {
         const room = rooms[rid];
         if (!room || room.host !== socket.id) return;
-        if (room.players.length < 3) { socket.emit('errorMessage', '3人以上必要です'); return; }
+        wwStartGame(rid, socket);
+    });
 
-        const pool  = room.rolePool || {};
-        const total = Object.values(pool).reduce((s, n) => s + n, 0);
-        if (total === 0) {
-            socket.emit('errorMessage', '役職が選択されていません。役職を選んでからスタートしてください'); return;
-        }
+    /* ゲーム終了後：もう一度プレイ（ホストのみ。同じメンバー・同じ設定で役職を配り直して再開） */
+    socket.on('rematch', rid => {
+        const room = rooms[rid];
+        if (!room || room.host !== socket.id || !room._over) return;
+        const total = Object.values(room.rolePool || {}).reduce((t, n) => t + n, 0);
         if (total !== room.players.length) {
-            socket.emit('errorMessage', `役職数(${total})とプレイヤー数(${room.players.length})が一致しません`); return;
+            socket.emit('rematchError', 'メンバーの人数が変わったため、そのままでは再開できません。「ルームに戻る」から役職を設定し直してください');
+            return;
         }
-        if (!['wolf', 'alpha', 'pup'].some(id => pool[id] > 0)) {
-            socket.emit('errorMessage', '人狼系の役職が必要です'); return;
-        }
-        if (pool.lover > 0 && pool.lover % 2 !== 0) {
-            socket.emit('errorMessage', `恋人は2人1組で選択してください（現在${pool.lover}人）`); return;
-        }
-        if (pool.shared === 1) {
-            socket.emit('errorMessage', '共有者は2人以上で選択してください（現在1人）'); return;
-        }
+        wwResetRoom(room);
+        wwStartGame(rid, socket);
+    });
 
-        room.engine.startGame();
-        room.started  = true;
-        room.subphase = 'night';
+    /* ゲーム終了後：ルームに戻る（押した人から順に。部屋・メンバー・設定はそのまま） */
+    socket.on('backToRoom', rid => {
+        const room = rooms[rid];
+        if (!room || !room.players.some(p => p.id === socket.id)) return;
+        if (room._over) wwResetRoom(room);
+        if (room.started) return;
+        socket.emit(room.host === socket.id ? 'roomCreated' : 'joinedRoom', { roomId: rid, room: sanitize(room), back: true });
+        broadcast(rid);
+    });
 
-         // 各プレイヤーに役職を個別送信
-        room.players.forEach(p => {
-            if (p.cpu) return;
-            const r = ri(p.role);
-            io.to(p.id).emit('yourRole', { role: p.role, roleName: r.name, roleIcon: r.icon, team: r.team, desc: r.desc });
-        });
+    /* 部屋から抜ける（タイトルに戻る時） */
+    socket.on('leaveRoom', rid => { wwRemovePlayer(rid, socket.id); socket.leave(rid); });
 
-        // 狼チーム情報
-        const wolves   = room.players.filter(p => isWolfRole(p.role));
-        const wolfInfo = wolves.map(w => ({ id: w.id, name: w.name }));
-        [...wolves, ...room.players.filter(p => p.role === 'fanatic')].forEach(p => {
-            if (!p.cpu) io.to(p.id).emit('teamReveal', { type: 'wolf', members: wolfInfo });
-        });
-
-        // 妖狐チーム情報
-        const foxes   = room.players.filter(p => p.role === 'fox');
-        const foxInfo = foxes.map(f => ({ id: f.id, name: f.name }));
-        [...foxes, ...room.players.filter(p => p.role === 'heretic')].forEach(p => {
-            if (!p.cpu) io.to(p.id).emit('teamReveal', { type: 'fox', members: foxInfo });
-        });
-
-        // 共有者
-        const shared = room.players.filter(p => p.role === 'shared');
-        shared.forEach(p => {
-            if (!p.cpu) io.to(p.id).emit('teamReveal', { type: 'shared', members: shared.map(s => ({ id: s.id, name: s.name })) });
-        });
-
-        // 恋人ペア
-        const lovers = room.players.filter(p => p.role === 'lover');
-        for (let i = 0; i + 1 < lovers.length; i += 2) {
-            const pair = lovers.slice(i, i + 2).map(p => ({ id: p.id, name: p.name }));
-            lovers.slice(i, i + 2).forEach(p => {
-                if (!p.cpu) io.to(p.id).emit('teamReveal', { type: 'lover', members: pair });
-            });
-        }
-
-        // 初期配役の集計（実際に割り当てられた役職から正確に集計。誰がどれかは含めない）
-        const roleCounts  = {};
-        room.players.forEach(p => { roleCounts[p.role] = (roleCounts[p.role] || 0) + 1; });
-        const roleSummary = Object.entries(roleCounts).map(([id, count]) => {
-            const r = ri(id);
-            return { id, name: r.name, icon: r.icon, team: r.team, count };
-        }).sort((a, b) => b.count - a.count); // 人数の多い順
-
-        io.to(rid).emit('gameStarted', { ...sanitize(room), roleSummary, totalPlayers: room.players.length, infoMode: room.infoMode || 'full' });
-        room._over = false;
-        wwRoleReveal(rid);   // 役職確認ウィンドウ（全員が確認 or 20秒）→ 第1夜をすぐ始める
+    /* 結果ウィンドウの「確認しました」 */
+    socket.on('resultAck', rid => {
+        const room = rooms[rid];
+        if (!room || room.subphase !== 'resultAck' || !room._ackVoters || !room._ackVoters.has(socket.id)) return;
+        room._ackSet.add(socket.id);
+        io.to(rid).emit('resultAckProgress', { done: room._ackSet.size, total: room._ackVoters.size });
+        if (room._ackSet.size >= room._ackVoters.size && room._ackFinish) room._ackFinish();
     });
 
     /* 役職確認ウィンドウの「確認しました」 */
@@ -2008,6 +2114,7 @@ io.on('connection', socket => {
             const room = rooms[rid];
             const idx  = room.players.findIndex(p => p.id === socket.id);
             if (idx === -1) continue;
+            if (room.started && room._over) { wwRemovePlayer(rid, socket.id); continue; } // 終了画面のまま切断した人は外す
             if (!room.started) {
                 room.players.splice(idx, 1);
                 if (room.players.filter(p => !p.cpu).length === 0) {

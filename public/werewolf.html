@@ -186,7 +186,13 @@
   <div id="winner-banner"></div>
   <p id="winner-sub" style="color:#6070a0;margin-bottom:14px"></p>
   <div id="final-roles"></div>
-  <button class="btn btn-blue" onclick="location.reload()" style="margin-top:18px">🔄 もう一度プレイ</button>
+  <div class="go-btns">
+    <div class="go-note" id="go-err" style="display:none"></div>
+    <button class="btn btn-blue" id="go-btn-rematch" onclick="wwRematch()">▶ もう一度プレイ</button>
+    <div class="go-note" id="go-wait-host" style="display:none">⏳ ホストが「もう一度プレイ」を押すのを待っています</div>
+    <button class="btn go-sub" onclick="wwBackToRoom()">🏠 ルームに戻る</button>
+    <button class="btn go-sub" onclick="wwBackToTitle()">🚪 タイトルに戻る</button>
+  </div>
 </div>
 </div>
 

@@ -128,7 +128,7 @@ function startGame(){socket.emit("startGame",G.roomId);}
 function renderLobby(room){
   $("lobby-rid").textContent=G.roomId;
   let h="";
-  room.players.forEach(p=>{h+=`<div class="lobby-player">${p.cpu?"🤖":"😊"} <b>${p.name}</b></div>`;});
+  room.players.forEach(p=>{h+=`<div class="lobby-player">${p.cpu?"🤖":"😊"} <b>${escHtml(p.name)}</b></div>`;});
   $("lobby-players").innerHTML=h;
   $("lobby-host-area").style.display=G.isHost?"block":"none";
   $("rc-players").textContent=room.players.length;
@@ -535,6 +535,111 @@ socket.on("roleRevealStart",({seconds,total})=>{
 });
 socket.on("roleAckProgress",({done,total})=>{ const p=$("rr-prog"); if(p&&total>1) p.textContent=`${done} / ${total} 人が確認しました`; });
 
+
+/* ══════════════════════════════════
+   結果ウィンドウ・演出（処刑・襲撃・夜明け・勝敗）
+══════════════════════════════════ */
+const wwReduceMotion=(()=>{ try{ return matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(e){ return false; } })();
+const wwWait=ms=>new Promise(r=>setTimeout(r,ms));
+let wwDramaToken=0, _resTimer=null, _ackInfo=null;
+function wwLayer(){ let el=$("ww-drama"); if(!el){ el=document.createElement("div"); el.id="ww-drama"; document.body.appendChild(el); } return el; }
+function wwDramaClear(){ const el=$("ww-drama"); if(el){ el.innerHTML=""; el.className=""; } }
+function wwShake(d){
+  if(wwReduceMotion) return;
+  const root=$("s-game"); if(!root) return; d=d||10;
+  root.animate([{transform:"translate(0,0)"},{transform:`translate(${-d}px,${d/2}px)`},{transform:`translate(${d}px,${-d/2}px)`},
+    {transform:`translate(${-d/2}px,${-d/3}px)`},{transform:`translate(${d/3}px,${d/3}px)`},{transform:"translate(0,0)"}],{duration:450,easing:"ease-out"});
+}
+/* 処刑：暗転 →「投票の結果……」→ 名前を1文字ずつ → 揺れと重い音 */
+async function wwDramaExecute(name){
+  const tk=++wwDramaToken, L=wwLayer();
+  L.className="on exec";
+  L.innerHTML='<div class="ld-center"><div class="ld-pre">投票の結果……</div><div class="ld-name" id="ld-name"></div><div class="ld-verdict" id="ld-verdict"></div></div>';
+  sfx("phase");
+  await wwWait(900); if(tk!==wwDramaToken) return false;
+  const nm=$("ld-name");
+  for(const ch of [...(name||"処刑者なし")]){ nm.textContent+=ch; sfx("tick"); await wwWait(110); if(tk!==wwDramaToken) return false; }
+  await wwWait(250); if(tk!==wwDramaToken) return false;
+  const v=$("ld-verdict");
+  if(name){ v.textContent="処刑"; v.className="ld-verdict bad"; L.classList.add("flash"); wwShake(12); sfx("execute"); }
+  else { v.textContent="本日の処刑なし"; v.className="ld-verdict"; sfx("neutral"); }
+  await wwWait(1100); if(tk!==wwDramaToken) return false;
+  wwDramaClear(); return true;
+}
+/* 襲撃の爪あと → 夜明け */
+async function wwDramaDawn(victim){
+  const tk=++wwDramaToken, L=wwLayer();
+  if(victim){
+    L.className="on night"; L.innerHTML='<div class="ld-claw"><i></i><i></i><i></i></div>';
+    sfx("attack"); wwShake(14);
+    await wwWait(1000); if(tk!==wwDramaToken) return false;
+  }
+  L.className="on dawn "+(victim?"blood":"calm");
+  L.innerHTML='<div class="ld-sun"></div><div class="ld-center"><div class="ld-pre">夜が明けました……</div></div>';
+  if(!victim) sfx("phase");
+  await wwWait(1700); if(tk!==wwDramaToken) return false;
+  wwDramaClear(); return true;
+}
+/* 勝敗の発表 */
+async function wwDramaVictory(winner){
+  const tk=++wwDramaToken, L=wwLayer();
+  const T={village:["🏘️ 村人陣営の勝利","village"],wolf:["🐺 人狼陣営の勝利","wolf"],fox:["🦊 妖狐の勝利","fox"],
+           lover:["💕 恋人陣営の勝利","lover"],joker:["🃏 ジョーカーの勝利","gold"],angel:["⛩️ てるてる坊主の勝利","gold"]};
+  const [title,kind]=T[winner]||["ゲーム終了","gold"];
+  if(kind==="wolf"||kind==="fox"){
+    L.className="on win-"+kind;
+    L.innerHTML=`<div class="ld-moon"></div><div class="ld-center"><div class="ld-title ${kind}">${title}</div></div>`;
+    if(kind==="wolf"){ sfx("howl"); setTimeout(()=>sfx("howl"),900); }
+  }else{
+    L.className="on win-"+(kind==="village"?"village":kind==="lover"?"lover":"gold");
+    const cols=kind==="lover"?["#ff7ab8","#ffb0d8","#ff4f8f","#ffd0e8"]:["#ffd75e","#ff7a7a","#7ad0ff","#9dff8a","#e0a0ff"];
+    const conf=Array.from({length:70},()=>`<i style="left:${Math.random()*100}%;background:${cols[Math.floor(Math.random()*cols.length)]};animation-delay:${(Math.random()*1.2).toFixed(2)}s;animation-duration:${(2+Math.random()*1.5).toFixed(2)}s"></i>`).join("");
+    L.innerHTML=`<div class="ld-rays"></div><div class="ld-confetti">${conf}</div><div class="ld-center"><div class="ld-title ${kind}">${title}</div></div>`;
+  }
+  await wwWait(3000); if(tk!==wwDramaToken) return false;
+  wwDramaClear(); return true;
+}
+/* 結果ウィンドウ */
+function wwShowResultModal(kind,header,html){
+  let m=$("ww-result-modal");
+  if(!m){ m=document.createElement("div"); m.id="ww-result-modal";
+    m.innerHTML='<div class="res-card" id="res-card"><div class="res-header" id="res-header"></div><div id="res-body"></div><button class="rr-btn" id="res-btn" onclick="wwResultAck()">✅ 確認しました</button><div class="rr-prog" id="res-prog"></div><div class="rr-timer">自動で進むまで <b id="res-sec"></b> 秒</div></div>';
+    document.body.appendChild(m); }
+  $("res-card").className="res-card "+kind;
+  $("res-header").textContent=header;
+  $("res-body").innerHTML=html;
+  const b=$("res-btn"); b.style.display=isAlive()?"":"none"; b.disabled=false; b.textContent="✅ 確認しました";
+  $("res-prog").textContent=_ackInfo&&_ackInfo.total>1?`${_ackInfo.done||0} / ${_ackInfo.total} 人が確認しました`:"";
+  m.style.display="flex";
+  const tick=()=>{ $("res-sec").textContent=_ackInfo?Math.max(0,Math.ceil((_ackInfo.end-Date.now())/1000)):10; };
+  tick(); if(_resTimer) clearInterval(_resTimer); _resTimer=setInterval(tick,250);
+}
+function wwHideResultModal(){
+  wwDramaToken++; wwDramaClear();
+  if(_resTimer){clearInterval(_resTimer);_resTimer=null;}
+  const m=$("ww-result-modal"); if(m) m.style.display="none";
+}
+function wwResultAck(){ const b=$("res-btn"); if(!b||b.disabled) return; b.disabled=true; b.textContent="✅ 確認済み"; socket.emit("resultAck",G.roomId); }
+socket.on("resultAckStart",({seconds,total})=>{ _ackInfo={end:Date.now()+seconds*1000,total,done:0}; G.transitioning=true; updateGameScreen(); });
+socket.on("resultAckProgress",({done,total})=>{ if(_ackInfo) _ackInfo.done=done; const p=$("res-prog"); if(p&&total>1) p.textContent=`${done} / ${total} 人が確認しました`; });
+
+/* ══════════════════════════════════
+   ゲーム終了後の3ボタン
+══════════════════════════════════ */
+function wwRenderGameOverBtns(){
+  $("go-btn-rematch").style.display=G.isHost?"":"none";
+  $("go-wait-host").style.display=G.isHost?"none":"";
+  $("go-err").style.display="none";
+}
+function wwRematch(){ if(G.isHost) socket.emit("rematch",G.roomId); }
+function wwBackToRoom(){ socket.emit("backToRoom",G.roomId); }
+function wwBackToTitle(){
+  socket.emit("leaveRoom",G.roomId);
+  if(window.parent!==window) window.parent.postMessage({lwClose:true},"*");
+  else location.href="/";
+}
+socket.on("rematchError",msg=>{ const e=$("go-err"); e.textContent=msg; e.style.display=""; });
+
 /* ══════════════════════════════════
    演出（フェーズ切替・夜の雰囲気・日数バナー）
 ══════════════════════════════════ */
@@ -598,7 +703,7 @@ function wwBanner(text,night){
   ov.animate([{opacity:0,transform:"scale(1.4)"},{opacity:1,transform:"scale(1)",offset:.18},{opacity:1,transform:"scale(1)",offset:.78},{opacity:0,transform:"scale(.96)"}],{duration:1900,easing:"ease-out"});
 }
 socket.on("phaseTransition",({next,seconds})=>{
-  G.transitioning=true;
+  G.transitioning=true; wwHideResultModal();
   stopCountdown();
   if(next!=="night") wwNight(false);
   wwShowTransition(next,seconds);
@@ -711,7 +816,7 @@ function showGameOver(data){
     const row=p.role==="lover"?"row-lover":
               isWolfRole(p.role)?"row-wolf":["fox","heretic"].includes(p.role)?"row-fox":
               ["joker","angel"].includes(p.role)?"row-other":"row-village";
-    h+=`<tr class="${row}"><td>${p.cpu?"🤖 ":""}${p.name}</td>
+    h+=`<tr class="${row}"><td>${p.cpu?"🤖 ":""}${escHtml(p.name)}</td>
         <td>${p.roleIcon||""} ${p.roleName}</td><td>${p.team}</td>
         <td>${p.alive?"✅ 生存":"💀 死亡"}</td></tr>`;
   });
@@ -722,6 +827,7 @@ function showGameOver(data){
   const me=players.find(p=>p.name===G.myName);
   const won=!!me&&(winner===me.role||winner===me.team||(winner==="fox"&&["fox","heretic"].includes(me.role)));
   sfx(won?"win":"lose");
+  wwRenderGameOverBtns();
   showScreen("s-gameover");
 }
 
@@ -729,17 +835,22 @@ function showGameOver(data){
    Socket.IO イベント
 ══════════════════════════════════ */
 socket.on("roomCreated",d=>{
+  if(d.back&&window.LwAudio) LwAudio.scene("lobby",true);   // ゲーム後にルームへ戻ったら、ロビー曲を最初から
   G.roomId=d.roomId; G.isHost=true; G.players=d.room.players;
   if(d.room.timeConfig) G.timeConfig=d.room.timeConfig;
   showScreen("s-lobby"); renderLobby(d.room);
 });
 socket.on("joinedRoom",d=>{
+  if(d.back&&window.LwAudio) LwAudio.scene("lobby",true);
   G.roomId=d.roomId; G.isHost=false; G.players=d.room.players;
   if(d.room.timeConfig) G.timeConfig=d.room.timeConfig;
   showScreen("s-lobby"); renderLobby(d.room);
 });
 socket.on("updateRoom",d=>{
   G.players=d.room.players;
+  // ホストが抜けた場合は、残った人の中から新しいホストに引き継ぐ
+  if(d.room.hostId){ const was=G.isHost; G.isHost=d.room.hostId===socket.id;
+    if(was!==G.isHost&&$("s-gameover").classList.contains("active")) wwRenderGameOverBtns(); }
   if(d.room.timeConfig){ G.timeConfig=d.room.timeConfig; renderTimerButtons(); }
   if($("s-lobby").classList.contains("active")) renderLobby(d.room);
 });
@@ -818,6 +929,9 @@ socket.on("gameStarted",room=>{
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.seerResults={};
   G.mediumPending=null; G.voteCast=0; G.voteTotal=0; G.knightUsed=false; G.wolfTally={};
   const specBox=$("spec-messages"); if(specBox) specBox.innerHTML="";
+  // 再戦時に前のゲームのログ・チャット・状態を残さない
+  ["game-logs","chat-messages"].forEach(id=>{ const e=$(id); if(e) e.innerHTML=""; });
+  G.allies={}; G.knightUsed=false; wwHideResultModal(); wwDramaClear();
   showScreen("s-game"); updateGameScreen();
   // 第1夜の表示は直後に発火するnightStartに任せる（重複防止）
   addLog("🎮 ゲーム開始！役職を確認してください","sys");
@@ -858,7 +972,7 @@ socket.on("dayStart",d=>{
   G.phase=d.room.phase; G.round=d.room.round; G.players=d.room.players;
   G.myVote=null; G.voteCast=0; G.voteTotal=0; G.subphase="discuss";
   G.transitioning=false; wwHideTransition(); wwNight(false); wwBanner(`☀️ ${d.room.round}日目`,false);
-  sfx((d.killedIds&&d.killedIds.length)?"attack":"phase"); wwScene("werewolf");
+  wwScene("werewolf");
   updateGameScreen();
   if(d.firstNightSafe){
     addLog("🌙 初夜は平和でした。誰も死亡しませんでした。","sys");
@@ -867,11 +981,20 @@ socket.on("dayStart",d=>{
     if(!d.killedIds||!d.killedIds.length)
       addLog("🌅 夜が明けました。昨夜の犠牲者はいませんでした。","sys");
   }
+  // 夜明けの演出 → 夜明けのウィンドウ（第1夜で誰も死んでいない時は出さない）
+  const died=d.died||[];
+  if(d.firstNightSafe&&!died.length) return;
+  const meDied=died.some(x=>x.name===G.myName);
+  const html=died.length
+    ? `<div class="res-icon">🐺</div><div class="res-main">昨夜の犠牲者<br>${died.map(x=>`<b>${escHtml(x.name)}</b>`).join("、")}</div><div class="res-sub">夜が明けました…</div>`
+      +(meDied?`<div class="res-me">☠️ あなたは死亡しました</div>`:"")
+    : `<div class="res-icon">🌅</div><div class="res-main">平和な朝でした</div><div class="res-sub">昨夜の犠牲者はいませんでした</div>`;
+  wwDramaDawn(died.length>0).then(ok=>{ if(ok) wwShowResultModal("night","🌙 夜が明けました",html); });
   // subphase は discussStart / timerStart で更新されるが事前にセット済み
 });
 
 socket.on("discussStart",room=>{
-  G.subphase="discuss";
+  G.subphase="discuss"; G.transitioning=false; wwHideResultModal();
   if(room){ G.players=room.players; }
   updateGameScreen();
   addSysChat(`━━━━ ☀️ 第${G.round}日目 議論フェーズ ━━━━`);
@@ -909,8 +1032,23 @@ socket.on("voteResult",d=>{
     addLog("  票なし","sys");
   }
   (d.logs||[]).forEach(l=>addLog(l,"exec"));
-  sfx("execute");
   renderPlayers();
+  // 処刑の演出 → 投票結果ウィンドウ
+  const ex=d.executed, others=(d.died||[]).filter(x=>!ex||x.id!==ex.id);
+  let rows="";
+  if(d.breakdown&&d.breakdown.length){
+    const max=d.breakdown[0].count||1;
+    rows=`<div class="res-tally"><div class="res-tally-title">🗳️ 得票数</div>${d.breakdown.map((b,i)=>`
+      <div class="res-row${i===0?" top":""}"><span class="nm">${escHtml(b.targetName)}</span>
+      <span class="bar"><i style="width:${Math.round(b.count/max*100)}%"></i></span><span class="ct">${b.count}票</span></div>`).join("")}</div>`;
+  }
+  const meDied=(d.died||[]).some(x=>x.name===G.myName);
+  const html=ex
+    ? `<div class="res-icon">⚖️</div><div class="res-main"><b>${escHtml(ex.name)}</b> が処刑されました</div>`
+      +(others.length?`<div class="res-sub">さらに ${others.map(o=>escHtml(o.name)).join("、")} も命を落としました</div>`:`<div class="res-sub">　</div>`)
+    : `<div class="res-icon">🤝</div><div class="res-main">本日の処刑はありません</div><div class="res-sub">　</div>`;
+  const me=meDied?`<div class="res-me">☠️ あなたは死亡しました</div>`:"";
+  wwDramaExecute(ex?ex.name:null).then(ok=>{ if(ok) wwShowResultModal("vote","🗳️ 投票結果",html+me+rows); });
 });
 
 socket.on("seerResult",d=>{
@@ -957,7 +1095,8 @@ socket.on("knightResult",d=>{
 });
 
 socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat));
-socket.on("gameOver",d=>{ wwHideRoleModal(); G.transitioning=false; wwHideTransition(); wwNight(false); showGameOver(d); });
+socket.on("gameOver",d=>{ wwHideRoleModal(); wwHideResultModal(); G.transitioning=false; wwHideTransition(); wwNight(false);
+  wwDramaVictory(d.winner).then(ok=>{ if(ok) showGameOver(d); }); });
 
 /* ボタンを押した時のクリック音（🔊の音量操作そのものでは鳴らさない） */
 document.addEventListener("click",e=>{

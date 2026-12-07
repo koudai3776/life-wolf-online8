@@ -350,3 +350,100 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 .rr-prog{font-size:12px;color:#8898cc;margin-top:10px;min-height:1em}
 .rr-timer{font-size:12px;color:#5a68a0;margin-top:6px}
 .rr-timer b{color:#8a9aff;font-size:16px}
+
+/* ================= 演出（処刑・襲撃・夜明け・勝敗） ================= */
+#ww-drama { position:fixed; inset:0; z-index:9300; pointer-events:none; display:none; overflow:hidden; }
+#ww-drama.on { display:block; pointer-events:auto; }
+#ww-drama .ld-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:16px; }
+#ww-drama .ld-pre { font-size:clamp(16px,2.2vw,24px); color:#c0c8e8; letter-spacing:4px; animation:ldFadeIn .6s ease both; }
+#ww-drama .ld-name { font-size:clamp(40px,8vw,88px); font-weight:900; color:#fff; letter-spacing:6px; min-height:1.2em; margin-top:10px; text-shadow:0 0 30px rgba(255,255,255,.35); }
+#ww-drama .ld-verdict { font-size:clamp(18px,2.6vw,30px); font-weight:800; margin-top:14px; color:#c0c8e8; animation:ldPop .35s ease-out both; }
+#ww-drama .ld-verdict:empty { display:none; }
+#ww-drama .ld-verdict.bad  { color:#ff4d5e; text-shadow:0 0 24px rgba(255,40,60,.7); }
+#ww-drama .ld-verdict.good { color:#8fe8a8; text-shadow:0 0 20px rgba(80,220,140,.6); }
+@keyframes ldFadeIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+@keyframes ldPop { from { opacity:0; transform:scale(1.6); } to { opacity:1; transform:scale(1); } }
+
+/* ① 処刑：暗転＋赤いフラッシュ */
+#ww-drama.exec { background:rgba(3,3,10,.9); animation:ldDark .5s ease both; }
+#ww-drama.exec.flash::after { content:''; position:absolute; inset:0; background:radial-gradient(circle,rgba(255,30,50,.45),rgba(120,0,10,.2) 60%,transparent); animation:ldFlash .7s ease-out both; }
+@keyframes ldDark { from { background:rgba(3,3,10,0); } }
+@keyframes ldFlash { from { opacity:1; } to { opacity:0; } }
+
+/* ② 襲撃：爪あと */
+#ww-drama.night { background:rgba(10,0,4,.75); }
+#ww-drama .ld-claw { position:absolute; left:50%; top:50%; width:min(70vw,620px); height:min(60vh,460px); transform:translate(-50%,-50%) rotate(-28deg); }
+#ww-drama .ld-claw i { position:absolute; left:0; height:14px; width:100%; border-radius:50%;
+  background:linear-gradient(90deg,transparent,#8a0010 15%,#ff2a3a 50%,#8a0010 85%,transparent);
+  box-shadow:0 0 18px rgba(255,20,40,.8); transform-origin:left center; transform:scaleX(0); animation:ldClaw .35s ease-out forwards; }
+#ww-drama .ld-claw i:nth-child(1) { top:30%; }
+#ww-drama .ld-claw i:nth-child(2) { top:48%; animation-delay:.07s; }
+#ww-drama .ld-claw i:nth-child(3) { top:66%; animation-delay:.14s; }
+@keyframes ldClaw { to { transform:scaleX(1); } }
+
+/* ③ 夜明け：暗い夜空から朝の光がにじむ */
+#ww-drama.dawn { animation:ldDawnBg 1.7s ease-in-out both; }
+#ww-drama.dawn.calm  { --dawn:#ffd9a0; }
+#ww-drama.dawn.blood { --dawn:#e0806a; }
+@keyframes ldDawnBg {
+  0%   { background:#05061a; }
+  55%  { background:linear-gradient(to top,var(--dawn) 0%,#3a2a5a 45%,#0a0c24 100%); }
+  100% { background:linear-gradient(to top,var(--dawn) 0%,#5a4a7a 50%,#1a1c3a 100%); opacity:.0; }
+}
+#ww-drama .ld-sun { position:absolute; left:50%; bottom:-120px; width:240px; height:240px; margin-left:-120px; border-radius:50%;
+  background:radial-gradient(circle,#fff6d8,var(--dawn,#ffd9a0) 45%,transparent 70%); animation:ldSunRise 1.7s ease-out both; }
+@keyframes ldSunRise { from { transform:translateY(80px); opacity:0; } 60% { opacity:1; } to { transform:translateY(-40px); opacity:.9; } }
+
+/* ④ 勝敗の発表 */
+#ww-drama .ld-title { font-size:clamp(32px,6vw,72px); font-weight:900; letter-spacing:4px; animation:ldPop .6s .4s ease-out both; }
+#ww-drama .ld-title.wolf    { color:#ff5a5a; text-shadow:0 0 40px rgba(255,30,30,.8); }
+#ww-drama .ld-title.village { color:#ffe08a; text-shadow:0 0 40px rgba(255,210,100,.8); }
+#ww-drama.win-wolf { background:linear-gradient(to bottom,#0a0004,#2a0008 70%,#120006); animation:ldDark .6s ease both; }
+#ww-drama .ld-moon { position:absolute; left:50%; top:14%; width:180px; height:180px; margin-left:-90px; border-radius:50%;
+  background:radial-gradient(circle at 40% 38%,#ff9a8a,#d02030 55%,#700010 100%); box-shadow:0 0 80px 20px rgba(220,30,40,.55);
+  animation:ldMoonRise 2.2s ease-out both; }
+@keyframes ldMoonRise { from { transform:translateY(70vh); } to { transform:translateY(0); } }
+#ww-drama.win-village { background:radial-gradient(ellipse at top,#fff3c8 0%,#c8a860 30%,#2a2440 75%); animation:ldDark .6s ease both; }
+#ww-drama .ld-rays { position:absolute; left:50%; top:-100vmax; width:200vmax; height:200vmax; margin-left:-100vmax; opacity:.35;
+  background:repeating-conic-gradient(from 0deg,rgba(255,255,255,.55) 0deg 6deg,transparent 6deg 18deg); animation:ldSpin 18s linear infinite; }
+@keyframes ldSpin { to { transform:rotate(360deg); } }
+#ww-drama .ld-confetti i { position:absolute; top:-20px; width:9px; height:14px; border-radius:2px; animation:ldFall linear forwards; }
+@keyframes ldFall { to { top:110vh; transform:rotate(720deg) translateX(40px); } }
+
+
+#ww-drama.win-fox{background:linear-gradient(to bottom,#0a0600,#2a1604 70%,#120a02);animation:ldDark .6s ease both}
+#ww-drama.win-fox .ld-moon{background:radial-gradient(circle at 40% 38%,#ffe0a0,#e08a20 55%,#6a3a00 100%);box-shadow:0 0 80px 20px rgba(240,150,40,.55)}
+#ww-drama .ld-title.fox{color:#ffb050;text-shadow:0 0 40px rgba(255,150,40,.8)}
+#ww-drama.win-lover{background:radial-gradient(ellipse at top,#ffe0f0 0%,#c06090 30%,#2a1430 75%);animation:ldDark .6s ease both}
+#ww-drama .ld-title.lover{color:#ffd0e8;text-shadow:0 0 40px rgba(255,100,180,.9)}
+#ww-drama.win-gold{background:radial-gradient(ellipse at top,#fff3c8 0%,#a08040 30%,#1a1830 75%);animation:ldDark .6s ease both}
+#ww-drama .ld-title.gold{color:#ffe08a;text-shadow:0 0 40px rgba(255,210,100,.8)}
+@media (prefers-reduced-motion:reduce){#ww-drama .ld-rays,#ww-drama .ld-confetti{animation:none;display:none}}
+
+/* ===== 結果ウィンドウ（夜明け・投票結果） ===== */
+#ww-result-modal{position:fixed;inset:0;z-index:9000;display:none;align-items:center;justify-content:center;background:rgba(3,4,12,.82);padding:16px}
+#ww-result-modal .res-card{width:min(440px,100%);max-height:94vh;overflow:auto;text-align:center;background:#0c0f22;border:2px solid #3a4480;border-radius:18px;padding:22px 24px 18px;animation:rrIn .4s cubic-bezier(.2,1.3,.4,1)}
+#ww-result-modal .res-card.vote{border-color:#7a5a20;box-shadow:0 0 60px rgba(220,150,50,.25)}
+#ww-result-modal .res-card.night{border-color:#602030;box-shadow:0 0 60px rgba(200,50,80,.3)}
+.res-header{font-size:12px;letter-spacing:2px;color:#7080b8;margin-bottom:10px}
+.res-icon{font-size:56px;line-height:1;margin-bottom:10px}
+.res-main{font-size:20px;font-weight:900;color:#f0f2ff;margin-bottom:6px;line-height:1.5}
+.res-main b{color:#ffcc66}
+.res-sub{font-size:13px;color:#8898cc;margin-bottom:14px;line-height:1.6}
+.res-me{background:#2a0a10;border:1px solid #803040;color:#ffb0b8;border-radius:10px;padding:10px;font-size:14px;font-weight:700;margin-bottom:14px}
+.res-tally{text-align:left;background:#070910;border:1px solid #1c2040;border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.res-tally-title{font-size:10px;font-weight:700;color:#5060a0;letter-spacing:1px;margin-bottom:8px}
+.res-row{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px;color:#d0d6f5}
+.res-row .nm{width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res-row .bar{flex:1;height:10px;background:#1a1d35;border-radius:5px;overflow:hidden}
+.res-row .bar i{display:block;height:100%;background:linear-gradient(90deg,#aa6622,#ffaa44);border-radius:5px}
+.res-row.top .nm{color:#ffcc66;font-weight:700}
+.res-row .ct{width:34px;text-align:right}
+
+/* ===== ゲーム終了画面のボタン ===== */
+.go-btns{display:flex;flex-direction:column;gap:8px;margin-top:18px}
+.go-btns .btn{width:100%;margin:0}
+.go-btns .go-sub{background:#1d2142;border:1px solid #3a4480;color:#c8d0f5}
+.go-btns .go-sub:hover{background:#2a3060}
+.go-note{text-align:center;font-size:13px;color:#a0b0e0;padding:8px;border:1px dashed #3a4480;border-radius:8px}
+#go-err{color:#ffb0a0;border-color:#a05040}
