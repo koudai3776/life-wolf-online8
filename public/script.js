@@ -489,6 +489,52 @@ function sendReaction(emoji){
 }
 
 
+
+/* ══════════════════════════════════
+   役職確認ウィンドウ（ゲーム開始時）
+══════════════════════════════════ */
+const WW_TEAM_LABEL={village:"🏘️ 村人陣営",wolf:"🐺 人狼陣営",fox:"🦊 妖狐陣営",lover:"💕 恋人陣営",other:"🎭 第三陣営"};
+const WW_ALLY_LABEL={wolf:"🐺 仲間の人狼",fox:"🦊 仲間の妖狐",shared:"🤝 共有者の仲間",lover:"💕 あなたの恋人"};
+let _rrTimer=null,_rrEnd=0;
+function wwRoleModalHtml(){
+  const a=G.allies&&G.allies.members?G.allies.members.filter(m=>m.name!==G.myName):[];
+  const allies=a.length?`<div class="rr-allies"><div class="rr-allies-t">${WW_ALLY_LABEL[G.allies.type]||"仲間"}</div>${a.map(m=>`<span>${escHtml(m.name)}</span>`).join("")}</div>`:"";
+  return `<div class="rr-sub">あなたの役職</div>
+    <div class="rr-icon">${G.myRoleIcon||"❓"}</div>
+    <div class="rr-name t-${G.myTeam||"village"}">${escHtml(G.myRoleName||"？")}</div>
+    <div class="rr-team t-${G.myTeam||"village"}">${WW_TEAM_LABEL[G.myTeam]||""}</div>
+    <div class="rr-desc">${escHtml(G.myRoleDesc||"")}</div>
+    ${allies}
+    <div class="rr-warn">⚠️ この画面は自分だけに見えています</div>
+    <button class="rr-btn" id="rr-btn" onclick="wwRoleAck()">✅ 役職を確認しました</button>
+    <div class="rr-prog" id="rr-prog"></div>
+    <div class="rr-timer">自動開始まで <b id="rr-sec"></b> 秒</div>`;
+}
+function escHtml(t){ return String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function wwShowRoleModal(seconds,total){
+  let m=$("ww-role-modal");
+  if(!m){ m=document.createElement("div"); m.id="ww-role-modal"; m.innerHTML='<div class="rr-card" id="rr-card"></div>'; document.body.appendChild(m); }
+  $("rr-card").className="rr-card t-"+(G.myTeam||"village");
+  $("rr-card").innerHTML=wwRoleModalHtml();
+  m.style.display="flex";
+  $("rr-prog").textContent=total>1?`0 / ${total} 人が確認しました`:"";
+  _rrEnd=Date.now()+seconds*1000;
+  const tick=()=>{ const e=$("rr-sec"); if(e) e.textContent=Math.max(0,Math.ceil((_rrEnd-Date.now())/1000)); };
+  tick(); if(_rrTimer) clearInterval(_rrTimer); _rrTimer=setInterval(tick,250);
+}
+function wwHideRoleModal(){ if(_rrTimer){clearInterval(_rrTimer);_rrTimer=null;} const m=$("ww-role-modal"); if(m) m.style.display="none"; }
+function wwRoleAck(){
+  const b=$("rr-btn"); if(!b||b.disabled) return;
+  b.disabled=true; b.textContent="✅ 確認済み"; sfx("pop");
+  const p=$("rr-prog"); if(p&&!p.textContent) p.textContent="まもなく第1夜が始まります…";
+  socket.emit("roleAck",G.roomId);
+}
+socket.on("roleRevealStart",({seconds,total})=>{
+  // yourRole / teamReveal と同時に届くので、少し待ってから描画する
+  setTimeout(()=>wwShowRoleModal(seconds,total),60);
+});
+socket.on("roleAckProgress",({done,total})=>{ const p=$("rr-prog"); if(p&&total>1) p.textContent=`${done} / ${total} 人が確認しました`; });
+
 /* ══════════════════════════════════
    演出（フェーズ切替・夜の雰囲気・日数バナー）
 ══════════════════════════════════ */
@@ -768,7 +814,7 @@ function addRoleSummaryBlock(roleSummary, total, infoMode){
 }
 
 socket.on("gameStarted",room=>{
-  G.phase=room.phase; G.subphase=room.subphase||"night"; G.round=room.round; G.players=room.players; G.transitioning=false;
+  G.phase=room.phase; G.subphase=room.subphase||"night"; G.round=room.round; G.players=room.players; G.transitioning=true;  // 役職確認が終わるまで行動不可
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.seerResults={};
   G.mediumPending=null; G.voteCast=0; G.voteTotal=0; G.knightUsed=false; G.wolfTally={};
   const specBox=$("spec-messages"); if(specBox) specBox.innerHTML="";
@@ -783,7 +829,7 @@ socket.on("timerStart",({duration,ts})=>{
 });
 
 socket.on("nightStart",room=>{
-  G.transitioning=false; wwHideTransition();
+  G.transitioning=false; wwHideTransition(); wwHideRoleModal();
   G.phase=room.phase; G.subphase="night"; G.round=room.round; G.players=room.players;
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.voteCast=0; G.voteTotal=0; G.wolfTally={};
   // 第1夜は役職の確認が中心なので、BGM・遠吠え・赤黒い縁と霧は出さない（2夜目から）
@@ -911,7 +957,7 @@ socket.on("knightResult",d=>{
 });
 
 socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat));
-socket.on("gameOver",d=>{ G.transitioning=false; wwHideTransition(); wwNight(false); showGameOver(d); });
+socket.on("gameOver",d=>{ wwHideRoleModal(); G.transitioning=false; wwHideTransition(); wwNight(false); showGameOver(d); });
 
 /* ボタンを押した時のクリック音（🔊の音量操作そのものでは鳴らさない） */
 document.addEventListener("click",e=>{

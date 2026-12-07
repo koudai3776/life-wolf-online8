@@ -160,6 +160,27 @@ function wwGameOver(rid, room, winner) {
     io.to(rid).emit('gameOver', gameOverPayload(room, winner));
 }
 
+/* ── ゲーム開始時の役職確認（人狼ONLINE） ──
+ * 人間が全員「確認しました」を押すか、20秒たったら第1夜を始める（その間はタイマーも行動も止めておく） */
+const WW_ROLE_REVEAL_SEC = 20;
+function wwRoleReveal(rid) {
+    const room = rooms[rid];
+    if (!room) return;
+    room.subphase = 'roleReveal';
+    room._roleAck = new Set();
+    const total = room.players.filter(p => !p.cpu).length;
+    io.to(rid).emit('roleRevealStart', { seconds: WW_ROLE_REVEAL_SEC, total });
+    if (room._rrTimer) clearTimeout(room._rrTimer);
+    room._rrTimer = setTimeout(() => wwRoleRevealDone(rid), WW_ROLE_REVEAL_SEC * 1000);
+}
+function wwRoleRevealDone(rid) {
+    const room = rooms[rid];
+    if (!room || room.subphase !== 'roleReveal') return;
+    if (room._rrTimer) { clearTimeout(room._rrTimer); room._rrTimer = null; }
+    room._roleAck = null;
+    phaseNight(rid);
+}
+
 /** 夜フェーズ開始 */
 function phaseNight(rid) {
     const room = rooms[rid];
@@ -1546,7 +1567,19 @@ io.on('connection', socket => {
 
         io.to(rid).emit('gameStarted', { ...sanitize(room), roleSummary, totalPlayers: room.players.length, infoMode: room.infoMode || 'full' });
         room._over = false;
-        phaseNight(rid);   // 第1夜は役職確認の時間なので、カウントダウンなしですぐ始める
+        wwRoleReveal(rid);   // 役職確認ウィンドウ（全員が確認 or 20秒）→ 第1夜をすぐ始める
+    });
+
+    /* 役職確認ウィンドウの「確認しました」 */
+    socket.on('roleAck', rid => {
+        const room = rooms[rid];
+        if (!room || room.subphase !== 'roleReveal' || !room._roleAck) return;
+        const me = room.players.find(p => p.id === socket.id);
+        if (!me || me.cpu) return;
+        room._roleAck.add(socket.id);
+        const total = room.players.filter(p => !p.cpu).length;
+        io.to(rid).emit('roleAckProgress', { done: room._roleAck.size, total });
+        if (room._roleAck.size >= total) wwRoleRevealDone(rid);
     });
 
     /* 夜の行動 */
