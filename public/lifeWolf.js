@@ -2242,14 +2242,14 @@ socket.on('lw:abilitySelected', ({ targetId, locked }) => {
 });
 
 /* ===== 🐺 人狼行動フェーズ（投票フェーズの後・毎ラウンド） ===== */
-/* 人狼行動フェーズ中、5秒おきに遠くで狼が遠吠えする（左右の位置や高さはランダム） */
+/* 人狼行動フェーズ中、8秒おきに遠くで狼が遠吠えする（左右の位置や高さはランダム） */
 let lwHowlTimer = null;
 function lwStartHowls() {
   lwStopHowls();
   const next = (ms) => { lwHowlTimer = setTimeout(() => {
     if (G.phase !== 'wolfAction') { lwHowlTimer = null; return; }
     if (window.LwAudio) LwAudio.sfx('howl');
-    next(5000);
+    next(8000);
   }, ms); };
   next(1800);
 }
