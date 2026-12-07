@@ -786,11 +786,11 @@ socket.on("nightStart",room=>{
   G.transitioning=false; wwHideTransition();
   G.phase=room.phase; G.subphase="night"; G.round=room.round; G.players=room.players;
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.voteCast=0; G.voteTotal=0; G.wolfTally={};
-  // 第1夜は役職の確認が中心なので、BGMと遠吠えは鳴らさない（2夜目から）
+  // 第1夜は役職の確認が中心なので、BGM・遠吠え・赤黒い縁と霧は出さない（2夜目から）
   const firstNight=room.round<=1;
   sfx("night");
   if(firstNight){ if(window.LwAudio) LwAudio.scene(null); } else wwScene("night");
-  wwNight(true,!firstNight); wwBanner(`🌙 第${room.round}夜`,true);
+  wwNight(!firstNight); wwBanner(`🌙 第${room.round}夜`,true);
   updateGameScreen();
   addLog(`🌙 第${G.round}夜が始まりました`,"sys");
   addSysChat(`━━━━ 🌙 第${G.round}夜 ━━━━`);
