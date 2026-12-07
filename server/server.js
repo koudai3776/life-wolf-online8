@@ -136,10 +136,34 @@ function notifyWolfTargetChange(room, wolfPlayer, targetPlayer) {
     });
 }
 
+/* ── フェーズ切り替えの「3・2・1」演出（人狼ONLINE） ──
+ * 次のフェーズへ進む前に全員の画面へカウントダウンを出し、その間は操作を受け付けない */
+const WW_TRANSITION_SEC = 3;
+function wwCountdown(rid, next, fn) {
+    const room = rooms[rid];
+    if (!room || room._over || room._wwTransition) return;
+    room._wwTransition = true;
+    clearRoomTimer(rid);
+    room._wwFrom  = room.subphase;   // 切り替え中のチャットを、元のフェーズ（夜なら人狼チャット）として扱うため
+    room.subphase = 'transition';
+    io.to(rid).emit('phaseTransition', { next, seconds: WW_TRANSITION_SEC, round: room.engine.round });
+    setTimeout(() => {
+        room._wwTransition = false;
+        if (rooms[rid] !== room || room._over) return;
+        fn();
+    }, WW_TRANSITION_SEC * 1000);
+}
+/** 勝敗が決まった：以降のフェーズ進行（タイマー・カウントダウン）をすべて止めてから通知 */
+function wwGameOver(rid, room, winner) {
+    room._over = true;
+    clearRoomTimer(rid);
+    io.to(rid).emit('gameOver', gameOverPayload(room, winner));
+}
+
 /** 夜フェーズ開始 */
 function phaseNight(rid) {
     const room = rooms[rid];
-    if (!room) return;
+    if (!room || room._over) return;
     room.subphase = 'night';
 
     // CPU人狼は各自ランダムに襲撃先を選ぶ（1夜目は襲撃が無効なのでスキップ）
@@ -157,13 +181,13 @@ function phaseNight(rid) {
 
     io.to(rid).emit('nightStart', sanitize(room));
     if (room.engine.round > 1) broadcastWolfTally(room, rid);
-    startTimer(rid, room.timeConfig?.night || 0, () => phaseFinishNight(rid));
+    startTimer(rid, room.timeConfig?.night || 0, () => wwCountdown(rid, 'day', () => phaseFinishNight(rid)));
 }
 
 /** 夜フェーズ終了 → 昼議論へ */
 function phaseFinishNight(rid) {
     const room = rooms[rid];
-    if (!room) return;
+    if (!room || room._over) return;
     clearRoomTimer(rid);
 
     // CPU狼の自動行動は phaseNight() 開始時にすでに実施済み
@@ -231,23 +255,23 @@ function phaseFinishNight(rid) {
         room.lastExecuted = null;
     }
 
-    if (winner) { io.to(rid).emit('gameOver', gameOverPayload(room, winner)); return; }
+    if (winner) { wwGameOver(rid, room, winner); return; }
     phaseDiscuss(rid);
 }
 
 /** 議論フェーズ */
 function phaseDiscuss(rid) {
     const room = rooms[rid];
-    if (!room) return;
+    if (!room || room._over) return;
     room.subphase = 'discuss';
     io.to(rid).emit('discussStart', sanitize(room));
-    startTimer(rid, room.timeConfig?.discuss || 0, () => phaseVote(rid));
+    startTimer(rid, room.timeConfig?.discuss || 0, () => wwCountdown(rid, 'vote', () => phaseVote(rid)));
 }
 
 /** 投票フェーズ */
 function phaseVote(rid) {
     const room = rooms[rid];
-    if (!room) return;
+    if (!room || room._over) return;
     room.subphase   = 'vote';
     room.voteFinished = false; // 二重実行防止フラグをリセット
 
@@ -275,7 +299,7 @@ function phaseVote(rid) {
 /** 投票確定 → 次の夜へ */
 function phaseFinishVote(rid) {
     const room = rooms[rid];
-    if (!room || room.voteFinished) return; // 二重実行防止
+    if (!room || room.voteFinished || room._over) return; // 二重実行防止
     room.voteFinished = true;
     clearRoomTimer(rid);
 
@@ -312,10 +336,11 @@ function phaseFinishVote(rid) {
     io.to(rid).emit('voteResult', { logs, breakdown, room: sanitize(room) });
 
     const winner = room.engine.checkWinner();
-    if (winner) { io.to(rid).emit('gameOver', gameOverPayload(room, winner)); return; }
+    if (winner) { wwGameOver(rid, room, winner); return; }
 
     room.engine.startNight();
-    phaseNight(rid);
+    room.subphase = 'night-wait';
+    wwCountdown(rid, 'night', () => phaseNight(rid));
 }
 
 
@@ -1520,7 +1545,8 @@ io.on('connection', socket => {
         }).sort((a, b) => b.count - a.count); // 人数の多い順
 
         io.to(rid).emit('gameStarted', { ...sanitize(room), roleSummary, totalPlayers: room.players.length, infoMode: room.infoMode || 'full' });
-        phaseNight(rid);
+        room._over = false;
+        wwCountdown(rid, 'night', () => phaseNight(rid));
     });
 
     /* 夜の行動 */
@@ -1529,6 +1555,7 @@ io.on('connection', socket => {
         if (!room) return;
         const me = room.players.find(p => p.id === socket.id);
         if (!me || !me.alive) return;
+        if (room.subphase !== 'night') return; // 夜以外（切り替え中など）は受け付けない
         const ok = room.engine.nightAction(me.role, targetId, socket.id);
          // 占い師：成功時のみ結果を返す（2回目以降は無視）
         if (me.role === 'seer' && ok) {
@@ -1555,7 +1582,7 @@ io.on('connection', socket => {
             : `⚔️ ${result.targetName}は人狼ではありません。騎士 ${p.name} が死亡`);
         io.to(roomId).emit('knightResult', { result: result.result, dead: result.dead.map(p => p.id), logs, room: sanitize(room), accuserId: socket.id });
         const winner = room.engine.checkWinner();
-        if (winner) io.to(roomId).emit('gameOver', gameOverPayload(room, winner));
+        if (winner) wwGameOver(roomId, room, winner);
     });
 
     /* 投票 */
@@ -1574,9 +1601,9 @@ io.on('connection', socket => {
     });
 
     /* ホストによる手動フェーズ終了 */
-    socket.on('finishNight',   rid => { if (rooms[rid]?.host === socket.id) phaseFinishNight(rid); });
-    socket.on('finishDiscuss', rid => { if (rooms[rid]?.host === socket.id) phaseVote(rid); });
-    socket.on('finishVote',    rid => { if (rooms[rid]?.host === socket.id) phaseFinishVote(rid); });
+    socket.on('finishNight',   rid => { const r = rooms[rid]; if (r?.host === socket.id && r.subphase === 'night')   wwCountdown(rid, 'day',  () => phaseFinishNight(rid)); });
+    socket.on('finishDiscuss', rid => { const r = rooms[rid]; if (r?.host === socket.id && r.subphase === 'discuss') wwCountdown(rid, 'vote', () => phaseVote(rid)); });
+    socket.on('finishVote',    rid => { const r = rooms[rid]; if (r?.host === socket.id && r.subphase === 'vote')    phaseFinishVote(rid); });
 
     /* チャット */
     socket.on('chat', ({ roomId, message }) => {
@@ -1584,7 +1611,8 @@ io.on('connection', socket => {
         if (!room) return;
         const me = room.players.find(p => p.id === socket.id);
         if (!me || !me.alive) return;
-        if (room.subphase === 'night') {
+        const nightChat = room.subphase === 'night' || (room.subphase === 'transition' && room._wwFrom === 'night');
+        if (nightChat) {
             if (!isWolfRole(me.role)) return;
             room.players.filter(p => isWolfRole(p.role) && !p.cpu)
                 .forEach(w => io.to(w.id).emit('chat', { name: me.name, message, isWolfChat: true }));

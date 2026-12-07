@@ -78,11 +78,13 @@ function _tick(){
   $("timer-bar-fill").style.width=(pct*100)+"%";
   $("timer-bar-fill").style.background=pct>0.5?"#27ae60":pct>0.25?"#f39c12":"#e74c3c";
   // 残り5秒からカウントダウン音（自分の操作が必要な時だけ）
-  if(rem>0&&rem<=5&&rem!==_lastTickSec&&G.subphase&&isAlive()){ _lastTickSec=rem; sfx("tick"); }
+  if(rem>0&&rem<=5&&rem!==_lastTickSec&&G.subphase&&isAlive()){ _lastTickSec=rem; sfx("tick"); wwEdgeFlash("rgba(255,40,60,.28)"); }
+  $("timer-box").classList.toggle("urgent", rem>0&&rem<=5);
   if(rem<=0) stopCountdown();
 }
 function stopCountdown(){
   if(_timerInterval){clearInterval(_timerInterval);_timerInterval=null;}
+  $("timer-box").classList.remove("urgent");
   $("timer-box").style.display="none";
 }
 
@@ -257,9 +259,10 @@ function updateGameScreen(){
 
   // ホストボタン
   if(G.isHost){
-    $("btn-fn").style.display=sp==="night"   ?"inline-block":"none";
-    $("btn-fd").style.display=sp==="discuss" ?"inline-block":"none";
-    $("btn-fv").style.display=sp==="vote"    ?"inline-block":"none";
+    const tr=!!G.transitioning;
+    $("btn-fn").style.display=(sp==="night"&&!tr)   ?"inline-block":"none";
+    $("btn-fd").style.display=(sp==="discuss"&&!tr) ?"inline-block":"none";
+    $("btn-fv").style.display=(sp==="vote"&&!tr)    ?"inline-block":"none";
   }
 
   // チャット
@@ -293,7 +296,7 @@ function renderPlayers(){
     const isAllyMember=G.allies.members&&G.allies.members.find(m=>m.id===p.id)&&!isMe;
 
     let btn="";
-    if(alive&&!isMe&&!dead){
+    if(alive&&!isMe&&!dead&&!G.transitioning){
       if(sp==="night"){
         if(isWolfRole(G.myRole)&&!isWolfAlly&&G.round>1){
           const s=p.id===G.myNightTarget;
@@ -355,6 +358,7 @@ function renderPlayers(){
 function renderAction(){
   const sp=G.subphase, r=G.myRole, panel=$("action-panel");
   if(!r){panel.innerHTML="";return;}
+  if(G.transitioning){ panel.innerHTML=`<div class="ap-title">⏳ まもなく次のフェーズです…</div>`; return; }
 
   // チーム情報ボックス
   let teamBox="";
@@ -444,13 +448,13 @@ function renderAction(){
    ゲームアクション
 ══════════════════════════════════ */
 function doNight(targetId){
-  if(G.subphase!=="night"||!isAlive())return;
+  if(G.subphase!=="night"||!isAlive()||G.transitioning)return;
   if(G.myRole==="seer"&&G.seerDivineUsed)return; // 占い済み
   socket.emit("nightAction",{roomId:G.roomId,targetId});
   G.myNightTarget=targetId; sfx("pop"); renderPlayers(); renderAction();
 }
 function doVote(targetId){
-  if(G.subphase!=="vote"||!isAlive())return;
+  if(G.subphase!=="vote"||!isAlive()||G.transitioning)return;
   socket.emit("vote",{roomId:G.roomId,targetId});
   G.myVote=targetId; sfx("pop"); renderPlayers(); renderAction();
 }
@@ -484,14 +488,84 @@ function sendReaction(emoji){
   setTimeout(()=>{_reactionCooldown=false;},800); // 連打防止
 }
 
+
+/* ══════════════════════════════════
+   演出（フェーズ切替・夜の雰囲気・日数バナー）
+══════════════════════════════════ */
+/* ログやチャットに1行足す。読み返すためにスクロールしている間は、最下部へ戻さない */
+function wwAppend(scroller, box, el){
+  const atBottom=scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight<40;
+  box.appendChild(el);
+  if(atBottom) scroller.scrollTop=scroller.scrollHeight;
+}
+/* 画面の縁を一瞬だけ色づかせる */
+function wwEdgeFlash(color){
+  const d=document.createElement("div");
+  d.className="ww-edge-flash"; d.style.boxShadow=`inset 0 0 120px 30px ${color}`;
+  document.body.appendChild(d);
+  d.animate([{opacity:0},{opacity:1,offset:.25},{opacity:0}],{duration:900}).onfinish=()=>d.remove();
+}
+/* フェーズ切り替えの「3・2・1」 */
+const WW_TRANS_LABELS={night:"🌙 夜が来ます",day:"☀️ 朝が来ます",vote:"🗳️ 投票フェーズへ"};
+let _wwTransTimer=null;
+function wwShowTransition(next,seconds){
+  let ov=$("ww-transition");
+  if(!ov){
+    ov=document.createElement("div"); ov.id="ww-transition";
+    ov.innerHTML='<div class="wt-box"><div class="wt-label" id="wt-label"></div><div class="wt-num" id="wt-num"></div></div>';
+    document.body.appendChild(ov);
+  }
+  ov.className=next==="night"?"wt-night":next==="day"?"wt-morning":"wt-vote";
+  $("wt-label").textContent=WW_TRANS_LABELS[next]||"次のフェーズへ";
+  ov.style.display="flex";
+  let n=seconds||3;
+  const show=()=>{ const el=$("wt-num"); el.textContent=n; el.getAnimations().forEach(a=>a.cancel());
+    el.animate([{transform:"scale(1.8)",opacity:0},{transform:"scale(1)",opacity:1,offset:.3},{transform:"scale(.9)",opacity:.85}],{duration:900,easing:"ease-out"});
+    sfx("tick"); };
+  show();
+  if(_wwTransTimer) clearInterval(_wwTransTimer);
+  _wwTransTimer=setInterval(()=>{ n--; if(n<=0){ wwHideTransition(); return; } show(); },1000);
+}
+function wwHideTransition(){
+  if(_wwTransTimer){clearInterval(_wwTransTimer);_wwTransTimer=null;}
+  const ov=$("ww-transition"); if(ov) ov.style.display="none";
+}
+/* 夜の雰囲気：画面の縁を赤黒く・霧・8秒おきの遠吠え */
+let _wwHowl=null;
+function wwNight(on){
+  let el=$("ww-night-fx");
+  if(!el){ el=document.createElement("div"); el.id="ww-night-fx"; el.innerHTML='<div class="nf-fog a"></div><div class="nf-fog b"></div>'; document.body.appendChild(el); }
+  el.classList.toggle("on",!!on);
+  if(_wwHowl){clearTimeout(_wwHowl);_wwHowl=null;}
+  if(on){
+    const next=ms=>{ _wwHowl=setTimeout(()=>{ if(G.subphase!=="night"){_wwHowl=null;return;} sfx("howl"); next(8000); },ms); };
+    next(1800);
+  }
+}
+/* 「第N夜」「N日目」を画面中央に大きく表示（操作はふさがない） */
+function wwBanner(text,night){
+  let ov=$("ww-banner");
+  if(!ov){ ov=document.createElement("div"); ov.id="ww-banner"; ov.innerHTML='<div id="wb-text"></div>'; document.body.appendChild(ov); }
+  ov.className=night?"night":"day";
+  $("wb-text").textContent=text;
+  ov.getAnimations().forEach(a=>a.cancel());
+  ov.animate([{opacity:0,transform:"scale(1.4)"},{opacity:1,transform:"scale(1)",offset:.18},{opacity:1,transform:"scale(1)",offset:.78},{opacity:0,transform:"scale(.96)"}],{duration:1900,easing:"ease-out"});
+}
+socket.on("phaseTransition",({next,seconds})=>{
+  G.transitioning=true;
+  stopCountdown();
+  if(next!=="night") wwNight(false);
+  wwShowTransition(next,seconds);
+  updateGameScreen();
+});
+
 /* ══════════════════════════════════
    ログ / チャット
 ══════════════════════════════════ */
 function addLog(text,cls=""){
   const el=document.createElement("div");
   el.className="le "+cls; el.textContent=text;
-  $("game-logs").appendChild(el);
-  $("log-area").scrollTop=$("log-area").scrollHeight;
+  wwAppend($("log-area"),$("game-logs"),el);
 }
 const REACTION_EMOJIS=["😀","👍","❗","🤔","😂"];
 function addChat(name,msg,isWolf){
@@ -508,14 +582,12 @@ function addChat(name,msg,isWolf){
   }else{
     el.textContent=(name||"")+"："+(msg||"");
   }
-  $("chat-messages").appendChild(el);
-  $("chat-messages").scrollTop=$("chat-messages").scrollHeight;
+  wwAppend($("chat-messages"),$("chat-messages"),el);
 }
 function addSysChat(text){
   const el=document.createElement("div");
   el.className="cm sys"; el.textContent=text;
-  $("chat-messages").appendChild(el);
-  $("chat-messages").scrollTop=$("chat-messages").scrollHeight;
+  wwAppend($("chat-messages"),$("chat-messages"),el);
 }
 
 /* ══════════════════════════════════
@@ -696,7 +768,7 @@ function addRoleSummaryBlock(roleSummary, total, infoMode){
 }
 
 socket.on("gameStarted",room=>{
-  G.phase=room.phase; G.subphase=room.subphase||"night"; G.round=room.round; G.players=room.players;
+  G.phase=room.phase; G.subphase=room.subphase||"night"; G.round=room.round; G.players=room.players; G.transitioning=true;
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.seerResults={};
   G.mediumPending=null; G.voteCast=0; G.voteTotal=0; G.knightUsed=false; G.wolfTally={};
   const specBox=$("spec-messages"); if(specBox) specBox.innerHTML="";
@@ -711,9 +783,10 @@ socket.on("timerStart",({duration,ts})=>{
 });
 
 socket.on("nightStart",room=>{
+  G.transitioning=false; wwHideTransition();
   G.phase=room.phase; G.subphase="night"; G.round=room.round; G.players=room.players;
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.voteCast=0; G.voteTotal=0; G.wolfTally={};
-  sfx("night"); wwScene("night");
+  sfx("night"); wwScene("night"); wwNight(true); wwBanner(`🌙 第${room.round}夜`,true);
   updateGameScreen();
   addLog(`🌙 第${G.round}夜が始まりました`,"sys");
   addSysChat(`━━━━ 🌙 第${G.round}夜 ━━━━`);
@@ -734,6 +807,7 @@ socket.on("wolfTargetLog",d=>{
 socket.on("dayStart",d=>{
   G.phase=d.room.phase; G.round=d.room.round; G.players=d.room.players;
   G.myVote=null; G.voteCast=0; G.voteTotal=0; G.subphase="discuss";
+  G.transitioning=false; wwHideTransition(); wwNight(false); wwBanner(`☀️ ${d.room.round}日目`,false);
   sfx((d.killedIds&&d.killedIds.length)?"attack":"phase"); wwScene("werewolf");
   updateGameScreen();
   if(d.firstNightSafe){
@@ -761,7 +835,7 @@ socket.on("discussStart",room=>{
 });
 
 socket.on("votePhaseStart",room=>{
-  G.subphase="vote"; sfx("vote"); wwScene("vote");
+  G.subphase="vote"; sfx("vote"); wwScene("vote"); G.transitioning=false; wwHideTransition();
   if(room){ G.players=room.players; }
   updateGameScreen();
   addSysChat("━━ 🗳️ 投票フェーズ開始 ━━");
@@ -810,9 +884,10 @@ socket.on("specChatMsg",d=>{
   const box=$("spec-messages"); if(!box) return;
   const el=document.createElement("div");
   el.className="spec-msg";
-  el.innerHTML=`<span class="spec-name">👻 ${d.name}</span>：${d.message}`;
-  box.appendChild(el);
-  box.scrollTop=box.scrollHeight;
+  // 名前・発言はHTMLとして解釈させない（<script>等を書き込まれても文字として表示）
+  const nm=document.createElement("span"); nm.className="spec-name"; nm.textContent="👻 "+(d.name||"");
+  el.appendChild(nm); el.appendChild(document.createTextNode("："+(d.message||"")));
+  wwAppend(box,box,el);
 });
 
 /* 狩人専用：護衛の結果（村側には届かない） */
@@ -832,7 +907,7 @@ socket.on("knightResult",d=>{
 });
 
 socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat));
-socket.on("gameOver",d=>showGameOver(d));
+socket.on("gameOver",d=>{ G.transitioning=false; wwHideTransition(); wwNight(false); showGameOver(d); });
 
 /* ボタンを押した時のクリック音（🔊の音量操作そのものでは鳴らさない） */
 document.addEventListener("click",e=>{
