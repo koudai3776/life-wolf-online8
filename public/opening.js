@@ -93,7 +93,7 @@
 #lwop .logo .sub.show{opacity:1}
 #lwop .spark{position:absolute;width:6px;height:6px;border-radius:50%;background:#fff3c8;box-shadow:0 0 10px 3px rgba(255,210,130,.9)}
 #lwop .skip{position:absolute;right:22px;bottom:20px;z-index:2;padding:8px 18px;border-radius:20px;border:1px solid rgba(255,255,255,.35);
-  background:rgba(0,0,0,.4);color:#dde;font-size:13px;letter-spacing:.1em;cursor:pointer;opacity:.75}
+  background:rgba(5,6,15,.85);color:#dde;font-size:13px;letter-spacing:.1em;cursor:pointer;opacity:.75}
 #lwop .skip:hover{opacity:1;background:rgba(255,255,255,.12)}
 #lwop.shake{animation:lwopShake .5s ease-out}
 @keyframes lwopShake{20%{transform:translate(-14px,8px)}40%{transform:translate(12px,-8px)}60%{transform:translate(-8px,-4px)}80%{transform:translate(5px,4px)}}
@@ -102,12 +102,8 @@
 
   /* 村のシルエット（屋根・塔・窓） */
   const VILLAGE = `<svg class="village" viewBox="0 0 1200 300" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-    <path fill="#05060f" d="M0 300V190l40-30 40 30v-20h30v-40l35-35 35 35v60l50-45 50 45v-70l25-60 25 60v40h40l45-40 45 40v-25l60-55 60 55v35l35-25 35 25v-60l30-70 30 70v50l50-40 50 40v-15l45-35 45 35v-30l40-30 40 30v30l35-20 35 20l40-25 40 25L1200 210V300z"/>
-    <rect class="win" x="135" y="150" width="10" height="14"/><rect class="win" x="262" y="190" width="10" height="12"/>
-    <rect class="win" x="347" y="140" width="8" height="16"/><rect class="win" x="460" y="200" width="10" height="12"/>
-    <rect class="win" x="560" y="175" width="12" height="14"/><rect class="win" x="700" y="130" width="8" height="18"/>
-    <rect class="win" x="800" y="200" width="10" height="12"/><rect class="win" x="905" y="205" width="10" height="12"/>
-    <rect class="win" x="1010" y="215" width="10" height="12"/><rect class="win" x="1100" y="230" width="8" height="10"/>
+    <g fill="#05060f"><rect x="0" y="215" width="90" height="85"/><polygon points="-8,215 45.0,180 98,215"/><rect x="80" y="235" width="70" height="65"/><polygon points="72,235 115.0,210 158,235"/><rect x="140" y="200" width="100" height="100"/><polygon points="132,200 190.0,160 248,200"/><rect x="235" y="230" width="80" height="70"/><polygon points="227,230 275.0,200 323,230"/><rect x="305" y="150" width="60" height="150"/><polygon points="301,150 335.0,80 369,150"/><rect x="360" y="215" width="110" height="85"/><polygon points="352,215 415.0,170 478,215"/><rect x="465" y="240" width="85" height="60"/><polygon points="457,240 507.5,215 558,240"/><rect x="545" y="195" width="140" height="105"/><polygon points="537,195 615.0,140 693,195"/><rect x="680" y="230" width="90" height="70"/><polygon points="672,230 725.0,200 778,230"/><rect x="765" y="145" width="55" height="155"/><polygon points="761,145 792.5,70 824,145"/><rect x="815" y="210" width="110" height="90"/><polygon points="807,210 870.0,170 933,210"/><rect x="920" y="235" width="95" height="65"/><polygon points="912,235 967.5,205 1023,235"/><rect x="1010" y="205" width="100" height="95"/><polygon points="1002,205 1060.0,165 1118,205"/><rect x="1105" y="225" width="95" height="75"/><polygon points="1097,225 1152.5,190 1208,225"/><rect x="0" y="282" width="1200" height="18"/></g>
+    <rect class="win" x="98" y="253" width="10" height="13"/><rect class="win" x="168" y="218" width="10" height="13"/><rect class="win" x="202" y="218" width="10" height="13"/><rect class="win" x="283" y="248" width="10" height="13"/><rect class="win" x="330" y="206" width="10" height="13"/><rect class="win" x="438" y="233" width="10" height="13"/><rect class="win" x="488" y="258" width="10" height="13"/><rect class="win" x="610" y="213" width="10" height="13"/><rect class="win" x="645" y="213" width="10" height="13"/><rect class="win" x="705" y="248" width="10" height="13"/><rect class="win" x="735" y="248" width="10" height="13"/><rect class="win" x="788" y="163" width="10" height="13"/><rect class="win" x="838" y="228" width="10" height="13"/><rect class="win" x="1038" y="223" width="10" height="13"/><rect class="win" x="1132" y="243" width="10" height="13"/><rect class="win" x="1163" y="243" width="10" height="13"/>
   </svg>`;
 
   let root = null, token = 0, doneCb = null;
