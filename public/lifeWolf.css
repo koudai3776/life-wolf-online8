@@ -1109,3 +1109,8 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .gm-panel button{padding:9px 14px;border-radius:8px;border:1px solid #3a4480;background:#1d2142;color:#dde4ff;font-size:13px;font-weight:700;cursor:pointer;text-align:left;white-space:nowrap}
 .gm-panel button:hover{background:#2a3060}
 .gm-panel .gm-abort{border-color:#a05040;color:#ffc0b0}
+/* LIFE WOLF：盤面と重ならないよう、メニューボタンを小さくして左下の端に寄せる */
+.gm-menu{left:4px;bottom:6px}
+.gm-toggle{width:30px;height:30px;font-size:14px;opacity:.85}
+.gm-toggle:hover{opacity:1}
+.gm-panel button{padding:7px 12px;font-size:12px}
