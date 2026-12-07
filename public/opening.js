@@ -32,10 +32,14 @@
 #lwop .shoot.go{animation:lwopShoot 1.1s ease-out forwards}
 @keyframes lwopShoot{0%{opacity:0;transform:translate(0,0) rotate(-25deg)}15%{opacity:1}100%{opacity:0;transform:translate(-420px,200px) rotate(-25deg)}}
 #lwop .moon{position:absolute;left:50%;top:4%;width:min(28vmin,210px);height:min(28vmin,210px);margin-left:calc(min(28vmin,210px) / -2);
-  border-radius:50%;background:radial-gradient(circle at 40% 38%,#fffbe6,#f3e2a8 55%,#cdb470 100%);
-  box-shadow:0 0 80px 20px rgba(255,240,190,.35);transform:translateY(60vh);opacity:0;transition:transform 3.5s cubic-bezier(.2,.7,.3,1),opacity 2s,background 1.2s,box-shadow 1.2s}
+  border-radius:50%;box-shadow:0 0 70px 14px rgba(255,236,180,.32),0 0 160px 40px rgba(255,220,150,.12);
+  transform:translateY(60vh);opacity:0;transition:transform 3.5s cubic-bezier(.2,.7,.3,1),opacity 2s,box-shadow 1.4s}
+#lwop .moon i{position:absolute;inset:0;border-radius:50%;background:center/cover no-repeat;transition:opacity 1.4s}
+#lwop .moon .m-y{background-image:url(image/moon_yellow.webp)}
+#lwop .moon .m-r{background-image:url(image/moon_red.webp);opacity:0}
 #lwop.s-moon .moon{transform:translateY(0);opacity:1}
-#lwop.s-blood .moon{background:radial-gradient(circle at 40% 38%,#ffb0a0,#e02a38 55%,#6a0010 100%);box-shadow:0 0 140px 50px rgba(230,30,40,.6)}
+#lwop.s-blood .moon{box-shadow:0 0 90px 24px rgba(230,30,40,.55),0 0 200px 60px rgba(200,0,20,.25)}
+#lwop.s-blood .moon .m-r{opacity:1}
 #lwop .village{position:absolute;left:0;right:0;bottom:0;width:100%;height:34vh;opacity:0;transition:opacity 2s;filter:drop-shadow(0 -4px 20px rgba(0,0,0,.6))}
 #lwop.s-night .village{opacity:1}
 #lwop .village .win{fill:#ffcf6a;animation:lwopWin 2.4s ease-in-out infinite alternate}
@@ -243,13 +247,14 @@
 
   function play(onDone) {
     if (root) return;
+    ['image/moon_yellow.webp', 'image/moon_red.webp'].forEach(src => { const im = new Image(); im.src = src; }); // 月の画像を先に読み込む
     doneCb = onDone;
     if (!document.getElementById('lwop-style')) {
       const st = document.createElement('style'); st.id = 'lwop-style'; st.textContent = CSS; document.head.appendChild(st);
     }
     root = document.createElement('div');
     root.id = 'lwop';
-    root.innerHTML = `<div class="sky"></div><div class="stars"></div><div class="rays"></div><div class="shoot"></div><div class="moon"></div>
+    root.innerHTML = `<div class="sky"></div><div class="stars"></div><div class="rays"></div><div class="shoot"></div><div class="moon"><i class="m-y"></i><i class="m-r"></i></div>
       ${VILLAGE}<div class="fog"></div><div class="center"></div><div class="flash"></div>
       <button class="skip" type="button">スキップ ▶</button>`;
     document.body.appendChild(root);
