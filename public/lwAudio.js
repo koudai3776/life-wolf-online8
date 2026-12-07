@@ -85,7 +85,10 @@
   }
 
   /* ---------- 効果音の部品 ---------- */
-  function sfxGain() { return settings.muted ? 0 : settings.sfx; }
+  /* 「BGMを再生しますか？」で「いいえ」を選んだタブでは、効果音も鳴らさない（🔊で効果音の音量を動かすと鳴るようになる） */
+  function sfxOff() { try { return sessionStorage.getItem('lwSfxOff') === '1'; } catch (e) { return false; } }
+  function setSfxOff(v) { try { if (v) sessionStorage.setItem('lwSfxOff', '1'); else sessionStorage.removeItem('lwSfxOff'); } catch (e) { /* 無視 */ } }
+  function sfxGain() { return (settings.muted || sfxOff()) ? 0 : settings.sfx; }
 
   /** 単音（周波数を滑らせられる） */
   function tone(opts) {
@@ -407,6 +410,7 @@
       setChoice(a.dataset.a);
       // 前回、効果音の音量を0にしたまま閉じていても、新しく開いた時は効果音が鳴るように戻す（はい／いいえ共通）
       if (settings.sfx <= 0) { settings.sfx = 0.6; saveSettings(); if (renderUI) renderUI(); }
+      setSfxOff(a.dataset.a !== 'on');
       if (a.dataset.a === 'on') {
         // 前回ミュート・BGM音量0のまま閉じていても、「はい」を選んだら聞こえるように戻す
         if (settings.muted) settings.muted = false;
@@ -449,6 +453,7 @@
     settings[kind] = v;
     saveSettings();
     if (kind === 'bgm') { if (v > 0 && getChoice() === 'off') setChoice('on'); startFade(); }
+    if (kind === 'sfx' && v > 0) setSfxOff(false);
   }
   function setMuted(m) {
     settings.muted = !!m;
