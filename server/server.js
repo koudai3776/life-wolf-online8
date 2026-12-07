@@ -1546,7 +1546,7 @@ io.on('connection', socket => {
 
         io.to(rid).emit('gameStarted', { ...sanitize(room), roleSummary, totalPlayers: room.players.length, infoMode: room.infoMode || 'full' });
         room._over = false;
-        wwCountdown(rid, 'night', () => phaseNight(rid));
+        phaseNight(rid);   // 第1夜は役職確認の時間なので、カウントダウンなしですぐ始める
     });
 
     /* 夜の行動 */

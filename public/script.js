@@ -532,12 +532,12 @@ function wwHideTransition(){
 }
 /* 夜の雰囲気：画面の縁を赤黒く・霧・8秒おきの遠吠え */
 let _wwHowl=null;
-function wwNight(on){
+function wwNight(on,howl){
   let el=$("ww-night-fx");
   if(!el){ el=document.createElement("div"); el.id="ww-night-fx"; el.innerHTML='<div class="nf-fog a"></div><div class="nf-fog b"></div>'; document.body.appendChild(el); }
   el.classList.toggle("on",!!on);
   if(_wwHowl){clearTimeout(_wwHowl);_wwHowl=null;}
-  if(on){
+  if(on&&howl!==false){
     const next=ms=>{ _wwHowl=setTimeout(()=>{ if(G.subphase!=="night"){_wwHowl=null;return;} sfx("howl"); next(8000); },ms); };
     next(1800);
   }
@@ -768,7 +768,7 @@ function addRoleSummaryBlock(roleSummary, total, infoMode){
 }
 
 socket.on("gameStarted",room=>{
-  G.phase=room.phase; G.subphase=room.subphase||"night"; G.round=room.round; G.players=room.players; G.transitioning=true;
+  G.phase=room.phase; G.subphase=room.subphase||"night"; G.round=room.round; G.players=room.players; G.transitioning=false;
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.seerResults={};
   G.mediumPending=null; G.voteCast=0; G.voteTotal=0; G.knightUsed=false; G.wolfTally={};
   const specBox=$("spec-messages"); if(specBox) specBox.innerHTML="";
@@ -786,7 +786,11 @@ socket.on("nightStart",room=>{
   G.transitioning=false; wwHideTransition();
   G.phase=room.phase; G.subphase="night"; G.round=room.round; G.players=room.players;
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.voteCast=0; G.voteTotal=0; G.wolfTally={};
-  sfx("night"); wwScene("night"); wwNight(true); wwBanner(`🌙 第${room.round}夜`,true);
+  // 第1夜は役職の確認が中心なので、BGMと遠吠えは鳴らさない（2夜目から）
+  const firstNight=room.round<=1;
+  sfx("night");
+  if(firstNight){ if(window.LwAudio) LwAudio.scene(null); } else wwScene("night");
+  wwNight(true,!firstNight); wwBanner(`🌙 第${room.round}夜`,true);
   updateGameScreen();
   addLog(`🌙 第${G.round}夜が始まりました`,"sys");
   addSysChat(`━━━━ 🌙 第${G.round}夜 ━━━━`);
