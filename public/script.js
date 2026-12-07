@@ -68,6 +68,7 @@ function startCountdown(duration, ts){
   _timerDur=duration;
   _timerEnd=ts+duration*1000;
   $("timer-box").style.display="flex";
+  wwResetExtendBtn();
   _tick();
   _timerInterval=setInterval(_tick, 250);
 }
@@ -347,7 +348,7 @@ function renderPlayers(){
     h+=`<div class="pc ${dead?"dead":""} ${isMe?"me":""}">
       <span class="pc-icon">${dead?"💀":p.cpu?"🤖":"😊"}</span>
       <div style="flex:1;min-width:0">
-        <div class="pc-name ${dead?"dn":""}">${p.name}${isMe?` <small style="color:#5577ee">(自分)</small>`:""}</div>
+        <div class="pc-name ${dead?"dn":""}">${p.offline?'<span title="切断中">📴</span> ':""}${escHtml(p.name)}${isMe?` <small style="color:#5577ee">(自分)</small>`:""}</div>
         ${tags}
       </div>
       ${btn}</div>`;
@@ -620,8 +621,87 @@ function wwHideResultModal(){
   const m=$("ww-result-modal"); if(m) m.style.display="none";
 }
 function wwResultAck(){ const b=$("res-btn"); if(!b||b.disabled) return; b.disabled=true; b.textContent="✅ 確認済み"; socket.emit("resultAck",G.roomId); }
-socket.on("resultAckStart",({seconds,total})=>{ _ackInfo={end:Date.now()+seconds*1000,total,done:0}; G.transitioning=true; updateGameScreen(); });
+socket.on("resultAckStart",({seconds,total})=>{ _ackInfo={end:Date.now()+seconds*1000,total,done:0}; G.transitioning=true; stopCountdown(); updateGameScreen(); });
 socket.on("resultAckProgress",({done,total})=>{ if(_ackInfo) _ackInfo.done=done; const p=$("res-prog"); if(p&&total>1) p.textContent=`${done} / ${total} 人が確認しました`; });
+
+
+/* ══════════════════════════════════
+   時間延長ボタン（生きている人の過半数で +60秒・各フェーズ1回）
+══════════════════════════════════ */
+let _extVoted=false,_extDone=false;
+function wwResetExtendBtn(done){
+  const b=$("ww-extend-btn"); if(!b) return;
+  _extVoted=false; _extDone=!!done;
+  const ok=isAlive()&&["night","discuss","vote"].includes(G.subphase)&&!G.transitioning;
+  b.style.display=ok?"":"none"; b.disabled=_extDone; b.classList.toggle("voted",_extDone);
+  b.textContent=_extDone?"⏱ 延長済み":"⏱ +60秒";
+}
+function wwPressExtend(){
+  if(_extVoted||_extDone) return;
+  _extVoted=true; const b=$("ww-extend-btn"); b.disabled=true; b.classList.add("voted"); b.textContent="⏱ 賛成済み…";
+  sfx("extendVote"); socket.emit("extendTime",G.roomId);
+}
+socket.on("extendProgress",({count,need})=>{
+  const b=$("ww-extend-btn"); if(!b||_extDone) return;
+  b.textContent=_extVoted?`⏱ 賛成済み ${count}/${need}`:`⏱ +60秒 ${count}/${need}`;
+  if(!_extVoted) sfx("extendVote");
+});
+socket.on("timeExtended",({seconds,remainMs})=>{
+  _extDone=true;
+  _timerEnd=Date.now()+remainMs; _timerDur+=seconds;
+  const b=$("ww-extend-btn"); if(b){ b.disabled=true; b.classList.add("voted"); b.textContent="⏱ 延長済み"; }
+  sfx("extend"); addLog(`⏱ 過半数の賛成で時間が${seconds}秒延長されました`,"sys");
+});
+
+/* ══════════════════════════════════
+   切断からの復帰
+   部屋に入るとサーバーから合言葉(token)が届く。タブを閉じるまで保存し、再読み込みや
+   通信の切断のあと接続し直したら、自動で合言葉を送って同じ席に戻る。
+══════════════════════════════════ */
+function wwSaveSession(d){
+  if(d.myId) G.myId=d.myId; if(d.myName) G.myName=d.myName;
+  try{ if(d.roomId&&d.myToken) sessionStorage.setItem("wwSession",JSON.stringify({roomId:d.roomId,token:d.myToken})); }catch(e){}
+}
+function wwLoadSession(){ try{ return JSON.parse(sessionStorage.getItem("wwSession")||"null"); }catch(e){ return null; } }
+function wwClearSession(){ try{ sessionStorage.removeItem("wwSession"); }catch(e){} }
+function wwLeaveLobby(){ wwClearSession(); socket.emit("leaveRoom",G.roomId); location.reload(); }
+socket.on("connect",()=>{
+  const ss=wwLoadSession();
+  if(ss&&ss.roomId&&ss.token) socket.emit("rejoin",{roomId:ss.roomId,token:ss.token});
+  else if(!G.roomId) G.myId=socket.id;
+});
+socket.on("rejoinFailed",()=>{ wwClearSession(); if(G.roomId){ location.reload(); return; } G.myId=socket.id; });
+socket.on("disconnect",()=>{ if(G.roomId&&$("s-game").classList.contains("active")) addLog("📴 サーバーとの接続が切れました。再接続しています…","sys"); });
+socket.on("presence",({name,connected,room})=>{
+  if(room) G.players=room.players;
+  addLog(connected?`🔌 ${name} が復帰しました`:`📴 ${name} の接続が切れました（復帰を待っています）`,"sys");
+  if($("s-game").classList.contains("active")) renderPlayers();
+});
+/* 復帰：今のゲームの状態を受け取って画面を作り直す（このあと占い結果などが続けて届く） */
+socket.on("resync",d=>{
+  const same=G.roomId===d.roomId&&$("s-game").classList.contains("active");
+  wwSaveSession(d);
+  G.roomId=d.roomId; G.isHost=d.isHost; G.players=d.room.players; G.round=d.room.round;
+  const r=d.role||{}; G.myRole=r.role; G.myRoleName=r.roleName; G.myRoleIcon=r.roleIcon; G.myTeam=r.team; G.myRoleDesc=r.desc||"";
+  G.allies=d.allies||{};
+  if(!same){ ["game-logs","chat-messages","spec-messages"].forEach(id=>{ const e=$(id); if(e) e.innerHTML=""; }); G.seerResults={}; }
+  const sp=d.subphase;
+  G.subphase=["night","discuss","vote"].includes(sp)?sp:(sp==="night-wait"?"vote":(G.subphase||"night"));
+  G.transitioning=!["night","discuss","vote"].includes(sp);
+  G.myVote=d.myVote; G.myNightTarget=d.myNightTarget; G.knightUsed=d.knightUsed;
+  wwHideRoleModal(); wwHideResultModal(); wwHideTransition();
+  showScreen("s-game");
+  // フェーズのBGM・夜の雰囲気（第1夜は出さない）
+  if(sp==="night"){ if(G.round>1){ wwScene("night"); wwNight(true); } else if(window.LwAudio) LwAudio.scene(null); }
+  else if(sp==="vote") { wwNight(false); wwScene("vote"); }
+  else { wwNight(false); if(G.round>1||sp==="discuss") wwScene("werewolf"); }
+  if(d.remain>0) startCountdown(d.total,Date.now()-(d.total-d.remain)*1000); else stopCountdown();
+  wwResetExtendBtn(d.extended);
+  updateGameScreen();
+  addLog(same?"🔌 再接続しました":"🔌 ゲームに復帰しました","sys");
+  // 占い結果は届いた後に今夜の使用状況を反映する
+  setTimeout(()=>{ G.seerDivineUsed=d.seerUsed; renderAction(); renderPlayers(); },50);
+});
 
 /* ══════════════════════════════════
    ゲーム終了後の3ボタン
@@ -634,6 +714,7 @@ function wwRenderGameOverBtns(){
 function wwRematch(){ if(G.isHost) socket.emit("rematch",G.roomId); }
 function wwBackToRoom(){ socket.emit("backToRoom",G.roomId); }
 function wwBackToTitle(){
+  wwClearSession();
   socket.emit("leaveRoom",G.roomId);
   if(window.parent!==window) window.parent.postMessage({lwClose:true},"*");
   else location.href="/";
@@ -703,7 +784,7 @@ function wwBanner(text,night){
   ov.animate([{opacity:0,transform:"scale(1.4)"},{opacity:1,transform:"scale(1)",offset:.18},{opacity:1,transform:"scale(1)",offset:.78},{opacity:0,transform:"scale(.96)"}],{duration:1900,easing:"ease-out"});
 }
 socket.on("phaseTransition",({next,seconds})=>{
-  G.transitioning=true; wwHideResultModal();
+  G.transitioning=true; wwHideResultModal(); const eb=$("ww-extend-btn"); if(eb) eb.style.display="none";
   stopCountdown();
   if(next!=="night") wwNight(false);
   wwShowTransition(next,seconds);
@@ -836,20 +917,20 @@ function showGameOver(data){
 ══════════════════════════════════ */
 socket.on("roomCreated",d=>{
   if(d.back&&window.LwAudio) LwAudio.scene("lobby",true);   // ゲーム後にルームへ戻ったら、ロビー曲を最初から
-  G.roomId=d.roomId; G.isHost=true; G.players=d.room.players;
+  wwSaveSession(d); G.roomId=d.roomId; G.isHost=true; G.players=d.room.players;
   if(d.room.timeConfig) G.timeConfig=d.room.timeConfig;
   showScreen("s-lobby"); renderLobby(d.room);
 });
 socket.on("joinedRoom",d=>{
   if(d.back&&window.LwAudio) LwAudio.scene("lobby",true);
-  G.roomId=d.roomId; G.isHost=false; G.players=d.room.players;
+  wwSaveSession(d); G.roomId=d.roomId; G.isHost=false; G.players=d.room.players;
   if(d.room.timeConfig) G.timeConfig=d.room.timeConfig;
   showScreen("s-lobby"); renderLobby(d.room);
 });
 socket.on("updateRoom",d=>{
   G.players=d.room.players;
   // ホストが抜けた場合は、残った人の中から新しいホストに引き継ぐ
-  if(d.room.hostId){ const was=G.isHost; G.isHost=d.room.hostId===socket.id;
+  if(d.room.hostId){ const was=G.isHost; G.isHost=d.room.hostId===G.myId;
     if(was!==G.isHost&&$("s-gameover").classList.contains("active")) wwRenderGameOverBtns(); }
   if(d.room.timeConfig){ G.timeConfig=d.room.timeConfig; renderTimerButtons(); }
   if($("s-lobby").classList.contains("active")) renderLobby(d.room);
@@ -1088,7 +1169,7 @@ socket.on("knightResult",d=>{
   G.players=d.room.players;
   if(d.dead) d.dead.forEach(id=>{ const p=G.players.find(p=>p.id===id); if(p) p.alive=false; });
   // 自分自身が断罪した場合のみ、自分のUI状態を「使用済み」にする（他の騎士には影響させない）
-  if(d.accuserId===socket.id) G.knightUsed=true;
+  if(d.accuserId===G.myId) G.knightUsed=true;
   sfx("execute");
   (d.logs||[]).forEach(l=>addLog(l,"exec"));
   renderPlayers(); renderAction();

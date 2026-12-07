@@ -103,7 +103,7 @@
     </div>
 
     <button class="btn btn-green" onclick="startGame()" style="margin-top:14px">▶ ゲーム開始</button>
-    <a href="javascript:void(0)" class="top-back-link" style="margin-top:8px" onclick="location.reload()">← ルーム作成画面へ戻る</a>
+    <a href="javascript:void(0)" class="top-back-link" style="margin-top:8px" onclick="wwLeaveLobby()">← ルーム作成画面へ戻る</a>
   </div>
 
   <p style="font-size:12px;color:#4050a0;margin-top:10px">ホストがゲームを開始するまでお待ちください</p>
@@ -120,6 +120,7 @@
     <div id="timer-box">
       <div id="timer-text">--</div>
       <div id="timer-bar-wrap"><div id="timer-bar-fill" style="width:100%;background:#27ae60"></div></div>
+      <button id="ww-extend-btn" class="ww-extend-btn" onclick="wwPressExtend()" style="display:none" title="生きているプレイヤーの過半数が押すと、このフェーズの時間が60秒延びます（1フェーズ1回）">⏱ +60秒</button>
     </div>
     <div id="host-btns">
       <button id="btn-fn" class="hbtn" onclick="socket.emit('finishNight',G.roomId)">🌙 夜を終了</button>
