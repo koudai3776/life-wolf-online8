@@ -1099,7 +1099,7 @@ socket.on("wolfTargetUpdate",d=>{
 
 /* 人狼陣営専用：誰が誰を狙ったかのログ（仲間の人狼にのみ届く） */
 socket.on("wolfTargetLog",d=>{
-  sfx("pop");
+  if(d.blocked&&window.RoleFx){ RoleFx.blocked({name:d.name}); }else{ sfx("pop"); }
   addLog(d.text,"kill");
 });
 

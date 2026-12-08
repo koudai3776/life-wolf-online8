@@ -460,16 +460,19 @@ function phaseFinishNight(rid) {
 
     // ── 人狼陣営へ：襲撃が狩人に阻止されたことを個別通知（村側には一切知らせない） ──
     if (!wasFirst && wasBlocked) {
+        const bt = room.players.find(p => p.id === resolvedAttack);
         room.players.filter(p => isWolfRole(p.role) && !p.cpu && p.alive).forEach(w => {
-            io.to(w.id).emit('wolfTargetLog', { text: '襲撃を防がれました。' });
+            io.to(w.id).emit('wolfTargetLog', { text: '襲撃を防がれました。', blocked: true, name: bt ? bt.name : '' });
         });
     }
 
      // ── 人狼陣営へ：妖狐の不死で襲撃が無効化されたことを個別通知 ──
     const foxImmuneEvent = events.find(e => e.type === 'fox_immune');
     if (!wasFirst && foxImmuneEvent) {
+        const ft = room.players.find(p => p.id === foxImmuneEvent.id);
         room.players.filter(p => isWolfRole(p.role) && !p.cpu && p.alive).forEach(w => {
-            io.to(w.id).emit('wolfTargetLog', { text: '襲撃を防がれました。' });
+            // 狐の不死も護衛と見分けがつかないよう、同じ演出にする
+            io.to(w.id).emit('wolfTargetLog', { text: '襲撃を防がれました。', blocked: true, name: ft ? ft.name : '' });
         });
         // ── 妖狐本人へ：襲撃を受けたが無傷だったことを個別通知 ──
         const fox = room.players.find(p => p.id === foxImmuneEvent.id && !p.cpu);
@@ -1395,6 +1398,9 @@ function lwResolveNightAttack(room, roomId, queue) {
         victimName: res.victim && !res.blocked ? res.victim.name : null,
     });
     if (res.blocked) {
+        // 人狼陣営にだけ「襲撃が防がれた」演出を出す（護衛かお守りかは区別しない）
+        room.players.filter(p => p.alive && !p.cpu && isWolfTeam(p))
+            .forEach(w => io.to(w.id).emit('lw:attackBlocked', { targetName: res.victim.name }));
         // 護衛が成功した警備員にだけ知らせる
         if (res.charm) {
             io.to(res.victim.id).emit('lw:charmSaved', {}); // お守りが身代わりになった（本人のみ）

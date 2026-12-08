@@ -4,7 +4,8 @@
  *   （他のプレイヤーには何も表示も音も出さないので、役職はばれない）
  *   ・処刑/夜明けの演出やフェーズ切替のカウントダウン中は待ってから順番に再生する
  *   ・クリックで早送りできる
- *   使い方：RoleFx.seer({ name, isWolf }) / RoleFx.medium({ name, roleIcon, roleName, isWolf }) / RoleFx.guard({ name })
+ *   使い方：RoleFx.seer({ name, isWolf }) / RoleFx.medium({ name, roleIcon, roleName, isWolf }) /  RoleFx.guard({ name })
+ *         RoleFx.blocked({ name })（人狼側：襲撃が護衛で防がれた）
  * ===================================================================== */
 (function () {
   'use strict';
@@ -52,6 +53,20 @@
 #rfx .gd-text{margin-top:18px;font-size:22px;font-weight:900;color:#e8fbff;text-align:center;text-shadow:0 0 18px rgba(120,220,255,.8);animation:rfxUp .5s .35s ease-out both}
 #rfx .gd-sub{font-size:13px;color:#8ccfe8;margin-top:6px;animation:rfxUp .5s .5s ease-out both}
 @keyframes rfxUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* 人狼側：襲撃が防がれた（爪痕が見えない壁に弾かれる） */
+#rfx.blocked{background:radial-gradient(ellipse at center,rgba(40,4,10,.95) 0%,rgba(6,1,3,.99) 70%)}
+#rfx .bk-stage{position:relative;width:220px;height:220px}
+#rfx .claw{position:absolute;left:50%;top:50%;width:14px;height:170px;margin:-85px 0 0 -7px;border-radius:50%;
+  background:linear-gradient(180deg,transparent,#ff3348 35%,#ffb0b8 50%,#ff3348 65%,transparent);
+  box-shadow:0 0 18px 4px rgba(255,40,60,.75);opacity:0}
+#rfx .barrier{position:absolute;inset:10px;border-radius:50%;border:3px solid rgba(160,220,255,.0);
+  box-shadow:inset 0 0 0 rgba(140,210,255,0);opacity:0}
+#rfx .barrier.hit{animation:rfxBarrier .9s ease-out forwards}
+@keyframes rfxBarrier{0%{opacity:0;transform:scale(.7)}25%{opacity:1;border-color:rgba(170,225,255,.95);box-shadow:inset 0 0 40px rgba(140,210,255,.55),0 0 50px rgba(140,210,255,.6);transform:scale(1.05)}100%{opacity:0;transform:scale(1.25)}}
+#rfx .bk-stage.shake{animation:rfxShake .45s linear}
+@keyframes rfxShake{0%,100%{transform:none}20%{transform:translate(-8px,3px)}40%{transform:translate(7px,-4px)}60%{transform:translate(-5px,2px)}80%{transform:translate(3px,-1px)}}
+#rfx .bk-text{margin-top:10px;font-size:24px;font-weight:900;color:#ffd0d6;text-align:center;text-shadow:0 0 18px rgba(255,40,60,.8);animation:rfxUp .5s 1.1s ease-out both}
+#rfx .bk-sub{font-size:13px;color:#d08a94;margin-top:6px;text-align:center;animation:rfxUp .5s 1.3s ease-out both}
 @media (prefers-reduced-motion:reduce){#rfx .orb,#rfx .orb::after,#rfx .wisp{animation:none}}
 `;
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -119,6 +134,38 @@
           el.appendChild(w);
         }
         setTimeout(() => { const b = el.querySelector('.med-box'); if (b) b.classList.add('show'); sfx('reveal'); }, 900);
+      }));
+    },
+    /** 🐺 人狼側：襲撃が防がれた。爪が見えない壁に弾かれる（人狼陣営の画面にだけ） */
+    blocked({ name }) {
+      return enqueue(() => stage('blocked', `
+        <div class="rfx-tag" style="color:#e08a96">🐺 襲撃失敗</div>
+        <div class="bk-stage"><div class="barrier"></div></div>
+        <div class="bk-text">襲撃は防がれた……</div>
+        <div class="bk-sub">${name ? esc(name) + ' は何者かに守られていた' : '獲物は何者かに守られていた'}</div>`, 3400, el => {
+        const st = el.querySelector('.bk-stage');
+        sfx('attack');
+        [-26, 0, 26].forEach((dx, i) => {
+          const c = document.createElement('div'); c.className = 'claw'; st.appendChild(c);
+          // 爪が振り下ろされ → 壁に当たって弾き返される
+          c.animate([
+            { transform: `translate(${dx - 70}px,-120px) rotate(-28deg) scaleY(.3)`, opacity: 0 },
+            { transform: `translate(${dx}px,0) rotate(-28deg) scaleY(1)`, opacity: 1, offset: .45 },
+            { transform: `translate(${dx + 40}px,-70px) rotate(-60deg) scaleY(.5)`, opacity: .6, offset: .7 },
+            { transform: `translate(${dx + 90}px,-150px) rotate(-90deg) scaleY(.2)`, opacity: 0 },
+          ], { duration: 900, delay: 150 + i * 60, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'both' });
+        });
+        setTimeout(() => {
+          const b = st.querySelector('.barrier'); if (b) b.classList.add('hit');
+          st.classList.add('shake'); sfx('guard');
+          for (let i = 0; i < 14; i++) {
+            const s = document.createElement('div'); s.className = 'spark'; s.style.background = '#ffd6dc';
+            s.style.boxShadow = '0 0 10px 3px rgba(255,80,100,.9)'; st.appendChild(s);
+            const a = Math.random() * Math.PI * 2, d = 60 + Math.random() * 100;
+            s.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px)`, opacity: 0 }],
+              { duration: 600 + Math.random() * 400, easing: 'cubic-bezier(.1,.8,.3,1)', fill: 'both' });
+          }
+        }, 560);
       }));
     },
     /** 🛡️ 護衛成功：盾が襲撃を弾く */

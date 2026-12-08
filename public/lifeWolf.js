@@ -2406,6 +2406,7 @@ socket.on('lw:abilityResult', (result) => {
     addLog(`🎰 賭けに失敗：${fmt(result.loss)}円 を失いました`, 'log-happen');
   } else if (result.blocked) {
     addLog(`🐺 暗殺失敗：${result.targetName} は護衛されていました`, 'log-wolf');
+    if (window.RoleFx) RoleFx.blocked({ name: result.targetName });
   } else if (typeof result.amount === 'number') {
     addLog(`🐺 暗殺成功：${result.targetName} から ${fmt(result.amount)}円 を奪いました`, 'log-wolf');
   }
@@ -2651,6 +2652,12 @@ socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => 
   const panel = $('lwp-action');
   if (panel) panel.innerHTML = `<div class="ap-title lwp-title-wolf">🌙 襲撃結果</div>
     <div class="ap-info">${msg}</div><div class="ap-info" style="margin-top:6px">次のラウンドへ進みます…</div>`;
+});
+
+/* 人狼陣営のみ受信：襲撃が防がれた（護衛かお守りかは知らされない） */
+socket.on('lw:attackBlocked', ({ targetName }) => {
+  addLog(`🐺 襲撃失敗：${targetName} は何者かに守られていました`, 'log-wolf');
+  if (window.RoleFx) RoleFx.blocked({ name: targetName });
 });
 
 /* お守りが襲撃の身代わりになった（本人のみ受信） */
