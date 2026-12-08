@@ -983,6 +983,7 @@ socket.on("rolesUpdated",d=>{ if(!G.isHost) G.rolePool=d.rolePool; });
 socket.on("errorMessage",msg=>{ ["login-err","lobby-err"].forEach(id=>{const e=$(id);if(e){e.textContent=msg;setTimeout(()=>e.textContent="",4000);}}); });
 
 socket.on("yourRole",d=>{
+  G.allies={};   // 前のゲームの仲間情報を消す（この直後に teamReveal が届く）
   sfx("reveal");
   G.myRole=d.role; G.myRoleName=d.roleName; G.myRoleIcon=d.roleIcon; G.myTeam=d.team; G.myRoleDesc=d.desc||"";
 });
@@ -1056,7 +1057,7 @@ socket.on("gameStarted",room=>{
   const specBox=$("spec-messages"); if(specBox) specBox.innerHTML="";
   // 再戦時に前のゲームのログ・チャット・状態を残さない
   ["game-logs","chat-messages"].forEach(id=>{ const e=$(id); if(e) e.innerHTML=""; });
-  G.allies={}; G.knightUsed=false; wwHideResultModal(); wwDramaClear();
+  G.knightUsed=false; wwHideResultModal(); wwDramaClear();   // ※仲間情報(teamReveal)はこのイベントより先に届くので、ここでは消さない
   showScreen("s-game"); updateGameScreen();
   // 第1夜の表示は直後に発火するnightStartに任せる（重複防止）
   addLog("🎮 ゲーム開始！役職を確認してください","sys");
