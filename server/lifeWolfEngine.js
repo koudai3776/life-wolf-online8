@@ -600,6 +600,7 @@ class LifeWolfRoom {
       p.protectedFromExecution     = false;
       p.protectedFromAssassination = false;
       p.guardingId                 = null;   // このラウンドに護衛した相手（護衛成功の通知用）
+      p.lawyerGuardingId           = null;   // このラウンドに弁護した相手（弁護成功の通知用）
     });
   }
 
@@ -657,6 +658,7 @@ class LifeWolfRoom {
       }
     } else if (def.ability === 'guardExecution') {
       target.protectedFromExecution = true;
+      actor.lawyerGuardingId = target.id; // 処刑を阻止できたら本人に知らせるため
       result.protected = true;
     } else if (def.ability === 'guardAssassination') {
       target.protectedFromAssassination = true;

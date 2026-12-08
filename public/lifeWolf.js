@@ -2418,14 +2418,18 @@ socket.on('lw:abilityResult', (result) => {
   } else if (typeof result.revealAsset === 'number') {
     addLog(`🕵️ 調査結果：${result.targetName} の現在の資産は ${fmt(result.revealAsset)}円 でした`, 'log-fate');
     G.abilityMemo.push(`${result.targetName}：${fmt(result.revealAsset)}円`);
+    if (window.RoleFx) RoleFx.detective({ name: result.targetName, amount: result.revealAsset });
   } else if (result.protected) {
     addLog(`🛡 ${result.targetName} を今ラウンド守りました`, 'log-sys');
   } else if (result.disguised) {
     addLog(`🎭 次に占われた時、判定を「人狼ではない」と偽装します`, 'log-sys');
+    if (window.RoleFx) RoleFx.disguise();
   } else if (result.win === true) {
     addLog(`🎰 賭けに成功：${result.targetName} から ${fmt(result.amount)}円 を奪いました`, 'log-wolf');
+    if (window.RoleFx) RoleFx.gamble({ win: true, name: result.targetName, amount: result.amount });
   } else if (result.win === false) {
     addLog(`🎰 賭けに失敗：${fmt(result.loss)}円 を失いました`, 'log-happen');
+    if (window.RoleFx) RoleFx.gamble({ win: false, loss: result.loss });
   } else if (result.blocked) {
     addLog(`🐺 暗殺失敗：${result.targetName} は護衛されていました`, 'log-wolf');
     if (window.RoleFx) RoleFx.blocked({ name: result.targetName });
@@ -2440,6 +2444,7 @@ socket.on('lw:abilityResult', (result) => {
 /* 神父：処刑された直後、こっそり正体を教えてもらえる（本人のみ受信） */
 socket.on('lw:priestReveal', ({ targetName, roleName, roleIcon, team }) => {
   addLog(`⛪ 懺悔：${targetName} の正体は「${roleIcon} ${roleName}」でした`, 'log-fate');
+  if (window.RoleFx) RoleFx.priest({ name: targetName, roleIcon, roleName, team });
 });
 
 /* ショップ：アイテム購入結果（本人のみ受信。誰が何を買ったかは他人には非公開） */
@@ -2669,6 +2674,7 @@ socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => 
       : `<div class="res-icon">🐺</div><div class="res-main"><b>${lwEsc(victimName)}</b> が<br>人狼に襲撃され、脱落しました</div>
          <div class="res-sub">夜が明けました…</div>${isMe ? '<div class="res-me">☠️ あなたは脱落しました</div>' : ''}`;
     lwDramaDawn({ victim: !(none || blocked) })
+      .then(ok => ok && (isMe && window.RoleFx ? RoleFx.myDeath({ title: 'あなたは脱落しました' }) : Promise.resolve()).then(() => true))
       .then(ok => { if (ok) lwShowResultModal('night', '🌙 夜が明けました', html); });
   }
   const panel = $('lwp-action');
@@ -2684,8 +2690,14 @@ socket.on('lw:attackBlocked', ({ targetName }) => {
 
 /* お守りが襲撃の身代わりになった（本人のみ受信） */
 socket.on('lw:charmSaved', () => {
-  if (window.LwAudio) LwAudio.sfx('guard');
+  if (window.RoleFx) RoleFx.charm(); else if (window.LwAudio) LwAudio.sfx('guard');
   addLog('🍀 お守りが身代わりになり、襲撃から生還しました！', 'log-fate');
+});
+
+/* 弁護士：処刑を阻止した（本人のみ受信） */
+socket.on('lw:lawyerSuccess', ({ targetName }) => {
+  addLog(`⚖️ 弁護成功：${targetName} の処刑を阻止しました！`, 'log-fate');
+  if (window.RoleFx) RoleFx.lawyer({ name: targetName }); else if (window.LwAudio) LwAudio.sfx('guard');
 });
 
 /* 警備員：護衛が成功した（本人のみ受信） */
@@ -2696,7 +2708,7 @@ socket.on('lw:guardSuccess', ({ targetName }) => {
 
 /* 自分の資産が何者かに奪われた（暗殺の被害） */
 socket.on('lw:assetStolen', ({ amount, asset }) => {
-  if (window.LwAudio) LwAudio.sfx('steal');
+  if (window.RoleFx) RoleFx.stolen({ amount }); else if (window.LwAudio) LwAudio.sfx('steal');
   G.myAsset = asset;
   renderGameHeader();
   renderPlayerList();
@@ -2811,6 +2823,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
     const meLine = isMe ? `<div class="res-me">${elimination === 'survive' ? '💸 あなたの資産が半分になりました' : '☠️ あなたは脱落しました'}</div>` : '';
     const resHtml = `<div class="res-icon">${icon}</div><div class="res-main">${main}</div><div class="res-sub">${sub}</div>${meLine}${rows}`;
     lwDramaExecute({ executed, blocked: blockedByLawyer || blockedByCharm, name: targetName, survive: elimination === 'survive' })
+      .then(ok => ok && (isMe && elimination !== 'survive' && window.RoleFx ? RoleFx.myDeath({ title: 'あなたは脱落しました' }) : Promise.resolve()).then(() => true))
       .then(ok => { if (ok) lwShowResultModal('vote', '🗳️ 投票結果', resHtml); });
   }
   const blockedMsg = blockedByLawyer ? `${targetName} は処刑を免れました` : blockedByCharm ? `${targetName} はお守りで処刑を免れました` : '今回は処理なし';

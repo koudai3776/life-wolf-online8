@@ -67,6 +67,59 @@
 @keyframes rfxShake{0%,100%{transform:none}20%{transform:translate(-8px,3px)}40%{transform:translate(7px,-4px)}60%{transform:translate(-5px,2px)}80%{transform:translate(3px,-1px)}}
 #rfx .bk-text{margin-top:10px;font-size:24px;font-weight:900;color:#ffd0d6;text-align:center;text-shadow:0 0 18px rgba(255,40,60,.8);animation:rfxUp .5s 1.1s ease-out both}
 #rfx .bk-sub{font-size:13px;color:#d08a94;margin-top:6px;text-align:center;animation:rfxUp .5s 1.3s ease-out both}
+/* ── 共通テンプレート（その他の役職・死に方の演出） ── */
+#rfx .fx-icon{font-size:96px;line-height:1.1;position:relative;filter:drop-shadow(0 0 26px var(--glow,rgba(255,255,255,.6)));animation:fxPop .7s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes fxPop{from{transform:scale(2.2);opacity:0}to{transform:scale(1);opacity:1}}
+#rfx .fx-title{margin-top:16px;font-size:24px;font-weight:900;text-align:center;color:var(--tc,#fff);text-shadow:0 0 18px var(--glow,rgba(255,255,255,.6));animation:rfxUp .5s .5s ease-out both}
+#rfx .fx-sub{margin-top:6px;font-size:13px;text-align:center;color:var(--sc,#aab);animation:rfxUp .5s .7s ease-out both;max-width:86vw}
+#rfx .fx-big{font-size:34px;font-weight:900;margin-top:10px;color:var(--tc,#fff);text-shadow:0 0 18px var(--glow);animation:rfxUp .5s .6s ease-out both}
+#rfx .pt{position:absolute;left:50%;top:50%;pointer-events:none}
+#rfx.t-purple{--glow:rgba(190,110,255,.85);--tc:#f0dcff;--sc:#b9a0d8;background:radial-gradient(ellipse at center,rgba(40,10,60,.93),rgba(8,2,14,.98) 70%)}
+#rfx.t-red{--glow:rgba(255,50,70,.85);--tc:#ffd6da;--sc:#d08a94;background:radial-gradient(ellipse at center,rgba(60,6,14,.93),rgba(10,1,4,.98) 70%)}
+#rfx.t-gold{--glow:rgba(255,210,110,.85);--tc:#fff2d0;--sc:#d8c08a;background:radial-gradient(ellipse at center,rgba(50,38,10,.93),rgba(10,8,2,.98) 70%)}
+#rfx.t-blue{--glow:rgba(110,200,255,.85);--tc:#e0f4ff;--sc:#8cc0dc;background:radial-gradient(ellipse at center,rgba(8,26,50,.93),rgba(2,6,14,.98) 70%)}
+#rfx.t-green{--glow:rgba(110,255,160,.85);--tc:#dcffe8;--sc:#8cd8a8;background:radial-gradient(ellipse at center,rgba(8,40,22,.93),rgba(2,10,6,.98) 70%)}
+#rfx.t-orange{--glow:rgba(255,160,60,.85);--tc:#fff0dc;--sc:#d8b08a;background:radial-gradient(ellipse at center,rgba(50,24,6,.93),rgba(10,5,1,.98) 70%)}
+#rfx.t-gray{--glow:rgba(200,200,220,.5);--tc:#e8e8f0;--sc:#9a9aae;background:radial-gradient(ellipse at center,rgba(24,24,30,.95),rgba(4,4,6,.99) 70%)}
+/* 変身：アイコンが入れ替わる */
+#rfx .morph{position:relative;width:120px;height:120px}
+#rfx .morph span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px}
+#rfx .morph .m1{animation:mOut 1.2s .3s ease-in both}
+#rfx .morph .m2{animation:mIn .8s 1.2s cubic-bezier(.2,1.6,.4,1) both;filter:drop-shadow(0 0 30px rgba(255,40,60,.95))}
+@keyframes mOut{0%{transform:none;opacity:1;filter:none}60%{transform:scale(1.1) rotate(-6deg);filter:hue-rotate(-60deg) brightness(1.6)}100%{transform:scale(.2) rotate(20deg);opacity:0}}
+@keyframes mIn{from{transform:scale(2.6);opacity:0}to{transform:none;opacity:1}}
+/* スロット */
+#rfx .reels{display:flex;gap:10px;margin-top:6px}
+#rfx .reel{width:70px;height:84px;border-radius:12px;background:linear-gradient(#20180a,#3a2a0e,#20180a);border:2px solid #c9a24a;
+  display:flex;align-items:center;justify-content:center;font-size:46px;box-shadow:inset 0 0 18px rgba(0,0,0,.8),0 0 14px rgba(255,200,90,.35);overflow:hidden}
+#rfx .reel.spin span{animation:reelSpin .12s linear infinite}
+@keyframes reelSpin{from{transform:translateY(-60%);filter:blur(2px)}to{transform:translateY(60%);filter:blur(2px)}}
+/* 虫めがね */
+#rfx .lens{animation:lensMove 1.6s ease-in-out both}
+@keyframes lensMove{0%{transform:translate(-60px,20px) rotate(-10deg)}35%{transform:translate(50px,-10px) rotate(8deg)}70%{transform:translate(-20px,-20px)}100%{transform:none}}
+/* 小槌 */
+#rfx .gavel{animation:gavel .9s .1s cubic-bezier(.5,0,.4,1) both;transform-origin:80% 80%}
+@keyframes gavel{0%{transform:rotate(-50deg)}55%{transform:rotate(12deg)}70%{transform:rotate(-4deg)}100%{transform:none}}
+/* 仮面 */
+#rfx .mask{animation:maskSpin 1.2s ease-in-out both}
+@keyframes maskSpin{0%{transform:rotateY(0) scale(.6);opacity:0}60%{transform:rotateY(540deg) scale(1.1);opacity:1}100%{transform:rotateY(720deg) scale(1)}}
+/* 光の柱（神父） */
+#rfx .beam{position:absolute;left:50%;top:0;width:180px;margin-left:-90px;height:100%;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,230,160,.45),rgba(255,230,160,.05) 70%,transparent);filter:blur(6px);animation:beam 1.4s ease-out both}
+@keyframes beam{from{opacity:0;transform:scaleX(.2)}to{opacity:1;transform:none}}
+/* 割れる（お守り・呪殺） */
+#rfx .crack{animation:crack 1.1s .6s ease-in both}
+@keyframes crack{0%{transform:none;opacity:1}30%{transform:scale(1.08) rotate(3deg)}100%{transform:scale(.4) rotate(-25deg);opacity:0;filter:blur(4px)}}
+/* 死亡（自分）：心電図が止まる */
+#rfx.t-gray .ecg{width:min(520px,86vw);height:90px}
+#rfx.t-gray .ecg path{fill:none;stroke:#ff4b5c;stroke-width:3;stroke-dasharray:1200;stroke-dashoffset:1200;animation:ecg 2s linear forwards;filter:drop-shadow(0 0 6px rgba(255,60,80,.9))}
+@keyframes ecg{to{stroke-dashoffset:0}}
+#rfx.t-gray .dead-title{font-size:30px;font-weight:900;color:#f0f0f4;letter-spacing:4px;margin-top:14px;animation:rfxUp .8s 1.6s ease-out both}
+#rfx.t-gray .dead-sub{font-size:13px;color:#9a9aae;margin-top:8px;animation:rfxUp .8s 1.9s ease-out both}
+#rfx .cateyes{display:flex;gap:46px}
+#rfx .cateyes i{width:34px;height:20px;border-radius:50%;background:radial-gradient(ellipse at center,#111 0 18%,#ffe24a 22%,#ffb000 70%);
+  box-shadow:0 0 22px 6px rgba(255,210,60,.8);animation:blink 1.6s ease-in-out both}
+@keyframes blink{0%{transform:scaleY(0)}30%{transform:scaleY(1)}55%{transform:scaleY(.1)}70%,100%{transform:scaleY(1)}}
 @media (prefers-reduced-motion:reduce){#rfx .orb,#rfx .orb::after,#rfx .wisp{animation:none}}
 `;
   /* 人狼陣営だけに見える「襲撃先の印」と「人狼チャットの赤い雰囲気」（両ゲーム共通） */
@@ -122,9 +175,9 @@
     const st = document.createElement('style'); st.id = 'rfx-style'; st.textContent = CSS; document.head.appendChild(st);
   }
   /** 演出の画面を出して、指定時間 or クリックまで待つ */
-  async function stage(cls, html, ms, run) {
+  async function stage(cls, html, ms, run, now) {
     css();
-    await untilFree();
+    if (!now) await untilFree();
     const el = document.createElement('div');
     el.id = 'rfx'; el.className = cls;
     el.innerHTML = html + '<div class="rfx-hint">クリックで閉じる</div>';
@@ -137,6 +190,60 @@
     el.classList.remove('on');
     await wait(350);
     el.remove();
+  }
+
+  /** 粒をまき散らす（色・数・距離） */
+  function burst(el, { n = 16, color = '#fff', glow = 'rgba(255,255,255,.8)', dist = 150, size = 5, delay = 0, up = 0, chars = null } = {}) {
+    for (let i = 0; i < n; i++) {
+      const d = document.createElement('div'); d.className = 'pt';
+      if (chars) { d.textContent = chars[i % chars.length]; d.style.fontSize = (14 + Math.random() * 14) + 'px'; }
+      else Object.assign(d.style, { width: size + 'px', height: size + 'px', borderRadius: '50%', background: color, boxShadow: `0 0 10px 3px ${glow}` });
+      el.appendChild(d);
+      const a = Math.random() * Math.PI * 2, r = dist * (0.4 + Math.random() * 0.6);
+      d.animate([{ transform: 'translate(-50%,-50%)', opacity: 1 },
+                 { transform: `translate(calc(-50% + ${Math.cos(a) * r}px),calc(-50% + ${Math.sin(a) * r + up}px))`, opacity: 0 }],
+        { duration: 900 + Math.random() * 700, delay: delay + Math.random() * 200, easing: 'cubic-bezier(.1,.8,.3,1)', fill: 'both' });
+    }
+  }
+  /** アイコン＋見出し＋説明の、よく使う形の演出 */
+  function simple({ theme, tag, icon, iconCls = '', title, sub = '', big = '', ms = 3200, run, now }) {
+    return stage(theme, `
+      <div class="rfx-tag" style="color:var(--sc)">${tag}</div>
+      <div class="fx-icon ${iconCls}">${icon}</div>
+      <div class="fx-title">${title}</div>
+      ${big ? `<div class="fx-big" style="animation-delay:.8s">${big}</div>` : ''}
+      ${sub ? `<div class="fx-sub">${sub}</div>` : ''}`, ms, run, now);
+  }
+  const fmtYen = n => Math.round(Number(n) || 0).toLocaleString('ja-JP') + '円';
+
+  /** 死に方ごとの演出（全員に見える。名前とどう亡くなったかだけ。役職は出さない） */
+  function deathScene(d) {
+    const nm = esc(d.name);
+    switch (d.cause) {
+      case 'curse': return simple({ theme: 't-purple', tag: '🔮 呪殺', icon: '🔮', iconCls: 'crack', now: true,
+        title: `${nm} は<br>占いの力で命を落とした`, sub: '水晶の光に焼かれ、その身は霧のように消えた', ms: 2800,
+        run: el => { sfx('reveal'); setTimeout(() => { sfx('attack'); burst(el, { n: 26, color: '#e0b8ff', glow: 'rgba(190,110,255,.9)', dist: 220 }); }, 900); } });
+      case 'cat': return stage('t-orange', `
+        <div class="rfx-tag" style="color:var(--sc)">🐱 猫又の道連れ</div>
+        <div class="cateyes"><i></i><i></i></div>
+        <div class="fx-title">${nm} は<br>猫又に連れていかれた</div>
+        <div class="fx-sub">闇の中で、金色の目が光った……</div>`, 2800, el => { sfx('night'); setTimeout(() => sfx('attack'), 1000); }, true);
+      case 'avenger': return simple({ theme: 't-red', tag: '💀 復讐者の道連れ', icon: '💀', now: true,
+        title: `${nm} は<br>復讐者の呪いに巻き込まれた`, sub: '処刑された者の怨念が、最後に一人を道連れにした', ms: 2800,
+        run: el => { sfx('execute'); burst(el, { n: 14, chars: ['⛓️'], dist: 200 }); } });
+      case 'mystery': return simple({ theme: 't-gray', tag: '🥀 謎の死', icon: '🥀', now: true,
+        title: `${nm} は<br>静かに息を引き取った`, sub: '後を追うように……', ms: 2800,
+        run: el => { sfx('night'); burst(el, { n: 12, chars: ['🌹'], dist: 180, up: 120 }); } });
+      default: return Promise.resolve();
+    }
+  }
+  /** 自分が死亡した時：心電図が止まり、画面が色を失う */
+  function myDeath({ title = 'あなたは死亡しました', sub = 'これからは霊界から見守りましょう（👻 霊界チャットで話せます）' } = {}) {
+    return stage('t-gray', `
+      <svg class="ecg" viewBox="0 0 520 90"><path d="M0 45 H90 L105 20 L120 70 L135 45 H200 L215 10 L232 80 L248 45 H300 L310 35 L320 52 L330 45 H520"/></svg>
+      <div class="dead-title">☠️ ${esc(title)}</div><div class="dead-sub">${esc(sub)}</div>`, 3600, () => {
+        sfx('heartbeat'); setTimeout(() => sfx('heartbeat'), 700); setTimeout(() => sfx('impact'), 1500);
+      }, true);
   }
   const enqueue = fn => (queue = queue.then(fn).catch(() => {}));
 
@@ -203,6 +310,103 @@
         }, 560);
       }));
     },
+    /* ───────── その他の役職（本人の画面だけ） ───────── */
+    /** 🧿 呪い師：人狼に噛まれて人狼に変身した */
+    cursed() {
+      return enqueue(() => stage('t-red', `
+        <div class="rfx-tag" style="color:var(--sc)">🧿 呪いの覚醒</div>
+        <div class="morph"><span class="m1">🧿</span><span class="m2">🐺</span></div>
+        <div class="fx-title" style="animation-delay:1.6s">あなたは人狼になった</div>
+        <div class="fx-sub" style="animation-delay:1.8s">噛まれた呪いが目を覚ました。今夜から仲間と襲撃に加われる</div>`, 4200, el => {
+        sfx('attack'); setTimeout(() => { sfx('howl'); burst(el, { n: 24, color: '#ff5566', glow: 'rgba(255,40,60,.9)', dist: 200 }); }, 1200);
+      }));
+    },
+    /** 🦊 妖狐：襲撃されたが無傷 */
+    foxImmune() {
+      return enqueue(() => simple({ theme: 't-blue', tag: '🦊 妖狐の加護', icon: '🦊', title: '人狼の牙は届かなかった',
+        sub: 'あなたは襲撃を受けたが、狐火に守られて無傷だった', run: el => {
+          sfx('guard'); burst(el, { n: 12, chars: ['🔥'], dist: 170, delay: 200 }); } }));
+    },
+    /** 🕵️ 探偵：資産の調査 */
+    detective({ name, amount }) {
+      return enqueue(() => simple({ theme: 't-blue', tag: '🕵️ 調査結果', icon: '🔍', iconCls: 'lens', title: `${esc(name)} の資産`, big: fmtYen(amount), ms: 3400,
+        run: el => { sfx('ability'); setTimeout(() => sfx('coin'), 1500); } }));
+    },
+    /** ⛪ 神父：犠牲者・処刑者の正体 */
+    priest({ name, roleIcon, roleName, team }) {
+      const wolf = team === 'wolf';
+      return enqueue(() => stage('t-gold', `<div class="beam"></div>
+        <div class="rfx-tag" style="color:var(--sc)">⛪ 懺悔</div>
+        <div class="fx-icon">🕯️</div>
+        <div class="fx-title">${esc(name)} の正体は……</div>
+        <div class="fx-big" style="animation-delay:1.1s;${wolf ? 'color:#ff6070;text-shadow:0 0 18px rgba(255,40,60,.8)' : ''}">${esc(roleIcon || '')} ${esc(roleName || '')}</div>`, 3600, () => {
+        sfx('night'); setTimeout(() => sfx('reveal'), 1000);
+      }));
+    },
+    /** ⚖️ 弁護士：処刑を阻止した */
+    lawyer({ name }) {
+      return enqueue(() => simple({ theme: 't-gold', tag: '⚖️ 弁護成功', icon: '🔨', iconCls: 'gavel', title: `${esc(name)} の処刑を阻止した！`,
+        sub: 'あなたの弁護が、判決をくつがえしました', run: el => { setTimeout(() => { sfx('execute'); burst(el, { n: 16, color: '#ffe9b0', glow: 'rgba(255,210,110,.9)' }); }, 500); } }));
+    },
+    /** 🎭 詐欺師：偽装の準備 */
+    disguise() {
+      return enqueue(() => simple({ theme: 't-purple', tag: '🎭 偽装', icon: '🎭', iconCls: 'mask', title: '仮面をかぶった',
+        sub: '次に占われた時、判定は「人狼ではない」と出ます', ms: 2800, run: () => sfx('ability') }));
+    },
+    /** 🎰 ギャンブラー：賭けの結果 */
+    gamble({ win, name, amount, loss }) {
+      const syms = ['🍒', '🔔', '💎', '🍋', '7️⃣'];
+      const fin = win ? ['7️⃣', '7️⃣', '7️⃣'] : ['🍒', '7️⃣', '🍋'];
+      return enqueue(() => stage(win ? 't-gold' : 't-red', `
+        <div class="rfx-tag" style="color:var(--sc)">🎰 ギャンブル</div>
+        <div class="reels">${fin.map(() => `<div class="reel spin"><span>${syms[Math.floor(Math.random() * syms.length)]}</span></div>`).join('')}</div>
+        <div class="fx-title" style="animation-delay:1.9s">${win ? `大当たり！ ${esc(name)} から奪った` : '外れ……'}</div>
+        <div class="fx-big" style="animation-delay:2s">${win ? '+' + fmtYen(amount) : '-' + fmtYen(loss)}</div>`, 4000, el => {
+        const reels = el.querySelectorAll('.reel');
+        const iv = setInterval(() => reels.forEach(r => { if (r.classList.contains('spin')) r.firstChild.textContent = syms[Math.floor(Math.random() * syms.length)]; sfx('tick'); }), 120);
+        reels.forEach((r, i) => setTimeout(() => {
+          r.classList.remove('spin'); r.firstChild.textContent = fin[i]; sfx('dice');
+          if (i === 2) { clearInterval(iv); setTimeout(() => { sfx(win ? 'win' : 'lose'); if (win) burst(el, { n: 30, chars: ['🪙', '💰'], dist: 240 }); }, 200); }
+        }, 800 + i * 450));
+        setTimeout(() => clearInterval(iv), 2400);
+      }));
+    },
+    /** 🍀 お守りが襲撃の身代わりになった（本人だけ） */
+    charm() {
+      return enqueue(() => simple({ theme: 't-green', tag: '🍀 お守り', icon: '🍀', iconCls: 'crack', title: 'お守りが身代わりになった！',
+        sub: '襲撃を受けたが、お守りが砕けてあなたを守った', run: el => {
+          sfx('attack'); setTimeout(() => { sfx('guard'); burst(el, { n: 22, color: '#b8ffcf', glow: 'rgba(110,255,160,.9)', dist: 200 }); }, 900); } }));
+    },
+    /** 💸 誰かに資産を奪われた（本人だけ） */
+    stolen({ amount }) {
+      return enqueue(() => simple({ theme: 't-red', tag: '🌙 夜の闇の中で', icon: '💸', title: '何者かに資産を奪われた……', big: '-' + fmtYen(amount),
+        run: el => { sfx('steal'); burst(el, { n: 18, chars: ['🪙'], dist: 200, up: 160 }); } }));
+    },
+
+    /* ───────── 公開される演出 ───────── */
+    /** ⚔️ 騎士の断罪（全員に見える） */
+    knight({ targetName, success, knightName }) {
+      return enqueue(() => simple({ theme: success ? 't-gold' : 't-red', tag: '⚔️ 騎士の断罪', icon: '⚔️',
+        title: success ? `${esc(targetName)} は人狼だった！` : `${esc(targetName)} は人狼ではなかった……`,
+        sub: success ? '騎士の剣が人狼を討ち取った' : `断罪は失敗し、騎士 ${esc(knightName || '')} が倒れた`, ms: 3200,
+        run: el => { sfx('attack'); setTimeout(() => { sfx(success ? 'win' : 'execute'); burst(el, success ? { n: 22, color: '#fff3c0', glow: 'rgba(255,210,110,.9)', dist: 220 } : { n: 16, color: '#ff5566', glow: 'rgba(255,40,60,.9)' }); }, 600); } }));
+    },
+    /**
+     * 💀 死者の演出：夜明け・処刑の演出の直後に、結果ウィンドウより前に順番に流す（待たずに出す）
+     *   list：[{ name, cause, me }]  cause = attack / execute / shown（別の演出で見せた）/ curse / cat / avenger / mystery
+     *   ・襲撃と処刑は直前の演出ですでに見せているので、特別な死に方だけを流す
+     *   ・自分が死んだ場合は最後に「あなたは死亡しました」
+     */
+    async deaths(list, opt = {}) {
+      try {
+        if (document.hidden) return;
+        for (const d of (list || [])) await deathScene(d);
+        if ((list || []).some(d => d.me)) await myDeath(opt);
+      } catch (e) { /* 無視 */ }
+    },
+    /** 自分だけの死亡演出（LIFE WOLF の脱落など） */
+    myDeath(opt) { try { return document.hidden ? Promise.resolve() : myDeath(opt); } catch (e) { return Promise.resolve(); } },
+
     /** 🛡️ 護衛成功：盾が襲撃を弾く */
     guard({ name }) {
       return enqueue(() => stage('guard', `

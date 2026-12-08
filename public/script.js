@@ -579,6 +579,11 @@ async function wwDramaExecute(name){
   await wwWait(1100); if(tk!==wwDramaToken) return false;
   wwDramaClear(); return true;
 }
+/* 死に方ごとの演出（呪殺・猫又・復讐者の道連れなど）と、自分が死んだ時の演出 */
+function wwDeathFx(died){
+  if(!window.RoleFx||wwReplaying()) return Promise.resolve();
+  return RoleFx.deaths((died||[]).map(x=>({name:x.name,cause:x.cause,me:x.name===G.myName})));
+}
 /* 襲撃の爪あと → 夜明け */
 async function wwDramaDawn(victim){
   const tk=++wwDramaToken, L=wwLayer();
@@ -1005,7 +1010,8 @@ socket.on("yourRole",d=>{
   if(d.cursed&&$("s-game").classList.contains("active")) updateGameScreen();   // 呪い師→人狼：役職表示・行動を切り替える
 });
 /* 呪い師の変身（本人と人狼仲間にだけ届く） */
-socket.on("cursedNotice",({text})=>{ addLog(text,"kill"); sfx("howl"); if($("s-game").classList.contains("active")) updateGameScreen(); });
+socket.on("cursedNotice",({text,self})=>{ addLog(text,"kill");
+  if(self&&window.RoleFx&&!wwReplaying()) RoleFx.cursed(); else sfx("howl"); if($("s-game").classList.contains("active")) updateGameScreen(); });
 socket.on("teamReveal",d=>{ G.allies=d; if($("s-game").classList.contains("active")) renderAction(); });
 
 /* 陣営ごとの表示色（初期配役サマリー用） */
@@ -1139,7 +1145,9 @@ socket.on("dayStart",d=>{
   let cursedHtml="";
   if(d.cursed&&!died.length) html=`<div class="res-icon">🧿</div><div class="res-main">昨夜、誰かが<br>人狼に変身しました</div><div class="res-sub">犠牲者はいませんでした</div>`;
   else if(d.cursed) cursedHtml=`<div class="res-me" style="background:#1a0a20;border-color:#7a3a90;color:#e0b0ff">🧿 昨夜、誰かが人狼に変身しました</div>`;
-  wwDramaDawn(died.length>0).then(ok=>{ if(ok) wwShowResultModal("night","🌙 夜が明けました",html+cursedHtml); });
+  wwDramaDawn(died.length>0)
+    .then(ok=>ok&&wwDeathFx(died).then(()=>true))
+    .then(ok=>{ if(ok) wwShowResultModal("night","🌙 夜が明けました",html+cursedHtml); });
   // subphase は discussStart / timerStart で更新されるが事前にセット済み
 });
 
@@ -1199,7 +1207,9 @@ socket.on("voteResult",d=>{
       +(others.length?`<div class="res-sub">さらに ${others.map(o=>escHtml(o.name)).join("、")} も命を落としました</div>`:`<div class="res-sub">　</div>`)
     : `<div class="res-icon">🤝</div><div class="res-main">本日の処刑はありません</div><div class="res-sub">　</div>`;
   const me=meDied?`<div class="res-me">☠️ あなたは死亡しました</div>`:"";
-  wwDramaExecute(ex?ex.name:null).then(ok=>{ if(ok) wwShowResultModal("vote","🗳️ 投票結果",html+me+rows); });
+  wwDramaExecute(ex?ex.name:null)
+    .then(ok=>ok&&wwDeathFx(d.died||[]).then(()=>true))
+    .then(ok=>{ if(ok) wwShowResultModal("vote","🗳️ 投票結果",html+me+rows); });
 });
 
 socket.on("seerResult",d=>{
@@ -1213,7 +1223,7 @@ socket.on("seerResult",d=>{
 
 /* 妖狐専用：襲撃を受けたが無傷だったことを個別通知（他には届かない） */
 socket.on("foxImmuneResult",d=>{
-  sfx("guard");
+  if(window.RoleFx&&!wwReplaying()) RoleFx.foxImmune(); else sfx("guard");
   addLog(d.message,"sys");
 });
 
@@ -1241,9 +1251,13 @@ socket.on("knightResult",d=>{
   if(d.dead) d.dead.forEach(id=>{ const p=G.players.find(p=>p.id===id); if(p) p.alive=false; });
   // 自分自身が断罪した場合のみ、自分のUI状態を「使用済み」にする（他の騎士には影響させない）
   if(d.accuserId===G.myId) G.knightUsed=true;
-  sfx("execute");
   (d.logs||[]).forEach(l=>addLog(l,"exec"));
   renderPlayers(); renderAction();
+  // 騎士の断罪の演出（全員）→ 道連れ・自分の死亡
+  if(window.RoleFx&&!wwReplaying()&&d.targetName){
+    RoleFx.knight({targetName:d.targetName,success:d.result==="wolf_died",knightName:d.knightName})
+      .then(()=>wwDeathFx(d.died||[]));
+  }else sfx("execute");
 });
 
 socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat));

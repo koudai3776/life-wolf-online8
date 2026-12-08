@@ -381,8 +381,15 @@ function wwResultGate(rid, next) {
 }
 /** 生きている人の一覧を名前で（処刑・襲撃の前後を比べて、死亡した人を求めるため） */
 function wwAliveIds(room) { return new Set(room.players.filter(p => p.alive).map(p => p.id)); }
-function wwDiedSince(room, before) {
-    return room.players.filter(p => before.has(p.id) && !p.alive).map(p => ({ id: p.id, name: p.name }));
+function wwDiedSince(room, before, events) {
+    // 死に方（演出用）。役職そのものは伏せ、ログで公開されている範囲の死因だけを送る
+    const CAUSE = { night_kill: 'attack', pup_bonus_kill: 'attack', joker_win: 'attack', pup_died: 'attack',
+                    fox_seer_kill: 'curse', executed: 'execute', saint_executed: 'execute', angel_win: 'execute',
+                    cat_drag: 'cat', avenger_drag: 'avenger' };
+    const causeOf = {};
+    (events || []).forEach(e => { if (e.id && CAUSE[e.type] && !causeOf[e.id]) causeOf[e.id] = CAUSE[e.type]; });
+    return room.players.filter(p => before.has(p.id) && !p.alive)
+        .map(p => ({ id: p.id, name: p.name, cause: causeOf[p.id] || 'mystery' }));
 }
 
 /** 呪い師が人狼に噛まれて人狼に変身した：本人に新しい役職を、人狼側に新しい仲間を知らせる */
@@ -400,7 +407,7 @@ function wwCursedTurned(room, pid) {
         const d = { type: 'wolf', members: wolfInfo };
         (room._team = room._team || {})[q.id] = d;
         io.to(q.id).emit('teamReveal', d);
-        if (q.id === p.id) wwPriv(room, q.id, 'cursedNotice', { text: '🧿 人狼に噛まれ、人狼に変身しました。今夜から人狼として襲撃に参加できます' });
+        if (q.id === p.id) wwPriv(room, q.id, 'cursedNotice', { text: '🧿 人狼に噛まれ、人狼に変身しました。今夜から人狼として襲撃に参加できます', self: true });
         else wwPriv(room, q.id, 'cursedNotice', { text: `🐺 ${p.name} が新たな仲間（人狼）になりました` });
     });
 }
@@ -455,7 +462,7 @@ function phaseFinishNight(rid) {
     const winner          = room.engine.checkWinner();
 
     room.engine.startDay();
-    const died = wwDiedSince(room, aliveBefore);
+    const died = wwDiedSince(room, aliveBefore, events);
     io.to(rid).emit('dayStart', { killedIds, logs, firstNightSafe: wasFirst, died, cursed: cursedCount, room: sanitize(room) });
 
     // ── 人狼陣営へ：襲撃が狩人に阻止されたことを個別通知（村側には一切知らせない） ──
@@ -589,7 +596,7 @@ function phaseFinishVote(rid) {
         if (exPlayer) room.lastExecuted = exPlayer;
     }
 
-    const died = wwDiedSince(room, aliveBefore);
+    const died = wwDiedSince(room, aliveBefore, events);
     io.to(rid).emit('voteResult', {
         logs, breakdown, room: sanitize(room), died,
         executed: exEvent ? { id: exEvent.id, name: (room.players.find(p => p.id === exEvent.id) || {}).name } : null,
@@ -1162,6 +1169,11 @@ function lwFinishVote(room, roomId) {
     }
 
     io.to('lw:' + roomId).emit('lw:voteResult', payload);
+    // 弁護士：自分の弁護で処刑を阻止できた時だけ本人に知らせる
+    if (payload && payload.blockedByLawyer && result) {
+        room.players.filter(p => p.lawyerGuardingId === result.targetId && !p.cpu)
+            .forEach(p => io.to(p.id).emit('lw:lawyerSuccess', { targetName: payload.targetName }));
+    }
 
     // 投票結果ウィンドウを全員が確認（or 10秒）→ 勝敗判定 → 人狼行動フェーズへ
     lwResultGate(room, roomId, () => lwWolfActionPhase(room, roomId));
@@ -1926,7 +1938,9 @@ io.on('connection', socket => {
         const logs = result.dead.map(p => result.result === 'wolf_died'
             ? `⚔️ ${result.targetName}は人狼でした！討伐成功`
             : `⚔️ ${result.targetName}は人狼ではありません。騎士 ${p.name} が死亡`);
-        io.to(roomId).emit('knightResult', { result: result.result, dead: result.dead.map(p => p.id), logs, room: sanitize(room), accuserId: wwSid(socket) });
+        io.to(roomId).emit('knightResult', { result: result.result, dead: result.dead.map(p => p.id), logs, room: sanitize(room), accuserId: wwSid(socket),
+            targetName: result.targetName, knightName: me.name,
+            died: result.dead.map((p, i) => ({ id: p.id, name: p.name, cause: i === 0 ? 'shown' : 'mystery' })) });
         const winner = room.engine.checkWinner();
         if (winner) wwGameOver(roomId, room, winner);
     });
