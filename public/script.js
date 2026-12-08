@@ -718,6 +718,7 @@ function wwMenuEl(){
 function wwUpdateMenu(){
   const inGame=$("s-game").classList.contains("active");
   const m=wwMenuEl(); m.classList.toggle("show",inGame);
+  if(window.LwMemo) LwMemo.show(inGame);   // 推理メモはゲーム中だけ
   if(!inGame) $("gm-panel").classList.remove("open");
   $("gm-abort").style.display=G.isHost?"":"none";
 }
@@ -1060,7 +1061,8 @@ socket.on("gameStarted",room=>{
   const specBox=$("spec-messages"); if(specBox) specBox.innerHTML="";
   // 再戦時に前のゲームのログ・チャット・状態を残さない
   ["game-logs","chat-messages"].forEach(id=>{ const e=$(id); if(e) e.innerHTML=""; });
-  G.knightUsed=false; wwHideResultModal(); wwDramaClear();   // ※仲間情報(teamReveal)はこのイベントより先に届くので、ここでは消さない
+  G.knightUsed=false; wwHideResultModal(); wwDramaClear();
+  if(window.LwMemo) LwMemo.reset();   // 新しいゲーム：推理メモを空にする   // ※仲間情報(teamReveal)はこのイベントより先に届くので、ここでは消さない
   showScreen("s-game"); updateGameScreen();
   // 第1夜の表示は直後に発火するnightStartに任せる（重複防止）
   addLog("🎮 ゲーム開始！役職を確認してください","sys");

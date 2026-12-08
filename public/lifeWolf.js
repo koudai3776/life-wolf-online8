@@ -1347,6 +1347,7 @@ function lwMenuEl() {
 function lwUpdateMenu() {
   const g = $('s-game'); const inGame = !!g && g.style.display !== 'none' && G.phase !== 'gameover' && G.phase !== 'lobby';
   const m = lwMenuEl(); m.classList.toggle('show', inGame);
+  if (window.LwMemo) { LwMemo.setup({ left: 40, size: 30, bottom: 6 }); LwMemo.show(inGame); }   // 推理メモはゲーム中だけ
   if (!inGame) $('gm-panel').classList.remove('open');
   $('gm-abort').style.display = G.isHost ? '' : 'none';
 }
@@ -1767,6 +1768,7 @@ socket.on('lw:error', ({ message }) => { showErr(message); });
 /* ゲーム開始 */
 socket.on('lw:gameStarted', ({ room }) => {
   lwResetGameClient();
+  if (window.LwMemo) LwMemo.reset();   // 新しいゲーム：推理メモを空にする
   G.players    = room.players;
   G.round      = room.round;
   G.currentTurn= room.currentTurn;
