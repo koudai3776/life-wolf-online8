@@ -1309,6 +1309,7 @@ function lwQueueWolfAbility(room, roomId, actorId, targetId) {
                 message: `${actor.name} が ${target.name} を襲撃対象に選びました`,
             }));
     }
+    lwSendWolfTally(room);
 }
 
 /** 人狼行動フェーズで能力を使わない（対象選択を解除する） */
@@ -1317,6 +1318,20 @@ function lwSkipWolfAbility(room, roomId, actorId) {
     if (room._wolfLocked && room._wolfLocked.has(actorId)) return;
     if (room._wolfQueue) delete room._wolfQueue[actorId];
     lwPriv(room, actorId, 'lw:wolfAbilitySelected', { targetId: null });
+    lwSendWolfTally(room);
+}
+
+/** 脱落あり：人狼陣営の襲撃先の集計を、人狼陣営（人間）にだけ送る（襲撃先の印に使う） */
+function lwSendWolfTally(room) {
+    if (room.elimination !== 'elim') return;
+    const tally = {};
+    Object.entries(room._wolfQueue || {}).forEach(([aid, tid]) => {
+        const a = room.players.find(p => p.id === aid);
+        if (!a || (room.roles[a.role] || {}).ability === 'guardAttack') return; // 警備員の護衛は含めない
+        tally[tid] = (tally[tid] || 0) + 1;
+    });
+    room.players.filter(w => (room.roles[w.role] || {}).team === 'wolf' && !w.cpu)
+        .forEach(w => io.to(w.id).emit('lw:wolfTally', { tally }));
 }
 
 /** 全員の行動が出揃った後、優先順位（警備員の護衛 → 人狼/ギャンブラーの攻撃）でまとめて解決する */

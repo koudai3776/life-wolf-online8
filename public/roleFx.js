@@ -69,6 +69,41 @@
 #rfx .bk-sub{font-size:13px;color:#d08a94;margin-top:6px;text-align:center;animation:rfxUp .5s 1.3s ease-out both}
 @media (prefers-reduced-motion:reduce){#rfx .orb,#rfx .orb::after,#rfx .wisp{animation:none}}
 `;
+  /* 人狼陣営だけに見える「襲撃先の印」と「人狼チャットの赤い雰囲気」（両ゲーム共通） */
+  const WOLF_CSS = `
+.wolf-marked{position:relative;border-color:#c0202e !important;background:linear-gradient(90deg,rgba(90,8,18,.55),rgba(30,6,12,.35)) !important;
+  animation:wmPulse 1.6s ease-in-out infinite;overflow:hidden}
+.wolf-marked::after{content:'';position:absolute;left:46%;top:50%;width:34px;height:34px;margin-top:-17px;pointer-events:none;opacity:.5;
+  background:linear-gradient(115deg,transparent 18%,#ff2b3e 20%,#ff2b3e 24%,transparent 26%,transparent 41%,#ff2b3e 43%,#ff2b3e 47%,transparent 49%,transparent 64%,#ff2b3e 66%,#ff2b3e 70%,transparent 72%);
+  filter:drop-shadow(0 0 4px rgba(255,40,60,.9));z-index:0}
+.wolf-marked > *{position:relative;z-index:1}
+@keyframes wmPulse{0%,100%{box-shadow:0 0 6px rgba(220,30,50,.35),inset 0 0 8px rgba(220,30,50,.15)}50%{box-shadow:0 0 16px rgba(255,40,60,.7),inset 0 0 14px rgba(255,40,60,.3)}}
+.wolf-slash::before{content:'';position:absolute;inset:-20% 30%;z-index:2;pointer-events:none;
+  background:linear-gradient(115deg,transparent 40%,rgba(255,220,225,.95) 49%,#ff2b3e 51%,transparent 60%);animation:wmSlash .45s ease-out both}
+@keyframes wmSlash{from{transform:translate(-160%,-40%);opacity:1}to{transform:translate(160%,40%);opacity:0}}
+.wolf-count{display:inline-block;margin-left:6px;padding:0 6px;border-radius:8px;font-size:10px;font-weight:800;color:#fff;background:#b01828;box-shadow:0 0 8px rgba(255,40,60,.7)}
+/* 人狼チャット：赤く暗い密談の雰囲気 */
+.wolf-den{position:relative;box-shadow:inset 0 0 0 1px rgba(200,30,45,.55),inset 0 0 40px rgba(160,10,25,.35)}
+.wolf-den #chat-messages,.wolf-den .lwp-chat-messages{background:radial-gradient(ellipse at 50% 110%,rgba(110,8,20,.55),rgba(20,3,8,.96) 70%) !important;transition:background .6s}
+.wolf-den::before{content:'🐺 人狼の密談 ― 仲間にしか見えません';display:block;padding:5px 10px;font-size:11px;font-weight:800;letter-spacing:2px;text-align:center;
+  color:#ffb6be;background:linear-gradient(90deg,transparent,rgba(150,10,25,.8),transparent);text-shadow:0 0 8px rgba(255,40,60,.9);animation:wdGlow 2.4s ease-in-out infinite;flex-shrink:0}
+@keyframes wdGlow{0%,100%{opacity:.75}50%{opacity:1}}
+.wolf-den #reaction-bar{background:#1c060c !important}
+.wolf-den .rxn-btn{background:#2a0a12 !important}
+.wolf-den #chat-row,.wolf-den .lwp-chat-row{background:#1c060c !important;border-top-color:#5a1420 !important}
+.wolf-den #chat-input,.wolf-den .lwp-chat-input{background:#14040a !important;border-color:#7a1a28 !important;color:#ffd6da !important}
+.wolf-den #chat-input:focus,.wolf-den .lwp-chat-input:focus{border-color:#ff3a4e !important;box-shadow:0 0 10px rgba(255,40,60,.45)}
+.wolf-den #btn-send,.wolf-den .lwp-chat-send{background:#a3172a !important}
+.cm.wolf-chat,.lwp-cm-wolf{margin:3px 0;padding:4px 9px !important;border-left:3px solid #d0283a;border-radius:0 8px 8px 0;
+  background:linear-gradient(90deg,rgba(120,10,25,.45),rgba(60,5,15,.12));color:#ffb3ba !important;animation:wcIn .5s ease-out}
+@keyframes wcIn{from{opacity:0;transform:translateX(-8px);box-shadow:0 0 14px rgba(255,40,60,.6)}to{opacity:1;transform:none;box-shadow:none}}
+@media (prefers-reduced-motion:reduce){.wolf-marked,.wolf-den::before,.cm.wolf-chat,.lwp-cm-wolf{animation:none}.wolf-slash::before{display:none}}
+`;
+  try {
+    const ws = document.createElement('style'); ws.id = 'rfx-wolf-style'; ws.textContent = WOLF_CSS;
+    (document.head || document.documentElement).appendChild(ws);
+  } catch (e) { /* 無視 */ }
+
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const sfx = n => { try { if (window.LwAudio) window.LwAudio.sfx(n); } catch (e) { /* 無視 */ } };
   const wait = ms => new Promise(r => setTimeout(r, ms));

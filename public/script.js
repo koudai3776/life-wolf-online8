@@ -269,6 +269,8 @@ function updateGameScreen(){
 
   // チャット
   const canChat=isAlive()&&(sp!=="night"||isWolfRole(G.myRole));
+  // 人狼チャット：夜の間、人狼の画面だけ赤い密談の雰囲気にする
+  $("chat-area").classList.toggle("wolf-den",sp==="night"&&isAlive()&&isWolfRole(G.myRole));
   $("chat-input").disabled=!canChat;
   $("btn-send").disabled=!canChat;
   document.querySelectorAll(".rxn-btn").forEach(b=>b.disabled=!canChat);
@@ -292,6 +294,9 @@ function renderPlayers(){
   const sp=G.subphase;
   const alive=isAlive();
   let h="";
+  // 襲撃先の印（人狼の画面にだけ）：仲間や自分が狙っている人のカードを赤く光らせる。新しく狙われた瞬間は爪で切り裂く
+  const markOn=sp==="night"&&alive&&isWolfRole(G.myRole)&&G.round>1;
+  const prevMarked=G._wolfMarked||new Set(), nowMarked=new Set();
   G.players.forEach(p=>{
     const isMe=p.name===G.myName, dead=!p.alive;
     const isWolfAlly=isWolfRole(G.myRole)&&isWolfRole(p.role)&&!isMe;
@@ -346,7 +351,12 @@ function renderPlayers(){
       tags+=`<span class="pc-tag" style="color:${col}">${lbl}</span>`;
     }
 
-    h+=`<div class="pc ${dead?"dead":""} ${isMe?"me":""}">
+    let mk="";
+    if(markOn&&!dead&&!isWolfAlly&&!isMe&&((G.wolfTally[p.id]||0)>0||p.id===G.myNightTarget)){
+      nowMarked.add(p.id);
+      mk=" wolf-marked"+(prevMarked.has(p.id)?"":" wolf-slash");
+    }
+    h+=`<div class="pc ${dead?"dead":""} ${isMe?"me":""}${mk}">
       <span class="pc-icon">${dead?"💀":p.cpu?"🤖":"😊"}</span>
       <div style="flex:1;min-width:0">
         <div class="pc-name ${dead?"dn":""}">${p.offline?'<span title="切断中">📴</span> ':""}${escHtml(p.name)}${isMe?` <small style="color:#5577ee">(自分)</small>`:""}</div>
@@ -355,6 +365,7 @@ function renderPlayers(){
       ${btn}</div>`;
   });
   $("players-list").innerHTML=h;
+  G._wolfMarked=nowMarked;
 }
 
 function renderAction(){

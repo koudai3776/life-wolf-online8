@@ -84,6 +84,7 @@ function showBoardView() {
   $('lw-game-header').className = 'game-header';
   hideTimer();
   hideLwHostBtns();
+  const den = document.querySelector('.lwp-chat-area.wolf-den'); if (den) den.classList.remove('wolf-den');
 }
 function showPhaseView(phaseClass) {
   $('lw-view-board').style.display = 'none';
@@ -780,6 +781,10 @@ function renderPhasePlayerList() {
   const wolfActing = G.phase === 'wolfAction' && G.wolfAbilityInfo && G.wolfAbilityInfo.ability && !G.myWolfAbilityLocked;
   const aCfg   = acting ? (LW_ABILITY_UI[G.abilityInfo.ability.id] || {}) : null;
   const wCfg   = wolfActing ? (LW_ABILITY_UI[G.wolfAbilityInfo.ability.id] || {}) : null;
+  // 襲撃先の印（人狼陣営の画面にだけ）：狙われている人のカードを赤く光らせ、新しく狙われた瞬間は爪で切り裂く
+  const markOn = G.phase === 'wolfAction' && G.myRoleTeam === 'wolf' && amIActive();
+  const prevMarked = G._wolfMarked || new Set(), nowMarked = new Set();
+  const tally = G.wolfTally || {};
 
   el.innerHTML = G.players.map(p => {
     const isMe = p.id === G.myId;
@@ -810,15 +815,22 @@ function renderPhasePlayerList() {
       }
     }
 
-    return `<div class="lwp-pc${!p.alive ? ' dead' : ''}${isMe ? ' me' : ''}">
+    let mk = '', cnt = '';
+    if (markOn && p.alive && !isMe && ((tally[p.id] || 0) > 0 || G.myWolfAbilityTargetId === p.id)) {
+      nowMarked.add(p.id);
+      mk = ' wolf-marked' + (prevMarked.has(p.id) ? '' : ' wolf-slash');
+      if (tally[p.id]) cnt = `<span class="wolf-count" title="この人を狙っている仲間の数">🎯${tally[p.id]}</span>`;
+    }
+    return `<div class="lwp-pc${!p.alive ? ' dead' : ''}${isMe ? ' me' : ''}${mk}">
       <div class="lwp-pc-dot" style="background:${p.color}"></div>
       <div style="flex:1;min-width:0">
-        <div class="lwp-pc-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}</div>
+        <div class="lwp-pc-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}${cnt}</div>
         <div class="lwp-pc-tag">${p.alive ? lwPosLabel(p.position) : '脱落'}</div>
       </div>
       ${actionBtn}
     </div>`;
   }).join('');
+  G._wolfMarked = nowMarked;
 }
 
 /* ===== マスイベントカードを表示 ===== */
@@ -1209,6 +1221,9 @@ function updatePhaseChatAccess() {
   const input = $('lwp-chat-input');
   if (!row || !note) return;
   const me = G.players.find(p => p.id === G.myId);
+  // 人狼チャット：人狼行動フェーズ中、人狼陣営の画面だけ赤い密談の雰囲気にする
+  const area = row.closest('.lwp-chat-area');
+  if (area) area.classList.toggle('wolf-den', G.phase === 'wolfAction' && G.myRoleTeam === 'wolf' && !!me && me.alive && !me.quit);
   if (me && !me.alive) {
     // 脱落したプレイヤーは「霊界チャット」：脱落者どうしだけで話せる（生きている人には見えない）
     row.style.display  = '';
@@ -2329,6 +2344,7 @@ socket.on('lw:wolfPhaseStart', ({ round, duration }) => {
   lwStartHowls();
   G.phase = 'wolfAction';
   G.wolfAbilityInfo = null;
+  G.wolfTally = {}; G._wolfMarked = new Set();
   G.myWolfAbilityLocked = false;
   G.myWolfAbilityTargetId = null; G.myWolfSkipped = false;
   hideTimer();
@@ -2352,6 +2368,12 @@ socket.on('lw:wolfPhase', (info) => {
     renderWolfAbilityPanel();
     renderPhasePlayerList();
   }
+});
+
+/* 人狼陣営のみ受信：仲間の襲撃先の集計（襲撃先の印に使う） */
+socket.on('lw:wolfTally', ({ tally }) => {
+  G.wolfTally = tally || {};
+  if (G.phase === 'wolfAction') renderPhasePlayerList();
 });
 
 socket.on('lw:wolfAbilitySelected', ({ targetId }) => {
