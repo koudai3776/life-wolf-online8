@@ -269,8 +269,8 @@ function updateGameScreen(){
 
   // チャット
   const canChat=isAlive()&&(sp!=="night"||isWolfRole(G.myRole));
-  // 人狼チャット：夜の間、人狼の画面だけ赤い密談の雰囲気にする
-  $("chat-area").classList.toggle("wolf-den",sp==="night"&&isAlive()&&isWolfRole(G.myRole));
+  // 人狼チャット：夜の間、人狼の画面だけ赤い密談の雰囲気にする（第1夜は役職確認と待機が中心なので通常の見た目）
+  $("chat-area").classList.toggle("wolf-den",sp==="night"&&G.round>1&&isAlive()&&isWolfRole(G.myRole));
   $("chat-input").disabled=!canChat;
   $("btn-send").disabled=!canChat;
   document.querySelectorAll(".rxn-btn").forEach(b=>b.disabled=!canChat);
