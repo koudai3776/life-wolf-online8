@@ -558,6 +558,7 @@ function renderPieces(players) {
 
 /* ===== コマ移動アニメーション ===== */
 async function animateMove(playerId, oldPos, newPos) {
+  if (document.hidden) return;   // 見ていないウィンドウでは1マスずつの移動を省く（最後にまとめて配置し直す）
   // 1マスずつ順番に移動するアニメーション
   const steps = ((newPos - oldPos + 30) % 30);
   for (let i = 1; i <= steps; i++) {
@@ -1543,6 +1544,7 @@ const LW_DICE_FACE_ROT = { 1:[0,0], 6:[0,180], 3:[0,-90], 4:[0,90], 2:[-90,0], 5
 const lwSleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 async function lwShowDice(dice, fromRect) {
+  if (document.hidden) return;   // 見ていないウィンドウでは演出を省く（アニメーションが止まって処理が詰まるのを防ぐ）
   const old = document.getElementById('lw-dice-overlay');
   if (old) old.remove();
   const ov = document.createElement('div');
@@ -2002,7 +2004,8 @@ socket.on('lw:turnStart', ({ currentTurn, round, player }) => {
  * マスイベント(lw:squareEvent)は、この処理(演出と移動)が終わるまで待ってから表示する。 */
 let lwDicePromise = Promise.resolve();
 socket.on('lw:diceResult', (d) => {
-  lwDicePromise = lwHandleDiceResult(d).catch(err => console.error(err));
+  // 万一演出が止まっても、8秒たったら次の処理（マスイベント）に進める
+  lwDicePromise = Promise.race([lwHandleDiceResult(d), new Promise(r => setTimeout(r, 8000))]).catch(err => console.error(err));
 });
 async function lwHandleDiceResult({ playerId, dice, moveResult }) {
   const myToken = G.turnToken; // この時点の手番を記録しておく
@@ -2056,7 +2059,8 @@ socket.on('lw:roundEnd', ({ round }) => {
 /* マスイベント発生 */
 socket.on('lw:squareEvent', (d) => {
   // サイコロの演出とコマの移動が終わってから、止まったマスのイベントを処理する
-  lwDicePromise = lwDicePromise.then(() => lwHandleSquareEvent(d)).catch(err => console.error(err));
+  const tk = G.turnToken;   // 届いた時点の手番。処理するまでに次の手番が始まっていたら、画面は上書きしない
+  lwDicePromise = lwDicePromise.then(() => lwHandleSquareEvent(d, tk)).catch(err => console.error(err));
 });
 /* ================= ボード上の演出（お金・GOAL/START・自分の番） ================= */
 function lwRectCenter(el) {
@@ -2137,10 +2141,13 @@ function lwMyTurnFx() {
   ], { duration: 900, easing: 'ease-out' });
 }
 
-function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, playerAssets }) {
+function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, playerAssets }, tk) {
   // プレイヤー状態を更新
   G.players = room.players;
-  G.phase = 'event';
+  // 別のウィンドウを見ている間などに処理が遅れ、もう次の手番が始まっている場合：
+  // 資産とログだけ反映して、イベントカード表示で今の手番の画面（サイコロ）を上書きしない
+  const stale = tk !== undefined && G.turnToken !== tk;
+  if (!stale) G.phase = 'event';
   // 自分のイベント・社会イベントは金額が届き、direction は付いてこないので金額から補う
   if (!ev.direction && typeof ev.amount === 'number') ev.direction = ev.amount > 0 ? 'up' : ev.amount < 0 ? 'down' : 'flat';
 
@@ -2163,11 +2170,12 @@ function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, p
     LwAudio.sfx(name);
   }
 
-  lwSquareFx(playerId, ev);
-
-  // イベントカードを表示
   const isMe = playerId === G.myId;
-  showEventCard(playerName, ev, isMe);
+  if (!stale) {
+    lwSquareFx(playerId, ev);
+    // イベントカードを表示
+    showEventCard(playerName, ev, isMe);
+  }
 
   // ログに記録（他人の個人イベントは金額を伏せて方向だけ表示。社会マス・自分のイベントは金額も表示）
   const showAmount = isMe || ev.isAll;
