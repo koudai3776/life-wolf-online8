@@ -903,6 +903,13 @@ function lwQueueAbility(room, roomId, actorId, targetId) {
     if (locked) room._abilityLocked.add(actorId);
 
     lwPriv(room, actorId, 'lw:abilitySelected', { targetId, locked });
+
+    // 一度選んだら変更できない役職（占い師・探偵・詐欺師）は、選んだ瞬間に結果を出す
+    // （フェーズの終わりにまとめて出すと、次のフェーズへの切り替え演出と重なるため）
+    if (locked) {
+        delete room._abilityQueue[actorId];
+        lwApplyAbility(room, roomId, actorId, targetId);
+    }
 }
 
 /** 能力を使わない（対象選択を解除する）。lockable な役職は以降選択不可になる。 */
@@ -919,6 +926,33 @@ function lwSkipAbility(room, roomId, actorId) {
     lwPriv(room, actorId, 'lw:abilitySelected', { targetId: null, locked });
 }
 
+/** 能力を1件だけ実行して、結果を本人に届ける（占い師・探偵・詐欺師は選んだ瞬間に、他はフェーズ終了時に呼ばれる） */
+function lwApplyAbility(room, roomId, actorId, targetId) {
+    const actor = room.players.find(p => p.id === actorId);
+    if (!actor) return;
+    const result = room.useAbility(actorId, targetId);
+    if (result && !result.error) {
+        io.to(actorId).emit('lw:abilityResult', result); // 結果は本人のみ
+
+        // CPU占い師：人狼だと判明したら覚えておいて、投票の判断材料にする
+        if (actor.cpu && typeof result.isWolf === 'boolean' && result.isWolf) {
+            actor._cpuKnownWolves = actor._cpuKnownWolves || new Set();
+            actor._cpuKnownWolves.add(targetId);
+        }
+
+        // 護衛/弁護/偽装は静かな効果なので全体ログには流さない（本人にのみ結果が届く）
+        if (!['guardExecution', 'guardAssassination', 'disguise'].includes(room.roles[actor.role].ability)) {
+            io.to('lw:' + roomId).emit('lw:abilityUsed', { playerName: actor.name });
+        }
+
+        // 暗殺（資産を奪われた）場合は対象本人にだけ気づきを通知
+        if (result.amount && room.roles[actor.role].ability !== 'gamble') {
+            const target = room.players.find(p => p.id === targetId);
+            if (target) io.to(targetId).emit('lw:assetStolen', { amount: result.amount, asset: target.asset });
+        }
+    }
+}
+
 /** 全員の能力提出が出揃った後、優先順位（護衛・偽装 → 攻撃系 → 情報系）にまとめて解決する。
  *  これにより「警備員の護衛」「弁護士の弁護」が、同ラウンドの人狼の暗殺より必ず先に適用される。 */
 function lwResolveAllAbilities(room, roomId) {
@@ -930,29 +964,7 @@ function lwResolveAllAbilities(room, roomId) {
         .filter(e => e.actor)
         .sort((a, b) => (room.roles[a.actor.role].resolveOrder || 9) - (room.roles[b.actor.role].resolveOrder || 9));
 
-    entries.forEach(({ actorId, targetId, actor }) => {
-        const result = room.useAbility(actorId, targetId);
-        if (result && !result.error) {
-            io.to(actorId).emit('lw:abilityResult', result); // 結果は本人のみ
-
-            // CPU占い師：人狼だと判明したら覚えておいて、投票の判断材料にする
-            if (actor.cpu && typeof result.isWolf === 'boolean' && result.isWolf) {
-                actor._cpuKnownWolves = actor._cpuKnownWolves || new Set();
-                actor._cpuKnownWolves.add(targetId);
-            }
-
-            // 護衛/弁護/偽装は静かな効果なので全体ログには流さない（本人にのみ結果が届く）
-            if (!['guardExecution', 'guardAssassination', 'disguise'].includes(room.roles[actor.role].ability)) {
-                io.to('lw:' + roomId).emit('lw:abilityUsed', { playerName: actor.name });
-            }
-
-            // 暗殺（資産を奪われた）場合は対象本人にだけ気づきを通知
-            if (result.amount && room.roles[actor.role].ability !== 'gamble') {
-                const target = room.players.find(p => p.id === targetId);
-                if (target) io.to(targetId).emit('lw:assetStolen', { amount: result.amount, asset: target.asset });
-            }
-        }
-    });
+    entries.forEach(({ actorId, targetId }) => lwApplyAbility(room, roomId, actorId, targetId));
 
     if (lwCheckWinner(room, roomId)) return;
     lwAfterRoundAbility(room, roomId);
