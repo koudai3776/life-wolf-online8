@@ -679,7 +679,11 @@ socket.on("presence",({name,connected,room})=>{
   if($("s-game").classList.contains("active")) renderPlayers();
 });
 /* 復帰：今のゲームの状態を受け取って画面を作り直す（このあと占い結果などが続けて届く） */
+/* 復帰時に送り直された占い結果などでは、演出を再生しない */
+let _wwReplayUntil=0;
+function wwReplaying(){ return Date.now()<_wwReplayUntil; }
 socket.on("resync",d=>{
+  _wwReplayUntil=Date.now()+1500;
   const same=G.roomId===d.roomId&&$("s-game").classList.contains("active");
   wwSaveSession(d);
   G.roomId=d.roomId; G.isHost=d.isHost; G.players=d.room.players; G.round=d.room.round;
@@ -1138,6 +1142,7 @@ socket.on("discussStart",room=>{
   if(G.mediumPending){
     const r=G.mediumPending;
     addLog(`👁️【霊媒結果】${r.name} は ${r.roleIcon} ${r.roleName} でした（${r.isWolf?"🐺人狼":"村人陣営"}）`,"sys");
+    if(window.RoleFx&&!wwReplaying()) RoleFx.medium(r);
     G.mediumPending=null;
   }
 });
@@ -1191,6 +1196,7 @@ socket.on("seerResult",d=>{
   G.seerResults[d.targetId]=d; sfx("ability");
   const lbl=d.isWolf?"🐺 人狼":"⚪ 人狼ではない";
   addLog(`🔮【占い結果】${d.name} は ${lbl} でした`,"sys");
+  if(window.RoleFx&&!wwReplaying()) RoleFx.seer({name:d.name,isWolf:d.isWolf});
   renderAction();
 });
 
@@ -1215,7 +1221,7 @@ socket.on("specChatMsg",d=>{
 
 /* 狩人専用：護衛の結果（村側には届かない） */
 socket.on("guardResult",d=>{
-  if(d.success) sfx("guard");
+  if(d.success&&!wwReplaying()){ if(window.RoleFx) RoleFx.guard({name:d.targetName||""}); else sfx("guard"); }
   addLog(d.message, d.success?"guard-ok":"sys");
 });
 

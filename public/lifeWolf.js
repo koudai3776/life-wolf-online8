@@ -2379,6 +2379,7 @@ socket.on('lw:abilityResult', (result) => {
   if (typeof result.isWolf === 'boolean') {
     const label = result.isWolf ? '🐺 人狼' : '🕊️ 人狼ではない';
     addLog(`🔮 占い結果：${result.targetName} は「${label}」でした`, 'log-fate');
+    if (window.RoleFx) RoleFx.seer({ name: result.targetName, isWolf: result.isWolf });
     G.abilityMemo.push(`${result.targetName}：${label}`);
   } else if (Array.isArray(result.revealItems)) {
     const names = result.revealItems.map(i => `${i.icon}${i.name}`).join('、') || '何も持っていない';
@@ -2652,7 +2653,7 @@ socket.on('lw:charmSaved', () => {
 
 /* 警備員：護衛が成功した（本人のみ受信） */
 socket.on('lw:guardSuccess', ({ targetName }) => {
-  if (window.LwAudio) LwAudio.sfx('guard');
+  if (window.RoleFx) RoleFx.guard({ name: targetName }); else if (window.LwAudio) LwAudio.sfx('guard');
   addLog(`💂 護衛成功：${targetName} への襲撃を防ぎました！`, 'log-fate');
 });
 

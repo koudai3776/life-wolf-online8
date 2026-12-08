@@ -489,7 +489,7 @@ function phaseFinishNight(rid) {
             const msg = succeeded
                 ? `🛡️ ${protectedPlayer.name} を襲撃から守りました！`
                 : '🛡️ 守った対象は襲撃されませんでした。';
-            wwPriv(room, guard.id, 'guardResult', { success: succeeded, message: msg });
+            wwPriv(room, guard.id, 'guardResult', { success: succeeded, message: msg, targetName: protectedPlayer.name });
         });
     }
 
