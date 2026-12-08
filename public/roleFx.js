@@ -120,6 +120,14 @@
 #rfx .cateyes i{width:34px;height:20px;border-radius:50%;background:radial-gradient(ellipse at center,#111 0 18%,#ffe24a 22%,#ffb000 70%);
   box-shadow:0 0 22px 6px rgba(255,210,60,.8);animation:blink 1.6s ease-in-out both}
 @keyframes blink{0%{transform:scaleY(0)}30%{transform:scaleY(1)}55%{transform:scaleY(.1)}70%,100%{transform:scaleY(1)}}
+#rfx .bag{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:12px;max-width:min(420px,88vw)}
+#rfx .bag-item{min-width:92px;padding:8px 10px;border-radius:12px;text-align:center;background:linear-gradient(160deg,rgba(20,50,90,.85),rgba(8,20,40,.9));
+  border:1px solid rgba(120,200,255,.55);box-shadow:0 0 14px rgba(110,200,255,.35);opacity:0;transform:translateY(14px) scale(.7)}
+#rfx .bag-item.show{opacity:1;transform:none;transition:opacity .35s,transform .45s cubic-bezier(.2,1.5,.4,1)}
+#rfx .bag-item b{display:block;font-size:30px;line-height:1.2}
+#rfx .bag-item span{font-size:12px;color:#d8f0ff}
+#rfx .bag-empty{margin-top:14px;font-size:20px;font-weight:800;color:#8cc0dc;opacity:0;transition:opacity .5s}
+#rfx .bag-empty.show{opacity:1}
 @media (prefers-reduced-motion:reduce){#rfx .orb,#rfx .orb::after,#rfx .wisp{animation:none}}
 `;
   /* 人狼陣営だけに見える「襲撃先の印」と「人狼チャットの赤い雰囲気」（両ゲーム共通） */
@@ -331,6 +339,20 @@
     detective({ name, amount }) {
       return enqueue(() => simple({ theme: 't-blue', tag: '🕵️ 調査結果', icon: '🔍', iconCls: 'lens', title: `${esc(name)} の資産`, big: fmtYen(amount), ms: 3400,
         run: el => { sfx('ability'); setTimeout(() => sfx('coin'), 1500); } }));
+    },
+    /** 🧳 探偵（脱落あり）：持ち物調査。虫めがねで探ったあと、持ち物が1つずつ出てくる */
+    detectiveItems({ name, items }) {
+      const list = Array.isArray(items) ? items : [];
+      return enqueue(() => stage('t-blue', `
+        <div class="rfx-tag" style="color:var(--sc)">🕵️ 持ち物調査</div>
+        <div class="fx-icon lens">🔍</div>
+        <div class="fx-title" style="animation-delay:1.2s">${esc(name)} の持ち物バッグ</div>
+        ${list.length ? `<div class="bag">${list.map(i => `<div class="bag-item"><b>${esc(i.icon || '📦')}</b><span>${esc(i.name || '')}</span></div>`).join('')}</div>`
+                      : '<div class="bag-empty">👜 何も持っていない</div>'}`, 3400 + list.length * 350, el => {
+        sfx('ability');
+        const its = el.querySelectorAll('.bag-item, .bag-empty');
+        its.forEach((it, i) => setTimeout(() => { it.classList.add('show'); sfx(list.length ? 'item' : 'neutral'); }, 1700 + i * 350));
+      }));
     },
     /** ⛪ 神父：犠牲者・処刑者の正体 */
     priest({ name, roleIcon, roleName, team }) {

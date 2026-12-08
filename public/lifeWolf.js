@@ -2415,6 +2415,7 @@ socket.on('lw:abilityResult', (result) => {
     const names = result.revealItems.map(i => `${i.icon}${i.name}`).join('、') || '何も持っていない';
     addLog(`🧳 持ち物調査：${result.targetName} の持ち物は ${names}`, 'log-fate');
     G.abilityMemo.push(`${result.targetName}：${names}`);
+    if (window.RoleFx) RoleFx.detectiveItems({ name: result.targetName, items: result.revealItems });
   } else if (typeof result.revealAsset === 'number') {
     addLog(`🕵️ 調査結果：${result.targetName} の現在の資産は ${fmt(result.revealAsset)}円 でした`, 'log-fate');
     G.abilityMemo.push(`${result.targetName}：${fmt(result.revealAsset)}円`);
