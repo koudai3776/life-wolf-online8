@@ -90,7 +90,7 @@ function eventsToLogs(events) {
             case 'night_kill':       return `🌙 ${e.name} が人狼に襲撃されました`;
             case 'fox_seer_kill':    return `🔮 ${e.name} が占いの影響で命を落としました`;
             case 'fox_immune':       return null;
-            case 'cursed_wolf':      return `🧿 ${e.name} が人狼に変身しました！`;
+            case 'cursed_wolf':      return '🧿 昨夜、誰かが人狼に変身しました';   // 誰が変身したかは伏せる
             case 'joker_win':        return `🃏 ${e.name} が人狼に殺され、単独勝利！`;
             case 'pup_died':         return `🐶 子狼 ${e.name} が死亡。翌夜は追加で1人が襲われます！`;
             case 'pup_bonus_kill':   return `🐺 子狼の力で ${e.name} も犠牲に`;
@@ -440,8 +440,9 @@ function phaseFinishNight(rid) {
     const wasFirst        = room.engine.round === 1;
     const aliveBefore     = wwAliveIds(room);
     const events          = room.engine.resolveNight();
-    // 呪い師の変身は全員には伏せる（公開ログには出さず、本人と人狼仲間にだけ知らせる）
-    const logs            = eventsToLogs(events.filter(e => e.type !== 'cursed_wolf'));
+    // 呪い師の変身：全員には「誰かが変身した」とだけ知らせ、名前は本人と人狼仲間にだけ知らせる
+    const logs            = eventsToLogs(events);
+    const cursedCount     = events.filter(e => e.type === 'cursed_wolf').length;
     events.filter(e => e.type === 'cursed_wolf').forEach(e => wwCursedTurned(room, e.id));
     const killedIds       = events.filter(e => ['night_kill', 'pup_bonus_kill', 'joker_win'].includes(e.type)).map(e => e.id);
 
@@ -455,7 +456,7 @@ function phaseFinishNight(rid) {
 
     room.engine.startDay();
     const died = wwDiedSince(room, aliveBefore);
-    io.to(rid).emit('dayStart', { killedIds, logs, firstNightSafe: wasFirst, died, room: sanitize(room) });
+    io.to(rid).emit('dayStart', { killedIds, logs, firstNightSafe: wasFirst, died, cursed: cursedCount, room: sanitize(room) });
 
     // ── 人狼陣営へ：襲撃が狩人に阻止されたことを個別通知（村側には一切知らせない） ──
     if (!wasFirst && wasBlocked) {

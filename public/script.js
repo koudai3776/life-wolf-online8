@@ -1114,11 +1114,15 @@ socket.on("dayStart",d=>{
   const died=d.died||[];
   if(d.firstNightSafe&&!died.length) return;
   const meDied=died.some(x=>x.name===G.myName);
-  const html=died.length
+  let html=died.length
     ? `<div class="res-icon">🐺</div><div class="res-main">昨夜の犠牲者<br>${died.map(x=>`<b>${escHtml(x.name)}</b>`).join("、")}</div><div class="res-sub">夜が明けました…</div>`
       +(meDied?`<div class="res-me">☠️ あなたは死亡しました</div>`:"")
     : `<div class="res-icon">🌅</div><div class="res-main">平和な朝でした</div><div class="res-sub">昨夜の犠牲者はいませんでした</div>`;
-  wwDramaDawn(died.length>0).then(ok=>{ if(ok) wwShowResultModal("night","🌙 夜が明けました",html); });
+  // 呪い師の変身があった朝は、名前を伏せて全員に知らせる
+  let cursedHtml="";
+  if(d.cursed&&!died.length) html=`<div class="res-icon">🧿</div><div class="res-main">昨夜、誰かが<br>人狼に変身しました</div><div class="res-sub">犠牲者はいませんでした</div>`;
+  else if(d.cursed) cursedHtml=`<div class="res-me" style="background:#1a0a20;border-color:#7a3a90;color:#e0b0ff">🧿 昨夜、誰かが人狼に変身しました</div>`;
+  wwDramaDawn(died.length>0).then(ok=>{ if(ok) wwShowResultModal("night","🌙 夜が明けました",html+cursedHtml); });
   // subphase は discussStart / timerStart で更新されるが事前にセット済み
 });
 
