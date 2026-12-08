@@ -854,8 +854,8 @@ function showEventCard(playerName, ev, isMe) {
     </div>`;
 
   if (isMe) {
-    html += `<button class="lw-action-btn primary" style="margin-top:10px" onclick="ackEvent()">
-      ✅ 確認して次へ
+    html += `<button class="lw-action-btn primary" id="lw-ack-btn" style="margin-top:10px" onclick="ackEvent()">
+      ✅ 確認して次へ <span style="font-size:11px;opacity:.7">（Enter）</span>
     </button>`;
   } else {
     html += `<div style="text-align:center;color:#4a5070;font-size:12px;margin-top:8px">
@@ -868,6 +868,8 @@ function showEventCard(playerName, ev, isMe) {
 
 /* ===== イベント確認ボタン ===== */
 function ackEvent() {
+  const b = $('lw-ack-btn');
+  if (b) { if (b.disabled) return; b.disabled = true; }   // 二度押し（Enter連打）を防ぐ
   socket.emit('lw:eventAck', { roomId: G.roomId });
 }
 
@@ -1500,9 +1502,18 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
   const t = e.target;
   if (t && (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName) || t.isContentEditable)) return;
-  if (G.phase !== 'rolling' || G.rolling) return;
   const game = $('s-game');
   if (!game || game.style.display === 'none') return;
+  // 結果ウィンドウ（投票結果・夜明け）が出ていれば「確認しました」
+  const rm = document.getElementById('result-modal'), rb = document.getElementById('res-btn');
+  if (rm && getComputedStyle(rm).display !== 'none') {
+    if (rb && !rb.disabled && rb.style.display !== 'none') { e.preventDefault(); rb.click(); }
+    return;
+  }
+  // マスイベントのカードが出ていれば「確認して次へ」
+  const ack = document.getElementById('lw-ack-btn');
+  if (G.phase === 'event' && ack && ack.offsetParent !== null) { e.preventDefault(); ack.click(); return; }
+  if (G.phase !== 'rolling' || G.rolling) return;
   // 役職確認・ルール確認・ゲーム終了のモーダル、フェーズ切替の演出が出ている間は振らない
   const blocked = ['role-modal', 'rules-modal', 'gameover-modal', 'lw-transition', 'result-modal'].some(id => {
     const el = document.getElementById(id);
