@@ -381,13 +381,18 @@ function wwResultGate(rid, next) {
 }
 /** 生きている人の一覧を名前で（処刑・襲撃の前後を比べて、死亡した人を求めるため） */
 function wwAliveIds(room) { return new Set(room.players.filter(p => p.alive).map(p => p.id)); }
-function wwDiedSince(room, before, events) {
+function wwDiedSince(room, before, events, primaryId) {
     // 死に方（演出用）。役職そのものは伏せ、ログで公開されている範囲の死因だけを送る
     const CAUSE = { night_kill: 'attack', pup_bonus_kill: 'attack', joker_win: 'attack', pup_died: 'attack',
                     fox_seer_kill: 'curse', executed: 'execute', saint_executed: 'execute', angel_win: 'execute',
                     cat_drag: 'cat', avenger_drag: 'avenger' };
     const causeOf = {};
-    (events || []).forEach(e => { if (e.id && CAUSE[e.type] && !causeOf[e.id]) causeOf[e.id] = CAUSE[e.type]; });
+    (events || []).forEach(e => {
+        if (!e.id || !CAUSE[e.type] || causeOf[e.id]) return;
+        // 処刑・襲撃の巻き添え（恋人の後追いなど）は、本来の対象と区別する
+        if (primaryId && (e.type === 'executed' || e.type === 'night_kill') && e.id !== primaryId) { causeOf[e.id] = 'mystery'; return; }
+        causeOf[e.id] = CAUSE[e.type];
+    });
     return room.players.filter(p => before.has(p.id) && !p.alive)
         .map(p => ({ id: p.id, name: p.name, cause: causeOf[p.id] || 'mystery' }));
 }
@@ -462,7 +467,7 @@ function phaseFinishNight(rid) {
     const winner          = room.engine.checkWinner();
 
     room.engine.startDay();
-    const died = wwDiedSince(room, aliveBefore, events);
+    const died = wwDiedSince(room, aliveBefore, events, resolvedAttack);
     io.to(rid).emit('dayStart', { killedIds, logs, firstNightSafe: wasFirst, died, cursed: cursedCount, room: sanitize(room) });
 
     // ── 人狼陣営へ：襲撃が狩人に阻止されたことを個別通知（村側には一切知らせない） ──
@@ -596,7 +601,7 @@ function phaseFinishVote(rid) {
         if (exPlayer) room.lastExecuted = exPlayer;
     }
 
-    const died = wwDiedSince(room, aliveBefore, events);
+    const died = wwDiedSince(room, aliveBefore, events, exEvent && exEvent.id);
     io.to(rid).emit('voteResult', {
         logs, breakdown, room: sanitize(room), died,
         executed: exEvent ? { id: exEvent.id, name: (room.players.find(p => p.id === exEvent.id) || {}).name } : null,
