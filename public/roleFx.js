@@ -15,11 +15,12 @@
 #rfx .rfx-tag{font-size:12px;letter-spacing:4px;color:#9aa6e0;margin-bottom:14px}
 #rfx .rfx-hint{position:absolute;bottom:22px;font-size:11px;color:#4e5a8a}
 /* 占い：水晶玉 → カードが裏返る */
-#rfx .orb{width:150px;height:150px;border-radius:50%;position:relative;
-  background:radial-gradient(circle at 35% 30%,#fff 0,#e6d8ff 8%,#9a6cff 30%,#3a1a8a 62%,#140630 100%);
-  box-shadow:0 0 60px 18px rgba(150,100,255,.55),inset 0 -14px 30px rgba(0,0,0,.5);animation:rfxOrb 1s ease-in-out infinite alternate}
-#rfx .orb::after{content:'';position:absolute;inset:18%;border-radius:50%;background:conic-gradient(from 0deg,transparent,rgba(255,255,255,.35),transparent 40%);animation:rfxSpin 1.4s linear infinite;filter:blur(4px)}
-@keyframes rfxOrb{from{transform:scale(.96);filter:brightness(.9)}to{transform:scale(1.04);filter:brightness(1.2)}}
+#rfx .orb{width:190px;height:190px;border-radius:50%;position:relative;
+  background:url(image/crystal_ball.webp) center/cover no-repeat;
+  box-shadow:0 0 70px 20px rgba(150,100,255,.45),0 0 140px 40px rgba(110,60,220,.2);animation:rfxOrb 1.1s ease-in-out infinite alternate}
+#rfx .orb::after{content:'';position:absolute;inset:14%;border-radius:50%;background:conic-gradient(from 0deg,transparent,rgba(210,180,255,.28),transparent 40%);
+  animation:rfxSpin 2s linear infinite;filter:blur(6px);mix-blend-mode:screen}
+@keyframes rfxOrb{from{transform:translateY(3px) scale(.98);filter:brightness(.92)}to{transform:translateY(-3px) scale(1.02);filter:brightness(1.18)}}
 @keyframes rfxSpin{to{transform:rotate(360deg)}}
 #rfx .card{perspective:900px;margin-top:22px}
 #rfx .card-in{width:min(300px,80vw);padding:22px 18px;border-radius:16px;text-align:center;transform:rotateY(90deg);transition:transform .6s cubic-bezier(.2,1.2,.4,1)}
@@ -57,6 +58,7 @@
   const sfx = n => { try { if (window.LwAudio) window.LwAudio.sfx(n); } catch (e) { /* 無視 */ } };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   let queue = Promise.resolve(), skip = null;
+  try { (new Image()).src = 'image/crystal_ball.webp'; } catch (e) { /* 先に読み込んでおく */ }
 
   /* 処刑・夜明けの演出、フェーズ切替のカウントダウン、役職確認などが出ている間は待つ */
   function busy() {
