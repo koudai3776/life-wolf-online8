@@ -385,6 +385,26 @@ function wwDiedSince(room, before) {
     return room.players.filter(p => before.has(p.id) && !p.alive).map(p => ({ id: p.id, name: p.name }));
 }
 
+/** 呪い師が人狼に噛まれて人狼に変身した：本人に新しい役職を、人狼側に新しい仲間を知らせる */
+function wwCursedTurned(room, pid) {
+    const p = room.players.find(q => q.id === pid);
+    if (!p) return;
+    const wolves   = room.players.filter(q => isWolfRole(q.role));
+    const wolfInfo = wolves.map(w => ({ id: w.id, name: w.name }));
+    if (!p.cpu) {
+        const r = ri(p.role);
+        io.to(p.id).emit('yourRole', { role: p.role, roleName: r.name, roleIcon: r.icon, team: r.team, desc: r.desc, cursed: true });
+    }
+    [...wolves, ...room.players.filter(q => q.role === 'fanatic')].forEach(q => {
+        if (q.cpu) return;
+        const d = { type: 'wolf', members: wolfInfo };
+        (room._team = room._team || {})[q.id] = d;
+        io.to(q.id).emit('teamReveal', d);
+        if (q.id === p.id) wwPriv(room, q.id, 'cursedNotice', { text: '🧿 人狼に噛まれ、人狼に変身しました。今夜から人狼として襲撃に参加できます' });
+        else wwPriv(room, q.id, 'cursedNotice', { text: `🐺 ${p.name} が新たな仲間（人狼）になりました` });
+    });
+}
+
 /** 夜フェーズ開始 */
 function phaseNight(rid) {
     const room = rooms[rid];
@@ -420,7 +440,9 @@ function phaseFinishNight(rid) {
     const wasFirst        = room.engine.round === 1;
     const aliveBefore     = wwAliveIds(room);
     const events          = room.engine.resolveNight();
-    const logs            = eventsToLogs(events);
+    // 呪い師の変身は全員には伏せる（公開ログには出さず、本人と人狼仲間にだけ知らせる）
+    const logs            = eventsToLogs(events.filter(e => e.type !== 'cursed_wolf'));
+    events.filter(e => e.type === 'cursed_wolf').forEach(e => wwCursedTurned(room, e.id));
     const killedIds       = events.filter(e => ['night_kill', 'pup_bonus_kill', 'joker_win'].includes(e.type)).map(e => e.id);
 
      // startDay()でリセットされる前に、結果通知用の情報を確保しておく

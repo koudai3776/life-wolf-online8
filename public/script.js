@@ -986,7 +986,10 @@ socket.on("yourRole",d=>{
   G.allies={};   // 前のゲームの仲間情報を消す（この直後に teamReveal が届く）
   sfx("reveal");
   G.myRole=d.role; G.myRoleName=d.roleName; G.myRoleIcon=d.roleIcon; G.myTeam=d.team; G.myRoleDesc=d.desc||"";
+  if(d.cursed&&$("s-game").classList.contains("active")) updateGameScreen();   // 呪い師→人狼：役職表示・行動を切り替える
 });
+/* 呪い師の変身（本人と人狼仲間にだけ届く） */
+socket.on("cursedNotice",({text})=>{ addLog(text,"kill"); sfx("howl"); if($("s-game").classList.contains("active")) updateGameScreen(); });
 socket.on("teamReveal",d=>{ G.allies=d; if($("s-game").classList.contains("active")) renderAction(); });
 
 /* 陣営ごとの表示色（初期配役サマリー用） */
