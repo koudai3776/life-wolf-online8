@@ -599,6 +599,7 @@ class LifeWolfRoom {
     this.players.forEach(p => {
       p.protectedFromExecution     = false;
       p.protectedFromAssassination = false;
+      p.guardingId                 = null;   // このラウンドに護衛した相手（護衛成功の通知用）
     });
   }
 
@@ -641,6 +642,7 @@ class LifeWolfRoom {
     } else if (def.ability === 'guardAttack') {
       target.protectedFromAssassination = true; // 襲撃・暗殺どちらの保護フラグも共通
       actor.lastGuardTargetId = target.id;
+      actor.guardingId = target.id;
       result.protected = true;
     } else if (def.ability === 'inspectAsset') {
       result.revealAsset = target.asset;
@@ -658,6 +660,7 @@ class LifeWolfRoom {
       result.protected = true;
     } else if (def.ability === 'guardAssassination') {
       target.protectedFromAssassination = true;
+      actor.guardingId = target.id;
       result.protected = true;
     } else if (def.ability === 'disguise') {
       actor.disguiseActive = true;

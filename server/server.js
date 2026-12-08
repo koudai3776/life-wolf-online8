@@ -1338,6 +1338,13 @@ function lwResolveWolfPhase(room, roomId) {
                 io.to('lw:' + roomId).emit('lw:abilityUsed', { playerName: actor.name });
             }
 
+            // 脱落なし：暗殺が護衛で防がれた → 守った警備員にだけ「護衛成功」を知らせる
+            if (result.blocked && room.roles[actor.role].ability === 'steal') {
+                const target = room.players.find(p => p.id === targetId);
+                room.players.filter(g => (room.roles[g.role] || {}).ability === 'guardAssassination' && g.guardingId === targetId)
+                    .forEach(g => io.to(g.id).emit('lw:guardSuccess', { targetName: target ? target.name : '' }));
+            }
+
             // 暗殺（資産を奪われた）場合は対象本人にだけ気づきを通知
             if (result.amount && room.roles[actor.role].ability !== 'gamble') {
                 const target = room.players.find(p => p.id === targetId);
@@ -1392,7 +1399,7 @@ function lwResolveNightAttack(room, roomId, queue) {
         if (res.charm) {
             io.to(res.victim.id).emit('lw:charmSaved', {}); // お守りが身代わりになった（本人のみ）
         } else {
-            room.players.filter(p => p.alive && (room.roles[p.role] || {}).ability === 'guardAttack' && p.lastGuardTargetId === res.victim.id)
+            room.players.filter(p => p.alive && (room.roles[p.role] || {}).ability === 'guardAttack' && p.guardingId === res.victim.id)
                 .forEach(g => io.to(g.id).emit('lw:guardSuccess', { targetName: res.victim.name }));
         }
     }
