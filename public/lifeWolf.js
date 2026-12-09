@@ -2611,7 +2611,7 @@ async function lwDramaVictory(teamWinner) {
   return true;
 }
 
-function lwShowResultModal(kind, header, html) {
+function lwShowResultModal(kind, header, html, late) {
   const card = $('res-card');
   card.className = 'role-modal-card res-card ' + kind;
   card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
@@ -2619,15 +2619,20 @@ function lwShowResultModal(kind, header, html) {
   $('res-body').innerHTML = html;
   const me = G.players.find(p => p.id === G.myId);
   const canAck = me && me.alive && !(G.elimination === 'survive' && G.myAsset === 0);
-  $('res-btn').style.display = canAck ? '' : 'none';
+  $('res-btn').style.display = canAck && !late ? '' : 'none';
+  // 遅れて表示：もう次のフェーズに進んでいるので、5秒で自動で閉じる（クリックでもすぐ閉じる）
+  const lateEnd = late ? Date.now() + 5000 : 0;
+  $('result-modal').onclick = late ? (() => lwHideResultModal()) : null;
   $('res-btn').disabled = false;
   $('res-btn').textContent = '✅ 確認しました';
-  $('res-progress').textContent = lwAckInfo && lwAckInfo.total ? `${lwAckInfo.done || 0} / ${lwAckInfo.total} 人が確認しました` : '';
+  $('res-progress').textContent = !late && lwAckInfo && lwAckInfo.total ? `${lwAckInfo.done || 0} / ${lwAckInfo.total} 人が確認しました` : '';
   $('result-modal').style.display = '';
   // 自動で進むまでの残り秒数（サーバーの締め切りから逆算。演出の分だけ短くなる）
   const tick = () => {
-    const sec = lwAckInfo ? Math.max(0, Math.ceil((lwAckInfo.endAt - Date.now()) / 1000)) : 10;
-    $('res-timer').textContent = sec;
+    const left = lateEnd ? Math.ceil((lateEnd - Date.now()) / 1000) : lwAckInfo ? Math.ceil((lwAckInfo.endAt - Date.now()) / 1000) : 10;
+    $('res-timer').textContent = Math.max(0, left);
+    if (lateEnd && left <= 0) { lwHideResultModal(); return; }
+    if (left <= -3) lwHideResultModal(); // 念のため：締め切りを過ぎても残っていたら閉じる（画面が止まったままにならないように）
   };
   tick();
   if (lwResTimer) clearInterval(lwResTimer);
@@ -2635,7 +2640,17 @@ function lwShowResultModal(kind, header, html) {
 }
 let lwAckInfo = null;
 let lwDramaToken = 0;
+let lwResSeq = 0;
+/* 自分が脱落した演出のあとに結果ウィンドウを出す。その間に次のフェーズへ進んでいたら、古いウィンドウは出さない */
+function lwAfterMyDeath(ok, died) {
+  if (!ok) return false;
+  if (!died || !window.RoleFx) return true;
+  const s = lwResSeq;
+  // 演出の間に次のフェーズへ進んでいたら「遅れて表示」（数秒で自動で閉じる）。ゲーム終了なら出さない
+  return RoleFx.myDeath({ title: 'あなたは脱落しました' }).then(() => s === lwResSeq ? true : (G.phase === 'gameover' ? false : 'late'));
+}
 function lwHideResultModal() {
+  lwResSeq++;
   lwDramaToken++;   // 再生中の演出の続き（ウィンドウ表示）を取り消す
   lwDramaClear();
   if (lwResTimer) { clearInterval(lwResTimer); lwResTimer = null; }
@@ -2675,8 +2690,8 @@ socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => 
       : `<div class="res-icon">🐺</div><div class="res-main"><b>${lwEsc(victimName)}</b> が<br>人狼に襲撃され、脱落しました</div>
          <div class="res-sub">夜が明けました…</div>${isMe ? '<div class="res-me">☠️ あなたは脱落しました</div>' : ''}`;
     lwDramaDawn({ victim: !(none || blocked) })
-      .then(ok => ok && (isMe && window.RoleFx ? RoleFx.myDeath({ title: 'あなたは脱落しました' }) : Promise.resolve()).then(() => true))
-      .then(ok => { if (ok) lwShowResultModal('night', '🌙 夜が明けました', html); });
+      .then(ok => lwAfterMyDeath(ok, isMe))
+      .then(ok => { if (ok) lwShowResultModal('night', '🌙 夜が明けました', html, ok === 'late'); });
   }
   const panel = $('lwp-action');
   if (panel) panel.innerHTML = `<div class="ap-title lwp-title-wolf">🌙 襲撃結果</div>
@@ -2824,8 +2839,8 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
     const meLine = isMe ? `<div class="res-me">${elimination === 'survive' ? '💸 あなたの資産が半分になりました' : '☠️ あなたは脱落しました'}</div>` : '';
     const resHtml = `<div class="res-icon">${icon}</div><div class="res-main">${main}</div><div class="res-sub">${sub}</div>${meLine}${rows}`;
     lwDramaExecute({ executed, blocked: blockedByLawyer || blockedByCharm, name: targetName, survive: elimination === 'survive' })
-      .then(ok => ok && (isMe && elimination !== 'survive' && window.RoleFx ? RoleFx.myDeath({ title: 'あなたは脱落しました' }) : Promise.resolve()).then(() => true))
-      .then(ok => { if (ok) lwShowResultModal('vote', '🗳️ 投票結果', resHtml); });
+      .then(ok => lwAfterMyDeath(ok, isMe && elimination !== 'survive'))
+      .then(ok => { if (ok) lwShowResultModal('vote', '🗳️ 投票結果', resHtml, ok === 'late'); });
   }
   const blockedMsg = blockedByLawyer ? `${targetName} は処刑を免れました` : blockedByCharm ? `${targetName} はお守りで処刑を免れました` : '今回は処理なし';
   $('lwp-action').innerHTML = `<div class="ap-title lwp-title-voting">⚖️ 投票結果</div>
@@ -2837,6 +2852,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
 socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText }) => {
   lwStopHowls();
   lwHideResultModal();
+  if (window.RoleFx) RoleFx.skip();
   if (window.LwAudio) {
     const myTeam = G.myRoleTeam === 'wolf' ? 'wolf' : 'village';
     LwAudio.sfx(teamWinner === null || teamWinner === undefined ? 'neutral' : teamWinner === myTeam ? 'win' : 'lose');

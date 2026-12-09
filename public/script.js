@@ -584,6 +584,14 @@ function wwDeathFx(died){
   if(!window.RoleFx||wwReplaying()) return Promise.resolve();
   return RoleFx.deaths((died||[]).map(x=>({name:x.name,cause:x.cause,me:x.name===G.myName})));
 }
+/* 演出のあとに死者の演出を流す。その間に次のフェーズへ進んでいたら（他の人が全員確認済みなど）、古い結果ウィンドウは出さない */
+let _resSeq=0;
+function wwAfterDeaths(ok,died){
+  if(!ok) return false;
+  const s=_resSeq;
+  // 演出の間に次のフェーズへ進んでいたら「遅れて表示」（数秒で自動で閉じる）。ゲーム終了なら出さない
+  return wwDeathFx(died).then(()=>s===_resSeq?true:(G._over||document.querySelector("#s-gameover.active")?false:"late"));
+}
 /* 襲撃の爪あと → 夜明け */
 async function wwDramaDawn(victim){
   const tk=++wwDramaToken, L=wwLayer();
@@ -618,7 +626,7 @@ async function wwDramaVictory(winner){
   wwDramaClear(); return true;
 }
 /* 結果ウィンドウ */
-function wwShowResultModal(kind,header,html){
+function wwShowResultModal(kind,header,html,late){
   let m=$("ww-result-modal");
   if(!m){ m=document.createElement("div"); m.id="ww-result-modal";
     m.innerHTML='<div class="res-card" id="res-card"><div class="res-header" id="res-header"></div><div id="res-body"></div><button class="rr-btn" id="res-btn" onclick="wwResultAck()">✅ 確認しました</button><div class="rr-prog" id="res-prog"></div><div class="rr-timer">自動で進むまで <b id="res-sec"></b> 秒</div></div>';
@@ -626,14 +634,22 @@ function wwShowResultModal(kind,header,html){
   $("res-card").className="res-card "+kind;
   $("res-header").textContent=header;
   $("res-body").innerHTML=html;
-  const b=$("res-btn"); b.style.display=isAlive()?"":"none"; b.disabled=false; b.textContent="✅ 確認しました";
-  $("res-prog").textContent=_ackInfo&&_ackInfo.total>1?`${_ackInfo.done||0} / ${_ackInfo.total} 人が確認しました`:"";
+  const b=$("res-btn"); b.style.display=isAlive()&&!late?"":"none"; b.disabled=false; b.textContent="✅ 確認しました";
+  // 遅れて表示：もう次のフェーズに進んでいるので、5秒で自動で閉じる（クリックでもすぐ閉じる）
+  const lateEnd=late?Date.now()+5000:0;
+  m.onclick=late?(()=>wwHideResultModal()):null;
+  $("res-prog").textContent=!late&&_ackInfo&&_ackInfo.total>1?`${_ackInfo.done||0} / ${_ackInfo.total} 人が確認しました`:"";
   m.style.display="flex";
-  const tick=()=>{ $("res-sec").textContent=_ackInfo?Math.max(0,Math.ceil((_ackInfo.end-Date.now())/1000)):10; };
+  const tick=()=>{
+    const left=lateEnd?Math.ceil((lateEnd-Date.now())/1000):_ackInfo?Math.ceil((_ackInfo.end-Date.now())/1000):10;
+    $("res-sec").textContent=Math.max(0,left);
+    if(lateEnd&&left<=0){ wwHideResultModal(); return; }
+    if(left<=-3) wwHideResultModal(); // 念のため：締め切りを過ぎても残っていたら閉じる（画面が止まったままにならないように）
+  };
   tick(); if(_resTimer) clearInterval(_resTimer); _resTimer=setInterval(tick,250);
 }
 function wwHideResultModal(){
-  wwDramaToken++; wwDramaClear();
+  _resSeq++; wwDramaToken++; wwDramaClear();
   if(_resTimer){clearInterval(_resTimer);_resTimer=null;}
   const m=$("ww-result-modal"); if(m) m.style.display="none";
 }
@@ -1075,7 +1091,7 @@ function addRoleSummaryBlock(roleSummary, total, infoMode){
   $("chat-messages").scrollTop=$("chat-messages").scrollHeight;
 }
 
-socket.on("gameStarted",room=>{
+socket.on("gameStarted",room=>{ G._over=false;
   G.phase=room.phase; G.subphase=room.subphase||"night"; G.round=room.round; G.players=room.players; G.transitioning=true;  // 役職確認が終わるまで行動不可
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.seerResults={};
   G.mediumPending=null; G.voteCast=0; G.voteTotal=0; G.knightUsed=false; G.wolfTally={};
@@ -1146,8 +1162,8 @@ socket.on("dayStart",d=>{
   if(d.cursed&&!died.length) html=`<div class="res-icon">🧿</div><div class="res-main">昨夜、誰かが<br>人狼に変身しました</div><div class="res-sub">犠牲者はいませんでした</div>`;
   else if(d.cursed) cursedHtml=`<div class="res-me" style="background:#1a0a20;border-color:#7a3a90;color:#e0b0ff">🧿 昨夜、誰かが人狼に変身しました</div>`;
   wwDramaDawn(died.length>0)
-    .then(ok=>ok&&wwDeathFx(died).then(()=>true))
-    .then(ok=>{ if(ok) wwShowResultModal("night","🌙 夜が明けました",html+cursedHtml); });
+    .then(ok=>wwAfterDeaths(ok,died))
+    .then(ok=>{ if(ok) wwShowResultModal("night","🌙 夜が明けました",html+cursedHtml,ok==="late"); });
   // subphase は discussStart / timerStart で更新されるが事前にセット済み
 });
 
@@ -1208,8 +1224,8 @@ socket.on("voteResult",d=>{
     : `<div class="res-icon">🤝</div><div class="res-main">本日の処刑はありません</div><div class="res-sub">　</div>`;
   const me=meDied?`<div class="res-me">☠️ あなたは死亡しました</div>`:"";
   wwDramaExecute(ex?ex.name:null)
-    .then(ok=>ok&&wwDeathFx(d.died||[]).then(()=>true))
-    .then(ok=>{ if(ok) wwShowResultModal("vote","🗳️ 投票結果",html+me+rows); });
+    .then(ok=>wwAfterDeaths(ok,d.died||[]))
+    .then(ok=>{ if(ok) wwShowResultModal("vote","🗳️ 投票結果",html+me+rows,ok==="late"); });
 });
 
 socket.on("seerResult",d=>{
@@ -1261,7 +1277,7 @@ socket.on("knightResult",d=>{
 });
 
 socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat));
-socket.on("gameOver",d=>{ wwHideRoleModal(); wwHideResultModal(); G.transitioning=false; wwHideTransition(); wwNight(false);
+socket.on("gameOver",d=>{ G._over=true; wwHideRoleModal(); wwHideResultModal(); if(window.RoleFx) RoleFx.skip(); G.transitioning=false; wwHideTransition(); wwNight(false);
   wwDramaVictory(d.winner).then(ok=>{ if(ok) showGameOver(d); }); });
 
 /* ボタンを押した時のクリック音（🔊の音量操作そのものでは鳴らさない） */
