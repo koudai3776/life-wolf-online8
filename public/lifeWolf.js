@@ -2376,8 +2376,9 @@ socket.on('lw:wolfTally', ({ tally }) => {
   if (G.phase === 'wolfAction') renderPhasePlayerList();
 });
 
-socket.on('lw:wolfAbilitySelected', ({ targetId }) => {
+socket.on('lw:wolfAbilitySelected', ({ targetId, locked }) => {
   G.myWolfAbilityTargetId = targetId;
+  if (locked) G.myWolfAbilityLocked = true; // 賭けは選んだ瞬間に確定（選び直し不可）
   if (targetId) G.myWolfSkipped = false;
   if (G.phase === 'wolfAction') {
     renderWolfAbilityPanel();

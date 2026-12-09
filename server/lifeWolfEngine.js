@@ -154,7 +154,7 @@ const ROLES = {
     ability     : 'gamble',
     abilityName : '賭け',
     abilityDesc : '対象プレイヤーに勝負を仕掛ける。50%で相手の資産30%を奪い、50%で自分の資産15%を失う（2ターンCT）',
-    lockable    : false,
+    lockable    : true,   // 選んだ瞬間に勝負する（結果の演出がフェーズ切替と重ならないように）
     cooldown    : 2,
     resolveOrder: 2,
   },

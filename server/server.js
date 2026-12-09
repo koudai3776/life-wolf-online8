@@ -905,8 +905,8 @@ function lwForceAbilityPhase(room, roomId) {
 }
 
 /** 能力の対象を選択/変更する。
- *  - lockable な役職（占い師・探偵・詐欺師）：一度選択したら以降は変更不可
- *  - それ以外（人狼・弁護士・警備員・ギャンブラー）：制限時間内なら何度でも選び直せる
+ *  - lockable な役職（占い師・探偵・詐欺師・ギャンブラー）：一度選択したら以降は変更不可（選んだ瞬間に結果が出る）
+ *  - それ以外（人狼・弁護士・警備員）：制限時間内なら何度でも選び直せる
  *  実際の効果適用はタイムアップ or ホストの操作でまとめて行う（lwResolveAllAbilities）。 */
 function lwQueueAbility(room, roomId, actorId, targetId) {
     if (!room._abilityActors || !room._abilityActors.has(actorId)) return;
@@ -921,7 +921,7 @@ function lwQueueAbility(room, roomId, actorId, targetId) {
 
     lwPriv(room, actorId, 'lw:abilitySelected', { targetId, locked });
 
-    // 一度選んだら変更できない役職（占い師・探偵・詐欺師）は、選んだ瞬間に結果を出す
+    // 一度選んだら変更できない役職（占い師・探偵・詐欺師・ギャンブラー）は、選んだ瞬間に結果を出す
     // （フェーズの終わりにまとめて出すと、次のフェーズへの切り替え演出と重なるため）
     if (locked) {
         delete room._abilityQueue[actorId];
@@ -1318,6 +1318,15 @@ function lwQueueWolfAbility(room, roomId, actorId, targetId) {
         } else if (isWolfTeam(target)) {
             return; // 人狼陣営は仲間を襲撃できない
         }
+    }
+    // 脱落なし：ギャンブラーの賭けは護衛と関係ないので、選んだ瞬間に勝負して結果を出す
+    //（フェーズの終わりにまとめて出すと、次のフェーズへの切り替え演出と重なるため）
+    if (room.elimination !== 'elim' && (room.roles[actor.role] || {}).ability === 'gamble') {
+        if (room._wolfLocked) room._wolfLocked.add(actorId);
+        if (room._wolfQueue) delete room._wolfQueue[actorId];
+        lwPriv(room, actorId, 'lw:wolfAbilitySelected', { targetId, locked: true });
+        lwApplyAbility(room, roomId, actorId, targetId);
+        return;
     }
     if (!room._wolfQueue) room._wolfQueue = {};
     room._wolfQueue[actorId] = targetId;
