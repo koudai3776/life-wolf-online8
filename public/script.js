@@ -602,11 +602,17 @@ function wwDeathFx(died){
 }
 /* 演出のあとに死者の演出を流す。その間に次のフェーズへ進んでいたら（他の人が全員確認済みなど）、古い結果ウィンドウは出さない */
 let _resSeq=0;
+/* 夜明けの結果と一緒に届く「本人だけの演出」（狩人の護衛成功・人狼側の襲撃失敗・妖狐の無傷・呪い師の変身）。
+ * 結果ウィンドウの上で流すと、他の人が確認を押して次へ進んだ時に途中で切れてしまうので、
+ * 夜明けと死に方の演出のあと、結果ウィンドウの前に流す（本人が確認するまでサーバーは待つ） */
+let wwResFx=[];
+function wwQueueResFx(fn){ wwResFx.push(fn); }
+async function wwPlayResFx(){ while(wwResFx.length){ const f=wwResFx.shift(); try{ await f(); }catch(e){} } }
 function wwAfterDeaths(ok,died){
   if(!ok) return false;
   const s=_resSeq;
   // 演出の間に次のフェーズへ進んでいたら「遅れて表示」（数秒で自動で閉じる）。ゲーム終了なら出さない
-  return wwDeathFx(died).then(()=>s===_resSeq?true:(G._over||document.querySelector("#s-gameover.active")?false:"late"));
+  return wwDeathFx(died).then(()=>wwPlayResFx()).then(()=>s===_resSeq?true:(G._over||document.querySelector("#s-gameover.active")?false:"late"));
 }
 /* 襲撃の爪あと → 夜明け */
 async function wwDramaDawn(victim){
@@ -1088,7 +1094,7 @@ socket.on("yourRole",d=>{
 });
 /* 呪い師の変身（本人と人狼仲間にだけ届く） */
 socket.on("cursedNotice",({text,self})=>{ addLog(text,"kill");
-  if(self&&window.RoleFx&&!wwReplaying()) RoleFx.cursed(); else sfx("howl"); if($("s-game").classList.contains("active")) updateGameScreen(); });
+  if(self&&window.RoleFx&&!wwReplaying()) wwQueueResFx(()=>RoleFx.cursed()); else sfx("howl"); if($("s-game").classList.contains("active")) updateGameScreen(); });
 /* 残り5秒を切っていてサーバーに受付を断られた（占い・断罪） */
 socket.on("abilityClosed",({role})=>{
   if(role==="seer"){ G.myNightTarget=null; }
@@ -1199,7 +1205,7 @@ socket.on("wolfTargetUpdate",d=>{
 
 /* 人狼陣営専用：誰が誰を狙ったかのログ（仲間の人狼にのみ届く） */
 socket.on("wolfTargetLog",d=>{
-  if(d.blocked&&window.RoleFx){ RoleFx.blocked({name:d.name}); }else{ sfx("pop"); }
+  if(d.blocked&&window.RoleFx){ if(!wwReplaying()) wwQueueResFx(()=>RoleFx.blocked({name:d.name})); }else{ sfx("pop"); }
   addLog(d.text,"kill");
 });
 
@@ -1235,6 +1241,7 @@ socket.on("dayStart",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
 });
 
 socket.on("discussStart",room=>{
+  if(wwResFx.length) wwPlayResFx();
   G.subphase="discuss"; G.transitioning=false; wwHideResultModal();
   if(room){ G.players=room.players; }
   updateGameScreen();
@@ -1312,7 +1319,7 @@ socket.on("seerResult",d=>{
 
 /* 妖狐専用：襲撃を受けたが無傷だったことを個別通知（他には届かない） */
 socket.on("foxImmuneResult",d=>{
-  if(window.RoleFx&&!wwReplaying()) RoleFx.foxImmune(); else sfx("guard");
+  if(window.RoleFx&&!wwReplaying()) wwQueueResFx(()=>RoleFx.foxImmune()); else sfx("guard");
   addLog(d.message,"sys");
 });
 
@@ -1331,7 +1338,7 @@ socket.on("specChatMsg",d=>{
 
 /* 狩人専用：護衛の結果（村側には届かない） */
 socket.on("guardResult",d=>{
-  if(d.success&&!wwReplaying()){ if(window.RoleFx) RoleFx.guard({name:d.targetName||""}); else sfx("guard"); }
+  if(d.success&&!wwReplaying()){ if(window.RoleFx) wwQueueResFx(()=>RoleFx.guard({name:d.targetName||""})); else sfx("guard"); }
   addLog(d.message, d.success?"guard-ok":"sys");
 });
 
