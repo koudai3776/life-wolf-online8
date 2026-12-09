@@ -2449,12 +2449,14 @@ function lwShopOpenFx() {
   if (window.LwAudio) LwAudio.sfx('shutterUp');
   if (sh) { sh.classList.add('up'); }
   setTimeout(() => {
+    if (G.phase !== 'shop') return;
+    lwScene('shop', 'shop');      // シャッターが開ききったら、ショップの曲（甘茶の音楽工房「おぼろ月」）
     G.shopOpen = true; lwRenderShopRefresh();
     const col = document.querySelector('.sh-black'); if (col) col.classList.add('lit');
     const col2 = document.querySelector('.sh-item'); if (col2) col2.classList.add('lit');
     if (window.LwAudio) LwAudio.sfx('neon');
     lwSay('black', 'open'); setTimeout(() => lwSay('item', 'open'), 450);
-  }, reduce ? 0 : 1100);
+  }, reduce ? 0 : 1200);   // シャッターが上がりきる時間（0.1秒待ち＋1.1秒）に合わせる
 }
 /* ⑤ 閉店：残り5秒で看板が「まもなく閉店」→ 時間切れでシャッターが下りて CLOSED */
 function lwShopClosingSoon() { const o = $('sh-open'); if (o) { o.textContent = 'まもなく閉店'; o.classList.add('soon'); } }
@@ -2511,7 +2513,7 @@ function lwShopDeny(itemId, why) {
 }
 
 socket.on('lw:shopPhaseStart', ({ round, duration }) => {
-  lwScene('shop', 'shop');        // ショップフェーズの曲（甘茶の音楽工房「おぼろ月」）
+  if (window.LwAudio && !lwHoldBgm) LwAudio.scene(null);   // 移動フェーズの曲を止めて、シャッターが開ききってからショップの曲を流す
   G.phase = 'shop';
   G.shopDone = false; G.shopProgress = null; G.shopUsedThisRound = false; G.shopOpen = false;
   closeShopModal();
