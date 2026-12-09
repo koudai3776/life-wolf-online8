@@ -93,6 +93,23 @@ function showPhaseView(phaseClass) {
 }
 
 /* ===== タイマー表示（フェーズ画面のカウントダウン） ===== */
+/* 選んだ瞬間に演出が出る能力（占い・探偵・詐欺師・ギャンブラー）は、残り5秒で受付終了
+ * （結果の演出が、次のフェーズへのカウントダウンと重ならないように） */
+const LW_FX_CUTOFF_SEC = 5;
+function lwFxClosed() { return !!G.timerInterval && G.timerRemain <= LW_FX_CUTOFF_SEC; }
+/** 今の自分の能力が「選んだ瞬間に演出が出る」もので、受付終了しているか */
+function lwMyFxAbilityClosed() {
+  if (!lwFxClosed()) return false;
+  if (G.phase === 'ability') return !!(G.abilityInfo && G.abilityInfo.lockable);
+  if (G.phase === 'wolfAction') return G.elimination === 'survive' && !!(G.wolfAbilityInfo && G.wolfAbilityInfo.ability && G.wolfAbilityInfo.ability.id === 'gamble');
+  return false;
+}
+function lwRefreshFxCutoff() {
+  try {
+    if (G.phase === 'ability') { renderAbilityPanel(); renderPhasePlayerList(); }
+    else if (G.phase === 'wolfAction') { renderWolfAbilityPanel(); renderPhasePlayerList(); }
+  } catch (e) { /* 無視 */ }
+}
 function startTimerUI(seconds, color) {
   hideTimer();
   $('gh-timer-box').style.display = '';
@@ -105,6 +122,7 @@ function startTimerUI(seconds, color) {
   G.timerInterval = setInterval(() => {
     G.timerRemain--;
     if (G.timerRemain < 0) { hideTimer(); return; }
+    if (G.timerRemain === LW_FX_CUTOFF_SEC) lwRefreshFxCutoff(); // 残り5秒：演出が出る能力の受付終了
     $('gh-timer-text').textContent = G.timerRemain + 's';
     fill.style.width = Math.min(100, G.timerRemain / G.timerTotal * 100) + '%';
     const box = $('gh-timer-box');
@@ -777,8 +795,9 @@ function renderPhasePlayerList() {
   if (!el) return;
   const voting    = G.phase === 'voting' && amIActive();
   const guarding  = G.phase === 'voting' && amIActive() && G.voteGuardInfo && G.voteGuardInfo.ability;
-  const acting    = G.phase === 'ability' && G.abilityInfo && G.abilityInfo.ability && !G.myAbilityLocked;
-  const wolfActing = G.phase === 'wolfAction' && G.wolfAbilityInfo && G.wolfAbilityInfo.ability && !G.myWolfAbilityLocked;
+  const fxClosed  = lwMyFxAbilityClosed(); // 残り5秒：演出が出る能力は受付終了
+  const acting    = G.phase === 'ability' && G.abilityInfo && G.abilityInfo.ability && !G.myAbilityLocked && !fxClosed;
+  const wolfActing = G.phase === 'wolfAction' && G.wolfAbilityInfo && G.wolfAbilityInfo.ability && !G.myWolfAbilityLocked && !fxClosed;
   const aCfg   = acting ? (LW_ABILITY_UI[G.abilityInfo.ability.id] || {}) : null;
   const wCfg   = wolfActing ? (LW_ABILITY_UI[G.wolfAbilityInfo.ability.id] || {}) : null;
   // 襲撃先の印（人狼陣営の画面にだけ）：狙われている人のカードを赤く光らせ、新しく狙われた瞬間は爪で切り裂く
@@ -959,7 +978,16 @@ function lwRenderAbilityPanelInner() {
     return;
   }
 
-  // 人狼・弁護士・警備員・ギャンブラー：制限時間内は何度でも選び直せる
+  // 残り5秒：選んだ瞬間に演出が出る能力は受付終了
+  if (lwMyFxAbilityClosed()) {
+    panel.innerHTML = `
+      <div class="ap-title lwp-title-ability">${cfg.icon || '🎯'} ${info.ability.name}</div>
+      <div class="ap-status" style="color:#ff9aa6">⏳ 残り5秒を切ったため、能力の受付は終了しました</div>
+      ${memoHtml}`;
+    return;
+  }
+
+  // 人狼・弁護士・警備員：制限時間内は何度でも選び直せる
   let statusLine;
   if (info.selfTargetable) {
     statusLine = G.myAbilityTargetId
@@ -985,7 +1013,7 @@ function lwRenderAbilityPanelInner() {
 }
 
 function useAbility(targetId) {
-  if (G.myAbilityLocked) return;
+  if (G.myAbilityLocked || lwMyFxAbilityClosed()) return;
   G.myAbilityTargetId = targetId; G.myAbilitySkipped = false;
   if (G.abilityInfo && G.abilityInfo.lockable) G.myAbilityLocked = true;
   socket.emit('lw:useAbility', { roomId: G.roomId, targetId });
@@ -1031,6 +1059,13 @@ function renderWolfAbilityPanel() {
     return;
   }
 
+  if (lwMyFxAbilityClosed()) {
+    panel.innerHTML = `
+      <div class="ap-title lwp-title-wolf">${cfg.icon || '🐺'} ${info.ability.name}</div>
+      <div class="ap-status" style="color:#ff9aa6">⏳ 残り5秒を切ったため、能力の受付は終了しました</div>`;
+    return;
+  }
+
   const statusLine = target
     ? `${cfg.actIcon || '🎯'} <b>${target.name}</b> ${cfg.actVerb || 'を対象にしました'}`
     : '← 左のプレイヤーを選んでください';
@@ -1043,7 +1078,7 @@ function renderWolfAbilityPanel() {
 }
 
 function useWolfAbility(targetId) {
-  if (G.myWolfAbilityLocked) return;
+  if (G.myWolfAbilityLocked || lwMyFxAbilityClosed()) return;
   G.myWolfAbilityTargetId = targetId; G.myWolfSkipped = false;
   socket.emit('lw:useWolfAbility', { roomId: G.roomId, targetId });
   renderWolfAbilityPanel();
@@ -2272,6 +2307,7 @@ socket.on('lw:timeExtended', ({ seconds }) => {
   const fill = $('gh-timer-bar-fill');
   fill.style.width = Math.min(100, G.timerRemain / G.timerTotal * 100) + '%';
   if (G.timerRemain > 5) { fill.style.background = G.timerColor; $('gh-timer-box').classList.remove('urgent'); }
+  lwRefreshFxCutoff(); // 延長で受付が再開する場合がある
   const btn = $('gh-extend-btn');
   if (btn) { btn.disabled = true; btn.classList.add('voted'); btn.textContent = '⏱ 延長済み'; }
   if (window.LwAudio) LwAudio.sfx('extend');
@@ -2313,7 +2349,8 @@ socket.on('lw:abilityPhase', (info) => {
 });
 
 /* 対象の選択・変更が確定した（本人のみ受信）。人狼ONLINEと同様に、押した瞬間ボタンの表示が変わる */
-socket.on('lw:abilitySelected', ({ targetId, locked }) => {
+socket.on('lw:abilitySelected', ({ targetId, locked, closed }) => {
+  if (closed) addLog('⏳ 残り5秒を切ったため、能力の受付は終了しました', 'log-sys');
   G.myAbilityTargetId = targetId;
   if (targetId) G.myAbilitySkipped = false;
   G.myAbilityLocked    = locked;
@@ -2376,7 +2413,8 @@ socket.on('lw:wolfTally', ({ tally }) => {
   if (G.phase === 'wolfAction') renderPhasePlayerList();
 });
 
-socket.on('lw:wolfAbilitySelected', ({ targetId, locked }) => {
+socket.on('lw:wolfAbilitySelected', ({ targetId, locked, closed }) => {
+  if (closed) addLog('⏳ 残り5秒を切ったため、能力の受付は終了しました', 'log-sys');
   G.myWolfAbilityTargetId = targetId;
   if (locked) G.myWolfAbilityLocked = true; // 賭けは選んだ瞬間に確定（選び直し不可）
   if (targetId) G.myWolfSkipped = false;

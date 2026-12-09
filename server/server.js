@@ -122,6 +122,12 @@ function startTimer(rid, seconds, callback) {
     }
 }
 
+/* 選んだ瞬間に演出が出る能力（占い・騎士の断罪 など）は、フェーズの残り5秒で受付を締め切る。
+ * 演出が次のフェーズへのカウントダウンと重ならないように。画面側は5秒で締め切り、
+ * サーバーは通信の遅れを見込んで4.5秒を切ったら受け付けない。 */
+const FX_CUTOFF_MS = 4500;
+function fxLate(room) { return !!(room && room._tm && room._tm.deadline - Date.now() < FX_CUTOFF_MS); }
+
 const WW_EXTEND_SEC = 60;
 /** 時間延長の投票権：生きていて接続中の人間 */
 function wwExtendVoters(room) { return room.players.filter(p => !p.cpu && p.alive && p.connected !== false); }
@@ -912,12 +918,17 @@ function lwForceAbilityPhase(room, roomId) {
 function lwQueueAbility(room, roomId, actorId, targetId) {
     if (!room._abilityActors || !room._abilityActors.has(actorId)) return;
     if (room._abilityLocked && room._abilityLocked.has(actorId)) return; // 既に確定済み
-    if (!room._abilityQueue) room._abilityQueue = {};
-    room._abilityQueue[actorId] = targetId;
-
     const actor = room.players.find(p => p.id === actorId);
     const def   = actor && room.roles[actor.role];
     const locked = !!(def && def.lockable);
+    // 選んだ瞬間に結果（演出）が出る能力は、残り5秒を切ったら受け付けない（CPUは対象外）
+    if (locked && actor && !actor.cpu && fxLate(room)) {
+        lwPriv(room, actorId, 'lw:abilitySelected', { targetId: null, locked: false, closed: true });
+        return;
+    }
+    if (!room._abilityQueue) room._abilityQueue = {};
+    room._abilityQueue[actorId] = targetId;
+
     if (locked) room._abilityLocked.add(actorId);
 
     lwPriv(room, actorId, 'lw:abilitySelected', { targetId, locked });
@@ -1323,6 +1334,7 @@ function lwQueueWolfAbility(room, roomId, actorId, targetId) {
     // 脱落なし：ギャンブラーの賭けは護衛と関係ないので、選んだ瞬間に勝負して結果を出す
     //（フェーズの終わりにまとめて出すと、次のフェーズへの切り替え演出と重なるため）
     if (room.elimination !== 'elim' && (room.roles[actor.role] || {}).ability === 'gamble') {
+        if (!actor.cpu && fxLate(room)) { lwPriv(room, actorId, 'lw:wolfAbilitySelected', { targetId: null, closed: true }); return; }
         if (room._wolfLocked) room._wolfLocked.add(actorId);
         if (room._wolfQueue) delete room._wolfQueue[actorId];
         lwPriv(room, actorId, 'lw:wolfAbilitySelected', { targetId, locked: true });
@@ -1945,6 +1957,8 @@ io.on('connection', socket => {
         const me = room.players.find(p => p.id === wwSid(socket));
         if (!me || !me.alive) return;
         if (room.subphase !== 'night') return; // 夜以外（切り替え中など）は受け付けない
+        // 占いは結果の演出がすぐ出るので、残り5秒を切ったら受け付けない
+        if (me.role === 'seer' && fxLate(room)) { wwPriv(room, me.id, 'abilityClosed', { role: 'seer' }); return; }
         const ok = room.engine.nightAction(me.role, targetId, wwSid(socket));
          // 占い師：成功時のみ結果を返す（2回目以降は無視）
         if (me.role === 'seer' && ok) {
@@ -1964,6 +1978,8 @@ io.on('connection', socket => {
         if (!room) return;
         const me = room.players.find(p => p.id === wwSid(socket));
         if (!me || me.role !== 'knight' || !me.alive) return;
+        // 断罪は演出がすぐ出るので、残り5秒を切ったら受け付けない
+        if (fxLate(room)) { wwPriv(room, me.id, 'abilityClosed', { role: 'knight' }); return; }
         const result = room.engine.knightAccuse(targetId, wwSid(socket));
         if (result.ok) me.knightUsed = true;
         if (!result.ok) { socket.emit('errorMessage', '断罪はすでに使用済みです'); return; }

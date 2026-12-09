@@ -72,8 +72,14 @@ function startCountdown(duration, ts){
   _tick();
   _timerInterval=setInterval(_tick, 250);
 }
+/* 選んだ瞬間に演出が出る能力（占い・騎士の断罪）は、残り5秒で受付終了（演出がカウントダウンと重ならないように） */
+const WW_FX_CUTOFF_SEC=5;
+let _fxClosedPrev=false;
+function wwFxClosed(){ return !!_timerInterval && Math.ceil((_timerEnd-Date.now())/1000)<=WW_FX_CUTOFF_SEC; }
 function _tick(){
   const rem=Math.max(0,Math.ceil((_timerEnd-Date.now())/1000));
+  const fxc=rem<=WW_FX_CUTOFF_SEC;
+  if(fxc!==_fxClosedPrev){ _fxClosedPrev=fxc; if((G.myRole==="seer"||G.myRole==="knight")&&$("s-game").classList.contains("active")){ setTimeout(()=>{ try{ renderPlayers(); renderAction(); }catch(e){} },0); } }
   $("timer-text").textContent=rem+"秒";
   const pct=_timerDur>0?rem/_timerDur:0;
   $("timer-bar-fill").style.width=(pct*100)+"%";
@@ -85,6 +91,7 @@ function _tick(){
 }
 function stopCountdown(){
   if(_timerInterval){clearInterval(_timerInterval);_timerInterval=null;}
+  _fxClosedPrev=false;
   $("timer-box").classList.remove("urgent");
   $("timer-box").style.display="none";
 }
@@ -315,7 +322,7 @@ function renderPlayers(){
             // 使用済み：対象だけ表示、他はボタンなし
             if(p.id===G.myNightTarget)
               btn=`<span class="pb sel-seer" style="opacity:.7;cursor:default">🔮占済</span>`;
-          }else{
+          }else if(!wwFxClosed()){
             const s=p.id===G.myNightTarget;
             btn=`<button class="pb ${s?"sel-seer":""}" onclick="doNight('${p.id}')">${s?"🔮選択中":"🔮占う"}</button>`;
           }
@@ -327,11 +334,11 @@ function renderPlayers(){
         // 誰が何票か非公開：自分の投票先のみハイライト
         const vs=p.id===G.myVote;
         btn=`<button class="pb ${vs?"sel-vote":""}" onclick="doVote('${p.id}')">${vs?"✅ 投票済":"🗳️ 投票"}</button>`;
-        if(G.myRole==="knight"&&!G.knightUsed)
+        if(G.myRole==="knight"&&!G.knightUsed&&!wwFxClosed())
           btn+=` <button class="pb acc" onclick="knightAccuse('${p.id}')">⚔️断罪</button>`;
       }else if(sp==="discuss"){
         // 議論中：騎士の断罪のみ（票数非表示）
-        if(G.myRole==="knight"&&!G.knightUsed)
+        if(G.myRole==="knight"&&!G.knightUsed&&!wwFxClosed())
           btn=`<button class="pb acc" onclick="knightAccuse('${p.id}')">⚔️断罪</button>`;
       }
     }
@@ -454,6 +461,9 @@ function renderAction(){
       h+=`<div class="ap-info" style="color:#5060a0">⚔️ 断罪：使用済み</div>`;
   }
 
+  // 残り5秒で受付終了した能力があれば知らせる
+  if(wwFxClosed()&&isAlive()&&((G.myRole==="seer"&&sp==="night"&&!G.seerDivineUsed)||(G.myRole==="knight"&&!G.knightUsed&&(sp==="discuss"||sp==="vote"))))
+    h+=`<div class="ap-info" style="margin-top:8px;color:#ff9aa6">⏳ 残り5秒を切ったため、${G.myRole==="seer"?"占い":"断罪"}の受付は終了しました</div>`;
   panel.innerHTML=h;
 }
 
@@ -463,6 +473,7 @@ function renderAction(){
 function doNight(targetId){
   if(G.subphase!=="night"||!isAlive()||G.transitioning)return;
   if(G.myRole==="seer"&&G.seerDivineUsed)return; // 占い済み
+  if(G.myRole==="seer"&&wwFxClosed())return;     // 残り5秒：受付終了
   socket.emit("nightAction",{roomId:G.roomId,targetId});
   G.myNightTarget=targetId; sfx("pop"); renderPlayers(); renderAction();
 }
@@ -474,7 +485,9 @@ function doVote(targetId){
 function knightAccuse(targetId){
   if(!isAlive()||G.knightUsed)return;
   const t=G.players.find(p=>p.id===targetId);
+  if(wwFxClosed())return; // 残り5秒：受付終了
   if(!confirm(`本当に ${t?.name} を断罪しますか？\n人狼なら討伐成功。外れると自分が死亡します。`))return;
+  if(wwFxClosed()){ addLog("⏳ 残り5秒を切ったため、断罪の受付は終了しました","sys"); return; }
   socket.emit("knightAccuse",{roomId:G.roomId,targetId});
 }
 function sendChat(){
@@ -680,7 +693,7 @@ socket.on("extendProgress",({count,need})=>{
   if(!_extVoted) sfx("extendVote");
 });
 socket.on("timeExtended",({seconds,remainMs})=>{
-  _extDone=true;
+  _extDone=true; setTimeout(()=>{ try{ renderPlayers(); renderAction(); }catch(e){} },300); // 延長で受付が再開する場合がある
   _timerEnd=Date.now()+remainMs; _timerDur+=seconds;
   const b=$("ww-extend-btn"); if(b){ b.disabled=true; b.classList.add("voted"); b.textContent="⏱ 延長済み"; }
   sfx("extend"); addLog(`⏱ 過半数の賛成で時間が${seconds}秒延長されました`,"sys");
@@ -1028,6 +1041,12 @@ socket.on("yourRole",d=>{
 /* 呪い師の変身（本人と人狼仲間にだけ届く） */
 socket.on("cursedNotice",({text,self})=>{ addLog(text,"kill");
   if(self&&window.RoleFx&&!wwReplaying()) RoleFx.cursed(); else sfx("howl"); if($("s-game").classList.contains("active")) updateGameScreen(); });
+/* 残り5秒を切っていてサーバーに受付を断られた（占い・断罪） */
+socket.on("abilityClosed",({role})=>{
+  if(role==="seer"){ G.myNightTarget=null; }
+  addLog(`⏳ 残り5秒を切ったため、${role==="seer"?"占い":"断罪"}の受付は終了しました`,"sys");
+  try{ renderPlayers(); renderAction(); }catch(e){}
+});
 socket.on("teamReveal",d=>{ G.allies=d; if($("s-game").classList.contains("active")) renderAction(); });
 
 /* 陣営ごとの表示色（初期配役サマリー用） */

@@ -183,21 +183,30 @@
     const st = document.createElement('style'); st.id = 'rfx-style'; st.textContent = CSS; document.head.appendChild(st);
   }
   /** 演出の画面を出して、指定時間 or クリックまで待つ */
+  /* 再生中にフェーズ切替のカウントダウンなどが出てきたら、演出をいったん閉じて、
+   * それが終わってから最初から流し直す（後半を見逃さないように。流し直しは2回まで） */
   async function stage(cls, html, ms, run, now) {
     css();
-    if (!now) await untilFree();
-    const el = document.createElement('div');
-    el.id = 'rfx'; el.className = cls;
-    el.innerHTML = html + '<div class="rfx-hint">クリックで閉じる</div>';
-    document.body.appendChild(el);
-    requestAnimationFrame(() => el.classList.add('on'));
-    let done; const p = new Promise(r => { done = r; });
-    skip = done; el.onclick = () => done();
-    if (run) run(el);
-    await Promise.race([p, wait(ms)]);
-    el.classList.remove('on');
-    await wait(350);
-    el.remove();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (!now || attempt > 0) await untilFree();
+      const el = document.createElement('div');
+      el.id = 'rfx'; el.className = cls;
+      el.innerHTML = html + '<div class="rfx-hint">クリックで閉じる</div>';
+      document.body.appendChild(el);
+      requestAnimationFrame(() => el.classList.add('on'));
+      let done; const p = new Promise(r => { done = r; });
+      skip = () => done('skip'); el.onclick = () => done('skip');
+      if (run) run(el);
+      // カウントダウン等が出てきたかを見張る（再生開始時点ですでに出ていたものは対象外）
+      const busyAtStart = busy();
+      const watch = setInterval(() => { if (!busyAtStart && busy()) done('busy'); }, 150);
+      const why = await Promise.race([p, wait(ms).then(() => 'end')]);
+      clearInterval(watch);
+      el.classList.remove('on');
+      await wait(why === 'busy' ? 120 : 350);
+      el.remove();
+      if (why !== 'busy') return;
+    }
   }
 
   /** 粒をまき散らす（色・数・距離） */
