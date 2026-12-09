@@ -360,12 +360,14 @@ function wwStartGame(rid, socket) {
 /* ── 結果ウィンドウ（夜明け・投票結果）の確認待ち ──
  * 生きている人間が全員「確認しました」を押すか、演出(約3秒)+10秒たったら next() へ進む */
 const WW_RESULT_ACK_SEC = 13;
-function wwResultGate(rid, next) {
+function wwResultGate(rid, next, justDied) {
     const room = rooms[rid];
     if (!room || room._over) return;
     clearRoomTimer(rid);
     room.subphase = 'resultAck';
-    const voters = room.players.filter(p => !p.cpu && p.alive).map(p => p.id);
+    // 確認するのは生きている人＋今回死んだばかりの人（自分の死の演出を見てから結果ウィンドウで確認できるように）
+    const jd = new Set(justDied || []);
+    const voters = room.players.filter(p => !p.cpu && (p.alive || (jd.has(p.id) && p.connected !== false))).map(p => p.id);
     room._ackVoters = new Set(voters);
     room._ackSet = new Set();
     const finish = () => {
@@ -523,7 +525,7 @@ function phaseFinishNight(rid) {
     // 夜明けのウィンドウ（第1夜で誰も死んでいなければ出さない）→ 勝敗 or 議論へ
     const goOn = () => { if (winner) wwGameOver(rid, room, winner); else phaseDiscuss(rid); };
     if (wasFirst && !died.length && !winner) goOn();
-    else wwResultGate(rid, goOn);
+    else wwResultGate(rid, goOn, died.map(d => d.id));
 }
 
 /** 議論フェーズ */
@@ -614,7 +616,7 @@ function phaseFinishVote(rid) {
         room.engine.startNight();
         room.subphase = 'night-wait';
         wwCountdown(rid, 'night', () => phaseNight(rid));
-    });
+    }, died.map(d => d.id));
 }
 
 
@@ -1181,17 +1183,20 @@ function lwFinishVote(room, roomId) {
     }
 
     // 投票結果ウィンドウを全員が確認（or 10秒）→ 勝敗判定 → 人狼行動フェーズへ
-    lwResultGate(room, roomId, () => lwWolfActionPhase(room, roomId));
+    lwResultGate(room, roomId, () => lwWolfActionPhase(room, roomId),
+        payload && payload.executed && room.elimination === 'elim' ? [payload.targetId] : []);
 }
 
 /** 結果ウィンドウ（投票結果・襲撃結果）の確認待ち。
  *  活動中の人間が全員「確認しました」を押すか、10秒経ったら勝敗判定 → next() へ進む */
 const LW_RESULT_ACK_SEC = 13; // 画面の演出(約3秒) + ウィンドウ表示10秒
-function lwResultGate(room, roomId, next) {
+function lwResultGate(room, roomId, next, justDied) {
     if (room.phase === 'gameover' || room._lwFinalizing) return;
     room.phase = 'resultAck';
     room._ackSet = new Set();
-    const voters = room.players.filter(p => !p.cpu && room.isActive(p)).map(p => p.id);
+    // 確認するのは参加中の人＋今回脱落したばかりの人（自分の脱落の演出を見てから結果ウィンドウで確認できるように）
+    const jd = new Set((justDied || []).filter(Boolean));
+    const voters = room.players.filter(p => !p.cpu && (room.isActive(p) || (jd.has(p.id) && p.connected !== false && !p.quit))).map(p => p.id);
     room._ackVoters = new Set(voters);
     const finish = () => {
         if (room.phase !== 'resultAck') return;
@@ -1443,7 +1448,7 @@ function lwResolveNightAttack(room, roomId, queue) {
     }
 
     // 襲撃結果ウィンドウを全員が確認（or 10秒）→ 勝敗判定 → 次ラウンドへ
-    lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId));
+    lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId), res.victim && !res.blocked ? [res.victim.id] : []);
 }
 
 /* ── ゲーム終了 ── */

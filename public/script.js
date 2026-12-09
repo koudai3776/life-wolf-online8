@@ -634,7 +634,7 @@ function wwShowResultModal(kind,header,html,late){
   $("res-card").className="res-card "+kind;
   $("res-header").textContent=header;
   $("res-body").innerHTML=html;
-  const b=$("res-btn"); b.style.display=isAlive()&&!late?"":"none"; b.disabled=false; b.textContent="✅ 確認しました";
+  const b=$("res-btn"); b.style.display=(isAlive()||G._ackMe)&&!late?"":"none"; b.disabled=false; b.textContent="✅ 確認しました";
   // 遅れて表示：もう次のフェーズに進んでいるので、5秒で自動で閉じる（クリックでもすぐ閉じる）
   const lateEnd=late?Date.now()+5000:0;
   m.onclick=late?(()=>wwHideResultModal()):null;
@@ -1136,7 +1136,7 @@ socket.on("wolfTargetLog",d=>{
   addLog(d.text,"kill");
 });
 
-socket.on("dayStart",d=>{
+socket.on("dayStart",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
   G.phase=d.room.phase; G.round=d.room.round; G.players=d.room.players;
   G.myVote=null; G.voteCast=0; G.voteTotal=0; G.subphase="discuss";
   G.transitioning=false; wwHideTransition(); wwNight(false); wwBanner(`☀️ ${d.room.round}日目`,false);
@@ -1195,7 +1195,7 @@ socket.on("voteUpdate",d=>{
   renderPlayers(); renderAction();
 });
 
-socket.on("voteResult",d=>{
+socket.on("voteResult",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
   G.players=d.room.players;
   // 投票内訳表示
   if(d.breakdown&&d.breakdown.length>0){

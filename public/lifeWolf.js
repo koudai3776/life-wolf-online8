@@ -2618,7 +2618,7 @@ function lwShowResultModal(kind, header, html, late) {
   $('res-header').textContent = header;
   $('res-body').innerHTML = html;
   const me = G.players.find(p => p.id === G.myId);
-  const canAck = me && me.alive && !(G.elimination === 'survive' && G.myAsset === 0);
+  const canAck = (me && me.alive && !(G.elimination === 'survive' && G.myAsset === 0)) || !!G.ackMe;
   $('res-btn').style.display = canAck && !late ? '' : 'none';
   // 遅れて表示：もう次のフェーズに進んでいるので、5秒で自動で閉じる（クリックでもすぐ閉じる）
   const lateEnd = late ? Date.now() + 5000 : 0;
@@ -2673,6 +2673,7 @@ socket.on('lw:resultAckProgress', ({ done, total }) => {
 const lwEsc = t => String(t).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
 socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => {
+  G.ackMe = false;
   if (room) { G.players = room.players; renderPlayerList(); renderPhasePlayerList(); }
   if (none) {
     addLog('🌙 昨夜は襲撃がありませんでした', 'log-sys');
@@ -2684,6 +2685,7 @@ socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => 
   const msg = none ? '昨夜は襲撃がありませんでした' : blocked ? '襲撃は阻止されました' : `${victimName} が襲撃され、脱落しました`;
   {
     const isMe = victimId === G.myId && !none && !blocked;
+    G.ackMe = isMe; // 脱落したばかりの本人も結果ウィンドウで確認できる
     const html = (none || blocked)
       ? `<div class="res-icon">🌅</div><div class="res-main">平和な朝でした</div>
          <div class="res-sub">${none ? '昨夜は襲撃がありませんでした。' : '何者かが襲撃を防ぎました。'}<br>誰も脱落しませんでした。</div>`
@@ -2793,6 +2795,7 @@ socket.on('lw:myAssetUpdate', ({ asset }) => {
 });
 
 socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination, blockedByLawyer, blockedByCharm, breakdown, room }) => {
+  G.ackMe = false;
   hideTimer();
   if (room) { G.players = room.players; renderPlayerList(); renderPhasePlayerList(); }
 
@@ -2824,6 +2827,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
         <span class="bar"><i style="width:${Math.round(b.count / max * 100)}%"></i></span><span class="ct">${b.count}票</span></div>`).join('')}</div>`;
     }
     const isMe = executed && targetId === G.myId;
+    G.ackMe = isMe && elimination === 'elim'; // 脱落したばかりの本人も結果ウィンドウで確認できる
     let main, sub, icon;
     if (executed) {
       icon = '⚖️';
