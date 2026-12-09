@@ -449,12 +449,14 @@ function renderAction(){
     const remain=vtotal-cast;
     h=`<div class="ap-title ap-day">🗳️ 投票フェーズ — 誰を処刑しますか？</div>
        ${teamBox}
-       <div class="ap-status">あなたの投票：${tvt?`<b>${tvt.name}</b>`:"（未投票）"}</div>
+       <div class="ap-status">あなたの投票：${tvt?`<b>${escHtml(tvt.name)}</b>`:G.myVote==="SKIP"?"<b>⏭ スキップ</b>":"（未投票）"}</div>
        <div class="ap-status" style="font-size:18px;font-weight:700;margin-top:6px">
          <span style="color:#f5a020">${cast}</span>
          <span style="color:#7080a0"> / ${vtotal}票</span>
          <span style="color:#a0b0c0;font-size:13px;margin-left:8px">あと${remain}人</span>
        </div>`;
+    if(isAlive()) h+=`<button class="ww-skip-vote${G.myVote==="SKIP"?" on":""}" onclick="doVote(null)">${G.myVote==="SKIP"?"✅ スキップ済み":"⏭ 投票をスキップ"}</button>
+       <div class="ap-info" style="font-size:11px">スキップが一番多い票数と同じか多いと、本日の処刑は見送りになります（投票しなかった人は数えません）</div>`;
     if(r==="knight"&&!G.knightUsed)
       h+=`<div class="ap-info" style="color:#ffcc55">⚔️ 断罪（1回限り）も使用可能です</div>`;
     if(r==="knight"&&G.knightUsed)
@@ -477,10 +479,11 @@ function doNight(targetId){
   socket.emit("nightAction",{roomId:G.roomId,targetId});
   G.myNightTarget=targetId; sfx("pop"); renderPlayers(); renderAction();
 }
+/* targetId が null ＝ 投票をスキップ（スキップも1つの選択肢として数える） */
 function doVote(targetId){
   if(G.subphase!=="vote"||!isAlive()||G.transitioning)return;
-  socket.emit("vote",{roomId:G.roomId,targetId});
-  G.myVote=targetId; sfx("pop"); renderPlayers(); renderAction();
+  socket.emit("vote",{roomId:G.roomId,targetId:targetId||null});
+  G.myVote=targetId||"SKIP"; sfx("pop"); renderPlayers(); renderAction();
 }
 function knightAccuse(targetId){
   if(!isAlive()||G.knightUsed)return;
@@ -1267,25 +1270,31 @@ socket.on("voteResult",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
     d.breakdown.forEach(({targetName,voters,count})=>{
       addLog(`  🗳️ ${targetName}：${voters.join("、")}  (${count}票)`,"exec");
     });
-  }else{
-    addLog("  票なし","sys");
   }
+  const skipped=d.skipped||[];
+  if(skipped.length) addLog(`  ⏭ スキップ：${skipped.join("、")}  (${skipped.length}票)`,"exec");
+  if(!(d.breakdown&&d.breakdown.length)&&!skipped.length) addLog("  票なし","sys");
   (d.logs||[]).forEach(l=>addLog(l,"exec"));
   renderPlayers();
   // 処刑の演出 → 投票結果ウィンドウ
   const ex=d.executed, others=(d.died||[]).filter(x=>!ex||x.id!==ex.id);
   let rows="";
-  if(d.breakdown&&d.breakdown.length){
-    const max=d.breakdown[0].count||1;
-    rows=`<div class="res-tally"><div class="res-tally-title">🗳️ 得票数</div>${d.breakdown.map((b,i)=>`
-      <div class="res-row${i===0?" top":""}"><span class="nm">${escHtml(b.targetName)}</span>
-      <span class="bar"><i style="width:${Math.round(b.count/max*100)}%"></i></span><span class="ct">${b.count}票</span></div>`).join("")}</div>`;
+  const topVotes=(d.breakdown&&d.breakdown.length)?d.breakdown[0].count:0;
+  const skipWon=!ex&&skipped.length>0&&skipped.length>=topVotes;
+  if((d.breakdown&&d.breakdown.length)||skipped.length){
+    const max=Math.max(topVotes,skipped.length)||1;
+    const list=(d.breakdown||[]).map(b=>({nm:escHtml(b.targetName),ct:b.count,top:!skipWon&&b.count===max}));
+    if(skipped.length) list.push({nm:"⏭ スキップ",ct:skipped.length,top:skipWon,skip:true});
+    list.sort((a,b)=>b.ct-a.ct);
+    rows=`<div class="res-tally"><div class="res-tally-title">🗳️ 得票数</div>${list.map(b=>`
+      <div class="res-row${b.top?" top":""}"${b.skip?' style="opacity:.85"':""}><span class="nm">${b.nm}</span>
+      <span class="bar"><i style="width:${Math.round(b.ct/max*100)}%${b.skip?";background:linear-gradient(90deg,#3a4a80,#6a80c8)":""}"></i></span><span class="ct">${b.ct}票</span></div>`).join("")}</div>`;
   }
   const meDied=(d.died||[]).some(x=>x.name===G.myName);
   const html=ex
     ? `<div class="res-icon">⚖️</div><div class="res-main"><b>${escHtml(ex.name)}</b> が処刑されました</div>`
       +(others.length?`<div class="res-sub">さらに ${others.map(o=>escHtml(o.name)).join("、")} も命を落としました</div>`:`<div class="res-sub">　</div>`)
-    : `<div class="res-icon">🤝</div><div class="res-main">本日の処刑はありません</div><div class="res-sub">　</div>`;
+    : `<div class="res-icon">🤝</div><div class="res-main">本日の処刑はありません</div><div class="res-sub">${skipWon?"スキップが最多票だったため、処刑を見送りました":"　"}</div>`;
   const me=meDied?`<div class="res-me">☠️ あなたは死亡しました</div>`:"";
   wwDramaExecute(ex?ex.name:null)
     .then(ok=>wwAfterDeaths(ok,d.died||[]))

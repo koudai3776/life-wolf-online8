@@ -227,14 +227,21 @@ class GameEngine {
         this.events=[];
         const aliveIds = this.room.players.filter(p=>p.alive).map(p=>p.id); // CPUも含む
         const tally={};
+        let skips=0; // 「投票をスキップ」した人の数（未投票の人は数えない）
         for (const [from,to] of Object.entries(this.votes)) {
-            if (aliveIds.includes(from)) tally[to]=(tally[to]||0)+1;
+            if (!aliveIds.includes(from)) continue;
+            if (!to) { skips++; continue; }
+            tally[to]=(tally[to]||0)+1;
         }
 
         if (!Object.keys(tally).length) {
-            this.events.push({type:"no_execution"}); return this.events;
+            this.events.push({type:"no_execution", skip:skips>0}); return this.events;
         }
         const max  = Math.max(...Object.values(tally));
+        // スキップも1つの選択肢：スキップの数が最多票と同じか多ければ、処刑を見送る
+        if (skips>0 && skips>=max) {
+            this.events.push({type:"no_execution", skip:true}); return this.events;
+        }
         const cands = Object.keys(tally).filter(id=>tally[id]===max);
         const exId  = cands[Math.floor(Math.random()*cands.length)];
         const ex    = this.room.players.find(p=>p.id===exId);

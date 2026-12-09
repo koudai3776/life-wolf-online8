@@ -99,7 +99,7 @@ function eventsToLogs(events) {
             case 'angel_win':        return `⛩️ てるてる坊主 ${e.name} が1日目に処刑、単独勝利！`;
             case 'cat_drag':         return `🐱 猫又の道連れで ${e.name} も死亡`;
             case 'avenger_drag':     return `💀 復讐者の道連れで ${e.name} も死亡`;
-            case 'no_execution':     return '⚖️ 本日の処刑なし';
+            case 'no_execution':     return e.skip ? '⚖️ スキップが最多のため、本日の処刑なし' : '⚖️ 本日の処刑なし';
             default:                 return null;
         }
     }).filter(Boolean);
@@ -581,10 +581,7 @@ function phaseFinishVote(rid) {
     room.voteFinished = true;
     clearRoomTimer(rid);
 
-    // 未投票の人間プレイヤーは自分自身に票を入れる（時間切れ・棄権扱い）
-    room.players.filter(p => p.alive && !p.cpu).forEach(human => {
-        if (!room.engine.votes[human.id]) room.engine.vote(human.id, human.id);
-    });
+    // 未投票の人は数えない（以前は自分自身に1票入れていた）。「投票をスキップ」は選択肢の1つとして数える
 
     // CPU票はphaseVote開始時に投票済みのため、ここでは何もしない
 
@@ -601,6 +598,10 @@ function phaseFinishVote(rid) {
     const breakdown = Object.entries(voteMap)
         .sort(([, a], [, b]) => b.length - a.length)
         .map(([targetName, voters]) => ({ targetName, voters, count: voters.length }));
+    // スキップした人（誰がスキップしたかも投票内訳と同じく公開）
+    const skipped = Object.entries(rawVotes).filter(([fromId, toId]) => !toId)
+        .map(([fromId]) => room.players.find(p => p.id === fromId)).filter(p => p && p.alive)
+        .map(p => p.name + (p.cpu ? ' 🤖' : ''));
 
     const aliveBefore = wwAliveIds(room);
     const events = room.engine.executeVote();
@@ -615,7 +616,7 @@ function phaseFinishVote(rid) {
 
     const died = wwDiedSince(room, aliveBefore, events, exEvent && exEvent.id);
     io.to(rid).emit('voteResult', {
-        logs, breakdown, room: sanitize(room), died,
+        logs, breakdown, skipped, room: sanitize(room), died,
         executed: exEvent ? { id: exEvent.id, name: (room.players.find(p => p.id === exEvent.id) || {}).name } : null,
     });
 
@@ -1184,12 +1185,13 @@ function lwFinishVote(room, roomId) {
                 };
             }
         } else {
-            payload = { executed: false, breakdown: result.breakdown, room: room.sanitize() };
+            payload = { executed: false, breakdown: result.breakdown, skipWin: !!result.skipWin, room: room.sanitize() };
         }
     } else {
         payload = { executed: false, room: room.sanitize() };
     }
 
+    if (payload && result) payload.skipped = result.skipped || [];
     io.to('lw:' + roomId).emit('lw:voteResult', payload);
     // 弁護士：自分の弁護で処刑を阻止できた時だけ本人に知らせる
     if (payload && payload.blockedByLawyer && result) {
@@ -2015,7 +2017,11 @@ io.on('connection', socket => {
         const me = room.players.find(p => p.id === wwSid(socket));
         if (!me || !me.alive) return;
         if (room.subphase !== 'vote') return; // 投票フェーズ以外は無効
-        room.engine.vote(wwSid(socket), targetId);
+        if (targetId) {   // targetId なし ＝ 投票をスキップ
+            const t = room.players.find(p => p.id === targetId);
+            if (!t || !t.alive) return;
+        }
+        room.engine.vote(wwSid(socket), targetId || null);
 
         const castCount  = Object.keys(room.engine.votes).length;
         const aliveCount = room.players.filter(p => p.alive).length;

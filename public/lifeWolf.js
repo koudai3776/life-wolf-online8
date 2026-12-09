@@ -1358,6 +1358,7 @@ function renderVotePanel() {
     </div>
     <div class="ap-info" style="margin-top:10px">左のプレイヤー一覧から投票してください</div>
     <button class="lw-action-btn${skipped ? ' voted-skip' : ''}" style="margin-top:10px" onclick="castVote(null)">${skipped ? '✅ スキップ済' : '⏭ 投票をスキップ'}</button>
+    <div class="ap-info" style="font-size:11px">スキップが一番多い票数と同じか多いと、今回の追放は見送りになります（投票しなかった人は数えません）</div>
     ${guardHtml}`;
 }
 
@@ -2833,7 +2834,7 @@ socket.on('lw:myAssetUpdate', ({ asset }) => {
   }
 });
 
-socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination, blockedByLawyer, blockedByCharm, breakdown, room }) => {
+socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination, blockedByLawyer, blockedByCharm, breakdown, skipped, skipWin, room }) => {
   G.ackMe = false;
   hideTimer();
   if (room) { G.players = room.players; renderPlayerList(); renderPhasePlayerList(); }
@@ -2845,6 +2846,8 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
       addLog(`　🗳️ ${tName}：${voters.join('、')}　(${count}票)`, 'log-wolf');
     });
   }
+  skipped = skipped || [];
+  if (skipped.length) addLog(`　⏭ スキップ：${skipped.join('、')}　(${skipped.length}票)`, 'log-sys');
 
   if (executed) {
     const penalty = elimination === 'survive' ? '資産が半減しました' : '脱落しました';
@@ -2853,17 +2856,21 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
     addLog(`⚖️ ${targetName} が最多票でしたが、弁護士に守られて処刑を免れました！`, 'log-fate');
   } else if (blockedByCharm) {
     addLog(`🍀 ${targetName} が最多票でしたが、お守りの効果で処刑を免れました！`, 'log-fate');
+  } else if (skipWin) {
+    addLog('⚖️ スキップが最多票のため、今回は追放を見送りました', 'log-sys');
   } else {
-    addLog('⚖️ 投票がまとまらず、今回は処理なし', 'log-sys');
+    addLog('⚖️ 誰も投票しなかったため、今回は処理なし', 'log-sys');
   }
   {
     let rows = '';
-    if (breakdown && breakdown.length) {
-      const list = breakdown.slice().sort((a, b) => b.count - a.count);
-      const max = list[0].count || 1;
-      rows = `<div class="res-tally"><div class="res-tally-title">🗳️ 得票数</div>${list.map((b, i) => `
-        <div class="res-row${i === 0 && b.count === max ? ' top' : ''}"><span class="nm">${lwEsc(b.targetName)}</span>
-        <span class="bar"><i style="width:${Math.round(b.count / max * 100)}%"></i></span><span class="ct">${b.count}票</span></div>`).join('')}</div>`;
+    if ((breakdown && breakdown.length) || skipped.length) {
+      const list = (breakdown || []).map(b => ({ nm: lwEsc(b.targetName), ct: b.count }));
+      if (skipped.length) list.push({ nm: '⏭ スキップ', ct: skipped.length, skip: true });
+      list.sort((a, b) => b.ct - a.ct);
+      const max = list[0].ct || 1;
+      rows = `<div class="res-tally"><div class="res-tally-title">🗳️ 得票数</div>${list.map(b => `
+        <div class="res-row${b.ct === max && (b.skip ? skipWin : !skipWin) ? ' top' : ''}"><span class="nm">${b.nm}</span>
+        <span class="bar"><i style="width:${Math.round(b.ct / max * 100)}%${b.skip ? ';background:linear-gradient(90deg,#3a4a80,#6a80c8)' : ''}"></i></span><span class="ct">${b.ct}票</span></div>`).join('')}</div>`;
     }
     const isMe = executed && targetId === G.myId;
     G.ackMe = isMe && elimination === 'elim'; // 脱落したばかりの本人も結果ウィンドウで確認できる
@@ -2877,7 +2884,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
       main = `<b>${lwEsc(targetName)}</b> は処刑を免れました`;
       sub  = blockedByCharm ? 'お守りの効果で守られました' : '何者かに守られました';
     } else {
-      icon = '🤝'; main = '今回は追放なし'; sub = '投票がまとまりませんでした（同数・スキップ多数など）';
+      icon = '🤝'; main = '今回は追放なし'; sub = skipWin ? 'スキップが最多票だったため、追放を見送りました' : '誰も投票しませんでした';
     }
     const meLine = isMe ? `<div class="res-me">${elimination === 'survive' ? '💸 あなたの資産が半分になりました' : '☠️ あなたは脱落しました'}</div>` : '';
     const resHtml = `<div class="res-icon">${icon}</div><div class="res-main">${main}</div><div class="res-sub">${sub}</div>${meLine}${rows}`;

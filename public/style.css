@@ -498,3 +498,8 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 .gm-panel button{padding:9px 14px;border-radius:8px;border:1px solid #3a4480;background:#1d2142;color:#dde4ff;font-size:13px;font-weight:700;cursor:pointer;text-align:left;white-space:nowrap}
 .gm-panel button:hover{background:#2a3060}
 .gm-panel .gm-abort{border-color:#a05040;color:#ffc0b0}
+
+/* 投票をスキップするボタン */
+.ww-skip-vote{display:block;width:100%;margin-top:10px;padding:10px;border-radius:10px;border:1px solid #3a4a80;background:#141a36;color:#c8d4ff;font-size:14px;font-weight:700;cursor:pointer}
+.ww-skip-vote:hover{background:#1c2448}
+.ww-skip-vote.on{background:#26346a;border-color:#6a80c8;color:#fff}

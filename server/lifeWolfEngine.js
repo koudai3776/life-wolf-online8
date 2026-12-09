@@ -809,8 +809,9 @@ class LifeWolfRoom {
      票買収／根回しアイテムを使っていた場合はここで重み付けし、使用後は消費する。 */
   resolveVotes() {
     const tally = {};
+    const skippedIds = [];  // 「投票をスキップ」した人（未投票の人は数えない）
     Object.entries(this.votes || {}).forEach(([voterId, targetId]) => {
-      if (!targetId) return; // スキップ票は集計対象外
+      if (!targetId) { skippedIds.push(voterId); return; }
       const voter = this.players.find(p => p.id === voterId);
       const weight = (voter && voter.voteBoost) ? 2 : 1; // 票買収：自分の投票を+1
       tally[targetId] = (tally[targetId] || 0) + weight;
@@ -824,12 +825,6 @@ class LifeWolfRoom {
     // 使用済みフラグを消費（1回限りの効果）
     this.players.forEach(p => { p.voteBoost = false; p.voteShield = false; });
 
-    const entries = Object.entries(tally).filter(([, c]) => c > 0);
-    if (entries.length === 0) return null;
-    const max = Math.max(...entries.map(([, c]) => c));
-    const top = entries.filter(([, c]) => c === max).map(([id]) => id);
-    const targetId = top[Math.floor(Math.random() * top.length)];
-
     // 投票内訳（誰が誰に投票したか）を対象ごとにまとめる。人狼ONLINEと同一仕様。
     const voteMap = {};
     Object.entries(this.votes || {}).forEach(([fromId, toId]) => {
@@ -842,8 +837,23 @@ class LifeWolfRoom {
     const breakdown = Object.entries(voteMap)
       .sort(([, a], [, b]) => b.length - a.length)
       .map(([targetName, voters]) => ({ targetName, voters, count: voters.length }));
+    const skipped = skippedIds.map(id => this.players.find(p => p.id === id)).filter(Boolean)
+      .map(p => p.name + (p.cpu ? ' 🤖' : ''));
 
-    return { targetId, tally, breakdown };
+    const entries = Object.entries(tally).filter(([, c]) => c > 0);
+    if (entries.length === 0) {
+      if (!skipped.length && !breakdown.length) return null;            // 誰も投票しなかった
+      return { targetId: null, skipWin: skipped.length > 0, tally, breakdown, skipped };
+    }
+    const max = Math.max(...entries.map(([, c]) => c));
+    // スキップも1つの選択肢：スキップの数が最多票と同じか多ければ、追放を見送る
+    if (skipped.length > 0 && skipped.length >= max) {
+      return { targetId: null, skipWin: true, tally, breakdown, skipped };
+    }
+    const top = entries.filter(([, c]) => c === max).map(([id]) => id);
+    const targetId = top[Math.floor(Math.random() * top.length)];
+
+    return { targetId, tally, breakdown, skipped };
   }
 
   /* ===== 処刑処理（脱落設定によって挙動が変わる） ===== */
