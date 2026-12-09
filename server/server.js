@@ -128,6 +128,8 @@ function startTimer(rid, seconds, callback) {
 const FX_CUTOFF_MS = 4500;
 function fxLate(room) { return !!(room && room._tm && room._tm.deadline - Date.now() < FX_CUTOFF_MS); }
 
+const WW_KNIGHT_FX_WAIT_MS = 4000; // 断罪の演出（約3.6秒）が終わるまで
+const WW_MYDEATH_FX_MS    = 3800; // 自分が死んだ時の演出（約4秒）
 const WW_EXTEND_SEC = 60;
 /** 時間延長の投票権：生きていて接続中の人間 */
 function wwExtendVoters(room) { return room.players.filter(p => !p.cpu && p.alive && p.connected !== false); }
@@ -1978,6 +1980,7 @@ io.on('connection', socket => {
         if (!room) return;
         const me = room.players.find(p => p.id === wwSid(socket));
         if (!me || me.role !== 'knight' || !me.alive) return;
+        if (room._over || room.subphase === 'ending') return; // 勝負が決まって終了演出を待っている間は受け付けない
         // 断罪は演出がすぐ出るので、残り5秒を切ったら受け付けない
         if (fxLate(room)) { wwPriv(room, me.id, 'abilityClosed', { role: 'knight' }); return; }
         const result = room.engine.knightAccuse(targetId, wwSid(socket));
@@ -1990,7 +1993,18 @@ io.on('connection', socket => {
             targetName: result.targetName, knightName: me.name,
             died: result.dead.map((p, i) => ({ id: p.id, name: p.name, cause: i === 0 ? 'shown' : 'mystery' })) });
         const winner = room.engine.checkWinner();
-        if (winner) wwGameOver(roomId, room, winner);
+        if (winner) {
+            // 断罪で勝負が決まった：全員の画面で断罪の演出（＋騎士本人の死亡の演出）が終わってから勝敗の画面へ
+            clearRoomTimer(roomId);
+            room.subphase = 'ending';                              // 投票・断罪・フェーズ終了ボタンを止める
+            io.to(roomId).emit('timerStart', { duration: 0, ts: Date.now() }); // 画面のタイマーも止める
+            const knightDied = result.result === 'knight_died' && !me.cpu;
+            const gen = room._gen;
+            setTimeout(() => {
+                if (rooms[roomId] !== room || room._gen !== gen || room._over) return;
+                wwGameOver(roomId, room, winner);
+            }, WW_KNIGHT_FX_WAIT_MS + (knightDied ? WW_MYDEATH_FX_MS : 0));
+        }
     });
 
     /* 投票 */
