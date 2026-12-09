@@ -1121,7 +1121,7 @@ const LW_SHOP_ITEMS = [
   { id: 'forgedPassport', name: '偽造パスポート', icon: '🛂', price: 350000, desc: '次に占い師に占われても「市民」と判定される', category: 'black' },
   { id: 'binoculars',     name: '双眼鏡',         icon: '🔭', price: 500000, desc: '指定した相手の役職を知ることができる', needsTarget: true, category: 'item' },
   { id: 'assetLock',      name: '資産ロック',     icon: '🔒', price: 150000, desc: '次に他人から受けるスリを1回無効化する', category: 'item' },
-  { id: 'charm',          name: 'お守り',         icon: '🍀', price: 400000, desc: '処刑・襲撃されても1回だけ生還できる（脱落ありのみ）', elimOnly: true, category: 'item' },
+  { id: 'charm',          name: 'お守り',         icon: '🍀', price: 400000, desc: '処刑か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：処刑で資産が半減しない・暗殺で資産を奪われない', category: 'item' },
   { id: 'savingsPlan',    name: '積立プラン',     icon: '💰', price: 100000, desc: '次に仕事マスに止まった時の収入を1.5倍にする', category: 'item' },
 ];
 const LW_SHOP_CATEGORY_LABEL = { black: '🕶️ 闇市場', item: '🎒 アイテム', inventory: '🧳 持ち物バッグ' };
@@ -2687,7 +2687,7 @@ socket.on('lw:abilityResult', (result) => {
     addLog(`🎰 賭けに失敗：${fmt(result.loss)}円 を失いました`, 'log-happen');
     if (window.RoleFx) RoleFx.gamble({ win: false, loss: result.loss });
   } else if (result.blocked) {
-    addLog(`🐺 暗殺失敗：${result.targetName} は護衛されていました`, 'log-wolf');
+    addLog(`🐺 暗殺失敗：${result.targetName} は何者かに守られていました`, 'log-wolf');
     if (window.RoleFx) RoleFx.blocked({ name: result.targetName });
   } else if (typeof result.amount === 'number') {
     addLog(`🐺 暗殺成功：${result.targetName} から ${fmt(result.amount)}円 を奪いました`, 'log-wolf');
@@ -2979,7 +2979,13 @@ socket.on('lw:attackBlocked', ({ targetName }) => {
 });
 
 /* お守りが襲撃の身代わりになった（本人のみ受信） */
-socket.on('lw:charmSaved', () => {
+socket.on('lw:charmSaved', (d) => {
+  if (d && d.mode === 'survive') {
+    // 脱落なし：暗殺の身代わり（人狼行動フェーズの後。結果ウィンドウがないのですぐ流す）
+    if (window.RoleFx) RoleFx.charm({ survive: true }); else if (window.LwAudio) LwAudio.sfx('guard');
+    addLog('🍀 お守りが身代わりになり、資産を奪われずにすみました！', 'log-fate');
+    return;
+  }
   lwQueueResFx(() => RoleFx.charm());
   addLog('🍀 お守りが身代わりになり、襲撃から生還しました！', 'log-fate');
 });

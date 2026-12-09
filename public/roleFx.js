@@ -403,9 +403,10 @@
       }));
     },
     /** 🍀 お守りが襲撃の身代わりになった（本人だけ） */
-    charm() {
+    charm(opt) {
+      const survive = opt && opt.survive;
       return enqueue(() => simple({ theme: 't-green', tag: '🍀 お守り', icon: '🍀', iconCls: 'crack', title: 'お守りが身代わりになった！',
-        sub: '襲撃を受けたが、お守りが砕けてあなたを守った', run: el => {
+        sub: survive ? '暗殺されかけたが、お守りが砕けてあなたの資産を守った' : '襲撃を受けたが、お守りが砕けてあなたを守った', run: el => {
           sfx('attack'); setTimeout(() => { sfx('guard'); burst(el, { n: 22, color: '#b8ffcf', glow: 'rgba(110,255,160,.9)', dist: 200 }); }, 900); } }));
     },
     /** 💸 誰かに資産を奪われた（本人だけ） */

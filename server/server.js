@@ -1463,6 +1463,8 @@ function lwResolveWolfPhase(room, roomId) {
             if (result.blocked && room.roles[actor.role].ability === 'steal') {
                 if (!actor.cpu) fxShown = true; // 人狼本人に「襲撃は防がれた」の演出
                 const target = room.players.find(p => p.id === targetId);
+                // お守りが身代わりになった → 持ち主にだけ知らせる（誰が持っていたかは他の人には伏せる）
+                if (result.charm && target) { if (!target.cpu) fxShown = true; io.to(target.id).emit('lw:charmSaved', { mode: 'survive' }); }
                 room.players.filter(g => (room.roles[g.role] || {}).ability === 'guardAssassination' && g.guardingId === targetId)
                     .forEach(g => { if (!g.cpu) fxShown = true; io.to(g.id).emit('lw:guardSuccess', { targetName: target ? target.name : '' }); });
             }

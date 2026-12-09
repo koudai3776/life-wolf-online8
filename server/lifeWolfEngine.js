@@ -255,8 +255,7 @@ const ITEMS = {
     name    : 'お守り',
     icon    : '🍀',
     price   : 400000,
-    desc    : '処刑または襲撃されても1回だけ生還できる（脱落ありルームのみ）',
-    elimOnly: true,
+    desc    : '処刑か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：処刑で資産が半減しない・暗殺で資産を奪われない',
   },
   savingsPlan: {
     id      : 'savingsPlan',
@@ -650,6 +649,11 @@ class LifeWolfRoom {
     } else if (def.ability === 'steal') {
       if (target.protectedFromAssassination) {
         result.blocked = true; // 警備員に護衛されていて失敗
+      } else if (target.charmActive) {
+        // 脱落なし：お守りが身代わりになって、資産を奪われない（お守りはここで消費）
+        target.charmActive = false;
+        result.blocked = true;
+        result.charm   = true;
       } else {
         const amount = Math.round(target.asset * this.stealPct / 100);
         target.asset = Math.max(0, target.asset - amount);
