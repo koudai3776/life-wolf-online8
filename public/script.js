@@ -620,8 +620,53 @@ async function wwDramaDawn(victim){
   wwDramaClear(); return true;
 }
 /* 勝敗の発表 */
-async function wwDramaVictory(winner){
+/* 🃏 ジョーカーの単独勝利：トランプが舞い散り、1枚が裏返ってジョーカーが現れる */
+async function wwDramaJoker(tk,L,name){
+  L.className="on win-joker";
+  const suits=[["♠",0],["♥",1],["♦",1],["♣",0]];
+  const cards=Array.from({length:26},(_,i)=>{const [s,r]=suits[i%4];return `<div class="jk-card${r?" red":""}">${s}</div>`;}).join("");
+  L.innerHTML=`${cards}<div class="jk-main"><div class="jk-in"><div class="jk-face"><b>🃏</b><span>JOKER</span></div><div class="jk-back"></div></div></div>
+    <div class="ld-center"><div class="ld-title joker" style="opacity:0;animation:none" id="jk-t">🃏 ジョーカーの勝利</div><div class="ld-sub" style="opacity:0;animation:none" id="jk-s">${name?escHtml(name)+" ― ":""}すべてを欺いた者の勝利</div></div>`;
+  sfx("shuffle");
+  L.querySelectorAll(".jk-card").forEach((c,i)=>{
+    const a=Math.random()*Math.PI*2, d=30+Math.random()*45;
+    c.animate([{transform:"translate(0,0) rotate(0) scale(.4)",opacity:0},{opacity:1,offset:.15},
+      {transform:`translate(${Math.cos(a)*d}vw,${Math.sin(a)*d}vh) rotate(${Math.random()*900-450}deg) scale(1)`,opacity:.9,offset:.75},
+      {transform:`translate(${Math.cos(a)*d*1.2}vw,${Math.sin(a)*d*1.2+30}vh) rotate(${Math.random()*900-450}deg) scale(.9)`,opacity:0}],
+      {duration:2400+Math.random()*900,delay:i*25,easing:"cubic-bezier(.2,.7,.3,1)",fill:"both"});
+  });
+  await wwWait(1100); if(tk!==wwDramaToken) return false;
+  const m=L.querySelector(".jk-main"); if(m) m.classList.add("flip"); sfx("cardFlip");
+  await wwWait(500); if(tk!==wwDramaToken) return false;
+  sfx("cackle"); wwShake(6);
+  ["jk-t","jk-s"].forEach((id,i)=>{const e=$(id); if(e){ e.style.opacity=""; e.style.animation=`ldFadeIn .7s ${i*.35}s ease both`; }});
+  await wwWait(2800); if(tk!==wwDramaToken) return false;
+  wwDramaClear(); return true;
+}
+/* ⛩️ てるてる坊主の単独勝利：雨の中で揺れる → 雲が晴れて日が差す */
+async function wwDramaAngel(tk,L,name){
+  L.className="on win-angel";
+  const drops=Array.from({length:70},()=>`<i style="left:${Math.random()*100}%;animation-duration:${(.45+Math.random()*.35).toFixed(2)}s;animation-delay:${(-Math.random()).toFixed(2)}s"></i>`).join("");
+  const doll=`<svg class="an-doll" viewBox="0 0 120 230"><line x1="60" y1="0" x2="60" y2="86" stroke="#ddd" stroke-width="2"/>
+    <path d="M60 128 L22 200 Q60 214 98 200 Z" fill="#f4f4f8" stroke="#c8ccd8" stroke-width="2"/>
+    <circle cx="60" cy="112" r="28" fill="#fbfbff" stroke="#c8ccd8" stroke-width="2"/>
+    <path d="M42 130 Q60 138 78 130" stroke="#d04060" stroke-width="4" fill="none"/>
+    <circle cx="50" cy="108" r="3" fill="#222"/><circle cx="70" cy="108" r="3" fill="#222"/>
+    <path d="M51 119 Q60 125 69 119" stroke="#222" stroke-width="2" fill="none"/></svg>`;
+  L.innerHTML=`<div class="an-sun"></div><div class="an-rain">${drops}</div><div class="an-cloud"></div>${doll}
+    <div class="ld-center"><div class="ld-title angel" style="opacity:0;animation:none" id="an-t">⛩️ てるてる坊主の勝利</div><div class="ld-sub" style="opacity:0;animation:none" id="an-s">${name?escHtml(name)+" ― ":""}処刑こそが、私の望みでした</div></div>`;
+  sfx("rain");
+  await wwWait(2000); if(tk!==wwDramaToken) return false;
+  L.classList.add("sunny"); sfx("sunny");
+  await wwWait(700); if(tk!==wwDramaToken) return false;
+  ["an-t","an-s"].forEach((id,i)=>{const e=$(id); if(e){ e.style.opacity=""; e.style.animation=`ldFadeIn .8s ${i*.4}s ease both`; }});
+  await wwWait(2600); if(tk!==wwDramaToken) return false;
+  wwDramaClear(); return true;
+}
+async function wwDramaVictory(winner,d){
   const tk=++wwDramaToken, L=wwLayer();
+  if(winner==="joker") return wwDramaJoker(tk,L,d&&d.specialName);
+  if(winner==="angel") return wwDramaAngel(tk,L,d&&d.specialName);
   const T={village:["🏘️ 村人陣営の勝利","village"],wolf:["🐺 人狼陣営の勝利","wolf"],fox:["🦊 妖狐の勝利","fox"],
            lover:["💕 恋人陣営の勝利","lover"],joker:["🃏 ジョーカーの勝利","gold"],angel:["⛩️ てるてる坊主の勝利","gold"]};
   const [title,kind]=T[winner]||["ゲーム終了","gold"];
@@ -1297,7 +1342,7 @@ socket.on("knightResult",d=>{
 
 socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat));
 socket.on("gameOver",d=>{ G._over=true; wwHideRoleModal(); wwHideResultModal(); if(window.RoleFx) RoleFx.skip(); G.transitioning=false; wwHideTransition(); wwNight(false);
-  wwDramaVictory(d.winner).then(ok=>{ if(ok) showGameOver(d); }); });
+  wwDramaVictory(d.winner,d).then(ok=>{ if(ok) showGameOver(d); }); });
 
 /* ボタンを押した時のクリック音（🔊の音量操作そのものでは鳴らさない） */
 document.addEventListener("click",e=>{

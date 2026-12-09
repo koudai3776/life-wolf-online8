@@ -271,6 +271,27 @@
                noise({ dur: 0.9, vol: 0.45, filter: 'lowpass', freq: 900, to: 60 });
                noise({ dur: 0.12, vol: 0.3, filter: 'bandpass', freq: 2500, q: 0.7 }); },
     tick()   { tone({ freq: 1000, type: 'square', dur: 0.04, vol: 0.12 }); },
+    // トランプをめくる「シュッ・パタ」
+    cardFlip() { noise({ dur: 0.07, vol: 0.35, filter: 'highpass', freq: 2600 });
+                 noise({ start: 0.06, dur: 0.05, vol: 0.25, filter: 'bandpass', freq: 1200, q: 2 }); },
+    // トランプが舞い散る（めくる音を細かく重ねる）
+    shuffle()  { for (let i = 0; i < 8; i++) noise({ start: i * 0.045, dur: 0.05, vol: 0.18 + Math.random() * 0.1, filter: 'highpass', freq: 2200 + Math.random() * 1500 }); },
+    // 怪しく笑う「ククク…ハハハ」（音程が上下する短い声の連打＋低い唸り）
+    cackle()   { const base = 330;
+                 for (let i = 0; i < 7; i++) {
+                   const f = base * (1 + 0.18 * Math.sin(i * 1.7)) * (1 - i * 0.03);
+                   tone({ freq: f * 1.25, to: f, type: 'sawtooth', start: 0.05 + i * 0.14, dur: 0.11, vol: 0.13, attack: 0.01 });
+                   tone({ freq: f * 2.5, to: f * 2, type: 'triangle', start: 0.05 + i * 0.14, dur: 0.09, vol: 0.06 });
+                   noise({ start: 0.05 + i * 0.14, dur: 0.08, vol: 0.08, filter: 'bandpass', freq: 1800, q: 1.5 });
+                 }
+                 tone({ freq: 82, to: 70, type: 'sawtooth', dur: 1.3, vol: 0.12, attack: 0.2 }); },
+    // 雨音（2.4秒ほど降り続き、フェードアウト）
+    rain()     { for (let i = 0; i < 3; i++) noise({ start: i * 0.85, dur: 1.0, vol: 0.16 - i * 0.03, filter: 'lowpass', freq: 3200, q: 0.3 });
+                 for (let i = 0; i < 14; i++) tone({ freq: 1800 + Math.random() * 1600, to: 900, type: 'sine', start: Math.random() * 2.2, dur: 0.05, vol: 0.05 }); },
+    // 雲が晴れて日が差す（明るく上がっていく和音＋きらめき）
+    sunny()    { [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.12, dur: 0.9, vol: 0.22, attack: 0.03 }));
+                 [N.E5, N.G5, N.C6].forEach(f => tone({ freq: f, type: 'sine', start: 0.55, dur: 1.6, vol: 0.18, attack: 0.08 }));
+                 for (let i = 0; i < 6; i++) tone({ freq: 2000 + i * 260, type: 'sine', start: 0.5 + i * 0.09, dur: 0.25, vol: 0.05 }); },
     win()    { [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.13, dur: 0.3, vol: 0.35 }));
                [N.C5, N.E5, N.G5].forEach(f => tone({ freq: f, type: 'triangle', start: 0.6, dur: 1.1, vol: 0.28 })); },
     lose()   { [N.E4, N.D4, N.C4].forEach((f, i) => tone({ freq: f, type: 'sawtooth', start: i * 0.25, dur: 0.5, vol: 0.2 }));

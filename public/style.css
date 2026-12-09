@@ -418,7 +418,39 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 #ww-drama .ld-title.lover{color:#ffd0e8;text-shadow:0 0 40px rgba(255,100,180,.9)}
 #ww-drama.win-gold{background:radial-gradient(ellipse at top,#fff3c8 0%,#a08040 30%,#1a1830 75%);animation:ldDark .6s ease both}
 #ww-drama .ld-title.gold{color:#ffe08a;text-shadow:0 0 40px rgba(255,210,100,.8)}
-@media (prefers-reduced-motion:reduce){#ww-drama .ld-rays,#ww-drama .ld-confetti{animation:none;display:none}}
+/* ── 🃏 ジョーカーの単独勝利：トランプが舞い、ジョーカーのカードが裏返る ── */
+#ww-drama.win-joker{background:radial-gradient(ellipse at center,#2a0a3a 0%,#0c0614 60%,#030206 100%);animation:ldDark .6s ease both}
+#ww-drama .jk-card{position:absolute;left:50%;top:50%;width:54px;height:76px;margin:-38px 0 0 -27px;border-radius:7px;background:#f4f0ff;color:#1a1030;
+  display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;box-shadow:0 4px 14px rgba(0,0,0,.6)}
+#ww-drama .jk-card.red{color:#c0182c}
+#ww-drama .jk-main{position:absolute;left:50%;top:44%;width:150px;height:212px;margin:-106px 0 0 -75px;perspective:1000px}
+#ww-drama .jk-in{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .7s cubic-bezier(.3,1.4,.5,1);transform:rotateY(180deg)}
+#ww-drama .jk-main.flip .jk-in{transform:rotateY(0)}
+#ww-drama .jk-face,#ww-drama .jk-back{position:absolute;inset:0;border-radius:14px;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#ww-drama .jk-back{transform:rotateY(180deg);background:repeating-linear-gradient(45deg,#3a1458 0 10px,#251038 10px 20px);border:3px solid #b07ad8}
+#ww-drama .jk-face{background:linear-gradient(160deg,#1a0a26,#0a1a10);border:3px solid #7dff9a;box-shadow:0 0 60px 18px rgba(170,80,255,.6),0 0 120px 30px rgba(80,255,140,.25)}
+#ww-drama .jk-face b{font-size:84px;line-height:1;filter:drop-shadow(0 0 18px rgba(120,255,160,.8))}
+#ww-drama .jk-face span{margin-top:6px;font-size:18px;font-weight:900;letter-spacing:6px;color:#c9a0ff;text-shadow:0 0 12px rgba(170,80,255,.9)}
+#ww-drama .ld-title.joker{color:#d8b8ff;text-shadow:0 0 30px rgba(170,80,255,.9),0 0 60px rgba(80,255,140,.5)}
+#ww-drama .ld-sub{margin-top:10px;font-size:clamp(14px,2vw,20px);font-weight:800;letter-spacing:3px;color:#9dffb8;text-shadow:0 0 16px rgba(80,255,140,.7);animation:ldFadeIn .8s ease both}
+#ww-drama.win-joker .ld-center,#ww-drama.win-angel .ld-center{justify-content:flex-end;padding-bottom:12vh}
+/* ── ⛩️ てるてる坊主の単独勝利：雨の中で揺れる → 雲が晴れて日が差す ── */
+#ww-drama.win-angel{background:linear-gradient(to bottom,#14161e,#0a0c12);animation:ldDark .6s ease both;transition:background 1.4s}
+#ww-drama.win-angel.sunny{background:radial-gradient(ellipse at top,#fff6d0 0%,#9fd0ff 35%,#3a6aa8 80%)}
+#ww-drama .an-rain i{position:absolute;top:-12vh;width:1.5px;height:9vh;background:linear-gradient(transparent,rgba(170,190,230,.75));animation:anRain linear infinite}
+@keyframes anRain{to{transform:translateY(125vh)}}
+#ww-drama.sunny .an-rain{opacity:0;transition:opacity .8s}
+#ww-drama .an-cloud{position:absolute;left:-10%;right:-10%;top:-8vh;height:34vh;background:radial-gradient(ellipse at 30% 60%,#3a3e4c 0,transparent 55%),radial-gradient(ellipse at 70% 50%,#2e323e 0,transparent 60%),radial-gradient(ellipse at 50% 30%,#444856 0,transparent 55%);transition:transform 1.6s ease-in,opacity 1.6s}
+#ww-drama.sunny .an-cloud{transform:translateY(-40vh);opacity:0}
+#ww-drama .an-sun{position:absolute;left:50%;top:-100vmax;width:200vmax;height:200vmax;margin-left:-100vmax;opacity:0;transition:opacity 1.2s;
+  background:repeating-conic-gradient(from 0deg,rgba(255,250,210,.6) 0deg 5deg,transparent 5deg 15deg);animation:ldSpin 30s linear infinite}
+#ww-drama.sunny .an-sun{opacity:.45}
+#ww-drama .an-doll{position:absolute;left:50%;top:0;width:160px;margin-left:-80px;transform-origin:50% 0;animation:anSwing 1.6s ease-in-out infinite alternate}
+@keyframes anSwing{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
+#ww-drama.sunny .an-doll{animation-duration:2.6s}
+#ww-drama .ld-title.angel{color:#fff;text-shadow:0 0 24px rgba(255,240,180,.95),0 2px 0 rgba(60,90,140,.6)}
+#ww-drama.win-angel .ld-sub{color:#fff6d0;text-shadow:0 0 14px rgba(255,220,120,.9),0 2px 0 rgba(40,60,100,.6)}
+@media (prefers-reduced-motion:reduce){#ww-drama .ld-rays,#ww-drama .ld-confetti{animation:none;display:none}#ww-drama .an-rain,#ww-drama .an-doll,#ww-drama .an-sun{animation:none}}
 
 /* ===== 結果ウィンドウ（夜明け・投票結果） ===== */
 #ww-result-modal{position:fixed;inset:0;z-index:9000;display:none;align-items:center;justify-content:center;background:rgba(3,4,12,.82);padding:16px}
