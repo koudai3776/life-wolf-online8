@@ -124,7 +124,7 @@ const ROLES = {
     team        : 'village',
     icon        : '⛪',
     color       : '#ddccaa',
-    desc        : '死者の声に耳を傾ける。処刑されたプレイヤーの正体を、こっそり教えてもらえる。',
+    desc        : '死者の声に耳を傾ける。処刑されたプレイヤーが人狼だったかどうかを、こっそり教えてもらえる。',
     ability     : null,
     abilityName : null,
     abilityDesc : null,

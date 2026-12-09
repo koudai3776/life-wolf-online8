@@ -521,11 +521,10 @@ function phaseFinishNight(rid) {
 
     // 霊媒師通知（複数人いれば全員に個別通知）
     if (room.lastExecuted) {
-        const r = ri(room.lastExecuted.role);
         room.players.filter(p => p.role === 'medium' && p.alive && !p.cpu).forEach(medium => {
+            // 役職名は教えず「人狼かどうか」だけ（人狼・大狼・子狼が人狼。狂人・狂信者は人狼ではない）
             wwPriv(room, medium.id, 'mediumResult', {
-                name: room.lastExecuted.name, roleName: r.name, roleIcon: r.icon,
-                isWolf: isWolfRole(room.lastExecuted.role),
+                name: room.lastExecuted.name, isWolf: isWolfRole(room.lastExecuted.role),
             });
         });
         room.lastExecuted = null;
@@ -1203,12 +1202,12 @@ function lwFinishVote(room, roomId) {
                 // 資産半減（脱落なしモード）は即座に本人の画面へ反映させる
                 if (!target.cpu) io.to(target.id).emit('lw:myAssetUpdate', { asset: target.asset });
 
-                // 神父：処刑された直後、生存している神父にだけこっそり正体を教える
+                // 神父：処刑された直後、生存している神父にだけ「人狼かどうか」をこっそり教える（役職名は教えない）
                 const tDef = room.roles[target.role] || room.roles.villager;
                 room.players
                     .filter(p => room.isActive(p) && p.role === 'priest' && !p.cpu)
                     .forEach(pr => io.to(pr.id).emit('lw:priestReveal', {
-                        targetName: target.name, roleName: tDef.name, roleIcon: tDef.icon, team: tDef.team,
+                        targetName: target.name, isWolf: tDef.team === 'wolf',
                     }));
 
                 payload = {
@@ -1494,14 +1493,6 @@ function lwResolveNightAttack(room, roomId, queue) {
     const hadVotes = Object.keys(attackVotes).length > 0;
     const res = hadVotes ? room.resolveAttack(attackVotes) : { none: true };
 
-    if (res.victim && !res.blocked) {
-        // 神父は処刑と同様に、襲撃された人の正体もこっそり知る
-        const tDef = room.roles[res.victim.role] || room.roles.villager;
-        room.players.filter(p => p.alive && p.role === 'priest' && !p.cpu)
-            .forEach(pr => io.to(pr.id).emit('lw:priestReveal', {
-                targetName: res.victim.name, roleName: tDef.name, roleIcon: tDef.icon, team: tDef.team,
-            }));
-    }
     io.to('lw:' + roomId).emit('lw:attackResult', {
         room      : room.sanitize(),
         none      : !!res.none,

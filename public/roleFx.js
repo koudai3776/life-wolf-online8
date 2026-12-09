@@ -4,7 +4,7 @@
  *   （他のプレイヤーには何も表示も音も出さないので、役職はばれない）
  *   ・処刑/夜明けの演出やフェーズ切替のカウントダウン中は待ってから順番に再生する
  *   ・クリックで早送りできる
- *   使い方：RoleFx.seer({ name, isWolf }) / RoleFx.medium({ name, roleIcon, roleName, isWolf }) /  RoleFx.guard({ name })
+ *   使い方：RoleFx.seer({ name, isWolf }) / RoleFx.medium({ name, isWolf }) /  RoleFx.guard({ name })
  *         RoleFx.blocked({ name })（人狼側：襲撃が護衛で防がれた）
  * ===================================================================== */
 (function () {
@@ -278,13 +278,13 @@
         setTimeout(() => { const c = el.querySelector('.card'); if (c) c.classList.add('flip'); sfx(isWolf ? 'attack' : 'reveal'); }, 1100);
       }));
     },
-    /** 👁️ 霊媒結果：ひとだまが浮かび、処刑された人の正体が現れる */
-    medium({ name, roleIcon, roleName, isWolf }) {
+    /** 👁️ 霊媒結果：ひとだまが浮かび、処刑された人が人狼だったかどうかが現れる（役職名は出さない） */
+    medium({ name, isWolf }) {
       return enqueue(() => stage('medium', `
         <div class="rfx-tag">👁️ 霊媒結果</div>
-        <div class="med-box"><div class="med-icon">${esc(roleIcon || '👻')}</div>
-          <div class="med-name">${esc(name)} の正体は……</div>
-          <div class="med-role ${isWolf ? 'wolf' : ''}">${esc(roleName || '')}</div></div>`, 3800, el => {
+        <div class="med-box"><div class="med-icon">${isWolf ? '🐺' : '👻'}</div>
+          <div class="med-name">処刑された ${esc(name)} は……</div>
+          <div class="med-role ${isWolf ? 'wolf' : ''}">${isWolf ? '人狼だった' : '人狼ではなかった'}</div></div>`, 3800, el => {
         sfx('night');
         for (let i = 0; i < 9; i++) {
           const w = document.createElement('div'); w.className = 'wisp';
@@ -363,14 +363,14 @@
         its.forEach((it, i) => setTimeout(() => { it.classList.add('show'); sfx(list.length ? 'item' : 'neutral'); }, 1700 + i * 350));
       }));
     },
-    /** ⛪ 神父：犠牲者・処刑者の正体 */
-    priest({ name, roleIcon, roleName, team }) {
-      const wolf = team === 'wolf';
+    /** ⛪ 神父：処刑された人が人狼だったかどうか（役職名は出さない） */
+    priest({ name, isWolf }) {
+      const wolf = !!isWolf;
       return enqueue(() => stage('t-gold', `<div class="beam"></div>
         <div class="rfx-tag" style="color:var(--sc)">⛪ 懺悔</div>
         <div class="fx-icon">🕯️</div>
-        <div class="fx-title">${esc(name)} の正体は……</div>
-        <div class="fx-big" style="animation-delay:1.1s;${wolf ? 'color:#ff6070;text-shadow:0 0 18px rgba(255,40,60,.8)' : ''}">${esc(roleIcon || '')} ${esc(roleName || '')}</div>`, 3600, () => {
+        <div class="fx-title">処刑された ${esc(name)} は……</div>
+        <div class="fx-big" style="animation-delay:1.1s;${wolf ? 'color:#ff6070;text-shadow:0 0 18px rgba(255,40,60,.8)' : ''}">${wolf ? '🐺 人狼だった' : '🕊️ 人狼ではなかった'}</div>`, 3600, () => {
         sfx('night'); setTimeout(() => sfx('reveal'), 1000);
       }));
     },

@@ -13,7 +13,7 @@ module.exports = [
   },
   {
     id:"medium",   name:"霊媒師",  team:"village", icon:"👁️", color:"#5588cc",
-    desc:"処刑されたプレイヤーの役職を自動的に知ることができる。夜明けに結果が届く。",
+    desc:"処刑されたプレイヤーが人狼だったかどうかを自動的に知ることができる。夜明けに結果が届く。",
     nightAction:null
   },
   {

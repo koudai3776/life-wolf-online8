@@ -2659,10 +2659,10 @@ socket.on('lw:abilityResult', (result) => {
   if (tip && tip.style.display === 'block') fillLwRoleTooltip();
 });
 
-/* 神父：処刑された直後、こっそり正体を教えてもらえる（本人のみ受信） */
-socket.on('lw:priestReveal', ({ targetName, roleName, roleIcon, team }) => {
-  addLog(`⛪ 懺悔：${targetName} の正体は「${roleIcon} ${roleName}」でした`, 'log-fate');
-  lwQueueResFx(() => RoleFx.priest({ name: targetName, roleIcon, roleName, team }));   // 夜明け・処刑の演出のあと、結果ウィンドウの前に流す
+/* 神父：処刑された直後、その人が人狼かどうかをこっそり教えてもらえる（本人のみ受信） */
+socket.on('lw:priestReveal', ({ targetName, isWolf }) => {
+  addLog(`⛪ 懺悔：処刑された ${targetName} は ${isWolf ? '🐺 人狼でした' : '🕊️ 人狼ではありませんでした'}`, 'log-fate');
+  lwQueueResFx(() => RoleFx.priest({ name: targetName, isWolf }));   // 夜明け・処刑の演出のあと、結果ウィンドウの前に流す
 });
 
 /* ショップ：アイテム購入結果（本人のみ受信。誰が何を買ったかは他人には非公開） */
@@ -2861,7 +2861,7 @@ function lwShowResultModal(kind, header, html, late) {
 let lwAckInfo = null;
 let lwDramaToken = 0;
 let lwResSeq = 0;
-/* 処刑・夜明けの結果と一緒に届く「本人だけの演出」（神父の懺悔・護衛成功・襲撃失敗・お守り・弁護成功）。
+/* 処刑・夜明けの結果と一緒に届く「本人だけの演出」（神父の懺悔〈処刑のみ〉・護衛成功・襲撃失敗・お守り・弁護成功）。
  * 結果ウィンドウの上で流すと、他の人が確認を押して次のフェーズへ進んだ時に途中で切れてしまうので、
  * 処刑・夜明けの演出のあと、結果ウィンドウの前に順番に流す（本人が確認するまでサーバーは待つ）。 */
 let lwResFx = [];

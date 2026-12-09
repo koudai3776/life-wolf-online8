@@ -4,7 +4,7 @@
 const ROLES=[
   {id:"villager",name:"村人",    team:"village",icon:"🏘️",desc:"特殊能力なし。昼の議論で人狼を見つけよう。"},
   {id:"seer",    name:"占い師",  team:"village",icon:"🔮",desc:"毎夜1人を占い、人狼かどうかだけを知る（大狼・狂人・狂信者・妖狐は「人狼ではない」と出る）。妖狐を占うと、その妖狐はひそかに死亡する。"},
-  {id:"medium",  name:"霊媒師",  team:"village",icon:"👁️",desc:"処刑された人の役職が夜明けにわかる。"},
+  {id:"medium",  name:"霊媒師",  team:"village",icon:"👁️",desc:"処刑された人が人狼だったかどうかが夜明けにわかる。"},
   {id:"guard",   name:"狩人",    team:"village",icon:"🛡️",desc:"毎夜1人を狼の襲撃から守る。"},
   {id:"knight",  name:"騎士",    team:"village",icon:"⚔️",desc:"昼に1度だけ断罪できる。人狼なら討伐、外れなら自分が死亡。"},
   {id:"cat",     name:"猫又",    team:"village",icon:"🐱",desc:"投票で処刑されると投票者1人を道連れにする。"},
@@ -424,7 +424,7 @@ function renderAction(){
          <div class="ap-info">妖狐と共に勝利を目指しましょう。夜の行動はできません。</div>`;
     }else if(r==="medium"){
       h=`<div class="ap-title ap-medium">👁️ 霊媒師</div>
-         <div class="ap-info">処刑された者の役職が夜明けにわかります。</div>
+         <div class="ap-info">処刑された者が人狼だったかどうかが、夜明けにわかります。</div>
          <div class="ap-info" style="margin-top:4px">😴 夜明けをお待ちください…</div>`;
     }else{
       h=`<div class="ap-title ap-other">😴 夜が明けるのをお待ちください</div>
@@ -1250,7 +1250,7 @@ socket.on("discussStart",room=>{
   // 霊媒師への結果通知：処刑→夜→朝（議論開始）のタイミングで表示
   if(G.mediumPending){
     const r=G.mediumPending;
-    addLog(`👁️【霊媒結果】${r.name} は ${r.roleIcon} ${r.roleName} でした（${r.isWolf?"🐺人狼":"村人陣営"}）`,"sys");
+    addLog(`👁️【霊媒結果】${r.name} は ${r.isWolf?"🐺 人狼でした":"🕊️ 人狼ではありませんでした"}`,"sys");
     if(window.RoleFx&&!wwReplaying()) RoleFx.medium(r);
     G.mediumPending=null;
   }
