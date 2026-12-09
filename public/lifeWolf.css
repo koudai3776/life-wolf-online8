@@ -1211,6 +1211,4 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 @media (max-width:760px) { .sh-cols { flex-direction:column; } }
 @media (prefers-reduced-motion:reduce) { .sh-shutter.up,.sh-shutter.down { transition:none } .sh-black::before,.sh-black.lit .sh-neon,.sh-open.soon { animation:none } }
 
-/* ショップ中はログ欄を少し低くして、ショップを広く見せる */
-.lwp-right.shop-mode .lwp-log { max-height:96px; flex-shrink:0; }
 .sh-foot { flex-shrink:0; }
