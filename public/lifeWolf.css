@@ -982,6 +982,10 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .res-row .bar i { display:block; height:100%; background:linear-gradient(90deg,#aa6622,#ffaa44); border-radius:5px; }
 .res-row.top .nm { color:#ffcc66; font-weight:700; }
 .res-row .ct { width:34px; text-align:right; font-variant-numeric:tabular-nums; }
+/* 記名投票：得票数の下に投票した人の名前 */
+.res-voters{margin:-3px 0 9px;font-size:11px;line-height:1.5;color:#7f8ac0;word-break:break-all}
+.res-voters b{color:#5a6498;font-weight:400;margin-right:4px}
+.res-tally.has-voters{max-height:46vh;overflow-y:auto}
 .res-me { background:#2a0a10; border:1px solid #803040; color:#ffb0b8; border-radius:10px; padding:10px; font-size:14px; font-weight:700; margin-bottom:16px; }
 
 /* 能力フェーズ中の買い物案内・買えるアイテムがある時のボタンの光 */

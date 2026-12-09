@@ -1326,12 +1326,15 @@ socket.on("voteResult",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
   const skipWon=!ex&&skipped.length>0&&skipped.length>=topVotes;
   if((d.breakdown&&d.breakdown.length)||skipped.length){
     const max=Math.max(topVotes,skipped.length)||1;
-    const list=(d.breakdown||[]).map(b=>({nm:escHtml(b.targetName),ct:b.count,top:!skipWon&&b.count===max}));
-    if(skipped.length) list.push({nm:"⏭ スキップ",ct:skipped.length,top:skipWon,skip:true});
+    const list=(d.breakdown||[]).map(b=>({nm:escHtml(b.targetName),ct:b.count,top:!skipWon&&b.count===max,vs:b.voters||[]}));
+    if(skipped.length) list.push({nm:"⏭ スキップ",ct:skipped.length,top:skipWon,skip:true,vs:d.skipped||[]});
     list.sort((a,b)=>b.ct-a.ct);
-    rows=`<div class="res-tally"><div class="res-tally-title">🗳️ 得票数</div>${list.map(b=>`
+    // 記名投票：投票した人の名前も出す（票数のみの時は名前が届かないので出ない）
+    const named=!d.anon&&list.some(b=>b.vs.length);
+    rows=`<div class="res-tally${named?" has-voters":""}"><div class="res-tally-title">🗳️ 得票数${named?"（投票した人）":""}</div>${list.map(b=>`
       <div class="res-row${b.top?" top":""}"${b.skip?' style="opacity:.85"':""}><span class="nm">${b.nm}</span>
-      <span class="bar"><i style="width:${Math.round(b.ct/max*100)}%${b.skip?";background:linear-gradient(90deg,#3a4a80,#6a80c8)":""}"></i></span><span class="ct">${b.ct}票</span></div>`).join("")}</div>`;
+      <span class="bar"><i style="width:${Math.round(b.ct/max*100)}%${b.skip?";background:linear-gradient(90deg,#3a4a80,#6a80c8)":""}"></i></span><span class="ct">${b.ct}票</span></div>
+      ${named&&b.vs.length?`<div class="res-voters"><b>←</b>${b.vs.map(escHtml).join("、")}</div>`:""}`).join("")}</div>`;
   }
   const meDied=(d.died||[]).some(x=>x.name===G.myName);
   const html=ex

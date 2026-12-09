@@ -3175,13 +3175,16 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
   {
     let rows = '';
     if ((breakdown && breakdown.length) || skipped.length) {
-      const list = (breakdown || []).map(b => ({ nm: lwEsc(b.targetName), ct: b.count }));
-      if (skipped.length) list.push({ nm: '⏭ スキップ', ct: skipped.length, skip: true });
+      const list = (breakdown || []).map(b => ({ nm: lwEsc(b.targetName), ct: b.count, vs: b.voters || [] }));
+      if (skipped.length) list.push({ nm: '⏭ スキップ', ct: skipped.length, skip: true, vs: skipNames });
       list.sort((a, b) => b.ct - a.ct);
       const max = list[0].ct || 1;
-      rows = `<div class="res-tally"><div class="res-tally-title">🗳️ 得票数</div>${list.map(b => `
+      // 記名投票：投票した人の名前も出す（票数のみの時は名前が届かないので出ない）
+      const named = !anon && list.some(b => b.vs.length);
+      rows = `<div class="res-tally${named ? ' has-voters' : ''}"><div class="res-tally-title">🗳️ 得票数${named ? '（投票した人）' : ''}</div>${list.map(b => `
         <div class="res-row${b.ct === max && (b.skip ? skipWin : !skipWin) ? ' top' : ''}"><span class="nm">${b.nm}</span>
-        <span class="bar"><i style="width:${Math.round(b.ct / max * 100)}%${b.skip ? ';background:linear-gradient(90deg,#3a4a80,#6a80c8)' : ''}"></i></span><span class="ct">${b.ct}票</span></div>`).join('')}</div>`;
+        <span class="bar"><i style="width:${Math.round(b.ct / max * 100)}%${b.skip ? ';background:linear-gradient(90deg,#3a4a80,#6a80c8)' : ''}"></i></span><span class="ct">${b.ct}票</span></div>
+        ${named && b.vs.length ? `<div class="res-voters"><b>←</b>${b.vs.map(lwEsc).join('、')}</div>` : ''}`).join('')}</div>`;
     }
     const isMe = executed && targetId === G.myId;
     G.ackMe = isMe && elimination === 'elim'; // 脱落したばかりの本人も結果ウィンドウで確認できる
