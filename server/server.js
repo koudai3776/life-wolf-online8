@@ -785,9 +785,9 @@ function lwCpuBandwagonPick(pool, votes) {
     return pool[Math.floor(Math.random() * pool.length)];
 }
 
-/** CPU用：ショップで資産に見合ったアイテムを買って、必要なら即座に使う（能力フェーズ中に一定確率で発動） */
+/** CPU用：ショップで資産に見合ったアイテムを買って、必要なら即座に使う（ショップフェーズ中に一定確率で発動） */
 function lwCpuTryShopping(room, roomId, cpu) {
-    if (room.phase !== 'ability' || !room.isActive(cpu)) return;
+    if (room.phase !== 'shop' || !room.isActive(cpu)) return;
     const affordable = Object.values(LW_ITEMS).filter(it =>
         (!it.elimOnly || room.elimination === 'elim') && cpu.asset >= it.price);
     if (!affordable.length) return;
@@ -828,37 +828,82 @@ function lwCountdown(room, roomId, next, fn) {
     }, LW_TRANSITION_SEC * 1000);
 }
 
-const LW_SHOP_TIME_SEC = 20; // ショップタイム（能力使用者なし）の長さ
+/* ── 🛒 ショップフェーズ（移動フェーズの後・能力使用フェーズの前） ──
+ * 闇市場・アイテムで買い物ができるのはこのフェーズだけ（購入は1ラウンド1回まで）。
+ * 30秒 or 参加中の人間全員が「買い物を終える」を押したら終了 → 閉店（シャッター）→ 能力使用フェーズへ。 */
+const LW_SHOP_SEC = 30;
+const LW_SHOP_CLOSE_MS = 1300; // 閉店（シャッターが下りる）演出の時間
 function lwRoundAbilityPhase(room, roomId) {
-    lwCountdown(room, roomId, 'ability', () => lwRoundAbilityPhaseImpl(room, roomId));
+    lwCountdown(room, roomId, 'shop', () => lwShopPhaseImpl(room, roomId));
+}
+/** 「買い物を終える」の対象：参加中で接続している人間 */
+function lwShopVoters(room) { return room.players.filter(p => !p.cpu && room.isActive(p) && p.connected !== false); }
+function lwShopPhaseImpl(room, roomId) {
+    if (room.phase === 'gameover' || room._lwFinalizing) return;
+    room.phase = 'shop';
+    room._shopDone = new Set();
+    const humans = lwShopVoters(room);
+    const duration = humans.length ? LW_SHOP_SEC : 4;   // 人間がいなければCPUの買い物だけ済ませてすぐ進む
+    lwPub(room, roomId, 'lw:shopPhaseStart', { round: room.round, duration, total: humans.length });
+    // CPUの経済行動：一定確率でアイテムを買い、必要なら即座に使う
+    room.players.filter(p => p.cpu && room.isActive(p)).forEach(cpu => {
+        if (Math.random() > 0.35) return; // 毎ラウンド35%の確率で行動
+        setTimeout(() => lwCpuTryShopping(room, roomId, cpu), 300 + Math.random() * (duration > 4 ? 2500 : 1500));
+    });
+    lwStartTimer(room, '_shopTimer', duration, () => lwEndShopPhase(room, roomId));
+}
+/** 全員が「買い物を終えた」か確認して、そろっていれば閉店 */
+function lwCheckShopDone(room, roomId) {
+    if (room.phase !== 'shop' || !room._shopDone) return;
+    const humans = lwShopVoters(room);
+    const done = humans.filter(p => room._shopDone.has(p.id)).length;
+    io.to('lw:' + roomId).emit('lw:shopProgress', { done, total: humans.length });
+    if (done >= humans.length) lwEndShopPhase(room, roomId);
+}
+/** ショップを閉店して能力使用フェーズへ（能力を使える人がいなければ会議フェーズへ） */
+function lwEndShopPhase(room, roomId) {
+    if (room.phase !== 'shop') return;
+    if (room._shopTimer) { clearTimeout(room._shopTimer); room._shopTimer = null; }
+    room._tm = null;
+    room._shopDone = null;
+    room.phase = 'shopClosed';
+    io.to('lw:' + roomId).emit('lw:shopClosed', {});
+    const gen = room._gen;
+    setTimeout(() => {
+        if (room._gen !== gen || room.phase !== 'shopClosed') return;
+        if (lwAbilityActors(room).length) {
+            lwCountdown(room, roomId, 'ability', () => lwRoundAbilityPhaseImpl(room, roomId));
+        } else {
+            // 能力を使える人がいない：能力使用フェーズは飛ばす（ラウンドごとの後片付けとCTの減算だけ行う）
+            room.phase = 'ability';
+            room.resetRoundProtections();
+            room.players.forEach(p => { if (p.abilityCooldown > 0) p.abilityCooldown--; });
+            lwAfterRoundAbility(room, roomId);
+        }
+    }, LW_SHOP_CLOSE_MS);
+}
+/** 能力使用フェーズで行動できる人 */
+function lwAbilityActors(room) {
+    // 脱落なし：占い・調査・偽装 / 脱落あり：占い・持ち物調査・偽装・賭け（襲撃・護衛は人狼行動フェーズ）
+    const INFO_ABILITIES = room.elimination === 'elim'
+        ? ['divine', 'inspectItems', 'disguise', 'gamble']
+        : ['divine', 'inspectAsset', 'disguise'];
+    return room.players.filter(
+        p => room.isActive(p) && INFO_ABILITIES.includes((room.roles[p.role] || {}).ability) && p.abilityCooldown === 0
+    );
 }
 function lwRoundAbilityPhaseImpl(room, roomId) {
     if (room.phase === 'gameover' || room._lwFinalizing) return; // 勝利確定後の二重起動防止
     room.phase = 'ability';
     room.resetRoundProtections(); // 前ラウンドの弁護/護衛効果をクリア
 
-    // 脱落なし：占い・調査・偽装 / 脱落あり：占い・持ち物調査・偽装・賭け（襲撃・護衛は人狼行動フェーズ）
-    const INFO_ABILITIES = room.elimination === 'elim'
-        ? ['divine', 'inspectItems', 'disguise', 'gamble']
-        : ['divine', 'inspectAsset', 'disguise'];
-     // survive モードは破産プレイヤー(asset===0)を能力フェーズから除外
-    const actors = room.players.filter(
-        p => room.isActive(p) && INFO_ABILITIES.includes((room.roles[p.role] || {}).ability) && p.abilityCooldown === 0
-    );
+    const actors = lwAbilityActors(room);
     room._abilityActors = new Set(actors.map(p => p.id)); // このフェーズで行動できる人（フェーズ終了まで不変）
     room._abilityLocked = new Set();                      // 一度選択したら変更不可な役職が確定済みかどうか
     room._abilityQueue  = {};                              // actorId -> targetId（タイムアップ or ホスト操作でまとめて実行）
 
-    let abilityDuration = room.lwTimeConfig ? room.lwTimeConfig.ability : 60;
-    // 能力を使える人がいない場合は「ショップタイム」として買い物のためにフェーズを残す（最大20秒・全員が「買い物を終える」で早期終了）
-    const shopOnly = actors.length === 0;
-    room._shopOnly = shopOnly;
-    room._shopDone = new Set();
-    if (shopOnly) {
-        const hasHuman = room.players.some(p => !p.cpu && room.isActive(p));
-        abilityDuration = hasHuman ? Math.min(abilityDuration, LW_SHOP_TIME_SEC) : 4;
-    }
-    lwPub(room, roomId, 'lw:abilityPhaseStart', { round: room.round, duration: abilityDuration, shopOnly });
+    const abilityDuration = room.lwTimeConfig ? room.lwTimeConfig.ability : 60;
+    lwPub(room, roomId, 'lw:abilityPhaseStart', { round: room.round, duration: abilityDuration });
 
     // クールダウンを1ターン分減らす（全員一律。人狼・警備員・弁護士など、このフェーズの対象外の役職のCTもここで減る）
     room.players.forEach(p => { if (p.abilityCooldown > 0) p.abilityCooldown--; });
@@ -895,12 +940,6 @@ function lwRoundAbilityPhaseImpl(room, roomId) {
         }
     });
 
-    // CPUの経済行動：能力フェーズ中に一定確率でショップアイテムを購入し、必要なら即座に使う
-    room.players.filter(p => p.cpu && room.isActive(p)).forEach(cpu => {
-        if (Math.random() > 0.35) return; // 毎ラウンド35%の確率で行動
-        setTimeout(() => lwCpuTryShopping(room, roomId, cpu), 500 + Math.random() * 2500);
-    });
-
     lwStartTimer(room, '_abilityTimer', abilityDuration, () => lwForceAbilityPhase(room, roomId));
 }
 
@@ -910,8 +949,6 @@ function lwForceAbilityPhase(room, roomId) {
     if (room._abilityTimer) { clearTimeout(room._abilityTimer); room._abilityTimer = null; }
     room._abilityActors = null;
     room._abilityLocked = null;
-    room._shopOnly = false;
-    room._shopDone = null;
     lwResolveAllAbilities(room, roomId);
 }
 
@@ -1501,7 +1538,7 @@ function lwFinalizeGame(room, roomId, result) {
     room._lwFinalizing = true;
 
       // 進行中の全タイマーを停止
-    ['_eventTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => {
+    ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => {
         if (room[k]) { clearTimeout(room[k]); room[k] = null; }
     });
 
@@ -1633,7 +1670,7 @@ function lwRemovePlayerById(roomId, pid) {
     if (idx === -1) return;
     room.players.splice(idx, 1);
     if (room.players.filter(p => !p.cpu).length === 0) {
-        ['_eventTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
+        ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
         delete lwRooms[roomId];
         return;
     }
@@ -1678,7 +1715,7 @@ function lwResync(socket, room, roomId, pid) {
         return;
     }
     if (room.phase === 'gameover') { if (room._pub && room._pub.over) socket.emit('lw:gameOver', room._pub.over); return; }
-    const live = ['rolling', 'moving', 'event', 'advancing', 'ability', 'council', 'voting', 'wolfAction'];
+    const live = ['rolling', 'moving', 'event', 'advancing', 'shop', 'ability', 'council', 'voting', 'wolfAction'];
     if (!live.includes(room.phase)) return;   // フェーズの切り替え中・結果表示中は、次のフェーズの通知を待つ
     const m = room._pub && room._pub.main;
     if (m) {
@@ -2203,10 +2240,11 @@ io.on('connection', socket => {
         if (room.host === pid) { const n = room.players.find(q => !q.cpu && !q.quit && q.connected !== false) || room.players.find(q => !q.cpu && !q.quit); if (n) room.host = n.id; }
         io.to('lw:' + roomId).emit('lw:playerQuit', { name: p.name, room: room.sanitize() });
         if (room.players.every(q => q.cpu || q.quit)) {
-            ['_eventTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
+            ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
             room.phase = 'gameover'; delete lwRooms[roomId]; return;
         }
         if (lwCheckWinner(room, roomId)) return;
+        if (room.phase === 'shop') lwCheckShopDone(room, roomId); // 残りの全員が買い物を終えていれば閉店
         // 抜けた人の手番中だったら、少し待って自動で進める
         lwAutoRollIfOffline(room, roomId, p, 1500);
     });
@@ -2215,7 +2253,7 @@ io.on('connection', socket => {
     socket.on('lw:abortGame', ({ roomId }) => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || !room.started) return;
-        ['_eventTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
+        ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
         room.resetForNewGame();
         if (!room.players.some(p => p.id === room.host)) { const n = room.players.find(p => !p.cpu); if (n) room.host = n.id; }
         io.to('lw:' + roomId).emit('lw:returnedToRoom', { roomId, room: room.sanitize(), aborted: true });
@@ -2311,20 +2349,17 @@ io.on('connection', socket => {
     /* ショップタイム：「買い物を終える」。全員（人間・活動中）が押したら能力フェーズを早期終了 */
     socket.on('lw:shopDone', ({ roomId }) => {
         const room = lwRooms[roomId];
-        if (!room || room.phase !== 'ability' || !room._shopOnly || !room._shopDone) return;
+        if (!room || room.phase !== 'shop' || !room._shopDone) return;
         const me = room.players.find(p => p.id === lwSid(socket));
         if (!me || me.cpu || !room.isActive(me)) return;
         room._shopDone.add(lwSid(socket));
-        const humans = room.players.filter(p => !p.cpu && room.isActive(p));
-        const done = humans.filter(p => room._shopDone.has(p.id)).length;
-        io.to('lw:' + roomId).emit('lw:shopProgress', { done, total: humans.length });
-        if (done >= humans.length) lwForceAbilityPhase(room, roomId);
+        lwCheckShopDone(room, roomId);
     });
 
-    /* ショップ：アイテム購入（能力フェーズ中のみ。持ち物バッグに追加されるだけで効果はまだ発動しない。誰が何を買ったかは非公開） */
+    /* ショップ：アイテム購入（ショップフェーズ中のみ。持ち物バッグに追加されるだけで効果はまだ発動しない。誰が何を買ったかは非公開） */
     socket.on('lw:buyItem', ({ roomId, itemId }) => {
         const room = lwRooms[roomId];
-        if (!room || room.phase !== 'ability') return;
+        if (!room || room.phase !== 'shop') return;
         const result = room.buyItem(lwSid(socket), itemId);
         socket.emit('lw:itemResult', result);
     });
@@ -2332,7 +2367,7 @@ io.on('connection', socket => {
     /* 持ち物バッグ：アイテムを使用して効果を発動（進行中のフェーズならいつでも可。結果は使用者にのみ通知） */
     socket.on('lw:useItem', ({ roomId, itemId, targetId }) => {
         const room = lwRooms[roomId];
-        const usablePhases = ['rolling', 'moving', 'event', 'ability', 'council', 'voting', 'wolfAction'];
+        const usablePhases = ['rolling', 'moving', 'event', 'shop', 'ability', 'council', 'voting', 'wolfAction'];
         if (!room || !usablePhases.includes(room.phase)) return;
         const result = room.useItem(lwSid(socket), itemId, targetId);
         socket.emit('lw:itemResult', result);
@@ -2405,6 +2440,11 @@ io.on('connection', socket => {
     });
 
     /* ホスト専用：フェーズ強制終了 */
+    socket.on('lw:hostFinishShop', ({ roomId }) => {
+        const room = lwRooms[roomId];
+        if (!room || room.host !== lwSid(socket) || room.phase !== 'shop') return;
+        lwEndShopPhase(room, roomId);
+    });
     socket.on('lw:hostFinishAbility', ({ roomId }) => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || room.phase !== 'ability') return;
@@ -2470,11 +2510,12 @@ io.on('connection', socket => {
             } else {
                 io.to('lw:' + rid).emit('lw:presence', { id: p.id, name: p.name, connected: false });
                 lwAutoRollIfOffline(room, rid, p, 10000);   // 自分の手番中に切れたら、10秒後に自動で振る
+                if (room.phase === 'shop') lwCheckShopDone(room, rid);   // 残りの全員が買い物を終えていれば閉店
                 // 人間が全員切断したまま10分たったら、部屋を片付ける
                 if (room.players.every(q => q.cpu || q.connected === false)) {
                     setTimeout(() => {
                         if (lwRooms[rid] !== room || !room.players.every(q => q.cpu || q.connected === false)) return;
-                        ['_eventTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
+                        ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
                         room.phase = 'gameover';
                         delete lwRooms[rid];
                     }, 10 * 60 * 1000);

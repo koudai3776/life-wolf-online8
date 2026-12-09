@@ -79,6 +79,7 @@ const G = {
 
 /* ===== ボード画面 ⇄ フェーズ画面の切り替え ===== */
 function showBoardView() {
+  lwSetShopMode(false);
   $('lw-view-board').style.display = '';
   $('lw-view-phase').style.display = 'none';
   $('lw-game-header').className = 'game-header';
@@ -87,6 +88,7 @@ function showBoardView() {
   const den = document.querySelector('.lwp-chat-area.wolf-den'); if (den) den.classList.remove('wolf-den');
 }
 function showPhaseView(phaseClass) {
+  lwSetShopMode(phaseClass === 'ph-shop');
   $('lw-view-board').style.display = 'none';
   $('lw-view-phase').style.display = '';
   $('lw-game-header').className = 'game-header ' + phaseClass;
@@ -123,6 +125,7 @@ function startTimerUI(seconds, color) {
     G.timerRemain--;
     if (G.timerRemain < 0) { hideTimer(); return; }
     if (G.timerRemain === LW_FX_CUTOFF_SEC) lwRefreshFxCutoff(); // 残り5秒：演出が出る能力の受付終了
+    if (G.timerRemain === 5 && G.phase === 'shop') lwShopClosingSoon();
     $('gh-timer-text').textContent = G.timerRemain + 's';
     fill.style.width = Math.min(100, G.timerRemain / G.timerTotal * 100) + '%';
     const box = $('gh-timer-box');
@@ -143,7 +146,7 @@ function resetExtendBtn() {
   if (!btn) return;
   G.extendVoted = false; G.extendDone = false;
   const me = G.players.find(p => p.id === G.myId);
-  const canUse = G.phase !== 'rolling' && G.phase !== 'moving' && me && me.alive &&
+  const canUse = G.phase !== 'rolling' && G.phase !== 'moving' && G.phase !== 'shop' && me && me.alive &&
     !(G.phase === 'wolfAction' && G.myRoleTeam !== 'wolf');
   btn.style.display = canUse ? '' : 'none';
   btn.disabled = false;
@@ -175,11 +178,13 @@ function renderLwHostBtns() {
   if (!wrap) return;
   if (!G.isHost) { wrap.style.display = 'none'; return; }
   wrap.style.display = 'flex';
+  $('lw-btn-shop-done').style.display    = G.phase === 'shop' ? 'inline-block' : 'none';
   $('lw-btn-ability-done').style.display = G.phase === 'ability' ? 'inline-block' : 'none';
   $('lw-btn-council-done').style.display = G.phase === 'council' ? 'inline-block' : 'none';
   $('lw-btn-vote-done').style.display    = G.phase === 'voting'  ? 'inline-block' : 'none';
   $('lw-btn-wolf-done').style.display    = G.phase === 'wolfAction' ? 'inline-block' : 'none';
 }
+function lwHostFinishShop()       { socket.emit('lw:hostFinishShop',       { roomId: G.roomId }); }
 function lwHostFinishAbility()    { socket.emit('lw:hostFinishAbility',    { roomId: G.roomId }); }
 function lwHostFinishCouncil()    { socket.emit('lw:hostFinishCouncil',    { roomId: G.roomId }); }
 function lwHostFinishVote()       { socket.emit('lw:hostFinishVote',       { roomId: G.roomId }); }
@@ -612,6 +617,7 @@ const phaseLabels = {
   rolling    : '🎲 移動フェーズ',
   moving     : '🏃 移動中…',
   event      : '📋 イベント処理中',
+  shop       : '🛒 ショップフェーズ',
   ability    : '🧠 能力使用フェーズ',
   council    : '🐺 会議フェーズ',
   voting     : '🗳 投票フェーズ',
@@ -908,13 +914,6 @@ function ackEvent() {
 /* ===== STEP4 能力使用フェーズ UI（lwp-action に表示） ===== */
 function renderAbilityPanel() {
   lwRenderAbilityPanelInner();
-  // 能力フェーズ中は買い物もできることを、パネルの下に案内する（ショップタイムは専用の案内があるので除く）
-  if (G.phase === 'ability' && !G.shopOnly) {
-    const panel = $('lwp-action');
-    if (panel) panel.insertAdjacentHTML('beforeend',
-      '<div class="lw-shop-hint">🛒 このフェーズ中は、右上の「闇市場」「アイテム」で買い物もできます</div>');
-  }
-  lwUpdateShopGlow();
 }
 
 /* 買えるアイテムがある時だけ、右上の「闇市場」「アイテム」ボタンを光らせる */
@@ -1219,6 +1218,10 @@ function renderInventoryBody(isActive) {
 function buyShopItem(itemId) {
   const item = LW_SHOP_ITEMS.find(i => i.id === itemId);
   if (!item) return;
+  // ショップフェーズ以外・買えない状態なら、カードを揺らして知らせる
+  const why = lwShopCantBuy(item);
+  if (why) { lwShopDeny(itemId, why); return; }
+  G._lastBuyId = itemId;
   socket.emit('lw:buyItem', { roomId: G.roomId, itemId });
 }
 
@@ -2247,6 +2250,7 @@ function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, p
 
 /* ===== フェーズ切替の演出：画面の中央に「◯◯フェーズに移動します」＋ 3・2・1 ===== */
 const LW_TRANSITION_LABELS = {
+  shop   : '🛒 ショップフェーズ',
   ability: '⚡ 能力使用フェーズ',
   council: '💬 会議フェーズ',
   vote   : '🗳️ 投票フェーズ',
@@ -2314,14 +2318,190 @@ socket.on('lw:timeExtended', ({ seconds }) => {
   if (window.LwAudio) LwAudio.sfx('extend');
   addLog(`⏱ 過半数の賛成で時間が${seconds}秒延長されました`);
 });
-socket.on('lw:shopProgress', (pr) => { G.shopProgress = pr; if (G.phase === 'ability' && G.shopOnly) renderAbilityPanel(); });
 
-socket.on('lw:abilityPhaseStart', ({ round, duration, shopOnly }) => {
+/* =====================================================================
+ * 🛒 ショップフェーズ（移動フェーズの後・能力使用フェーズの前・30秒）
+ *   右側（能力パネル・チャット欄の場所）を、まるごとショップの画面にする。
+ *   左：🕶️ 闇市場（黒と紫・怪しい商人）／右：🎒 アイテム（明るい店・店員）
+ *   演出：①開店（シャッター・ネオン）②店員のひと言 ③購入（金貨・SOLD・持ち物へ）④買えない時に揺れる ⑤閉店
+ *   誰が何を買ったかは非公開なので、演出も音も自分の画面だけ。
+ * ===================================================================== */
+const LW_SHOP_LINES = {
+  black: { open: ['……いい品が入ってるぜ', '見ていきな。……タダじゃないがな', 'ここで見たことは、忘れるんだな'],
+           buy : ['毎度あり。……誰にも言うなよ', 'へへっ、いい目をしてる', '……使い道は、お前次第だ'],
+           deny: ['……金が足りねえな', '冷やかしは帰んな'] },
+  item:  { open: ['いらっしゃいませ！', '本日もお買い得ですよ！', 'ごゆっくりどうぞ！'],
+           buy : ['ありがとうございました！', 'お買い上げありがとうございます！', 'またのお越しを！'],
+           deny: ['申し訳ありません、お代が足りないようです…', 'ほかの品はいかがですか？'] },
+};
+const lwPick = a => a[Math.floor(Math.random() * a.length)];
+
+function lwSetShopMode(on) {
+  const right = document.querySelector('.lwp-right');
+  if (right) right.classList.toggle('shop-mode', !!on);
+  const box = $('lwp-shop'); if (box) box.style.display = on ? '' : 'none';
+  if (!on) G.shopOpen = false;
+}
+/** 買えない理由（買えるなら空文字） */
+function lwShopCantBuy(item) {
+  const me = (G.players || []).find(p => p.id === G.myId);
+  if (G.phase !== 'shop' || !G.shopOpen) return '今は買い物ができません';
+  if (!me || !me.alive) return '脱落しているため買い物できません';
+  if (G.shopDone) return '買い物を終えています';
+  if (G.shopUsedThisRound) return '今ラウンドはすでに購入済みです（1ラウンド1回まで）';
+  if (typeof G.myAsset !== 'number' || G.myAsset < item.price) return '資産が足りません';
+  return '';
+}
+function lwRenderShop() {
+  const box = $('lwp-shop'); if (!box) return;
+  const cols = ['black', 'item'].map(cat => {
+    const items = LW_SHOP_ITEMS.filter(it => it.category === cat && (!it.elimOnly || G.elimination === 'elim'))
+      .sort((a, b) => a.price - b.price);
+    const cards = items.map(it => {
+      const why = lwShopCantBuy(it);
+      return `<div class="sh-card${why ? ' off' : ''}" id="sh-card-${it.id}">
+        <div class="sh-ic">${it.icon}</div>
+        <div class="sh-body"><div class="sh-nm">${it.name}</div><div class="sh-desc">${it.desc}</div></div>
+        <div class="sh-side"><div class="sh-price">${fmt(it.price)}<small>円</small></div>
+          <button class="sh-buy" onclick="buyShopItem('${it.id}')">購入</button></div>
+        <div class="sh-sold">SOLD</div>
+      </div>`;
+    }).join('');
+    const clerk = cat === 'black'
+      ? `<div class="sh-clerk"><span class="sh-face">🕶️</span><div class="sh-bubble" id="sh-bub-black"></div></div>`
+      : `<div class="sh-clerk"><span class="sh-face">🧑‍💼</span><div class="sh-bubble" id="sh-bub-item"></div></div>`;
+    return `<div class="sh-col sh-${cat}">
+      <div class="sh-sign">${cat === 'black' ? '<span class="sh-neon">🕶️ 闇市場</span>' : '<span class="sh-lamp">🎒 アイテム</span>'}</div>
+      ${clerk}<div class="sh-cards">${cards}</div></div>`;
+  }).join('');
+  box.innerHTML = `<div class="sh-scroll">
+    <div class="sh-top"><div class="sh-title">🛒 買い物の時間です</div>
+      <div class="sh-open" id="sh-open">OPEN</div>
+      <div class="sh-note">購入は1ラウンド1回まで ・ 買ったアイテムは右上の「🧳 持ち物」からいつでも使えます</div></div>
+    <div class="sh-cols">${cols}</div>
+    <div class="sh-foot" id="sh-foot"></div></div>
+    <div class="sh-shutter" id="sh-shutter"><div class="sh-shutter-txt" id="sh-shutter-txt"></div></div>`;
+  lwRenderShopFoot();
+}
+function lwRenderShopRefresh() {
+  // 状態（購入済み・お金）に合わせて、カードの灰色だけ更新する（作り直すと演出が消えるため）
+  LW_SHOP_ITEMS.forEach(it => { const c = $('sh-card-' + it.id); if (c && !c.classList.contains('sold')) c.classList.toggle('off', !!lwShopCantBuy(it)); });
+}
+function lwRenderShopFoot() {
+  const f = $('sh-foot'); if (!f) return;
+  const me = (G.players || []).find(p => p.id === G.myId);
+  const pr = G.shopProgress ? `（${G.shopProgress.done}/${G.shopProgress.total}人 完了）` : '';
+  if (!me || !me.alive) { f.innerHTML = `<div class="sh-wait">💀 脱落しているため買い物はできません ${pr}</div>`; return; }
+  f.innerHTML = G.shopDone
+    ? `<div class="sh-wait">✅ 買い物を終えました。ほかの人を待っています… ${pr}</div>`
+    : `<button class="sh-done" onclick="lwShopFinish()">✅ 買い物を終える ${pr}</button>`;
+}
+function lwShopFinish() {
+  if (G.shopDone || G.phase !== 'shop') return;
+  G.shopDone = true;
+  socket.emit('lw:shopDone', { roomId: G.roomId });
+  lwRenderShopFoot(); lwRenderShopRefresh();
+}
+function lwSay(cat, kind) {
+  const b = $('sh-bub-' + cat); if (!b) return;
+  b.textContent = lwPick(LW_SHOP_LINES[cat][kind]);
+  b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+}
+/* ① 開店：シャッターが上がり、闇市場のネオンが点き、アイテムの店に明かりが点く */
+function lwShopOpenFx() {
+  const sh = $('sh-shutter'); const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (window.LwAudio) LwAudio.sfx('shutterUp');
+  if (sh) { sh.classList.add('up'); }
+  setTimeout(() => {
+    G.shopOpen = true; lwRenderShopRefresh();
+    const col = document.querySelector('.sh-black'); if (col) col.classList.add('lit');
+    const col2 = document.querySelector('.sh-item'); if (col2) col2.classList.add('lit');
+    if (window.LwAudio) LwAudio.sfx('neon');
+    lwSay('black', 'open'); setTimeout(() => lwSay('item', 'open'), 450);
+  }, reduce ? 0 : 1100);
+}
+/* ⑤ 閉店：残り5秒で看板が「まもなく閉店」→ 時間切れでシャッターが下りて CLOSED */
+function lwShopClosingSoon() { const o = $('sh-open'); if (o) { o.textContent = 'まもなく閉店'; o.classList.add('soon'); } }
+function lwShopCloseFx() {
+  G.shopOpen = false; lwRenderShopRefresh();
+  const o = $('sh-open'); if (o) { o.textContent = 'CLOSED'; o.classList.remove('soon'); o.classList.add('closed'); }
+  const sh = $('sh-shutter'), tx = $('sh-shutter-txt');
+  if (tx) tx.textContent = 'CLOSED';
+  if (sh) { sh.classList.remove('up'); sh.classList.add('down'); }
+  if (window.LwAudio) LwAudio.sfx('shutterDown');
+}
+/* ③ 購入：所持金から金貨がカードへ → SOLD → アイコンが「🧳 持ち物」へ飛んで＋1、所持金がパラパラ減る */
+function lwShopPurchaseFx(itemId, fromAsset, toAsset) {
+  const item = LW_SHOP_ITEMS.find(i => i.id === itemId); if (!item) return;
+  const card = $('sh-card-' + itemId), money = $('g-my-asset'), bag = $('gh-inventory-chip');
+  const fly = (from, to, html, ms, cls) => {
+    if (!from || !to) return;
+    const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+    const el = document.createElement('div'); el.className = 'sh-fly ' + (cls || ''); el.innerHTML = html;
+    el.style.left = (a.left + a.width / 2) + 'px'; el.style.top = (a.top + a.height / 2) + 'px';
+    document.body.appendChild(el);
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    el.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 },
+                { transform: `translate(calc(-50% + ${dx * .5}px), calc(-50% + ${dy * .5 - 60}px)) scale(1.3)`, opacity: 1, offset: .5 },
+                { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.6)`, opacity: .2 }],
+      { duration: ms, easing: 'cubic-bezier(.3,.1,.3,1)', fill: 'forwards' }).onfinish = () => el.remove();
+  };
+  for (let i = 0; i < 5; i++) setTimeout(() => fly(money, card, '🪙', 520, 'coin'), i * 70);
+  if (window.LwAudio) { LwAudio.sfx('coin'); setTimeout(() => LwAudio.sfx(item.category === 'black' ? 'buyBlack' : 'buyLight'), 450); }
+  setTimeout(() => {
+    if (card) { card.classList.add('sold'); card.classList.add('off'); }
+    lwSay(item.category, 'buy');
+    fly(card, bag, item.icon, 750, 'icon');
+  }, 520);
+  setTimeout(() => {
+    if (bag) { bag.classList.remove('sh-bump'); void bag.offsetWidth; bag.classList.add('sh-bump');
+      const plus = document.createElement('span'); plus.className = 'sh-plus'; plus.textContent = '＋1'; bag.appendChild(plus); setTimeout(() => plus.remove(), 1200); }
+    lwRenderShopRefresh();
+  }, 1250);
+  // 所持金がパラパラ減る
+  if (money && typeof fromAsset === 'number' && typeof toAsset === 'number' && fromAsset !== toAsset) {
+    const t0 = performance.now(), dur = 700;
+    const step = now => { const k = Math.min(1, (now - t0) / dur); money.textContent = fmt(Math.round(fromAsset + (toAsset - fromAsset) * k)); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+}
+/* ④ 買えない：カードが小さく揺れて「ブッ」 */
+function lwShopDeny(itemId, why) {
+  const card = $('sh-card-' + itemId); const item = LW_SHOP_ITEMS.find(i => i.id === itemId);
+  if (card) card.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(0)' }], { duration: 320 });
+  if (window.LwAudio) LwAudio.sfx('deny');
+  if (item && /資産/.test(why || '')) lwSay(item.category, 'deny');
+  const f = $('sh-foot'); if (f && why) { const n = document.createElement('div'); n.className = 'sh-toast'; n.textContent = '❌ ' + why; f.prepend(n); setTimeout(() => n.remove(), 2200); }
+}
+
+socket.on('lw:shopPhaseStart', ({ round, duration }) => {
+  lwScene('day');                 // BGMは移動フェーズの曲のまま
+  G.phase = 'shop';
+  G.shopDone = false; G.shopProgress = null; G.shopUsedThisRound = false; G.shopOpen = false;
+  closeShopModal();
+  hideTimer();
+  showPhaseView('ph-shop');
+  $('g-phase').textContent = phaseLabels.shop;
+  lwSetShopMode(true);
+  renderPhasePlayerList();
+  lwRenderShop();
+  renderLwHostBtns();
+  const shopBtns = $('gh-shop-btns'); if (shopBtns) shopBtns.style.display = 'none';
+  addLogSep(`🛒 ショップフェーズ（ラウンド${round}）`);
+  if (duration) startTimerUI(duration, '#d9a441');
+  lwShopOpenFx();
+});
+socket.on('lw:shopClosed', () => { if (G.phase === 'shop') { lwShopCloseFx(); G.phase = 'shopClosed'; renderLwHostBtns(); } });
+
+socket.on('lw:shopProgress', (pr) => { G.shopProgress = pr; if (G.phase === 'shop') lwRenderShopFoot(); });
+
+socket.on('lw:abilityPhaseStart', ({ round, duration }) => {
   if (window.LwAudio) LwAudio.sfx('phase');
   lwScene('day', 'ability');
   G.phase = 'ability';
+  lwSetShopMode(false);
   G.abilityInfo = null;
-  G.shopOnly = !!shopOnly; G.shopDone = false; G.shopProgress = null;
+  G.shopOnly = false;
   G.myAbilityLocked = false;
   G.myAbilityTargetId = null; G.myAbilitySkipped = false;
   hideTimer();
@@ -2329,13 +2509,9 @@ socket.on('lw:abilityPhaseStart', ({ round, duration, shopOnly }) => {
   $('g-phase').textContent = phaseLabels.ability;
   renderPhasePlayerList();
   renderAbilityPanel();
-  G.shopUsedThisRound = false;
-  lwUpdateShopGlow();
-  const shopBtns = $('gh-shop-btns'); if (shopBtns) shopBtns.style.display = 'flex';
-  if (G_shopCategory) renderShopModal();
   renderLwHostBtns();
   updatePhaseChatAccess();
-  addLogSep(shopOnly ? `🛒 ショップタイム（ラウンド${round}）` : `🧠 能力使用フェーズ（ラウンド${round}）`);
+  addLogSep(`🧠 能力使用フェーズ（ラウンド${round}）`);
   addPhaseChatSep(`ラウンド${round} 能力使用フェーズ`);
   if (duration) startTimerUI(duration, '#9966dd');
 });
@@ -2501,9 +2677,11 @@ socket.on('lw:itemResult', (result) => {
     }[result.error] || '操作に失敗しました';
     const box = $('lwp-shop-result');
     if (box) box.innerHTML = `<div class="lwp-shop-result err">❌ ${msg}</div>`;
+    if (G.phase === 'shop' && G._lastBuyId) lwShopDeny(G._lastBuyId, msg);
     return;
   }
-  if (window.LwAudio) LwAudio.sfx(result && result.purchased ? 'coin' : 'item');
+  const prevAsset = G.myAsset;
+  if (!(result && result.purchased && G.phase === 'shop') && window.LwAudio) LwAudio.sfx(result && result.purchased ? 'coin' : 'item');
   if (typeof result.asset === 'number') G.myAsset = result.asset;
   if (Array.isArray(result.inventory)) G.myInventory = result.inventory;
   renderGameHeader();
@@ -2515,6 +2693,7 @@ socket.on('lw:itemResult', (result) => {
     // 購入のみ（持ち物バッグに追加された。効果はまだ発動していない）
     G.shopUsedThisRound = true;
     lwUpdateShopGlow();
+    if (G.phase === 'shop') lwShopPurchaseFx(result.itemId, prevAsset, G.myAsset);
     addLog(`${result.itemIcon} ${result.itemName} を購入し、持ち物バッグに入れました`, 'log-sys');
     msgHtml = `✅ ${result.itemName} を購入しました（持ち物バッグから好きな時に使えます）`;
   } else if (result.revealRole) {

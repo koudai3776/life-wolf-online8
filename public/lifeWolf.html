@@ -312,6 +312,7 @@
         <span class="gh-rule-chip gh-inventory-chip" id="gh-inventory-chip" onclick="toggleShopModal('inventory')">🧳 持ち物</span>
         <span class="gh-myasset">💰 <span id="g-my-asset">1,000,000</span>円</span>
         <div id="lw-host-btns" class="lw-host-btns" style="display:none">
+          <button id="lw-btn-shop-done"    class="lw-hbtn lw-hbtn-shop"    style="display:none" onclick="lwHostFinishShop()">🛒 閉店する</button>
           <button id="lw-btn-ability-done" class="lw-hbtn lw-hbtn-ability" style="display:none" onclick="lwHostFinishAbility()">🧠 会議へ</button>
           <button id="lw-btn-council-done" class="lw-hbtn lw-hbtn-council" style="display:none" onclick="lwHostFinishCouncil()">💬 投票へ</button>
           <button id="lw-btn-vote-done"    class="lw-hbtn lw-hbtn-vote"    style="display:none" onclick="lwHostFinishVote()">⚖️ 投票確定</button>
@@ -363,6 +364,8 @@
       <div id="lwp-player-list"></div>
     </div>
     <div class="lwp-right">
+      <!-- 🛒 ショップフェーズの間だけ、能力パネルとチャット欄の代わりに出す -->
+      <div class="lwp-shop" id="lwp-shop" style="display:none"></div>
       <div class="lwp-action" id="lwp-action"></div>
       <div class="lwp-chat-area">
         <div class="lwp-chat-messages" id="lwp-chat-messages"></div>

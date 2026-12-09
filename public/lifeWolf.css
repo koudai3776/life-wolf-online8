@@ -783,11 +783,13 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
   transition: background .5s, border-color .5s;
 }
 .game-header.ph-ability  { background:#0e0622; border-color:#6e2888; }
+.game-header.ph-shop     { background:#1a1206; border-color:#b8862e; }
 .game-header.ph-council  { background:#1a0606; border-color:#aa2222; }
 .game-header.ph-voting   { background:#1a0f00; border-color:#b07000; }
 .game-header.ph-wolf     { background:#1a0808; border-color:#cc3333; }
 
 /* 移動フェーズ以外は「手番」表示が実態と合わなくなるため非表示にする */
+.game-header.ph-shop .gh-center,
 .game-header.ph-ability .gh-center,
 .game-header.ph-council .gh-center,
 .game-header.ph-voting .gh-center,
@@ -1114,3 +1116,97 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .gm-toggle{width:30px;height:30px;font-size:14px;opacity:.85}
 .gm-toggle:hover{opacity:1}
 .gm-panel button{padding:7px 12px;font-size:12px}
+
+/* =====================================================================
+ * 🛒 ショップフェーズ（右側をまるごとショップに）
+ * ===================================================================== */
+.lw-hbtn-shop{background:#a8781e}
+.lwp-right.shop-mode .lwp-action,
+.lwp-right.shop-mode .lwp-chat-area { display:none !important; }
+.lwp-shop { position:relative; flex:1; min-height:0; overflow:hidden; background:#0b0a12; }
+.sh-scroll { position:absolute; inset:0; overflow:auto; padding:14px 16px 12px; display:flex; flex-direction:column; }
+.sh-top { text-align:center; margin-bottom:10px; }
+.sh-title { font-size:19px; font-weight:900; color:#ffe2a6; letter-spacing:2px; }
+.sh-note { font-size:11px; color:#9a92b0; margin-top:4px; }
+.sh-open { display:inline-block; margin-top:6px; padding:2px 12px; border-radius:6px; font-size:12px; font-weight:900; letter-spacing:3px;
+  color:#3a2600; background:#ffd36a; box-shadow:0 0 14px rgba(255,200,90,.6); }
+.sh-open.soon { background:#ff7a5a; color:#fff; animation:shBlink .5s steps(2) infinite; }
+.sh-open.closed { background:#40404c; color:#c8c8d0; box-shadow:none; }
+@keyframes shBlink { 50% { opacity:.35; } }
+.sh-cols { display:flex; gap:14px; flex:1; min-height:0; }
+.sh-col { flex:1; min-width:0; border-radius:14px; padding:10px 12px 12px; position:relative; transition:box-shadow .8s, background .8s; }
+.sh-sign { text-align:center; font-size:18px; font-weight:900; letter-spacing:3px; margin-bottom:6px; }
+/* 闇市場：黒と紫・霧・ネオン */
+.sh-black { background:linear-gradient(170deg,#140a1e,#07040c); border:1px solid #3a1c52; overflow:hidden; }
+.sh-black::before { content:''; position:absolute; inset:-20%; pointer-events:none; opacity:0;
+  background:radial-gradient(ellipse at 30% 70%,rgba(140,60,200,.22),transparent 55%),radial-gradient(ellipse at 70% 30%,rgba(90,40,160,.2),transparent 50%);
+  animation:shFog 9s ease-in-out infinite alternate; transition:opacity 1s; }
+.sh-black.lit::before { opacity:1; }
+@keyframes shFog { from { transform:translateX(-4%) } to { transform:translateX(4%) } }
+.sh-neon { color:#4a2a60; transition:color .2s, text-shadow .2s; }
+.sh-black.lit .sh-neon { color:#e6b8ff; text-shadow:0 0 6px #c070ff,0 0 18px #9a40ff,0 0 32px #7a20e0; animation:shNeon 3.2s infinite; }
+@keyframes shNeon { 0%,18%,22%,60%,64%,100% { opacity:1 } 20%,62% { opacity:.4 } }
+.sh-black.lit { box-shadow:0 0 30px rgba(140,60,220,.25) inset, 0 0 22px rgba(120,40,200,.25); }
+/* アイテム：明るい店 */
+.sh-item { background:linear-gradient(170deg,#2a2210,#18140a); border:1px solid #5a4a20; }
+.sh-lamp { color:#8a7440; transition:color .6s, text-shadow .6s; }
+.sh-item.lit { background:linear-gradient(170deg,#fff4d6,#f2dca8); border-color:#e0b860; box-shadow:0 0 30px rgba(255,210,120,.35); }
+.sh-item.lit .sh-lamp { color:#7a4a00; text-shadow:0 0 12px rgba(255,220,140,.9); }
+/* 店員 */
+.sh-clerk { display:flex; align-items:center; gap:8px; min-height:40px; margin-bottom:8px; position:relative; z-index:1; }
+.sh-face { font-size:28px; }
+.sh-bubble { position:relative; font-size:12px; font-weight:700; padding:6px 10px; border-radius:10px; opacity:0; transform:translateY(4px); transition:opacity .3s, transform .3s; }
+.sh-bubble.show { opacity:1; transform:none; }
+.sh-black .sh-bubble { background:#1e1230; color:#e0c8ff; border:1px solid #5a3080; }
+.sh-item .sh-bubble { background:#fffdf4; color:#5a3a00; border:1px solid #e0c070; }
+/* 商品カード */
+.sh-cards { display:flex; flex-direction:column; gap:8px; position:relative; z-index:1; }
+.sh-card { position:relative; display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:11px; transition:opacity .3s, filter .3s; }
+.sh-black .sh-card { background:rgba(30,16,46,.85); border:1px solid #4a2868; color:#eadcff; }
+.sh-item .sh-card { background:rgba(255,255,255,.08); border:1px solid #6a5a30; color:#f0e6cc; }
+.sh-item.lit .sh-card { background:#fff; border-color:#e6cd8a; color:#3a2a10; box-shadow:0 2px 8px rgba(160,110,20,.15); }
+.sh-ic { font-size:28px; width:36px; text-align:center; flex-shrink:0; }
+.sh-body { flex:1; min-width:0; }
+.sh-nm { font-size:14px; font-weight:900; }
+.sh-desc { font-size:11px; opacity:.8; line-height:1.4; margin-top:2px; }
+.sh-side { text-align:right; flex-shrink:0; }
+.sh-price { font-size:14px; font-weight:900; font-variant-numeric:tabular-nums; }
+.sh-price small { font-size:10px; margin-left:1px; }
+.sh-black .sh-price { color:#ffd36a; }
+.sh-item.lit .sh-price { color:#b06a00; }
+.sh-buy { margin-top:4px; padding:5px 14px; border:none; border-radius:8px; font-size:12px; font-weight:900; cursor:pointer; color:#fff; }
+.sh-black .sh-buy { background:linear-gradient(135deg,#7a2ad0,#4a1490); }
+.sh-item .sh-buy { background:linear-gradient(135deg,#f0a020,#d07a00); }
+.sh-card.off { filter:grayscale(.85); opacity:.55; }
+.sh-card.off .sh-buy { cursor:not-allowed; }
+.sh-sold { position:absolute; right:18px; top:50%; transform:translateY(-50%) rotate(-14deg) scale(2.2); opacity:0; pointer-events:none;
+  font-size:20px; font-weight:900; letter-spacing:3px; color:#e02030; border:3px solid #e02030; border-radius:6px; padding:1px 8px; background:rgba(255,255,255,.75); }
+.sh-card.sold { filter:none; opacity:1; }
+.sh-card.sold .sh-sold { animation:shStamp .35s cubic-bezier(.3,1.6,.5,1) forwards; }
+.sh-card.sold .sh-buy { visibility:hidden; }
+@keyframes shStamp { to { opacity:1; transform:translateY(-50%) rotate(-14deg) scale(1); } }
+/* 下：買い物を終える */
+.sh-foot { margin-top:12px; text-align:center; position:relative; }
+.sh-done { width:100%; padding:12px; border:none; border-radius:12px; font-size:15px; font-weight:900; color:#fff; cursor:pointer;
+  background:linear-gradient(135deg,#2aa860,#1a7a44); box-shadow:0 0 16px rgba(60,200,120,.3); }
+.sh-wait { padding:10px; font-size:13px; color:#9ad8b0; }
+.sh-toast { font-size:12px; color:#ff9aa6; margin-bottom:6px; }
+/* シャッター（開店・閉店） */
+.sh-shutter { position:absolute; inset:0; z-index:5; pointer-events:none; display:flex; align-items:center; justify-content:center;
+  background:repeating-linear-gradient(to bottom,#5a5e6a 0 10px,#454852 10px 12px,#6a6e7a 12px 22px); box-shadow:inset 0 -8px 16px rgba(0,0,0,.5);
+  transform:translateY(0); }
+.sh-shutter.up { transform:translateY(-102%); transition:transform 1.1s cubic-bezier(.6,.05,.4,1) .1s; }
+.sh-shutter.down { transform:translateY(0); transition:transform .8s cubic-bezier(.5,0,.8,.6); }
+.sh-shutter-txt { font-size:clamp(28px,5vw,56px); font-weight:900; letter-spacing:8px; color:#ff5a5a; text-shadow:0 0 14px rgba(255,60,60,.7);
+  background:#1a1a20; padding:6px 22px; border-radius:10px; border:3px solid #ff5a5a; opacity:0; }
+.sh-shutter.down .sh-shutter-txt { animation:ldFadeIn .4s .75s ease both; opacity:1; }
+/* 飛んでいく金貨・アイコン、持ち物ボタンの＋1 */
+.sh-fly { position:fixed; z-index:9800; pointer-events:none; font-size:22px; }
+.sh-fly.icon { font-size:30px; filter:drop-shadow(0 0 8px rgba(255,220,120,.9)); }
+.gh-inventory-chip { position:relative; }
+.gh-inventory-chip.sh-bump { animation:shBump .6s ease; }
+@keyframes shBump { 0%{transform:scale(1)} 30%{transform:scale(1.25);box-shadow:0 0 18px rgba(255,210,90,.9)} 100%{transform:scale(1)} }
+.sh-plus { position:absolute; right:-6px; top:-12px; font-size:12px; font-weight:900; color:#ffd36a; text-shadow:0 0 6px rgba(0,0,0,.8); animation:shPlus 1.1s ease forwards; }
+@keyframes shPlus { from { opacity:1; transform:translateY(0) } to { opacity:0; transform:translateY(-18px) } }
+@media (max-width:760px) { .sh-cols { flex-direction:column; } }
+@media (prefers-reduced-motion:reduce) { .sh-shutter.up,.sh-shutter.down { transition:none } .sh-black::before,.sh-black.lit .sh-neon,.sh-open.soon { animation:none } }

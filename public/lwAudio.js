@@ -271,6 +271,24 @@
                noise({ dur: 0.9, vol: 0.45, filter: 'lowpass', freq: 900, to: 60 });
                noise({ dur: 0.12, vol: 0.3, filter: 'bandpass', freq: 2500, q: 0.7 }); },
     tick()   { tone({ freq: 1000, type: 'square', dur: 0.04, vol: 0.12 }); },
+    // シャッターが上がる「ガラガラ…」（細かい金属音の連打＋低いうなり）
+    shutterUp()   { for (let i = 0; i < 14; i++) noise({ start: i * 0.06, dur: 0.06, vol: 0.16, filter: 'bandpass', freq: 900 + i * 60, q: 3 });
+                    tone({ freq: 70, to: 110, type: 'sawtooth', dur: 0.9, vol: 0.08, attack: 0.05 }); },
+    // シャッターが下りる「ガラガラ…ガシャン」
+    shutterDown() { for (let i = 0; i < 12; i++) noise({ start: i * 0.06, dur: 0.06, vol: 0.16, filter: 'bandpass', freq: 1500 - i * 60, q: 3 });
+                    noise({ start: 0.75, dur: 0.25, vol: 0.4, filter: 'lowpass', freq: 900, to: 120 });
+                    tone({ freq: 120, to: 50, type: 'sine', start: 0.75, dur: 0.35, vol: 0.4 }); },
+    // ネオンが「ジジッ」と点く
+    neon()        { [0, 0.12, 0.2].forEach(t => noise({ start: t, dur: 0.05, vol: 0.12, filter: 'highpass', freq: 3500 }));
+                    tone({ freq: 120, type: 'square', start: 0.22, dur: 0.5, vol: 0.04 }); },
+    // 闇市場で買った：低く怪しい音
+    buyBlack()    { tone({ freq: 196, to: 147, type: 'sawtooth', dur: 0.5, vol: 0.12, attack: 0.02 });
+                    tone({ freq: 233, to: 175, type: 'triangle', start: 0.08, dur: 0.6, vol: 0.12 });
+                    noise({ dur: 0.3, vol: 0.08, filter: 'lowpass', freq: 600 }); },
+    // アイテムの店で買った：明るい音
+    buyLight()    { [N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.08, dur: 0.3, vol: 0.22 })); },
+    // 買えない「ブッ」
+    deny()        { tone({ freq: 140, to: 110, type: 'square', dur: 0.18, vol: 0.12 }); },
     // トランプをめくる「シュッ・パタ」
     cardFlip() { noise({ dur: 0.07, vol: 0.35, filter: 'highpass', freq: 2600 });
                  noise({ start: 0.06, dur: 0.05, vol: 0.25, filter: 'bandpass', freq: 1200, q: 2 }); },
