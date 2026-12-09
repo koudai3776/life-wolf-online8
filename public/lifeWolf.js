@@ -2259,6 +2259,7 @@ const LW_TRANSITION_LABELS = {
 };
 let lwTransTimer = null;
 socket.on('lw:phaseTransition', ({ next, seconds }) => {
+  if (lwResFx.length) lwPlayResFx();   // 結果の演出が途中で打ち切られた時など、残っていれば（切替の後に）流す
   lwNightAmbience(false);
   lwStopHowls();
   lwHideResultModal();
@@ -2661,7 +2662,7 @@ socket.on('lw:abilityResult', (result) => {
 /* 神父：処刑された直後、こっそり正体を教えてもらえる（本人のみ受信） */
 socket.on('lw:priestReveal', ({ targetName, roleName, roleIcon, team }) => {
   addLog(`⛪ 懺悔：${targetName} の正体は「${roleIcon} ${roleName}」でした`, 'log-fate');
-  if (window.RoleFx) RoleFx.priest({ name: targetName, roleIcon, roleName, team });
+  lwQueueResFx(() => RoleFx.priest({ name: targetName, roleIcon, roleName, team }));   // 夜明け・処刑の演出のあと、結果ウィンドウの前に流す
 });
 
 /* ショップ：アイテム購入結果（本人のみ受信。誰が何を買ったかは他人には非公開） */
@@ -2860,13 +2861,24 @@ function lwShowResultModal(kind, header, html, late) {
 let lwAckInfo = null;
 let lwDramaToken = 0;
 let lwResSeq = 0;
-/* 自分が脱落した演出のあとに結果ウィンドウを出す。その間に次のフェーズへ進んでいたら、古いウィンドウは出さない */
+/* 処刑・夜明けの結果と一緒に届く「本人だけの演出」（神父の懺悔・護衛成功・襲撃失敗・お守り・弁護成功）。
+ * 結果ウィンドウの上で流すと、他の人が確認を押して次のフェーズへ進んだ時に途中で切れてしまうので、
+ * 処刑・夜明けの演出のあと、結果ウィンドウの前に順番に流す（本人が確認するまでサーバーは待つ）。 */
+let lwResFx = [];
+function lwQueueResFx(fn) { if (window.RoleFx) lwResFx.push(fn); }
+async function lwPlayResFx() {
+  while (lwResFx.length) { const f = lwResFx.shift(); try { await f(); } catch (e) { /* 無視 */ } }
+}
+/* 結果に届いた本人だけの演出 → 自分が脱落した演出 → 結果ウィンドウ。その間に次のフェーズへ進んでいたら、古いウィンドウは出さない */
 function lwAfterMyDeath(ok, died) {
   if (!ok) return false;
-  if (!died || !window.RoleFx) return true;
   const s = lwResSeq;
+  if (!died || !window.RoleFx) {
+    if (!lwResFx.length) return true;
+    return lwPlayResFx().then(() => s === lwResSeq ? true : (G.phase === 'gameover' ? false : 'late'));
+  }
   // 演出の間に次のフェーズへ進んでいたら「遅れて表示」（数秒で自動で閉じる）。ゲーム終了なら出さない
-  return RoleFx.myDeath({ title: 'あなたは脱落しました' }).then(() => s === lwResSeq ? true : (G.phase === 'gameover' ? false : 'late'));
+  return lwPlayResFx().then(() => RoleFx.myDeath({ title: 'あなたは脱落しました' })).then(() => s === lwResSeq ? true : (G.phase === 'gameover' ? false : 'late'));
 }
 function lwHideResultModal() {
   lwResSeq++;
@@ -2922,24 +2934,26 @@ socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => 
 /* 人狼陣営のみ受信：襲撃が防がれた（護衛かお守りかは知らされない） */
 socket.on('lw:attackBlocked', ({ targetName }) => {
   addLog(`🐺 襲撃失敗：${targetName} は何者かに守られていました`, 'log-wolf');
-  if (window.RoleFx) RoleFx.blocked({ name: targetName });
+  lwQueueResFx(() => RoleFx.blocked({ name: targetName }));
 });
 
 /* お守りが襲撃の身代わりになった（本人のみ受信） */
 socket.on('lw:charmSaved', () => {
-  if (window.RoleFx) RoleFx.charm(); else if (window.LwAudio) LwAudio.sfx('guard');
+  lwQueueResFx(() => RoleFx.charm());
   addLog('🍀 お守りが身代わりになり、襲撃から生還しました！', 'log-fate');
 });
 
 /* 弁護士：処刑を阻止した（本人のみ受信） */
 socket.on('lw:lawyerSuccess', ({ targetName }) => {
   addLog(`⚖️ 弁護成功：${targetName} の処刑を阻止しました！`, 'log-fate');
-  if (window.RoleFx) RoleFx.lawyer({ name: targetName }); else if (window.LwAudio) LwAudio.sfx('guard');
+  lwQueueResFx(() => RoleFx.lawyer({ name: targetName }));
 });
 
 /* 警備員：護衛が成功した（本人のみ受信） */
 socket.on('lw:guardSuccess', ({ targetName }) => {
-  if (window.RoleFx) RoleFx.guard({ name: targetName }); else if (window.LwAudio) LwAudio.sfx('guard');
+  // 脱落あり：襲撃結果（夜明け）の演出のあと、結果ウィンドウの前に流す ／ 脱落なし：結果ウィンドウがないのですぐ流す
+  if (G.elimination === 'elim') lwQueueResFx(() => RoleFx.guard({ name: targetName }));
+  else if (window.RoleFx) RoleFx.guard({ name: targetName }); else if (window.LwAudio) LwAudio.sfx('guard');
   addLog(`💂 護衛成功：${targetName} への襲撃を防ぎました！`, 'log-fate');
 });
 
