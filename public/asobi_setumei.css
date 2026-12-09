@@ -1,0 +1,312 @@
+body{
+    font-family: "Yu Gothic", sans-serif;
+    background:#f5f7fa;
+    margin:0;
+    padding:30px;
+}
+
+.container{
+    position:relative; /*「この要素を位置指定できる状態にする」**という意味*/
+    z-index:1; /*「前後関係（重なり順）」**を決めるもの*/
+    max-width:900px;
+    margin:auto;
+    background:white;
+    padding:30px;
+    border-radius:15px;
+    box-shadow:0 4px 15px rgba(0,0,0,0.1);
+}
+
+h1{
+    text-align:center;
+    font-size:52px;font-weight:900;letter-spacing:4px;
+    animation: fadein 2.0s ease 0s forwards;
+}
+
+.section{
+    margin-bottom:25px;
+}
+
+p{
+    font-weight: bold;
+}
+
+h2{
+    color:#3498db;
+    border-left:5px solid #3498db;
+    padding-left:10px;
+}
+
+h3{
+    color:#ff3422;
+}
+
+ul{
+    padding-left:25px;
+}
+
+li{
+    margin:8px 0;
+}
+
+.mura{
+    background:#caf7c7;
+    padding:15px;
+    border-radius:10px;
+}
+
+.jin{
+    background:#f7c6b0;
+    padding:15px;
+    border-radius:10px;
+}
+
+.note{
+    background:#fff8dc;
+    padding:15px;
+    border-radius:10px;
+}
+
+.daisan{
+    background:#e9c0f9;
+    padding:15px;
+    border-radius:10px;
+}
+
+.koi{
+    background:#ffcce4;
+    padding:15px;
+    border-radius:10px;
+}
+
+
+.tab-menu{
+    display:flex;
+    gap:10px;
+    margin-bottom:20px;
+}
+
+.tab{
+    padding:10px 20px;
+    border:none;
+    border-radius:8px;
+    background:#e0e6ef;
+    cursor:pointer;
+    font-size:16px;
+    transition:0.2s;
+}
+
+.tab:hover{
+    background:#d0d7e0;
+}
+
+.tab.active{
+    background:#3498db;
+    color:white;
+}
+
+.tab-content{
+    display:none;
+}
+
+.tab-content.active{
+    display:block;
+}
+
+.back-btn{
+    margin-left:auto; /* 右端に寄せる */
+    padding:10px 20px;
+    border:none;
+    border-radius:8px;
+    background:#ff7675;
+    color:white;
+    cursor:pointer;
+    font-size:16px;
+    transition:0.2s;
+}
+
+.back-btn:hover{
+    background:#ff6b6b;
+}
+
+.bg{
+    position:fixed;inset:0;z-index:0;
+    background:
+    radial-gradient(ellipse at 70% 10%, #0d1a3a 0%, transparent 60%),
+    radial-gradient(ellipse at 20% 80%, #1a0d2a 0%, transparent 50%),
+    #06080f;
+}
+
+.yoru-asa-touhyou{
+    color:#e84a00;
+}
+
+.mura-yaku{
+    color:#06bb06;
+}
+
+.jinrou-yaku{
+    color:#e62525;
+}
+
+.youko-yaku{
+    color:#b9b301;
+}
+
+.daisan-yaku{
+    color:#c316c6;
+}
+
+.koi-yaku{
+    color:#fc41ab;
+}
+
+.dice{
+    display:inline-block;
+    cursor:pointer;
+}
+
+.h1-color {
+    background:linear-gradient(135deg,#ff8833 0%,#ee44aa 50%,#9944ff 100%);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+}
+
+.dice.roll{
+    animation:rollDice 0.6s ease;
+}
+
+.mode-tabs{
+    display:flex;
+    gap:10px;
+    margin-bottom:12px;
+}
+
+.mode-btn{
+    padding:10px 22px;
+    border:none;
+    border-radius:8px;
+    background:#ddd;
+    cursor:pointer;
+    transition:.2s;
+}
+
+.mode-btn.active{
+    background:#3498db;
+    color:white;
+}
+
+#life[data-death="on"] .mode-off,
+#life[data-death="off"] .mode-on{ display:none; }
+
+#modeDescription{
+    padding:20px;
+    background:#eef6ff;
+    border-radius:12px;
+    line-height:1.8;
+}
+
+@keyframes fadein {
+    from { opacity: 0; transform: translateY(-10px);  }
+    to   {opacity: 1; transform: translateY(0); }
+}
+
+@keyframes rollDice{
+    0%{
+        transform:rotate(0deg) scale(1);
+    }
+    20%{
+        transform:rotate(90deg) translateY(-8px) scale(1.1);
+    }
+    40%{
+        transform:rotate(180deg) translateY(0px) scale(0.95);
+    }
+    60%{
+        transform:rotate(270deg) translateY(-5px) scale(1.05);
+    }
+    80%{
+        transform:rotate(330deg) translateY(2px);
+    }
+    100%{
+        transform:rotate(360deg) scale(1);
+    }
+}
+
+
+/* ゲーム開始欄：説明文と画像カルーセルを横並びにする */
+.game-start-layout {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+.game-start-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.carousel {
+    flex: 1.5;
+    position: relative;
+    height: 240px;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 12px;
+    background: #111;
+}
+
+.carousel img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.carousel-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 38px;
+    height: 38px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6);
+    color: white;
+    font-size: 20px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.carousel-btn:hover {
+    background: rgba(0, 0, 0, 0.85);
+}
+
+.carousel-btn.prev {
+    left: 10px;
+}
+
+.carousel-btn.next {
+    right: 10px;
+}
+
+#carouselCounter {
+    position: absolute;
+    right: 12px;
+    bottom: 10px;
+    padding: 5px 10px;
+    border-radius: 15px;
+    background: rgba(0, 0, 0, 0.65);
+    color: white;
+    font-size: 13px;
+}
+
+@media (max-width: 600px) {
+    .game-start-layout {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .carousel {
+        flex: none;
+        width: 100%;
+        height: 220px;
+    }
+}
