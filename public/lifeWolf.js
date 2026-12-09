@@ -2511,7 +2511,7 @@ function lwShopDeny(itemId, why) {
 }
 
 socket.on('lw:shopPhaseStart', ({ round, duration }) => {
-  lwScene('day');                 // BGMは移動フェーズの曲のまま
+  lwScene('shop', 'shop');        // ショップフェーズの曲（甘茶の音楽工房「おぼろ月」）
   G.phase = 'shop';
   G.shopDone = false; G.shopProgress = null; G.shopUsedThisRound = false; G.shopOpen = false;
   closeShopModal();

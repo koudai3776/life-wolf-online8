@@ -4,6 +4,7 @@ LIFE WOLF の BGM を置くフォルダです。
 
   lobby.mp3   ロビー・待機画面
   day.mp3     移動・マスイベント・能力・会議フェーズ
+  shop.mp3    ショップフェーズ（LIFE WOLF）
   vote.mp3    投票フェーズ
   night.mp3   人狼行動フェーズ
   result.mp3  ゲーム終了画面
