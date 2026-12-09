@@ -59,6 +59,7 @@ const G = {
   elimination : 'elim',  // 'elim' | 'survive'
   lwTimeConfig: { ability: 60, council: 90, vote: 60, wolf: 60 }, // 秒（0=無制限）
   lwMaxRounds : 10, // 3〜30
+  voteMode    : 'open', // 投票の公開：'open'（記名）| 'count'（票数のみ）
   players   : [],
   phase     : 'lobby',
   round     : 0,
@@ -290,6 +291,15 @@ function setElimination(e) {
   }
 }
 
+/* 投票の公開（ホストのみ変更できる）。noEmit：サーバーから届いた設定を画面に反映するだけの時 */
+function setVoteMode(m, noEmit) {
+  G.voteMode = m === 'count' ? 'count' : 'open';
+  ['open', 'count'].forEach(id => { const el = $('rv-' + id); if (el) el.classList.toggle('active', id === G.voteMode); });
+  const v = $('rs-vote-view-text');
+  if (v) v.textContent = G.voteMode === 'count' ? '🔢 票数のみ（誰が誰に入れたかは公開されない）' : '📝 記名投票（誰が誰に入れたかが公開される）';
+  if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setVoteMode', { roomId: G.roomId, voteMode: G.voteMode });
+}
+
 /* 最大ラウンド数は「脱落なし」のときだけ選べる（脱落ありはラウンド制限なし・人数で決着） */
 function renderLwRoundsVisibility() {
   const stealBox = $('rs-steal-section');
@@ -479,7 +489,7 @@ function startGame() {
     showErr('3人以上必要です（CPUを追加するか、プレイヤーの参加を待ってください）');
     return;
   }
-  socket.emit('lw:startGame', { roomId: G.roomId, rolePool: G.rolePool, elimination: G.elimination, timeConfig: G.lwTimeConfig, maxRounds: G.lwMaxRounds,
+  socket.emit('lw:startGame', { roomId: G.roomId, rolePool: G.rolePool, elimination: G.elimination, timeConfig: G.lwTimeConfig, maxRounds: G.lwMaxRounds, voteMode: G.voteMode,
     ctSettings: G.ctByMode[G.elimination === 'survive' ? 'survive' : 'elim'], stealPct: G.stealPct });
 }
 
@@ -1546,6 +1556,7 @@ socket.on('lw:returnedToRoom', ({ room, aborted }) => {
   G.elimination = room.elimination || G.elimination;
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
+  if (room.voteMode) setVoteMode(room.voteMode, true);
   showScreen('s-room');
   if (window.LwAudio) LwAudio.scene('lobby', true);   // ゲーム後にルームへ戻ったら、ロビー曲を最初から
   lwApplyHostChange(room);
@@ -1760,6 +1771,7 @@ socket.on('lw:resync', (d) => {
   G.elimination = d.room.elimination || G.elimination;
   if (d.room.timeConfig) G.lwTimeConfig = d.room.timeConfig;
   if (d.room.maxRounds) G.lwMaxRounds = d.room.maxRounds;
+  if (d.room.voteMode) setVoteMode(d.room.voteMode, true);
   const info = d.info || {};
   Object.assign(G, {
     myRole: info.role, myRoleName: info.roleName, myRoleIcon: info.roleIcon, myRoleColor: info.roleColor,
@@ -1804,6 +1816,7 @@ socket.on('lw:roomCreated', ({ roomId, room, myToken, myId }) => {
   G.players     = room.players;
   G.elimination = room.elimination || 'elim';
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
+  if (room.voteMode) setVoteMode(room.voteMode, true);
 
   $('room-code-display').textContent = roomId;
 
@@ -1836,6 +1849,7 @@ socket.on('lw:roomJoined', ({ roomId, room, myToken, myId }) => {
   G.elimination = room.elimination || 'elim';
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
+  if (room.voteMode) setVoteMode(room.voteMode, true);
 
   $('room-code-display').textContent = roomId;
 
@@ -1861,6 +1875,7 @@ socket.on('lw:roomUpdate', ({ room }) => {
   renderRoleDescriptions();
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
+  if (room.voteMode) setVoteMode(room.voteMode, true);
   if (!G.isHost) {
     renderLwModeView();
     renderLwTimerView();
@@ -2064,6 +2079,7 @@ function confirmRules() {
   addLogSep('ゲーム開始');
   addLog(`全員に初期資産 1,000,000円 が配布されました`, 'log-sys');
   addLog(`あなたの役職：${G.myRoleName}`, 'log-sys');
+  addLog(G.voteMode === 'count' ? '🗳️ 投票：票数のみ（誰が誰に入れたかは公開されません）' : '🗳️ 投票：記名投票（誰が誰に入れたかが公開されます）', 'log-sys');
   addLog(`最初の手番: ${G.players[0]?.name}`, 'log-sys');
 }
 
@@ -3126,20 +3142,23 @@ socket.on('lw:myAssetUpdate', ({ asset }) => {
   }
 });
 
-socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination, blockedByLawyer, blockedByCharm, breakdown, skipped, skipWin, room }) => {
+socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination, blockedByLawyer, blockedByCharm, breakdown, skipped, skipCount, anon, skipWin, room }) => {
   G.ackMe = false;
   hideTimer();
   if (room) { G.players = room.players; renderPlayerList(); renderPhasePlayerList(); }
 
   // 投票内訳表示（誰が誰に投票したか・人狼ONLINEと同一仕様）
+  // 票数のみ（anon）の時は、誰が入れたかは届かないので票数だけを出す
   if (breakdown && breakdown.length > 0) {
-    addLog('━━ 投票内訳 ━━', 'log-sys');
+    addLog(anon ? '━━ 得票数 ━━' : '━━ 投票内訳 ━━', 'log-sys');
     breakdown.forEach(({ targetName: tName, voters, count }) => {
-      addLog(`　🗳️ ${tName}：${voters.join('、')}　(${count}票)`, 'log-wolf');
+      addLog(anon ? `　🗳️ ${tName}：${count}票` : `　🗳️ ${tName}：${voters.join('、')}　(${count}票)`, 'log-wolf');
     });
   }
-  skipped = skipped || [];
-  if (skipped.length) addLog(`　⏭ スキップ：${skipped.join('、')}　(${skipped.length}票)`, 'log-sys');
+  const skipNames = skipped || [];
+  const skipN = anon ? (skipCount || 0) : skipNames.length;
+  skipped = { length: skipN };
+  if (skipN) addLog(anon ? `　⏭ スキップ：${skipN}票` : `　⏭ スキップ：${skipNames.join('、')}　(${skipN}票)`, 'log-sys');
 
   if (executed) {
     const penalty = elimination === 'survive' ? '資産が半減しました' : '脱落しました';

@@ -99,6 +99,18 @@
           </div>
           <div id="im-hint" class="im-hint">初心者向け：役職と人数が全員に見えます</div>
         </div>
+
+        <div id="vote-mode-config">
+          <div class="tc-title">🗳️ 投票の公開</div>
+          <div class="tc-row">
+            <span class="tc-label" style="white-space:nowrap">公開方法</span>
+            <div class="tc-btns" id="tcb-votemode">
+              <button class="tc-btn sel" data-val="open"  onclick="setVoteMode('open')">📝 記名投票</button>
+              <button class="tc-btn"     data-val="count" onclick="setVoteMode('count')">🔢 票数のみ</button>
+            </div>
+          </div>
+          <div id="vm-hint" class="im-hint">誰が誰に投票したかが、ログと投票結果で全員に見えます</div>
+        </div>
       </div>
     </div>
 

@@ -69,6 +69,19 @@
         </div>
       </div>
 
+      <!-- 投票の公開（ホストのみ） -->
+      <div id="rs-vote-section">
+        <div class="rs-mode-label">🗳️ 投票の公開</div>
+        <div class="rs-mode-btns">
+          <button class="rs-mode-btn active" id="rv-open" onclick="setVoteMode('open')">
+            📝 記名投票<span>誰が誰に投票したかが、ログと投票結果で全員に見える</span>
+          </button>
+          <button class="rs-mode-btn" id="rv-count" onclick="setVoteMode('count')">
+            🔢 票数のみ<span>上級者向け：票数だけ見える。誰が入れたかは分からない（人狼側が有利になりやすい）</span>
+          </button>
+        </div>
+      </div>
+
         <div class="rs-role-head">
           <span id="rs-role-count">選択: 0 / 0 プレイヤー</span>
           <div style="display:flex;gap:8px">
@@ -277,6 +290,8 @@
     <div id="rs-mode-view" style="display:none">
       <div class="rs-mode-label">☠️ 脱落設定</div>
       <div id="rs-elim-view-text" class="rs-mode-view-text"></div>
+      <div class="rs-mode-label">🗳️ 投票の公開</div>
+      <div id="rs-vote-view-text" class="rs-mode-view-text"></div>
     </div>
 
     <!-- 開始ボタン / 待機メッセージ -->

@@ -422,6 +422,7 @@ class LifeWolfRoom {
     this.maxRounds           = 10;
     this._eliminationSeq     = 0;   // 脱落順カウンター（脱落ありモードで処刑された順に採番）
     this.votes               = {};
+    this.voteMode            = 'open';  // 投票の公開：'open'（記名）| 'count'（票数のみ）
     this._roleConfirmed      = new Set();
     this._roleRevealTimer    = null;
     this._eventTimer         = null;
@@ -833,17 +834,18 @@ class LifeWolfRoom {
     this.players.forEach(p => { p.voteBoost = false; p.voteShield = false; });
 
     // 投票内訳（誰が誰に投票したか）を対象ごとにまとめる。人狼ONLINEと同一仕様。
+    // 票数は票買収・根回しを反映した実際の票数（処刑の判定と同じ数）
     const voteMap = {};
     Object.entries(this.votes || {}).forEach(([fromId, toId]) => {
       const voter  = this.players.find(p => p.id === fromId);
       const target = this.players.find(p => p.id === toId);
       if (!voter || !target) return;
-      if (!voteMap[target.name]) voteMap[target.name] = [];
-      voteMap[target.name].push(voter.name + (voter.cpu ? ' 🤖' : ''));
+      if (!voteMap[target.id]) voteMap[target.id] = { targetName: target.name, voters: [] };
+      voteMap[target.id].voters.push(voter.name + (voter.cpu ? ' 🤖' : ''));
     });
     const breakdown = Object.entries(voteMap)
-      .sort(([, a], [, b]) => b.length - a.length)
-      .map(([targetName, voters]) => ({ targetName, voters, count: voters.length }));
+      .map(([tid, v]) => ({ targetName: v.targetName, voters: v.voters, count: tally[tid] || 0 }))
+      .sort((a, b) => b.count - a.count);
     const skipped = skippedIds.map(id => this.players.find(p => p.id === id)).filter(Boolean)
       .map(p => p.name + (p.cpu ? ' 🤖' : ''));
 
@@ -1068,6 +1070,7 @@ class LifeWolfRoom {
       round       : this.round,
       elimination : this.elimination,
       maxRounds   : this.maxRounds,
+      voteMode    : this.voteMode || 'open',
       timeConfig  : this.lwTimeConfig || { ability:60, council:90, vote:60, wolf:60 },
       players     : this.players.map(p => ({
         id       : p.id,

@@ -41,6 +41,7 @@ function sanitize(room) {
         players:    room.players.map(p => ({ id: p.id, name: p.name, cpu: p.cpu, alive: p.alive, offline: p.connected === false })),
         rolePool:   room.rolePool   || {},
         timeConfig: room.timeConfig || { night: 60, discuss: 90, vote: 30 },
+        voteMode:   room.voteMode   || 'open',   // 投票の公開：'open'（記名）| 'count'（票数のみ）
     };
 }
 
@@ -618,8 +619,12 @@ function phaseFinishVote(rid) {
     }
 
     const died = wwDiedSince(room, aliveBefore, events, exEvent && exEvent.id);
+    // 票数のみ：誰が誰に入れたか・誰がスキップしたかは送らない（画面で隠すだけだと開発者ツールで見えてしまうため）
+    const anon = room.voteMode === 'count';
     io.to(rid).emit('voteResult', {
-        logs, breakdown, skipped, room: sanitize(room), died,
+        logs, room: sanitize(room), died,
+        breakdown: anon ? breakdown.map(b => ({ targetName: b.targetName, voters: [], count: b.count })) : breakdown,
+        skipped: anon ? [] : skipped, skipCount: skipped.length, anon,
         executed: exEvent ? { id: exEvent.id, name: (room.players.find(p => p.id === exEvent.id) || {}).name } : null,
     });
 
@@ -1270,7 +1275,16 @@ function lwFinishVote(room, roomId) {
         payload = { executed: false, room: room.sanitize() };
     }
 
-    if (payload && result) payload.skipped = result.skipped || [];
+    if (payload && result) {
+        payload.skipped = result.skipped || [];
+        payload.skipCount = payload.skipped.length;
+        // 票数のみ：誰が誰に入れたか・誰がスキップしたかは送らない
+        if (room.voteMode === 'count') {
+            payload.anon = true;
+            payload.skipped = [];
+            if (payload.breakdown) payload.breakdown = payload.breakdown.map(b => ({ targetName: b.targetName, voters: [], count: b.count }));
+        }
+    }
     io.to('lw:' + roomId).emit('lw:voteResult', payload);
     // 弁護士：自分の弁護で処刑を阻止できた時だけ本人に知らせる
     if (payload && payload.blockedByLawyer && result) {
@@ -1626,8 +1640,9 @@ function lwEndGame(room, roomId) {
 
 /** ゲーム開始（初回の「ゲーム開始」と「もう一度プレイ」で共通）。設定は room._lastStart に保存し、再戦で再利用する */
 function lwStartGame(socket, room, roomId, params) {
-    const { rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct } = params;
-    room._lastStart = { rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct };
+    const { rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct, voteMode } = params;
+    room._lastStart = { rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct, voteMode };
+    if (voteMode === 'open' || voteMode === 'count') room.voteMode = voteMode;
     if (room.players.length < 3) {
         socket.emit('lw:error', { message: '3人以上必要です（CPUを追加するか、プレイヤーの参加を待ってください）' });
         return;
@@ -1913,6 +1928,14 @@ io.on('connection', socket => {
         if (!room || room.host !== wwSid(socket)) return;
         room.timeConfig = timeConfig;
         broadcast(roomId); // 全員に設定を共有
+    });
+
+    /* 投票の公開（ホストのみ）：'open' 記名投票 ／ 'count' 票数のみ（誰が誰に入れたかは送らない） */
+    socket.on('setVoteMode', ({ roomId, voteMode }) => {
+        const room = rooms[roomId];
+        if (!room || room.host !== wwSid(socket)) return;
+        room.voteMode = voteMode === 'count' ? 'count' : 'open';
+        broadcast(roomId);
     });
 
     socket.on('setInfoMode', ({ roomId, infoMode }) => {
@@ -2205,6 +2228,14 @@ io.on('connection', socket => {
         if (!room || room.host !== lwSid(socket) || room.started) return;
         if (elimination !== 'elim' && elimination !== 'survive') return;
         room.elimination = elimination;
+        io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+    });
+
+    /* 投票の公開（ホストのみ）：'open' 記名投票 ／ 'count' 票数のみ */
+    socket.on('lw:setVoteMode', ({ roomId, voteMode }) => {
+        const room = lwRooms[roomId];
+        if (!room || room.host !== lwSid(socket) || room.started) return;
+        room.voteMode = voteMode === 'count' ? 'count' : 'open';
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
 

@@ -43,7 +43,8 @@ const G={
   wolfTally:{},             // 人狼陣営専用：襲撃先ごとの票数（仲間内では公開）
   rolePool:{},
   timeConfig:{night:60,discuss:90,vote:30},
-  infoMode:"full"   // "full" | "faction" | "hidden"
+  infoMode:"full",  // "full" | "faction" | "hidden"
+  voteMode:"open"   // 投票の公開："open"（記名）| "count"（票数のみ）
 };
 
 const socket=io();
@@ -233,6 +234,17 @@ function setInfoMode(mode){
     btn.classList.toggle("sel", btn.dataset.val===G.infoMode);
   });
   const hint=$("im-hint"); if(hint) hint.textContent=INFO_MODE_HINTS[mode]||"";
+}
+const VOTE_MODE_HINTS={
+  open:  "誰が誰に投票したかが、ログと投票結果で全員に見えます",
+  count: "上級者向け：票数だけが見えて、誰が誰に入れたかは分かりません（人狼側が有利になりやすい）"
+};
+function setVoteMode(mode,noEmit){
+  G.voteMode=mode==="count"?"count":"open";
+  if(!noEmit) socket.emit("setVoteMode",{roomId:G.roomId, voteMode:G.voteMode});
+  const c=$("tcb-votemode");
+  if(c) c.querySelectorAll(".tc-btn").forEach(btn=>btn.classList.toggle("sel", btn.dataset.val===G.voteMode));
+  const hint=$("vm-hint"); if(hint) hint.textContent=VOTE_MODE_HINTS[G.voteMode];
 }
 function renderTimerButtons(){
   ["night","discuss","vote"].forEach(phase=>{
@@ -1099,6 +1111,7 @@ socket.on("updateRoom",d=>{
   if(d.room.hostId){ const was=G.isHost; G.isHost=d.room.hostId===G.myId;
     if(was!==G.isHost&&$("s-gameover").classList.contains("active")) wwRenderGameOverBtns(); }
   if(d.room.timeConfig){ G.timeConfig=d.room.timeConfig; renderTimerButtons(); }
+  if(d.room.voteMode) setVoteMode(d.room.voteMode,true);
   if($("s-lobby").classList.contains("active")) renderLobby(d.room);
 });
 socket.on("rolesUpdated",d=>{ if(!G.isHost) G.rolePool=d.rolePool; });
@@ -1195,6 +1208,7 @@ socket.on("gameStarted",room=>{ G._over=false;
   // 第1夜の表示は直後に発火するnightStartに任せる（重複防止）
   addLog("🎮 ゲーム開始！役職を確認してください","sys");
   if(room.roleSummary) addRoleSummaryBlock(room.roleSummary, room.totalPlayers||room.players.length, room.infoMode||"full");
+  addLog(room.voteMode==="count"?"🗳️ 投票：票数のみ（誰が誰に入れたかは公開されません）":"🗳️ 投票：記名投票（誰が誰に入れたかが公開されます）","sys");
 });
 
 socket.on("timerStart",({duration,ts})=>{
@@ -1292,15 +1306,17 @@ socket.on("voteUpdate",d=>{
 socket.on("voteResult",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
   G.players=d.room.players;
   // 投票内訳表示
+  // 票数のみ（anon）の時は、誰が入れたかは届かないので票数だけを出す
   if(d.breakdown&&d.breakdown.length>0){
-    addLog("━━ 投票内訳 ━━","sys");
+    addLog(d.anon?"━━ 得票数 ━━":"━━ 投票内訳 ━━","sys");
     d.breakdown.forEach(({targetName,voters,count})=>{
-      addLog(`  🗳️ ${targetName}：${voters.join("、")}  (${count}票)`,"exec");
+      addLog(d.anon?`  🗳️ ${targetName}：${count}票`:`  🗳️ ${targetName}：${voters.join("、")}  (${count}票)`,"exec");
     });
   }
-  const skipped=d.skipped||[];
-  if(skipped.length) addLog(`  ⏭ スキップ：${skipped.join("、")}  (${skipped.length}票)`,"exec");
-  if(!(d.breakdown&&d.breakdown.length)&&!skipped.length) addLog("  票なし","sys");
+  const skipN=d.anon?(d.skipCount||0):(d.skipped||[]).length;
+  const skipped={length:skipN};
+  if(skipN) addLog(d.anon?`  ⏭ スキップ：${skipN}票`:`  ⏭ スキップ：${d.skipped.join("、")}  (${skipN}票)`,"exec");
+  if(!(d.breakdown&&d.breakdown.length)&&!skipN) addLog("  票なし","sys");
   (d.logs||[]).forEach(l=>addLog(l,"exec"));
   renderPlayers();
   // 処刑の演出 → 投票結果ウィンドウ
