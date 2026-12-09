@@ -788,7 +788,45 @@ function lwCpuBandwagonPick(pool, votes) {
     return pool[Math.floor(Math.random() * pool.length)];
 }
 
-/** CPU用：ショップで資産に見合ったアイテムを買って、必要なら即座に使う（ショップフェーズ中に一定確率で発動） */
+/** アイテムを使って、本人に結果を届ける。やられた側（スリされた人・資産ロックで防いだ人・偽装が効いた人）にも知らせる */
+function lwUseItem(room, roomId, actorId, itemId, targetId) {
+    const actor = room.players.find(p => p.id === actorId);
+    const target = targetId ? room.players.find(p => p.id === targetId) : null;
+    const disguisedBefore = !!(target && target.disguiseActive);
+    const result = room.useItem(actorId, itemId, targetId);
+    if (actor && !actor.cpu) io.to(actorId).emit('lw:itemResult', result);
+    if (!result || result.error || !target || target.cpu) return result;
+    if (itemId === 'pickpocket') {
+        if (result.blocked) io.to(target.id).emit('lw:lockSaved', { inventory: (target.inventory || []).slice() });     // 資産ロックが守った
+        else if (result.amount) io.to(target.id).emit('lw:pickpocketed', { amount: result.amount, asset: target.asset }); // すられた
+    }
+    if (itemId === 'binoculars' && disguisedBefore && !target.disguiseActive) io.to(target.id).emit('lw:disguiseUsed', {}); // 偽装で正体を隠せた
+    return result;
+}
+
+/** CPU用：持っているアイテムを、そのフェーズで使えるものだけ使う（kind: 'move' | 'council' | 'voting'） */
+function lwCpuUseItems(room, roomId, kind) {
+    room.players.filter(p => p.cpu && room.isActive(p) && (p.inventory || []).length).forEach(cpu => {
+        const others = room.players.filter(q => room.isActive(q) && q.id !== cpu.id);
+        const has = id => (cpu.inventory || []).includes(id);
+        const delay = 600 + Math.random() * 2500;
+        setTimeout(() => {
+            if (!room.isActive(cpu)) return;
+            if (kind === 'move' && has('savingsPlan') && !cpu.workBoostActive) lwUseItem(room, roomId, cpu.id, 'savingsPlan');
+            if (kind === 'voting') {
+                if (has('voteBoost')) lwUseItem(room, roomId, cpu.id, 'voteBoost');
+                if (has('voteShield')) lwUseItem(room, roomId, cpu.id, 'voteShield');
+            }
+            if (kind === 'council') {
+                if (has('forgedPassport') && !cpu.disguiseActive) lwUseItem(room, roomId, cpu.id, 'forgedPassport');
+                if (has('pickpocket') && Math.random() < 0.7) { const t = lwCpuPickRichestPlayer(others); if (t) lwUseItem(room, roomId, cpu.id, 'pickpocket', t.id); }
+                if (has('binoculars') && Math.random() < 0.7 && others.length) lwUseItem(room, roomId, cpu.id, 'binoculars', others[Math.floor(Math.random() * others.length)].id);
+            }
+        }, delay);
+    });
+}
+
+/** CPU用：ショップで資産に見合ったアイテムを買う（使うのは、それぞれ使えるフェーズになってから） */
 function lwCpuTryShopping(room, roomId, cpu) {
     if (room.phase !== 'shop' || !room.isActive(cpu)) return;
     const affordable = Object.values(LW_ITEMS).filter(it =>
@@ -796,17 +834,7 @@ function lwCpuTryShopping(room, roomId, cpu) {
     if (!affordable.length) return;
 
     const item = affordable[Math.floor(Math.random() * affordable.length)];
-    const buyResult = room.buyItem(cpu.id, item.id);
-    if (!buyResult || buyResult.error) return;
-
-    let targetId = null;
-    if (item.id === 'binoculars' || item.id === 'pickpocket') {
-        const targets = room.players.filter(p => room.isActive(p) && p.id !== cpu.id);
-        const t = lwCpuPickRichestPlayer(targets);
-        if (!t) return; // 対象がいなければ持ち物バッグに入れたまま次の機会に温存
-        targetId = t.id;
-    }
-    room.useItem(cpu.id, item.id, targetId);
+    room.buyItem(cpu.id, item.id);
 }
 
 /** 能力使用フェーズ（ラウンド終了後・生存者全員が同時に）
@@ -1003,7 +1031,10 @@ function lwSkipAbility(room, roomId, actorId) {
 function lwApplyAbility(room, roomId, actorId, targetId) {
     const actor = room.players.find(p => p.id === actorId);
     if (!actor) return;
+    const tgt = room.players.find(p => p.id === targetId);
+    const disguisedBefore = !!(tgt && tgt.disguiseActive);
     const result = room.useAbility(actorId, targetId);
+    if (tgt && !tgt.cpu && disguisedBefore && !tgt.disguiseActive && result && typeof result.isWolf === 'boolean') io.to(tgt.id).emit('lw:disguiseUsed', {});
     if (result && !result.error) {
         io.to(actorId).emit('lw:abilityResult', result); // 結果は本人のみ
         // 占い・探偵の結果はメモとして残す（再接続した時に戻す）
@@ -1060,6 +1091,7 @@ function lwCouncilStartImpl(room, roomId) {
     room.phase = 'council';
     const councilDuration = room.lwTimeConfig ? room.lwTimeConfig.council : 90;
     lwPub(room, roomId, 'lw:councilStart', { round: room.round, duration: councilDuration });
+    lwCpuUseItems(room, roomId, 'council');
     lwStartTimer(room, '_councilTimer', councilDuration, () => lwVoteStart(room, roomId));
 }
 
@@ -1071,6 +1103,7 @@ function lwVoteStart(room, roomId) {
 function lwVoteStartImpl(room, roomId) {
     room.phase = 'voting';
     room.votes = {};
+    lwCpuUseItems(room, roomId, 'voting');
 
     // survive モードは破産プレイヤーを投票から除外
     const active       = room.players.filter(p => room.isActive(p));
@@ -1194,9 +1227,9 @@ function lwFinishVote(room, roomId) {
                     breakdown      : result.breakdown,
                     room           : room.sanitize(),
                 };
-            } else if (target.charmActive) {
-                // お守りを持っていて処刑を免れた（1回限りで消費）
-                target.charmActive = false;
+            } else if (room.consumeItem(target, 'charm')) {
+                // お守りを持っていて処刑を免れた（お守りはここで1個消える）
+                if (!target.cpu) io.to(target.id).emit('lw:inventoryUpdate', { inventory: target.inventory.slice() });
                 payload = {
                     executed      : false,
                     blockedByCharm: true,
@@ -1464,7 +1497,7 @@ function lwResolveWolfPhase(room, roomId) {
                 if (!actor.cpu) fxShown = true; // 人狼本人に「襲撃は防がれた」の演出
                 const target = room.players.find(p => p.id === targetId);
                 // お守りが身代わりになった → 持ち主にだけ知らせる（誰が持っていたかは他の人には伏せる）
-                if (result.charm && target) { if (!target.cpu) fxShown = true; io.to(target.id).emit('lw:charmSaved', { mode: 'survive' }); }
+                if (result.charm && target) { if (!target.cpu) fxShown = true; io.to(target.id).emit('lw:charmSaved', { mode: 'survive', inventory: (target.inventory || []).slice() }); }
                 room.players.filter(g => (room.roles[g.role] || {}).ability === 'guardAssassination' && g.guardingId === targetId)
                     .forEach(g => { if (!g.cpu) fxShown = true; io.to(g.id).emit('lw:guardSuccess', { targetName: target ? target.name : '' }); });
             }
@@ -1523,7 +1556,7 @@ function lwResolveNightAttack(room, roomId, queue) {
             .forEach(w => io.to(w.id).emit('lw:attackBlocked', { targetName: res.victim.name }));
         // 護衛が成功した警備員にだけ知らせる
         if (res.charm) {
-            io.to(res.victim.id).emit('lw:charmSaved', {}); // お守りが身代わりになった（本人のみ）
+            io.to(res.victim.id).emit('lw:charmSaved', { inventory: (res.victim.inventory || []).slice() }); // お守りが身代わりになった（本人のみ）
         } else {
             room.players.filter(p => p.alive && (room.roles[p.role] || {}).ability === 'guardAttack' && p.guardingId === res.victim.id)
                 .forEach(g => io.to(g.id).emit('lw:guardSuccess', { targetName: res.victim.name }));
@@ -1773,6 +1806,7 @@ function lwStartRoundTurn(room, roomId) {
     room.phase   = 'rolling';
     const next   = room.currentPlayer();
     lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: next });
+    lwCpuUseItems(room, roomId, 'move');
     if (next && next.cpu) setTimeout(() => lwProcessTurn(room, roomId, next.id), 1200);
     lwAutoRollIfOffline(room, roomId, next, 3000);
 }
@@ -2378,10 +2412,11 @@ io.on('connection', socket => {
     /* 持ち物バッグ：アイテムを使用して効果を発動（進行中のフェーズならいつでも可。結果は使用者にのみ通知） */
     socket.on('lw:useItem', ({ roomId, itemId, targetId }) => {
         const room = lwRooms[roomId];
-        const usablePhases = ['rolling', 'moving', 'event', 'shop', 'ability', 'council', 'voting', 'wolfAction'];
-        if (!room || !usablePhases.includes(room.phase)) return;
-        const result = room.useItem(lwSid(socket), itemId, targetId);
-        socket.emit('lw:itemResult', result);
+        if (!room) return;
+        // 使えるフェーズはアイテムごとに決まっている（判定は useItem の中）。
+        // 使うと演出が出るので、フェーズの残り5秒を切ったら受け付けない（カウントダウンと重ならないように）
+        if (fxLate(room) && LW_ITEMS[itemId] && !LW_ITEMS[itemId].passive) { socket.emit('lw:itemResult', { error: 'closing', itemId }); return; }
+        lwUseItem(room, roomId, lwSid(socket), itemId, targetId);
     });
 
     /* 弁護士：投票フェーズ中の護衛選択 */

@@ -409,6 +409,41 @@
         sub: survive ? '暗殺されかけたが、お守りが砕けてあなたの資産を守った' : '襲撃を受けたが、お守りが砕けてあなたを守った', run: el => {
           sfx('attack'); setTimeout(() => { sfx('guard'); burst(el, { n: 22, color: '#b8ffcf', glow: 'rgba(110,255,160,.9)', dist: 200 }); }, 900); } }));
     },
+    /* ───────── アイテム（本人だけ） ───────── */
+    /** 🔭 双眼鏡：相手の役職をのぞき見た（相手には知らされない） */
+    binoculars({ name, roleIcon, roleName }) {
+      return enqueue(() => simple({ theme: 't-blue', tag: '🔭 双眼鏡', icon: '🔭', iconCls: 'lens', title: `${esc(name)} の正体は……`,
+        big: `${esc(roleIcon || '')} ${esc(roleName || '')}`, sub: '相手には気づかれていません', ms: 3400, run: () => { sfx('ability'); setTimeout(() => sfx('reveal'), 1100); } }));
+    },
+    /** 👛 スリ：成功／資産ロックで失敗 */
+    pickpocket({ name, amount, blocked }) {
+      return enqueue(() => simple(blocked
+        ? { theme: 't-red', tag: '👛 スリ', icon: '🔒', iconCls: 'crack', title: `${esc(name)} の財布には鍵がかかっていた……`, sub: '資産ロックに阻まれ、スリは失敗した',
+            run: () => { sfx('ability'); setTimeout(() => sfx('lose'), 800); } }
+        : { theme: 't-purple', tag: '👛 スリ', icon: '👛', title: `${esc(name)} の財布から抜き取った！`, big: '+' + fmtYen(amount || 0),
+            run: el => { sfx('steal'); setTimeout(() => burst(el, { n: 18, chars: ['🪙', '💴'], dist: 200, up: 160 }), 500); } }));
+    },
+    /** 🛂💰🗳️🤝 自分にかけるアイテムを使った */
+    itemUse({ itemId, icon, name, effect }) {
+      const theme = { forgedPassport: 't-purple', savingsPlan: 't-green', voteBoost: 't-gold', voteShield: 't-gold' }[itemId] || 't-blue';
+      return enqueue(() => simple({ theme, tag: `${esc(icon || '')} アイテム使用`, icon: icon || '🎁', title: `${esc(name)} を使った`, sub: esc(effect || ''), ms: 2800,
+        run: el => { sfx('ability'); setTimeout(() => burst(el, { n: 14, dist: 180 }), 500); } }));
+    },
+    /** 👛 スリにあった（やられた側） */
+    pickpocketed({ amount }) {
+      return enqueue(() => simple({ theme: 't-red', tag: '👛 スリ', icon: '💸', title: '何者かに財布をすられた……', big: '-' + fmtYen(amount || 0),
+        run: el => { sfx('steal'); burst(el, { n: 14, chars: ['🪙'], dist: 180, up: 140 }); } }));
+    },
+    /** 🔒 資産ロックがスリを防いだ（やられかけた側） */
+    lockSaved() {
+      return enqueue(() => simple({ theme: 't-green', tag: '🔒 資産ロック', icon: '🔒', iconCls: 'crack', title: '資産ロックがスリを防いだ！',
+        sub: '何者かがあなたの財布を狙ったが、鍵が守った（資産ロックを1個使った）', run: el => { sfx('attack'); setTimeout(() => { sfx('guard'); burst(el, { n: 18, color: '#b8ffcf', glow: 'rgba(110,255,160,.9)' }); }, 700); } }));
+    },
+    /** 🛂 偽装が役に立った（調べられた側） */
+    disguiseUsed() {
+      return enqueue(() => simple({ theme: 't-purple', tag: '🛂 偽装', icon: '🎭', iconCls: 'mask', title: '何者かに正体を探られた……',
+        sub: 'しかし偽装のおかげで「市民」に見せかけた', ms: 2800, run: () => sfx('ability') }));
+    },
     /** 💸 誰かに資産を奪われた（本人だけ） */
     stolen({ amount }) {
       return enqueue(() => simple({ theme: 't-red', tag: '🌙 夜の闇の中で', icon: '💸', title: '何者かに資産を奪われた……', big: '-' + fmtYen(amount),

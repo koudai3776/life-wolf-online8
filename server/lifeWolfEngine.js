@@ -227,7 +227,9 @@ function buildRolesWithSettings(elim, ctSettings, stealPct) {
 /* ===== ショップ・アイテム定義 =====
  * 能力フェーズ中に資産を使って購入できるアイテム。
  * needsTarget: true のものは対象プレイヤーを選んで購入する。
- * elimOnly   : true のものは「脱落あり」ルームでのみ購入できる。 */
+ * elimOnly   : true のものは「脱落あり」ルームでのみ購入できる。
+ * phases     : 使えるフェーズ（サーバーでも判定する）
+ * passive    : true のものは「使う」必要がなく、持っているだけで効果（効果が出た時に1個消える）。 */
 const ITEMS = {
   binoculars: {
     id      : 'binoculars',
@@ -235,27 +237,31 @@ const ITEMS = {
     icon    : '🔭',
     price   : 500000,
     desc    : '指定した相手の役職を知ることができる',
+    phases  : ['ability', 'council', 'voting', 'wolfAction'],
   },
   pickpocket: {
     id      : 'pickpocket',
     name    : 'スリ',
     icon    : '👛',
     price   : 200000,
-    desc    : '指定した相手から資産の一部を盗む（資産ロックされていると失敗する）',
+    desc    : '指定した相手から資産の一部（15%）を盗む（相手が資産ロックを持っていると失敗する）',
+    phases  : ['ability', 'council', 'voting', 'wolfAction'],
   },
   assetLock: {
     id      : 'assetLock',
     name    : '資産ロック',
     icon    : '🔒',
     price   : 150000,
-    desc    : '次に他人から受けるスリを1回無効化する',
+    desc    : '持っているだけで効果：他人から受けるスリを1回無効化する（使うと消える）',
+    passive : true,
   },
   charm: {
     id      : 'charm',
     name    : 'お守り',
     icon    : '🍀',
     price   : 400000,
-    desc    : '処刑か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：処刑で資産が半減しない・暗殺で資産を奪われない',
+    desc    : '持っているだけで効果：処刑か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：処刑で資産が半減しない・暗殺で資産を奪われない',
+    passive : true,
   },
   savingsPlan: {
     id      : 'savingsPlan',
@@ -263,20 +269,23 @@ const ITEMS = {
     icon    : '💰',
     price   : 100000,
     desc    : '次に仕事マスに止まった時の収入を1.5倍にする',
+    phases  : ['rolling', 'moving', 'event'],
   },
   voteBoost: {
     id      : 'voteBoost',
     name    : '票買収',
     icon    : '🗳️',
     price   : 250000,
-    desc    : '次の投票で、自分の1票を2票分としてカウントする',
+    desc    : 'この投票で、自分の1票を2票分としてカウントする',
+    phases  : ['voting'],
   },
   voteShield: {
     id      : 'voteShield',
     name    : '根回し',
     icon    : '🤝',
     price   : 250000,
-    desc    : '次の投票で、自分への票を1票分減らす',
+    desc    : 'この投票で、自分への票を1票分減らす',
+    phases  : ['voting'],
   },
   forgedPassport: {
     id      : 'forgedPassport',
@@ -284,6 +293,7 @@ const ITEMS = {
     icon    : '🛂',
     price   : 350000,
     desc    : '次に占い師に占われても「市民」と判定される',
+    phases  : ['ability', 'council', 'voting', 'wolfAction'],
   },
 };
 
@@ -433,8 +443,6 @@ class LifeWolfRoom {
       lastAction      : 'まだ行動していない',
       laps            : 0,
       // ショップアイテム用フラグ
-      itemAssetLocked : false, // 資産ロック：次のスリを1回無効化
-      charmActive     : false, // お守り：処刑を1回免れる
       workBoostActive : false, // 積立プラン：次の仕事マス収入を1.5倍
       voteBoost       : false, // 票買収：次の投票で自分の票を+1
       voteShield      : false, // 根回し：次の投票で自分への票を-1
@@ -496,8 +504,6 @@ class LifeWolfRoom {
       p.protectedFromAssassination= false;
       p.lastGuardTargetId         = null;
       p.disguiseActive            = false;
-      p.itemAssetLocked           = false;
-      p.charmActive               = false;
       p.workBoostActive           = false;
       p.voteBoost                 = false;
       p.voteShield                = false;
@@ -649,9 +655,8 @@ class LifeWolfRoom {
     } else if (def.ability === 'steal') {
       if (target.protectedFromAssassination) {
         result.blocked = true; // 警備員に護衛されていて失敗
-      } else if (target.charmActive) {
-        // 脱落なし：お守りが身代わりになって、資産を奪われない（お守りはここで消費）
-        target.charmActive = false;
+      } else if (this.consumeItem(target, 'charm')) {
+        // 脱落なし：お守りを持っていたので身代わりになり、資産を奪われない（お守りはここで1個消える）
         result.blocked = true;
         result.charm   = true;
       } else {
@@ -710,7 +715,16 @@ class LifeWolfRoom {
     };
   }
 
-  /* ===== 持ち物バッグ：アイテムを使用して効果を発動（能力フェーズ中、いつでも好きなタイミングで） ===== */
+  /** 持ち物に itemId があれば1個消費して true（お守り・資産ロックなど「持っているだけで効果」のアイテム用） */
+  consumeItem(p, itemId) {
+    if (!p || !Array.isArray(p.inventory)) return false;
+    const i = p.inventory.indexOf(itemId);
+    if (i === -1) return false;
+    p.inventory.splice(i, 1);
+    return true;
+  }
+
+  /* ===== 持ち物バッグ：アイテムを使用して効果を発動（アイテムごとに使えるフェーズが決まっている） ===== */
   useItem(actorId, itemId, targetId) {
     const actor = this.players.find(p => p.id === actorId);
     if (!actor || !this.isActive(actor)) return { error: 'invalid_actor' };
@@ -719,6 +733,8 @@ class LifeWolfRoom {
     actor.inventory = actor.inventory || [];
     const idx = actor.inventory.indexOf(itemId);
     if (idx === -1) return { error: 'not_owned' };
+    if (item.passive) return { error: 'passive_item' };                                  // 持っているだけで効果
+    if (item.phases && !item.phases.includes(this.phase)) return { error: 'wrong_phase' };  // このフェーズでは使えない
 
     if (itemId === 'binoculars') {
       const target = this.players.find(p => p.id === targetId);
@@ -751,9 +767,8 @@ class LifeWolfRoom {
       }
       actor.inventory.splice(idx, 1);
 
-      if (target.itemAssetLocked) {
-        // 資産ロックで無効化された（ロックはここで消費）
-        target.itemAssetLocked = false;
+      if (this.consumeItem(target, 'assetLock')) {
+        // 相手が資産ロックを持っていて無効化された（資産ロックはここで1個消える）
         return {
           itemId, itemName: item.name, itemIcon: item.icon,
           targetId, targetName: target.name, asset: actor.asset,
@@ -768,18 +783,6 @@ class LifeWolfRoom {
         targetId, targetName: target.name, asset: actor.asset,
         inventory: actor.inventory.slice(), amount,
       };
-    }
-
-    if (itemId === 'assetLock') {
-      actor.inventory.splice(idx, 1);
-      actor.itemAssetLocked = true;
-      return { itemId, itemName: item.name, itemIcon: item.icon, inventory: actor.inventory.slice(), selfEffect: true };
-    }
-
-    if (itemId === 'charm') {
-      actor.inventory.splice(idx, 1);
-      actor.charmActive = true;
-      return { itemId, itemName: item.name, itemIcon: item.icon, inventory: actor.inventory.slice(), selfEffect: true };
     }
 
     if (itemId === 'savingsPlan') {
@@ -899,8 +902,7 @@ class LifeWolfRoom {
     const victim = this.players.find(p => p.id === victimId);
     this._lastAttackRound = this.round;
     if (victim.protectedFromAssassination) return { blocked: true, victim };
-    if (victim.charmActive) { // お守り：襲撃も1回だけ防ぐ（誰が持っていたかは伏せる）
-      victim.charmActive = false;
+    if (this.consumeItem(victim, 'charm')) { // お守り：持っていれば襲撃を1回だけ防ぐ（誰が持っていたかは伏せる）
       return { blocked: true, charm: true, victim };
     }
     this.eliminatePlayer(victimId);

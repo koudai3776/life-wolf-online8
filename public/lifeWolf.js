@@ -107,6 +107,7 @@ function lwMyFxAbilityClosed() {
   return false;
 }
 function lwRefreshFxCutoff() {
+  lwRefreshInventory();
   try {
     if (G.phase === 'ability') { renderAbilityPanel(); renderPhasePlayerList(); }
     else if (G.phase === 'wolfAction') { renderWolfAbilityPanel(); renderPhasePlayerList(); }
@@ -178,6 +179,7 @@ function renderLwHostBtns() {
   if (!wrap) return;
   if (!G.isHost) { wrap.style.display = 'none'; return; }
   wrap.style.display = 'flex';
+  lwRefreshInventory();
   $('lw-btn-shop-done').style.display    = G.phase === 'shop' ? 'inline-block' : 'none';
   $('lw-btn-ability-done').style.display = G.phase === 'ability' ? 'inline-block' : 'none';
   $('lw-btn-council-done').style.display = G.phase === 'council' ? 'inline-block' : 'none';
@@ -1114,16 +1116,27 @@ function skipWolfAbility() {
 }
 
 /* ===== 🛒 ショップ（能力フェーズ中に資産で購入→持ち物バッグへ。使うタイミングは自分で選べる） ===== */
+const LW_ITEM_ANY = ['ability', 'council', 'voting', 'wolfAction'];   // スリ・双眼鏡・偽造パスポート：移動フェーズとショップフェーズ以外
 const LW_SHOP_ITEMS = [
-  { id: 'pickpocket',     name: 'スリ',           icon: '👛', price: 200000, desc: '指定した相手から資産の一部を盗む（資産ロックされていると失敗する）', needsTarget: true, category: 'black' },
-  { id: 'voteBoost',      name: '票買収',         icon: '🗳️', price: 250000, desc: '次の投票で、自分の1票を2票分としてカウントする', category: 'black' },
-  { id: 'voteShield',     name: '根回し',         icon: '🤝', price: 250000, desc: '次の投票で、自分への票を1票分減らす', category: 'black' },
-  { id: 'forgedPassport', name: '偽造パスポート', icon: '🛂', price: 350000, desc: '次に占い師に占われても「市民」と判定される', category: 'black' },
-  { id: 'binoculars',     name: '双眼鏡',         icon: '🔭', price: 500000, desc: '指定した相手の役職を知ることができる', needsTarget: true, category: 'item' },
-  { id: 'assetLock',      name: '資産ロック',     icon: '🔒', price: 150000, desc: '次に他人から受けるスリを1回無効化する', category: 'item' },
-  { id: 'charm',          name: 'お守り',         icon: '🍀', price: 400000, desc: '処刑か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：処刑で資産が半減しない・暗殺で資産を奪われない', category: 'item' },
-  { id: 'savingsPlan',    name: '積立プラン',     icon: '💰', price: 100000, desc: '次に仕事マスに止まった時の収入を1.5倍にする', category: 'item' },
+  { id: 'pickpocket',     name: 'スリ',           icon: '👛', price: 200000, desc: '指定した相手から資産の一部（15%）を盗む（相手が資産ロックを持っていると失敗する）', needsTarget: true, category: 'black', phases: LW_ITEM_ANY },
+  { id: 'voteBoost',      name: '票買収',         icon: '🗳️', price: 250000, desc: 'この投票で、自分の1票を2票分としてカウントする', category: 'black', phases: ['voting'] },
+  { id: 'voteShield',     name: '根回し',         icon: '🤝', price: 250000, desc: 'この投票で、自分への票を1票分減らす', category: 'black', phases: ['voting'] },
+  { id: 'forgedPassport', name: '偽造パスポート', icon: '🛂', price: 350000, desc: '次に占い師に占われても「市民」と判定される', category: 'black', phases: LW_ITEM_ANY },
+  { id: 'binoculars',     name: '双眼鏡',         icon: '🔭', price: 500000, desc: '指定した相手の役職を知ることができる', needsTarget: true, category: 'item', phases: LW_ITEM_ANY },
+  { id: 'assetLock',      name: '資産ロック',     icon: '🔒', price: 150000, desc: '持っているだけで効果：他人から受けるスリを1回無効化する（使うと消える）', category: 'item', passive: true },
+  { id: 'charm',          name: 'お守り',         icon: '🍀', price: 400000, desc: '持っているだけで効果：処刑か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：処刑で資産が半減しない・暗殺で資産を奪われない', category: 'item', passive: true },
+  { id: 'savingsPlan',    name: '積立プラン',     icon: '💰', price: 100000, desc: '次に仕事マスに止まった時の収入を1.5倍にする', category: 'item', phases: ['rolling', 'moving', 'waiting', 'event'] }  // 画面上の移動フェーズ（サーバーでは rolling / event）,
 ];
+/** アイテムが使えるフェーズの表示名 */
+function lwItemPhaseText(item) {
+  if (item.passive) return '持っているだけで効果';
+  const ph = item.phases || [];
+  if (ph.includes('rolling')) return '移動フェーズ';
+  if (ph.length === 1 && ph[0] === 'voting') return '投票フェーズ';
+  return '能力・会議・投票・人狼行動フェーズ';
+}
+/** 持ち物の画面が開いていれば作り直す（フェーズが変わって使えるアイテムが変わった時など） */
+function lwRefreshInventory() { try { if (G_shopCategory === 'inventory') renderShopModal(); } catch (e) { /* 無視 */ } }
 const LW_SHOP_CATEGORY_LABEL = { black: '🕶️ 闇市場', item: '🎒 アイテム', inventory: '🧳 持ち物バッグ' };
 
 let G_shopCategory = null; // 現在開いているショップモーダルのカテゴリ（null=閉じている）
@@ -1216,7 +1229,13 @@ function renderInventoryBody(isActive) {
     const item = LW_SHOP_ITEMS.find(i => i.id === itemId);
     if (!item) return '';
     const count = counts[itemId];
-    const canUse = isActive && (!item.needsTarget || targets.length > 0);
+    // 使えるのは、そのアイテムのフェーズ中だけ（残り5秒を切ったら使えない）。お守り・資産ロックは持っているだけで効果
+    const inPhase = !item.passive && (item.phases || []).includes(G.phase);
+    const closing = inPhase && lwFxClosed();
+    const canUse = isActive && inPhase && !closing && (!item.needsTarget || targets.length > 0);
+    const hint = item.passive ? '🛡️ 持っているだけで効果があります（使う必要はありません）'
+      : closing ? '⏳ 残り5秒を切ったため、使えません'
+      : inPhase ? `✅ 今使えます（${lwItemPhaseText(item)}）` : `⏸ 使えるフェーズ：${lwItemPhaseText(item)}`;
     const optionsHtml = targets.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
     return `
       <div class="lwp-shop-item">
@@ -1225,12 +1244,13 @@ function renderInventoryBody(isActive) {
           <div class="lwp-shop-item-price">所持数：${count}</div>
         </div>
         <div class="lwp-shop-item-desc">${item.desc}</div>
-        <div class="lwp-shop-row">
+        <div class="lwp-shop-item-desc" style="margin-top:4px;font-weight:700;color:${item.passive ? '#8fe8b0' : canUse ? '#ffd36a' : '#8a92b8'}">${hint}</div>
+        ${item.passive ? '' : `<div class="lwp-shop-row">
           ${item.needsTarget ? `<select class="lwp-shop-select" id="lwp-inv-target-${item.id}" ${targets.length ? '' : 'disabled'}>
             ${targets.length ? optionsHtml : '<option>対象がいません</option>'}
           </select>` : ''}
           <button class="lwp-shop-buy-btn" ${canUse ? '' : 'disabled'} onclick="useShopItem('${item.id}')">使う</button>
-        </div>
+        </div>`}
       </div>`;
   }).join('');
 
@@ -2072,6 +2092,7 @@ function lwShowRoundBanner(round) {
 }
 
 socket.on('lw:turnStart', ({ currentTurn, round, player }) => {
+  setTimeout(lwRefreshInventory, 0);
   setTimeout(() => { try { lwUpdateMenu(); } catch (e) { /* 無視 */ } }, 0);
   G.turnToken   = (G.turnToken || 0) + 1; // 古いdiceResult処理が後から状態を上書きしないようにする識別子
   G.currentTurn = currentTurn;
@@ -2716,6 +2737,9 @@ socket.on('lw:itemResult', (result) => {
       invalid_item: 'このルールでは利用できません',
       purchase_limit: '今ラウンドはすでに購入済みです（1ラウンド1回まで）',
       not_owned: 'そのアイテムは持っていません',
+      wrong_phase: '今のフェーズでは使えません',
+      passive_item: 'このアイテムは持っているだけで効果があります（使う必要はありません）',
+      closing: '残り5秒を切ったため、使えません',
     }[result.error] || '操作に失敗しました';
     const box = $('lwp-shop-result');
     if (box) box.innerHTML = `<div class="lwp-shop-result err">❌ ${msg}</div>`;
@@ -2740,18 +2764,23 @@ socket.on('lw:itemResult', (result) => {
     msgHtml = `✅ ${result.itemName} を購入しました（持ち物バッグから好きな時に使えます）`;
   } else if (result.revealRole) {
     addLog(`${result.itemIcon} ${result.itemName}：${result.targetName} の役職は「${result.revealRoleIcon} ${result.revealRole}」でした`, 'log-fate');
+    if (window.RoleFx) { closeShopModal(); RoleFx.binoculars({ name: result.targetName, roleIcon: result.revealRoleIcon, roleName: result.revealRole }); }
     msgHtml = `✅ ${result.targetName} の役職は「${result.revealRoleIcon} ${result.revealRole}」でした`;
   } else if (result.itemId === 'pickpocket') {
+    if (window.RoleFx) { closeShopModal(); RoleFx.pickpocket({ name: result.targetName, amount: result.amount, blocked: !!result.blocked }); }
     if (result.blocked) {
-      addLog(`${result.itemIcon} ${result.itemName}：${result.targetName} は資産ロックしていて失敗しました`, 'log-happen');
-      msgHtml = `❌ ${result.targetName} は資産ロックしていて失敗しました`;
+      addLog(`${result.itemIcon} ${result.itemName}：${result.targetName} は資産ロックを持っていて失敗しました`, 'log-happen');
+      msgHtml = `❌ ${result.targetName} は資産ロックを持っていて失敗しました`;
     } else {
       addLog(`${result.itemIcon} ${result.itemName}：${result.targetName} から ${fmt(result.amount)}円 盗みました`, 'log-wolf');
       msgHtml = `✅ ${result.targetName} から ${fmt(result.amount)}円 盗みました`;
     }
   } else if (result.selfEffect) {
-    addLog(`${result.itemIcon} ${result.itemName} を使用しました`, 'log-sys');
-    msgHtml = `✅ ${result.itemName} を使用しました（次に効果が発動します）`;
+    const eff = { savingsPlan: '次に仕事マスに止まった時の収入が1.5倍になります', voteBoost: 'この投票で、あなたの票は2票分になります',
+                  voteShield: 'この投票で、あなたへの票が1票減ります', forgedPassport: '次に占われても「市民」と判定されます' }[result.itemId] || '効果が発動します';
+    addLog(`${result.itemIcon} ${result.itemName} を使用しました：${eff}`, 'log-sys');
+    msgHtml = `✅ ${result.itemName} を使用しました（${eff}）`;
+    if (window.RoleFx) { closeShopModal(); RoleFx.itemUse({ itemId: result.itemId, icon: result.itemIcon, name: result.itemName, effect: eff }); }
   }
   if (box && msgHtml) box.innerHTML = `<div class="lwp-shop-result">${msgHtml}</div>`;
   if (G_shopCategory) renderShopModal();
@@ -2980,6 +3009,7 @@ socket.on('lw:attackBlocked', ({ targetName }) => {
 
 /* お守りが襲撃の身代わりになった（本人のみ受信） */
 socket.on('lw:charmSaved', (d) => {
+  if (d && Array.isArray(d.inventory)) { G.myInventory = d.inventory; lwRefreshInventory(); }
   if (d && d.mode === 'survive') {
     // 脱落なし：暗殺の身代わり（人狼行動フェーズの後。結果ウィンドウがないのですぐ流す）
     if (window.RoleFx) RoleFx.charm({ survive: true }); else if (window.LwAudio) LwAudio.sfx('guard');
@@ -2995,6 +3025,26 @@ socket.on('lw:lawyerSuccess', ({ targetName }) => {
   addLog(`⚖️ 弁護成功：${targetName} の処刑を阻止しました！`, 'log-fate');
   lwQueueResFx(() => RoleFx.lawyer({ name: targetName }));
 });
+
+/* スリにあった（本人のみ受信） */
+socket.on('lw:pickpocketed', ({ amount, asset }) => {
+  if (typeof asset === 'number') { G.myAsset = asset; renderGameHeader(); renderPlayerList(); }
+  addLog(`👛 何者かに財布をすられ、${fmt(amount)}円 を盗まれました…`, 'log-happen');
+  if (window.RoleFx) RoleFx.pickpocketed({ amount });
+});
+/* 資産ロックがスリを防いだ（本人のみ受信） */
+socket.on('lw:lockSaved', ({ inventory }) => {
+  if (Array.isArray(inventory)) { G.myInventory = inventory; lwRefreshInventory(); }
+  addLog('🔒 資産ロックが、何者かのスリを防ぎました！（資産ロックを1個使いました）', 'log-fate');
+  if (window.RoleFx) RoleFx.lockSaved();
+});
+/* 偽装（詐欺師の能力・偽造パスポート）で、正体を見破られずに済んだ（本人のみ受信） */
+socket.on('lw:disguiseUsed', () => {
+  addLog('🛂 偽装が役に立ちました：何者かに調べられましたが、「市民」に見せかけました', 'log-fate');
+  if (window.RoleFx) RoleFx.disguiseUsed();
+});
+/* お守りなどで持ち物が減った（本人のみ受信） */
+socket.on('lw:inventoryUpdate', ({ inventory }) => { if (Array.isArray(inventory)) { G.myInventory = inventory; lwRefreshInventory(); } });
 
 /* 警備員：護衛が成功した（本人のみ受信） */
 socket.on('lw:guardSuccess', ({ targetName }) => {
