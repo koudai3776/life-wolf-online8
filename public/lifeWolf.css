@@ -1133,7 +1133,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .sh-open.soon { background:#ff7a5a; color:#fff; animation:shBlink .5s steps(2) infinite; }
 .sh-open.closed { background:#40404c; color:#c8c8d0; box-shadow:none; }
 @keyframes shBlink { 50% { opacity:.35; } }
-.sh-cols { display:flex; gap:14px; flex:1; min-height:0; }
+.sh-cols { display:flex; gap:14px; flex:0 0 auto; } /* 縮めない（はみ出し・切れを防ぐ）。入りきらない時はショップ全体がスクロール */
 .sh-col { flex:1; min-width:0; border-radius:14px; padding:10px 12px 12px; position:relative; transition:box-shadow .8s, background .8s; }
 .sh-sign { text-align:center; font-size:18px; font-weight:900; letter-spacing:3px; margin-bottom:6px; }
 /* 闇市場：黒と紫・霧・ネオン */
@@ -1153,19 +1153,19 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .sh-item.lit { background:linear-gradient(170deg,#fff4d6,#f2dca8); border-color:#e0b860; box-shadow:0 0 30px rgba(255,210,120,.35); }
 .sh-item.lit .sh-lamp { color:#7a4a00; text-shadow:0 0 12px rgba(255,220,140,.9); }
 /* 店員 */
-.sh-clerk { display:flex; align-items:center; gap:8px; min-height:40px; margin-bottom:8px; position:relative; z-index:1; }
+.sh-clerk { display:flex; align-items:center; gap:8px; min-height:34px; margin-bottom:6px; position:relative; z-index:1; }
 .sh-face { font-size:28px; }
 .sh-bubble { position:relative; font-size:12px; font-weight:700; padding:6px 10px; border-radius:10px; opacity:0; transform:translateY(4px); transition:opacity .3s, transform .3s; }
 .sh-bubble.show { opacity:1; transform:none; }
 .sh-black .sh-bubble { background:#1e1230; color:#e0c8ff; border:1px solid #5a3080; }
 .sh-item .sh-bubble { background:#fffdf4; color:#5a3a00; border:1px solid #e0c070; }
 /* 商品カード */
-.sh-cards { display:flex; flex-direction:column; gap:8px; position:relative; z-index:1; }
-.sh-card { position:relative; display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:11px; transition:opacity .3s, filter .3s; }
+.sh-cards { display:flex; flex-direction:column; gap:6px; position:relative; z-index:1; }
+.sh-card { position:relative; display:flex; align-items:center; gap:10px; padding:7px 10px; border-radius:11px; transition:opacity .3s, filter .3s; }
 .sh-black .sh-card { background:rgba(30,16,46,.85); border:1px solid #4a2868; color:#eadcff; }
 .sh-item .sh-card { background:rgba(255,255,255,.08); border:1px solid #6a5a30; color:#f0e6cc; }
 .sh-item.lit .sh-card { background:#fff; border-color:#e6cd8a; color:#3a2a10; box-shadow:0 2px 8px rgba(160,110,20,.15); }
-.sh-ic { font-size:28px; width:36px; text-align:center; flex-shrink:0; }
+.sh-ic { font-size:24px; width:32px; text-align:center; flex-shrink:0; }
 .sh-body { flex:1; min-width:0; }
 .sh-nm { font-size:14px; font-weight:900; }
 .sh-desc { font-size:11px; opacity:.8; line-height:1.4; margin-top:2px; }
@@ -1210,3 +1210,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 @keyframes shPlus { from { opacity:1; transform:translateY(0) } to { opacity:0; transform:translateY(-18px) } }
 @media (max-width:760px) { .sh-cols { flex-direction:column; } }
 @media (prefers-reduced-motion:reduce) { .sh-shutter.up,.sh-shutter.down { transition:none } .sh-black::before,.sh-black.lit .sh-neon,.sh-open.soon { animation:none } }
+
+/* ショップ中はログ欄を少し低くして、ショップを広く見せる */
+.lwp-right.shop-mode .lwp-log { max-height:96px; flex-shrink:0; }
+.sh-foot { flex-shrink:0; }
