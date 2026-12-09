@@ -38,7 +38,7 @@ const G={
   players:[],knightUsed:false,
   allies:{},
   myVote:null,myNightTarget:null,seerDivineUsed:false,
-  seerResults:{},mediumPending:null,
+  seerResults:{},mediumPending:null,mediumResults:{},
   voteCast:0, voteTotal:0,  // 投票合計（誰が誰に投票したかは非公開）
   wolfTally:{},             // 人狼陣営専用：襲撃先ごとの票数（仲間内では公開）
   rolePool:{},
@@ -351,6 +351,10 @@ function renderPlayers(){
       const label={wolf:"🐺仲間",fox:"🦊仲間",shared:"🤝共有",lover:"💕恋人"}[t]||"仲間";
       tags+=`<span class="pc-tag" style="color:#88ccff">${label}</span>`;
     }
+    if(G.myRole==="medium"&&G.mediumResults[p.id]){
+      const r=G.mediumResults[p.id];
+      tags+=`<span class="pc-tag" style="color:${r.isWolf?"#ff7070":"#70e890"}">👁️ ${r.isWolf?"人狼だった":"人狼ではなかった"}</span>`;
+    }
     if(G.myRole==="seer"&&G.seerResults[p.id]){
       const r=G.seerResults[p.id];
       const col=r.isWolf?"#ff7070":"#70e890";
@@ -363,7 +367,8 @@ function renderPlayers(){
       nowMarked.add(p.id);
       mk=" wolf-marked"+(prevMarked.has(p.id)?"":" wolf-slash");
     }
-    h+=`<div class="pc ${dead?"dead":""} ${isMe?"me":""}${mk}">
+    const hasRes=dead&&G.myRole==="medium"&&G.mediumResults[p.id]?" res":"";   // 霊媒の印が付いた死者は見やすく
+    h+=`<div class="pc ${dead?"dead":""} ${isMe?"me":""}${mk}${hasRes}">
       <span class="pc-icon">${dead?"💀":p.cpu?"🤖":"😊"}</span>
       <div style="flex:1;min-width:0">
         <div class="pc-name ${dead?"dn":""}">${p.offline?'<span title="切断中">📴</span> ':""}${escHtml(p.name)}${isMe?` <small style="color:#5577ee">(自分)</small>`:""}</div>
@@ -788,7 +793,11 @@ socket.on("resync",d=>{
   G.roomId=d.roomId; G.isHost=d.isHost; G.players=d.room.players; G.round=d.room.round;
   const r=d.role||{}; G.myRole=r.role; G.myRoleName=r.roleName; G.myRoleIcon=r.roleIcon; G.myTeam=r.team; G.myRoleDesc=r.desc||"";
   G.allies=d.allies||{};
-  if(!same){ ["game-logs","chat-messages","spec-messages"].forEach(id=>{ const e=$(id); if(e) e.innerHTML=""; }); G.seerResults={}; }
+  if(!same){ ["game-logs","chat-messages","spec-messages"].forEach(id=>{ const e=$(id); if(e) e.innerHTML=""; }); }
+  // 占い・霊媒の結果メモ（サーバーに残っている分）を戻す：プレイヤー欄の印と、役職バッジの結果メモ
+  G.seerResults={}; G.mediumResults={};
+  ((d.memo&&d.memo.seer)||[]).forEach(r=>{ G.seerResults[r.targetId]=r; });
+  ((d.memo&&d.memo.medium)||[]).forEach(r=>{ G.mediumResults[r.targetId]=r; });
   const sp=d.subphase;
   G.subphase=["night","discuss","vote"].includes(sp)?sp:(sp==="night-wait"?"vote":(G.subphase||"night"));
   G.transitioning=!["night","discuss","vote"].includes(sp);
@@ -984,8 +993,16 @@ function fillRoleTooltip(roleId, showSeerHistory){
   $("rt-team").textContent = teamLabels[role.team]||"";
   $("rt-desc").textContent = role.desc||"説明なし";
 
-  const hist=$("rt-seer-history"), list=$("rt-seer-list");
-  if(showSeerHistory && roleId==="seer" && Object.keys(G.seerResults).length>0){
+  const hist=$("rt-seer-history"), list=$("rt-seer-list"), title=$("rt-seer-title");
+  if(showSeerHistory && roleId==="medium" && Object.keys(G.mediumResults).length>0){
+    if(title) title.textContent="👁️ 霊媒結果メモ";
+    list.innerHTML=Object.values(G.mediumResults).sort((a,b)=>(a.day||0)-(b.day||0)).map(r=>{
+      const col=r.isWolf?"#ff7070":"#70e890";
+      return `<div style="font-size:12px;color:${col};margin:3px 0">${r.day?`${r.day}日目 `:""}${escHtml(r.name)}：${r.isWolf?"🐺 人狼でした":"🕊️ 人狼ではありませんでした"}</div>`;
+    }).join("");
+    hist.style.display="block";
+  } else if(showSeerHistory && roleId==="seer" && Object.keys(G.seerResults).length>0){
+    if(title) title.textContent="占い結果メモ";
     let h="";
     Object.entries(G.seerResults).forEach(([id,r])=>{
       const p=G.players.find(p=>p.id===id); if(!p) return;
@@ -1166,7 +1183,7 @@ function addRoleSummaryBlock(roleSummary, total, infoMode){
 
 socket.on("gameStarted",room=>{ G._over=false;
   G.phase=room.phase; G.subphase=room.subphase||"night"; G.round=room.round; G.players=room.players; G.transitioning=true;  // 役職確認が終わるまで行動不可
-  G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.seerResults={};
+  G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.seerResults={}; G.mediumResults={};
   G.mediumPending=null; G.voteCast=0; G.voteTotal=0; G.knightUsed=false; G.wolfTally={};
   const specBox=$("spec-messages"); if(specBox) specBox.innerHTML="";
   // 再戦時に前のゲームのログ・チャット・状態を残さない
@@ -1251,6 +1268,8 @@ socket.on("discussStart",room=>{
   if(G.mediumPending){
     const r=G.mediumPending;
     addLog(`👁️【霊媒結果】${r.name} は ${r.isWolf?"🐺 人狼でした":"🕊️ 人狼ではありませんでした"}`,"sys");
+    if(r.targetId) G.mediumResults[r.targetId]=r;   // プレイヤー欄の印・役職バッジの結果メモに残す
+    renderPlayers();
     if(window.RoleFx&&!wwReplaying()) RoleFx.medium(r);
     G.mediumPending=null;
   }

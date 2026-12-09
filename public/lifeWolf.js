@@ -711,6 +711,28 @@ function isWolfAlly(playerId) {
   return !!(G.allies && G.allies.members && G.allies.members.some(m => m.id === playerId));
 }
 
+/* 占い師・神父の結果を、プレイヤー欄に印で残す（本人の画面だけ） */
+function lwResultMark(p) {
+  if (G.myRole === 'seer' && G.seerMarks && typeof G.seerMarks[p.id] === 'boolean') {
+    const w = G.seerMarks[p.id];
+    return ` <span class="lw-res-mark ${w ? 'wolf' : 'white'}" title="占い結果">🔮${w ? '人狼' : '人狼ではない'}</span>`;
+  }
+  if (G.myRole === 'priest' && G.priestMarks && G.priestMarks[p.id]) {
+    const w = G.priestMarks[p.id].isWolf;
+    return ` <span class="lw-res-mark ${w ? 'wolf' : 'white'}" title="懺悔の結果">⛪${w ? '人狼だった' : '人狼ではなかった'}</span>`;
+  }
+  return '';
+}
+function lwHasMark(p) { return !!lwResultMark(p); }
+/** 占い・探偵の結果1件を、結果メモの1行にする（届いた時も、復帰した時も同じ書き方にする） */
+function lwMemoText(result) {
+  if (typeof result.isWolf === 'boolean') return `${result.targetName}：${result.isWolf ? '🐺 人狼' : '🕊️ 人狼ではない'}`;
+  if (Array.isArray(result.revealItems)) return `${result.targetName}：${result.revealItems.map(i => `${i.icon}${i.name}`).join('、') || '何も持っていない'}`;
+  if (typeof result.revealAsset === 'number') return `${result.targetName}：${fmt(result.revealAsset)}円`;
+  return null;
+}
+function lwPriestMemoText(r) { return `${r.round ? `R${r.round} ` : ''}${r.targetName}：${r.isWolf ? '🐺 人狼だった' : '🕊️ 人狼ではなかった'}`; }
+
 function renderPlayerList() {
   $('g-player-list').innerHTML = G.players.map((p, i) => {
     const isCur     = i === G.currentTurn;
@@ -718,9 +740,9 @@ function renderPlayerList() {
     const myAsset   = typeof G.myAsset === 'number' ? G.myAsset : 1000000;
     const isBankrupt = G.elimination === 'survive' && isMe && myAsset === 0;
     const isDead     = !p.alive;
-    return `<div class="gp-row${isCur ? ' current' : ''}${isDead ? ' dead' : ''}${isBankrupt ? ' bankrupt' : ''}">
+    return `<div class="gp-row${isCur ? ' current' : ''}${isDead ? ' dead' : ''}${isBankrupt ? ' bankrupt' : ''}${isDead && lwHasMark(p) ? ' res' : ''}">
       <div class="gp-color" style="background:${p.color}"></div>
-      <span class="gp-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}</span>
+      <span class="gp-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}${lwResultMark(p)}</span>
       <span class="gp-pos">${lwPosLabel(p.position)}</span>
       ${isMe && isBankrupt ? `<span class="gp-asset bankrupt-text">💸 破産</span>` : ''}
     </div>`;
@@ -846,10 +868,10 @@ function renderPhasePlayerList() {
       mk = ' wolf-marked' + (prevMarked.has(p.id) ? '' : ' wolf-slash');
       if (tally[p.id]) cnt = `<span class="wolf-count" title="この人を狙っている仲間の数">🎯${tally[p.id]}</span>`;
     }
-    return `<div class="lwp-pc${!p.alive ? ' dead' : ''}${isMe ? ' me' : ''}${mk}">
+    return `<div class="lwp-pc${!p.alive ? ' dead' : ''}${isMe ? ' me' : ''}${mk}${!p.alive && lwHasMark(p) ? ' res' : ''}">
       <div class="lwp-pc-dot" style="background:${p.color}"></div>
       <div style="flex:1;min-width:0">
-        <div class="lwp-pc-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}${cnt}</div>
+        <div class="lwp-pc-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}${cnt}${lwResultMark(p)}</div>
         <div class="lwp-pc-tag">${p.alive ? lwPosLabel(p.position) : '脱落'}</div>
       </div>
       ${actionBtn}
@@ -1463,6 +1485,7 @@ function lwResetGameClient() {
     phase: 'lobby', round: 0, currentTurn: 0, myAsset: 1000000, rolling: false, councilMsgs: [],
     myVoted: false, myVoteTargetId: null, voteProgress: null,
     myAbilityLocked: false, myAbilityTargetId: null, myAbilitySkipped: false, abilityMemo: [], abilityInfo: null,
+    seerMarks: {}, priestMarks: {}, priestMemo: [],
     myWolfAbilityLocked: false, myWolfAbilityTargetId: null, myWolfSkipped: false, wolfAbilityInfo: null,
     voteGuardInfo: null, myVoteGuardTargetId: null, myGuardSkipped: false,
     myInventory: [], allies: null, bannerRound: null, shopOnly: false, shopDone: false, shopProgress: null,
@@ -1723,6 +1746,14 @@ socket.on('lw:resync', (d) => {
     myRoleDesc: info.roleDesc, myRoleTeam: info.roleTeam, myAbilityName: info.abilityName, myAbilityDesc: info.abilityDesc,
     myAsset: info.asset, myInventory: d.inventory || [], allies: d.allies,
   });
+  // 占い・探偵・神父の結果メモ（サーバーに残っている分）を戻す
+  {
+    const mm = d.memo || {};
+    G.abilityMemo = (mm.abilities || []).map(lwMemoText).filter(Boolean);
+    G.seerMarks = {}; (mm.abilities || []).forEach(r => { if (typeof r.isWolf === 'boolean') G.seerMarks[r.targetId] = r.isWolf; });
+    G.priestMarks = {}; G.priestMemo = [];
+    (mm.priest || []).forEach(r => { G.priestMarks[r.targetId] = r; G.priestMemo.push(lwPriestMemoText(r)); });
+  }
   $('role-modal').style.display = 'none';
   lwBgmTag  = null;
   lwHoldBgm = d.phase === 'roleReveal';
@@ -1958,6 +1989,10 @@ function fillLwRoleTooltip() {
   if (cfg.memo && G.abilityMemo && G.abilityMemo.length) {
     $('lw-rt-memo-label').textContent = cfg.memo;
     list.innerHTML = G.abilityMemo.map(m => `<div class="seer-row">${m}</div>`).join('');
+    memo.style.display = 'block';
+  } else if (G.myRole === 'priest' && G.priestMemo && G.priestMemo.length) {
+    $('lw-rt-memo-label').textContent = '⛪ 懺悔メモ';
+    list.innerHTML = G.priestMemo.map(m => `<div class="seer-row">${m}</div>`).join('');
     memo.style.display = 'block';
   } else {
     memo.style.display = 'none';
@@ -2627,15 +2662,16 @@ socket.on('lw:abilityResult', (result) => {
     const label = result.isWolf ? '🐺 人狼' : '🕊️ 人狼ではない';
     addLog(`🔮 占い結果：${result.targetName} は「${label}」でした`, 'log-fate');
     if (window.RoleFx) RoleFx.seer({ name: result.targetName, isWolf: result.isWolf });
-    G.abilityMemo.push(`${result.targetName}：${label}`);
+    G.abilityMemo.push(lwMemoText(result));
+    G.seerMarks[result.targetId] = result.isWolf; renderPlayerList(); renderPhasePlayerList();
   } else if (Array.isArray(result.revealItems)) {
     const names = result.revealItems.map(i => `${i.icon}${i.name}`).join('、') || '何も持っていない';
     addLog(`🧳 持ち物調査：${result.targetName} の持ち物は ${names}`, 'log-fate');
-    G.abilityMemo.push(`${result.targetName}：${names}`);
+    G.abilityMemo.push(lwMemoText(result));
     if (window.RoleFx) RoleFx.detectiveItems({ name: result.targetName, items: result.revealItems });
   } else if (typeof result.revealAsset === 'number') {
     addLog(`🕵️ 調査結果：${result.targetName} の現在の資産は ${fmt(result.revealAsset)}円 でした`, 'log-fate');
-    G.abilityMemo.push(`${result.targetName}：${fmt(result.revealAsset)}円`);
+    G.abilityMemo.push(lwMemoText(result));
     if (window.RoleFx) RoleFx.detective({ name: result.targetName, amount: result.revealAsset });
   } else if (result.protected) {
     addLog(`🛡 ${result.targetName} を今ラウンド守りました`, 'log-sys');
@@ -2660,7 +2696,10 @@ socket.on('lw:abilityResult', (result) => {
 });
 
 /* 神父：処刑された直後、その人が人狼かどうかをこっそり教えてもらえる（本人のみ受信） */
-socket.on('lw:priestReveal', ({ targetName, isWolf }) => {
+socket.on('lw:priestReveal', (pv) => {
+  const { targetName, isWolf } = pv;
+  G.priestMarks[pv.targetId] = pv; G.priestMemo.push(lwPriestMemoText(pv));   // プレイヤー欄の印・役職バッジの懺悔メモに残す
+  renderPlayerList(); renderPhasePlayerList();
   addLog(`⛪ 懺悔：処刑された ${targetName} は ${isWolf ? '🐺 人狼でした' : '🕊️ 人狼ではありませんでした'}`, 'log-fate');
   lwQueueResFx(() => RoleFx.priest({ name: targetName, isWolf }));   // 夜明け・処刑の演出のあと、結果ウィンドウの前に流す
 });

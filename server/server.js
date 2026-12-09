@@ -173,6 +173,9 @@ function wwAttach(socket, room, rid, p) {
     }
     if (wasOffline) socket.to(rid).emit('presence', { name: p.name, connected: true, room: sanitize(room) });
 }
+/** 本人だけの結果メモ（占い・霊媒・神父・探偵など）。再接続した時に画面へ戻すためにサーバーにも残す */
+function memoOf(room, pid) { room._memo = room._memo || {}; return (room._memo[pid] = room._memo[pid] || {}); }
+
 function wwResyncPayload(room, rid, p) {
     const r = ri(p.role);
     const na = room.engine.nightActions || {};
@@ -189,6 +192,7 @@ function wwResyncPayload(room, rid, p) {
         seerUsed: !!(room.engine.seerUsedBy && room.engine.seerUsedBy.has(p.id)),
         knightUsed: !!p.knightUsed,
         extended: !!(room._tm && room._tm.extended),
+        memo: { seer: Object.values(memoOf(room, p.id).seer || {}), medium: memoOf(room, p.id).medium || [] },
     };
 }
 
@@ -271,7 +275,7 @@ function wwResetRoom(room) {
     room._over        = false;
     room._ackFinish   = null;
     room.voteFinished = false;
-    room._priv = {}; room._team = {}; room._overPayload = null;
+    room._priv = {}; room._team = {}; room._overPayload = null; room._memo = {};
     room._wwTransition = false;
     room._gen = (room._gen || 0) + 1;   // 進行中だった遅延処理を無効にする
     room.players = room.players.filter(p => !p.quit);   // ゲームを抜けた人は部屋からも外す
@@ -523,9 +527,9 @@ function phaseFinishNight(rid) {
     if (room.lastExecuted) {
         room.players.filter(p => p.role === 'medium' && p.alive && !p.cpu).forEach(medium => {
             // 役職名は教えず「人狼かどうか」だけ（人狼・大狼・子狼が人狼。狂人・狂信者は人狼ではない）
-            wwPriv(room, medium.id, 'mediumResult', {
-                name: room.lastExecuted.name, isWolf: isWolfRole(room.lastExecuted.role),
-            });
+            const mr = { targetId: room.lastExecuted.id, name: room.lastExecuted.name, isWolf: isWolfRole(room.lastExecuted.role), day: room.lastExecutedDay || 0 };
+            const mm = memoOf(room, medium.id); (mm.medium = mm.medium || []).push(mr);
+            wwPriv(room, medium.id, 'mediumResult', mr);
         });
         room.lastExecuted = null;
     }
@@ -610,7 +614,7 @@ function phaseFinishVote(rid) {
     const exEvent = events.find(e => ['executed', 'angel_win', 'saint_executed'].includes(e.type));
     if (exEvent) {
         const exPlayer = room.players.find(p => p.id === exEvent.id);
-        if (exPlayer) room.lastExecuted = exPlayer;
+        if (exPlayer) { room.lastExecuted = exPlayer; room.lastExecutedDay = room.engine.round; }
     }
 
     const died = wwDiedSince(room, aliveBefore, events, exEvent && exEvent.id);
@@ -1002,6 +1006,10 @@ function lwApplyAbility(room, roomId, actorId, targetId) {
     const result = room.useAbility(actorId, targetId);
     if (result && !result.error) {
         io.to(actorId).emit('lw:abilityResult', result); // 結果は本人のみ
+        // 占い・探偵の結果はメモとして残す（再接続した時に戻す）
+        if (!actor.cpu && (typeof result.isWolf === 'boolean' || typeof result.revealAsset === 'number' || Array.isArray(result.revealItems))) {
+            const m = memoOf(room, actorId); (m.abilities = m.abilities || []).push(Object.assign({ round: room.round }, result));
+        }
 
         // CPU占い師：人狼だと判明したら覚えておいて、投票の判断材料にする
         if (actor.cpu && typeof result.isWolf === 'boolean' && result.isWolf) {
@@ -1206,9 +1214,11 @@ function lwFinishVote(room, roomId) {
                 const tDef = room.roles[target.role] || room.roles.villager;
                 room.players
                     .filter(p => room.isActive(p) && p.role === 'priest' && !p.cpu)
-                    .forEach(pr => io.to(pr.id).emit('lw:priestReveal', {
-                        targetName: target.name, isWolf: tDef.team === 'wolf',
-                    }));
+                    .forEach(pr => {
+                        const pv = { targetId: target.id, targetName: target.name, isWolf: tDef.team === 'wolf', round: room.round };
+                        const m = memoOf(room, pr.id); (m.priest = m.priest || []).push(pv);
+                        io.to(pr.id).emit('lw:priestReveal', pv);
+                    });
 
                 payload = {
                     executed   : true,
@@ -1439,6 +1449,10 @@ function lwResolveWolfPhase(room, roomId) {
         const result = room.useAbility(actorId, targetId);
         if (result && !result.error) {
             io.to(actorId).emit('lw:abilityResult', result); // 結果は本人のみ
+        // 占い・探偵の結果はメモとして残す（再接続した時に戻す）
+        if (!actor.cpu && (typeof result.isWolf === 'boolean' || typeof result.revealAsset === 'number' || Array.isArray(result.revealItems))) {
+            const m = memoOf(room, actorId); (m.abilities = m.abilities || []).push(Object.assign({ round: room.round }, result));
+        }
 
             // 警備員の護衛は静かな効果なので全体ログには流さない
             if (room.roles[actor.role].ability !== 'guardAssassination') {
@@ -1699,6 +1713,7 @@ function lwResync(socket, room, roomId, pid) {
     socket.emit('lw:resync', {
         roomId, room: room.sanitize(), isHost: room.host === pid, myId: pid, myName: me.name, myToken: me.token,
         info, allies, inventory: (me.inventory || []).slice(), phase: room.phase,
+        memo: { abilities: memoOf(room, pid).abilities || [], priest: memoOf(room, pid).priest || [] },
     });
     if (room.phase === 'roleReveal') {
         socket.emit('lw:roleReveal', info);
@@ -1996,7 +2011,10 @@ io.on('connection', socket => {
          // 占い師：成功時のみ結果を返す（2回目以降は無視）
         if (me.role === 'seer' && ok) {
             const res = room.engine.getSeerResult(targetId);
-            if (res) wwPriv(room, wwSid(socket), 'seerResult', res);
+            if (res) {
+                const sm = memoOf(room, me.id); (sm.seer = sm.seer || {})[targetId] = res;
+                wwPriv(room, wwSid(socket), 'seerResult', res);
+            }
         }
          // 人狼系：仲間（人間）にタリーと「誰を狙ったか」のログを通知
         if (ok && isWolfRole(me.role) && room.engine.round > 1) {

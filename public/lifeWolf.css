@@ -1212,3 +1212,9 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 @media (prefers-reduced-motion:reduce) { .sh-shutter.up,.sh-shutter.down { transition:none } .sh-black::before,.sh-black.lit .sh-neon,.sh-open.soon { animation:none } }
 
 .sh-foot { flex-shrink:0; }
+
+/* 占い師・神父の結果の印（プレイヤー欄・本人の画面だけ） */
+.lw-res-mark{display:inline-block;margin-left:4px;padding:0 6px;border-radius:7px;font-size:10px;font-weight:800;vertical-align:middle;white-space:nowrap}
+.lw-res-mark.wolf{color:#ffb0b6;background:rgba(200,30,50,.25);border:1px solid #a03040}
+.lw-res-mark.white{color:#a8f0c0;background:rgba(40,160,90,.2);border:1px solid #2f8a55}
+.gp-row.dead.res,.lwp-pc.dead.res{opacity:.8}

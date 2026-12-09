@@ -503,3 +503,6 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 .ww-skip-vote{display:block;width:100%;margin-top:10px;padding:10px;border-radius:10px;border:1px solid #3a4a80;background:#141a36;color:#c8d4ff;font-size:14px;font-weight:700;cursor:pointer}
 .ww-skip-vote:hover{background:#1c2448}
 .ww-skip-vote.on{background:#26346a;border-color:#6a80c8;color:#fff}
+
+/* 霊媒・神父の結果の印が付いた脱落者は、少しはっきり見せる */
+.pc.dead.res{opacity:.8}
