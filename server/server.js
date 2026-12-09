@@ -1372,6 +1372,10 @@ function lwResolveWolfPhase(room, roomId) {
 
     if (room.elimination === 'elim') { lwResolveNightAttack(room, roomId, queue); return; }
 
+    // 一度終了処理をしたら、もう「人狼行動中」ではない（ホストのスキップ連打などで二重に処理されないように）
+    room.phase = 'wolfResolved';
+    let fxShown = false; // 本人の画面に演出が出る結果があったか（あれば次のラウンドへの切り替えを少し待つ）
+
     const entries = Object.entries(queue)
         .map(([actorId, targetId]) => ({ actorId, targetId, actor: room.players.find(p => p.id === actorId) }))
         .filter(e => e.actor)
@@ -1389,22 +1393,30 @@ function lwResolveWolfPhase(room, roomId) {
 
             // 脱落なし：暗殺が護衛で防がれた → 守った警備員にだけ「護衛成功」を知らせる
             if (result.blocked && room.roles[actor.role].ability === 'steal') {
+                if (!actor.cpu) fxShown = true; // 人狼本人に「襲撃は防がれた」の演出
                 const target = room.players.find(p => p.id === targetId);
                 room.players.filter(g => (room.roles[g.role] || {}).ability === 'guardAssassination' && g.guardingId === targetId)
-                    .forEach(g => io.to(g.id).emit('lw:guardSuccess', { targetName: target ? target.name : '' }));
+                    .forEach(g => { if (!g.cpu) fxShown = true; io.to(g.id).emit('lw:guardSuccess', { targetName: target ? target.name : '' }); });
             }
 
             // 暗殺（資産を奪われた）場合は対象本人にだけ気づきを通知
             if (result.amount && room.roles[actor.role].ability !== 'gamble') {
                 const target = room.players.find(p => p.id === targetId);
-                if (target) io.to(targetId).emit('lw:assetStolen', { amount: result.amount, asset: target.asset });
+                if (target) { if (!target.cpu) fxShown = true; io.to(targetId).emit('lw:assetStolen', { amount: result.amount, asset: target.asset }); }
             }
         }
     });
 
     if (lwCheckWinner(room, roomId)) return;
-    lwAfterVotePhase(room, roomId);
+    // 演出が出る人がいる回は、次のラウンドへのカウントダウンが演出と重ならないよう少し待つ（判定はすでに確定済み）
+    if (fxShown) {
+        const gen = room._gen;
+        setTimeout(() => { if (room._gen === gen && room.phase === 'wolfResolved') lwAfterVotePhase(room, roomId); }, LW_WOLF_FX_WAIT_MS);
+    } else {
+        lwAfterVotePhase(room, roomId);
+    }
 }
+const LW_WOLF_FX_WAIT_MS = 2500; // ＋もともとの1.5秒で、合計約4秒
 
 /** 脱落あり：警備員の護衛 → 人狼陣営の襲撃投票を集計して脱落させる */
 function lwResolveNightAttack(room, roomId, queue) {
