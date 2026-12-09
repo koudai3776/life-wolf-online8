@@ -34,12 +34,13 @@
 #lwop .moon{position:absolute;left:50%;top:4%;width:min(28vmin,210px);height:min(28vmin,210px);margin-left:calc(min(28vmin,210px) / -2);
   border-radius:50%;box-shadow:0 0 70px 14px rgba(255,236,180,.32),0 0 160px 40px rgba(255,220,150,.12);
   transform:translateY(60vh);opacity:0;transition:transform 3.5s cubic-bezier(.2,.7,.3,1),opacity 2s,box-shadow 1.4s}
-#lwop .moon i{position:absolute;inset:0;border-radius:50%;background:center/cover no-repeat;transition:opacity 1.4s}
+#lwop .moon i{position:absolute;inset:0;border-radius:50%;background:center/112% no-repeat;transition:opacity 1.4s} /* 画像の外周の黒いふちが見えないよう少し拡大 */
 #lwop .moon .m-y{background-image:url(image/moon_yellow.webp)}
 #lwop .moon .m-r{background-image:url(image/moon_red.webp);opacity:0}
 #lwop.s-moon .moon{transform:translateY(0);opacity:1}
 #lwop.s-blood .moon{box-shadow:0 0 90px 24px rgba(230,30,40,.55),0 0 200px 60px rgba(200,0,20,.25)}
 #lwop.s-blood .moon .m-r{opacity:1}
+#lwop.s-blood .moon .m-y{opacity:0}
 #lwop .village{position:absolute;left:0;right:0;bottom:0;width:100%;height:34vh;opacity:0;transition:opacity 2s;filter:drop-shadow(0 -4px 20px rgba(0,0,0,.6))}
 #lwop.s-night .village{opacity:1}
 #lwop .village .win{fill:#ffcf6a;animation:lwopWin 2.4s ease-in-out infinite alternate}
@@ -72,6 +73,23 @@
   transform-origin:left center;transform:scaleX(0);animation:lwopClaw .3s ease-out forwards}
 #lwop .claw i:nth-child(1){top:28%}#lwop .claw i:nth-child(2){top:48%;animation-delay:.06s}#lwop .claw i:nth-child(3){top:68%;animation-delay:.12s}
 @keyframes lwopClaw{to{transform:scaleX(1)}}
+/* 「人狼が、紛れている。」を爪で削る：文字に3本の切れ込み（透明の帯）を入れ、奥に傷の光を残す */
+#lwop .carve{position:relative;display:inline-block}
+#lwop .carve .txt{display:inline-block;padding:.5em 1.2em;margin:-.5em -1.2em;--g:.085em}
+#lwop .carve.cut .txt{
+  -webkit-mask-image:linear-gradient(152deg,
+     #000 calc(50% - .46em - var(--g)),transparent calc(50% - .46em - var(--g)),transparent calc(50% - .46em + var(--g)),#000 calc(50% - .46em + var(--g)),
+     #000 calc(50% - var(--g)),transparent calc(50% - var(--g)),transparent calc(50% + var(--g)),#000 calc(50% + var(--g)),
+     #000 calc(50% + .46em - var(--g)),transparent calc(50% + .46em - var(--g)),transparent calc(50% + .46em + var(--g)),#000 calc(50% + .46em + var(--g)));
+  mask-image:linear-gradient(152deg,
+     #000 calc(50% - .46em - var(--g)),transparent calc(50% - .46em - var(--g)),transparent calc(50% - .46em + var(--g)),#000 calc(50% - .46em + var(--g)),
+     #000 calc(50% - var(--g)),transparent calc(50% - var(--g)),transparent calc(50% + var(--g)),#000 calc(50% + var(--g)),
+     #000 calc(50% + .46em - var(--g)),transparent calc(50% + .46em - var(--g)),transparent calc(50% + .46em + var(--g)),#000 calc(50% + .46em + var(--g)))}
+#lwop .carve .gash{position:absolute;left:50%;top:50%;width:6.2em;height:.04em;border-radius:50%;opacity:0;
+  background:linear-gradient(90deg,transparent,#ff3040 18%,#ffc8cc 50%,#ff3040 82%,transparent);box-shadow:0 0 .22em .02em rgba(255,30,50,.9)}
+#lwop .carve.cut .gash{animation:lwopGash .28s ease-out forwards}
+@keyframes lwopGash{from{opacity:1;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
+#lwop .carve .chip{position:absolute;left:50%;top:50%;width:.1em;height:.06em;background:#ff5a66;border-radius:2px;box-shadow:0 0 6px rgba(255,40,60,.9);opacity:0}
 #lwop .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 #lwop .flash.go{animation:lwopFlash .9s ease-out}
 #lwop .flash.red{background:#ff1a30}
@@ -179,13 +197,29 @@
     sfx('howl');
     await wait(900);
     root.classList.add('s-blood');
-    flash(true); shake(); sfx('attack');
-    el('claw', '<i></i><i></i><i></i>');
+    flash(true); shake();
     const box = $c('.center');
-    const red = el('line red', '人狼が、紛れている。', box);
+    const red = el('line red', '<span class="carve"><span class="txt">人狼が、紛れている。</span></span>', box);
+    const carve = red.querySelector('.carve');
+    [-.46, 0, .46].forEach((o, i) => {   // 3本の爪痕（文字の切れ込みと同じ角度・位置）
+      const g = document.createElement('i'); g.className = 'gash';
+      g.style.transform = `translate(-50%,-50%) rotate(-28deg) translateY(${o}em)`; g.style.animationDelay = (i * 0.06) + 's';
+      carve.appendChild(g);
+    });
     await wait(50); red.classList.add('show');
-    await wait(2200);
-    red.classList.add('hide'); root.querySelectorAll('.claw').forEach(c => c.remove());
+    await wait(750);
+    // 爪が振り下ろされて、文字が削れる（切れ込みが開き、かけらが飛び散る）
+    carve.classList.add('cut'); flash(true); shake(); sfx('attack');
+    for (let i = 0; i < 20; i++) {
+      const c = document.createElement('i'); c.className = 'chip'; carve.appendChild(c);
+      const a = -28 * Math.PI / 180 + (Math.random() < .5 ? Math.PI / 2 : -Math.PI / 2) + (Math.random() - .5) * 1.4, d = 40 + Math.random() * 110;
+      c.animate([{ transform: 'translate(-50%,-50%) rotate(0deg)', opacity: 1 },
+                 { transform: `translate(calc(-50% + ${Math.cos(a) * d + (Math.random() - .5) * 120}px), calc(-50% + ${Math.sin(a) * d}px)) rotate(${Math.random() * 360}deg)`, opacity: .85, offset: .6 },
+                 { transform: `translate(calc(-50% + ${Math.cos(a) * d * 1.3 + (Math.random() - .5) * 140}px), calc(-50% + ${Math.sin(a) * d * 1.3 + 40}px)) rotate(${Math.random() * 540}deg)`, opacity: 0 }],
+        { duration: 1300 + Math.random() * 700, delay: Math.random() * 120, easing: 'cubic-bezier(.15,.8,.3,1)', fill: 'forwards' });
+    }
+    await wait(1450);
+    red.classList.add('hide');
     await wait(700); box.innerHTML = '';
 
     // ④ 疑え。欺け。生き残れ。
