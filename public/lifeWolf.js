@@ -2315,6 +2315,7 @@ const LW_TRANSITION_LABELS = {
 };
 let lwTransTimer = null;
 socket.on('lw:phaseTransition', ({ next, seconds }) => {
+  if (window.LogMax) LogMax.collapse();  // フェーズが変わったらログの拡大を戻す
   if (lwResFx.length) lwPlayResFx();   // 結果の演出が途中で打ち切られた時など、残っていれば（切替の後に）流す
   lwNightAmbience(false);
   lwStopHowls();
@@ -2394,6 +2395,7 @@ const LW_SHOP_LINES = {
 const lwPick = a => a[Math.floor(Math.random() * a.length)];
 
 function lwSetShopMode(on) {
+  if (on && window.LogMax) LogMax.collapse();   // ショップの上にログを広げると買い物できないので戻す（ボタンも隠れる）
   const right = document.querySelector('.lwp-right');
   if (right) right.classList.toggle('shop-mode', !!on);
   const box = $('lwp-shop'); if (box) box.style.display = on ? '' : 'none';
@@ -3219,3 +3221,6 @@ showScreen('s-lobby');
 
 /* 人狼勝利の演出で使う赤い月の画像を先に読み込んでおく */
 try{ (new Image()).src='image/moon_red.webp'; }catch(e){}
+
+/* ログ欄の拡大（↗）ボタン */
+if (window.LogMax) LogMax.init({ panel: 'lwp-right', wrap: 'lwp-log-wrap', log: 'lwp-log', chats: ['lwp-chat-messages'] });

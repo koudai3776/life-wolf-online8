@@ -363,11 +363,11 @@
       <h3>👥 プレイヤー</h3>
       <div id="lwp-player-list"></div>
     </div>
-    <div class="lwp-right">
+    <div class="lwp-right" id="lwp-right">
       <!-- 🛒 ショップフェーズの間だけ、能力パネルとチャット欄の代わりに出す -->
       <div class="lwp-shop" id="lwp-shop" style="display:none"></div>
       <div class="lwp-action" id="lwp-action"></div>
-      <div class="lwp-chat-area">
+      <div class="lwp-chat-area logmax-hide">
         <div class="lwp-chat-messages" id="lwp-chat-messages"></div>
         <div class="lwp-chat-note" id="lwp-chat-note" style="display:none"></div>
         <div class="lwp-chat-row" id="lwp-chat-row">
@@ -375,7 +375,7 @@
           <button class="lwp-chat-send" onclick="sendPhaseChat()">送信</button>
         </div>
       </div>
-      <div class="lwp-log" id="lwp-log"></div>
+      <div id="lwp-log-wrap"><div class="lwp-log" id="lwp-log"></div></div>
     </div>
   </div>
 </div>
@@ -490,6 +490,7 @@
 <script src="lwAudio.js"></script>
 <script src="memo.js"></script>
 <script src="roleFx.js"></script>
+<script src="logMax.js"></script>
 <script src="lifeWolf.js"></script>
 </body>
 </html>

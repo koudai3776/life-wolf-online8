@@ -941,6 +941,7 @@ function wwBanner(text,night){
   ov.animate([{opacity:0,transform:"scale(1.4)"},{opacity:1,transform:"scale(1)",offset:.18},{opacity:1,transform:"scale(1)",offset:.78},{opacity:0,transform:"scale(.96)"}],{duration:1900,easing:"ease-out"});
 }
 socket.on("phaseTransition",({next,seconds})=>{
+  if(window.LogMax) LogMax.collapse();  // フェーズが変わったらログの拡大を戻す
   G.transitioning=true; wwHideResultModal(); const eb=$("ww-extend-btn"); if(eb) eb.style.display="none";
   stopCountdown();
   if(next!=="night") wwNight(false);
@@ -1387,3 +1388,6 @@ document.addEventListener("click",e=>{
 
 /* 人狼勝利の演出で使う赤い月の画像を先に読み込んでおく */
 try{ (new Image()).src='image/moon_red.webp'; }catch(e){}
+
+/* ログ欄の拡大（↗）ボタン */
+if(window.LogMax) LogMax.init({ panel:'right-panel', wrap:'log-wrap', log:'log-area', chats:['chat-messages','spec-messages'] });

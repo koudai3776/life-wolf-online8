@@ -1218,3 +1218,6 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .lw-res-mark.wolf{color:#ffb0b6;background:rgba(200,30,50,.25);border:1px solid #a03040}
 .lw-res-mark.white{color:#a8f0c0;background:rgba(40,160,90,.2);border:1px solid #2f8a55}
 .gp-row.dead.res,.lwp-pc.dead.res{opacity:.8}
+
+/* ログ拡大ボタン（logMax.js）：ショップフェーズでは出さない */
+.lwp-right.shop-mode .logmax-btn { display:none; }
