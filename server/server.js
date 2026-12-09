@@ -606,7 +606,8 @@ function phaseFinishVote(rid) {
     const events = room.engine.executeVote();
     const logs   = eventsToLogs(events);
 
-    const exEvent = events.find(e => e.type === 'executed');
+    // 処刑された人（てるてる坊主・聖女は専用のイベント名で記録されるので、それも処刑として扱う）
+    const exEvent = events.find(e => ['executed', 'angel_win', 'saint_executed'].includes(e.type));
     if (exEvent) {
         const exPlayer = room.players.find(p => p.id === exEvent.id);
         if (exPlayer) room.lastExecuted = exPlayer;
