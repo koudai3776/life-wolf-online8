@@ -457,7 +457,6 @@ function phaseFinishNight(rid) {
     // 呪い師の変身：全員には「誰かが変身した」とだけ知らせ、名前は本人と人狼仲間にだけ知らせる
     const logs            = eventsToLogs(events);
     const cursedCount     = events.filter(e => e.type === 'cursed_wolf').length;
-    events.filter(e => e.type === 'cursed_wolf').forEach(e => wwCursedTurned(room, e.id));
     const killedIds       = events.filter(e => ['night_kill', 'pup_bonus_kill', 'joker_win'].includes(e.type)).map(e => e.id);
 
      // startDay()でリセットされる前に、結果通知用の情報を確保しておく
@@ -471,6 +470,8 @@ function phaseFinishNight(rid) {
     room.engine.startDay();
     const died = wwDiedSince(room, aliveBefore, events, resolvedAttack);
     io.to(rid).emit('dayStart', { killedIds, logs, firstNightSafe: wasFirst, died, cursed: cursedCount, room: sanitize(room) });
+    // 呪い師の変身は夜明けの通知のあとに送る（本人の変身の演出が、夜明けの演出が終わってから出るように）
+    events.filter(e => e.type === 'cursed_wolf').forEach(e => wwCursedTurned(room, e.id));
 
     // ── 人狼陣営へ：襲撃が狩人に阻止されたことを個別通知（村側には一切知らせない） ──
     if (!wasFirst && wasBlocked) {
