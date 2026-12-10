@@ -902,7 +902,7 @@ function renderPhasePlayerList() {
 }
 
 /* ===== マスイベントカードを表示 ===== */
-function showEventCard(playerName, ev, isMe) {
+function showEventCard(playerName, ev, isMe, onReveal) {
   const panel = $('g-action');
   // 社会マス（全員に影響）か、自分自身のイベントの時だけ金額を見せる。
   // それ以外（他人の個人イベント）は、どこに止まって何が起きたかは見せつつ、
@@ -934,17 +934,22 @@ function showEventCard(playerName, ev, isMe) {
       <div class="event-desc">${ev.desc}</div>
     </div>`;
 
-  if (isMe) {
-    html += `<button class="lw-action-btn primary" id="lw-ack-btn" style="margin-top:10px" onclick="ackEvent()">
+  const after = isMe
+    ? `<button class="lw-action-btn primary" id="lw-ack-btn" style="margin-top:10px" onclick="ackEvent()">
       ✅ 確認して次へ <span style="font-size:11px;opacity:.7">（Enter）</span>
-    </button>`;
-  } else {
-    html += `<div style="text-align:center;color:#4a5070;font-size:12px;margin-top:8px">
+    </button>`
+    : `<div style="text-align:center;color:#4a5070;font-size:12px;margin-top:8px">
       手番プレイヤーの確認を待っています…
     </div>`;
-  }
 
-  panel.innerHTML = html;
+  // 演出つきのカード（めくれて登場・マスごとの演出・金額のカウントアップ・大当たり／大損）
+  if (window.LwEventFx) {
+    LwEventFx.card(panel, ev, { who: playerName, isMe, showAmount, amtText, amtColor, dirText, dirColor,
+      boosted: isMe && ev.boosted, after, onReveal }).catch(e => console.error(e));
+    return;
+  }
+  panel.innerHTML = html + after;
+  if (onReveal) onReveal();
 }
 
 /* ===== イベント確認ボタン ===== */
@@ -2287,6 +2292,7 @@ function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, p
   if (!ev.direction && typeof ev.amount === 'number') ev.direction = ev.amount > 0 ? 'up' : ev.amount < 0 ? 'down' : 'flat';
 
   // 自分の資産を更新（playerAssets が来た場合は確実に自分のものを使う）
+  const prevAsset = G.myAsset;
   if (playerAssets && G.myId in playerAssets) {
     G.myAsset = playerAssets[G.myId];
   } else if (playerId === G.myId && typeof myAsset === 'number') {
@@ -2297,19 +2303,29 @@ function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, p
   renderGameHeader();
   renderPlayerList();
 
+  const isMe = playerId === G.myId;
+  // 演出つきのカードでは、ヘッダーの資産はカードの金額が出るのに合わせて数字を動かす（それまでは前の値のまま）
+  const fxCard = !!window.LwEventFx && !stale;
+  const newAsset = G.myAsset;
+  let onReveal = null;
+  if (fxCard && typeof prevAsset === 'number' && typeof newAsset === 'number' && prevAsset !== newAsset) {
+    const el = $('g-my-asset'); if (el) el.textContent = fmt(prevAsset);
+    onReveal = () => LwEventFx.asset(prevAsset, newAsset, () => G.myAsset);
+  }
+
   // 効果音（増減の方向は全員に見える情報なので、全員に鳴らす。他人のイベントは控えめに）
-  if (window.LwAudio) {
+  // 演出つきのカードの時は、カードの方で、めくれて金額が出るタイミングに鳴らす
+  if (window.LwAudio && !fxCard) {
     const sq = ev.squareType;
     const name = sq === 'social' ? 'social' : sq === 'fate' && ev.direction === 'up' ? 'fate'
       : ev.direction === 'up' ? 'gain' : ev.direction === 'down' ? 'loss' : 'neutral';
     LwAudio.sfx(name);
   }
 
-  const isMe = playerId === G.myId;
   if (!stale) {
     lwSquareFx(playerId, ev);
     // イベントカードを表示
-    showEventCard(playerName, ev, isMe);
+    showEventCard(playerName, ev, isMe, onReveal);
   }
 
   // ログに記録（他人の個人イベントは金額を伏せて方向だけ表示。社会マス・自分のイベントは金額も表示）
