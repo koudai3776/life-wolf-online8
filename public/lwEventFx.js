@@ -82,7 +82,7 @@
 `;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
-  const MARK = { work: ['💼', '仕事'], fate: ['🍀', 'ラッキー'], happen: ['❗', 'ハプニング'], social: ['🌍', '社会'], bond: ['🤝', '縁'], goal: ['⭐', 'GOAL'], start: ['🏠', 'START'] };
+  const MARK = { work: ['💼', '仕事'], fate: ['🎲', 'ラッキー'], happen: ['❗', 'ハプニング'], social: ['🌍', '社会'], bond: ['🤝', '縁'], goal: ['⭐', 'GOAL'], start: ['🏠', 'START'] };
   const fmt = n => Math.round(n).toLocaleString('ja-JP');
   const yen = n => (n > 0 ? '+' : n < 0 ? '-' : '±') + fmt(Math.abs(n)) + '円';
   const sfx = n => { try { if (window.LwAudio) LwAudio.sfx(n); } catch (e) {} };
