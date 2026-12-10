@@ -463,6 +463,15 @@ function setRoleDefault(n) {
   renderRoleCounters();
 }
 
+/* 「📋 デフォルト」ボタン：人数に加えて、今のモード（脱落あり／なし）のCTも初期値に戻す
+ * （入室時やホスト交代時の setRoleDefault() は人数だけを戻し、決めておいたCTはそのまま） */
+function lwResetRoleDefaults() {
+  const mode = G.elimination === 'survive' ? 'survive' : 'elim';
+  G.ctByMode[mode] = { ...LW_CT_DEFAULTS[mode] };
+  setRoleDefault();
+  renderCtControls();  // CT欄の表示も初期値に戻す
+}
+
 function clearRoles() {
   G.rolePool = { werewolf:1, seer:0, detective:0, lawyer:0, guard:0, priest:0, scammer:0, gambler:0, spy:0, villager:0 };
   G.rolesCustom = true;
