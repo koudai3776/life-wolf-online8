@@ -202,7 +202,7 @@ const fmt = n  => n.toLocaleString('ja-JP');
 const LW_CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler'];
 const LW_CT_DEFAULTS = {
   elim   : { werewolf:0, seer:2, detective:1, lawyer:2, guard:0, scammer:2, gambler:2 },
-  survive: { werewolf:2, seer:2, detective:0, lawyer:2, guard:2, scammer:2, gambler:2 },
+  survive: { werewolf:0, seer:2, detective:0, lawyer:2, guard:2, scammer:2, gambler:2 },
 };
 G.ctByMode = { elim: { ...LW_CT_DEFAULTS.elim }, survive: { ...LW_CT_DEFAULTS.survive } };
 G.stealPct = 20;
@@ -2739,6 +2739,7 @@ socket.on('lw:abilityResult', (result) => {
     if (window.RoleFx) RoleFx.blocked({ name: result.targetName });
   } else if (typeof result.amount === 'number') {
     addLog(`🐺 暗殺成功：${result.targetName} から ${fmt(result.amount)}円 を奪いました`, 'log-wolf');
+    if (window.RoleFx) RoleFx.assassinate({ name: result.targetName, amount: result.amount });
   }
   if (G.phase === 'ability') renderAbilityPanel();
   const tip = $('lw-role-tooltip');

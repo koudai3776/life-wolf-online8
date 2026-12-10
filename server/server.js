@@ -1518,6 +1518,7 @@ function lwResolveWolfPhase(room, roomId) {
 
             // 暗殺（資産を奪われた）場合は対象本人にだけ気づきを通知
             if (result.amount && room.roles[actor.role].ability !== 'gamble') {
+                if (!actor.cpu) fxShown = true; // 人狼本人に「暗殺成功」の演出
                 const target = room.players.find(p => p.id === targetId);
                 if (target) { if (!target.cpu) fxShown = true; io.to(targetId).emit('lw:assetStolen', { amount: result.amount, asset: target.asset }); }
             }

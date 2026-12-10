@@ -67,6 +67,10 @@
 @keyframes rfxShake{0%,100%{transform:none}20%{transform:translate(-8px,3px)}40%{transform:translate(7px,-4px)}60%{transform:translate(-5px,2px)}80%{transform:translate(3px,-1px)}}
 #rfx .bk-text{margin-top:10px;font-size:24px;font-weight:900;color:#ffd0d6;text-align:center;text-shadow:0 0 18px rgba(255,40,60,.8);animation:rfxUp .5s 1.1s ease-out both}
 #rfx .bk-sub{font-size:13px;color:#d08a94;margin-top:6px;text-align:center;animation:rfxUp .5s 1.3s ease-out both}
+/* 人狼側：暗殺に成功（爪が振り抜かれ、裂け目から金貨がこぼれる） */
+#rfx .as-gash{position:absolute;left:50%;top:50%;width:10px;height:180px;margin:-90px 0 0 -5px;border-radius:50%;
+  background:linear-gradient(180deg,transparent,#5a0010 20%,#ff2040 50%,#5a0010 80%,transparent);box-shadow:0 0 22px 6px rgba(255,30,60,.7);opacity:0}
+#rfx .as-amt{margin-top:6px;font-size:34px;font-weight:900;color:#ffd36a;text-align:center;text-shadow:0 0 18px rgba(255,180,40,.8),0 2px 0 #6a2a00;animation:fxPop .45s 1.35s cubic-bezier(.2,1.6,.4,1) both}
 /* ── 共通テンプレート（その他の役職・死に方の演出） ── */
 #rfx .fx-icon{font-size:96px;line-height:1.1;position:relative;filter:drop-shadow(0 0 26px var(--glow,rgba(255,255,255,.6)));animation:fxPop .7s cubic-bezier(.2,1.5,.4,1) both}
 @keyframes fxPop{from{transform:scale(2.2);opacity:0}to{transform:scale(1);opacity:1}}
@@ -325,6 +329,38 @@
               { duration: 600 + Math.random() * 400, easing: 'cubic-bezier(.1,.8,.3,1)', fill: 'both' });
           }
         }, 560);
+      }));
+    },
+    /** 🐺 脱落なし：暗殺に成功した（人狼本人だけ） */
+    assassinate({ name, amount }) {
+      return enqueue(() => stage('blocked', `
+        <div class="rfx-tag" style="color:#e08a96">🐺 暗殺成功</div>
+        <div class="bk-stage"></div>
+        <div class="bk-text">${name ? esc(name) + ' の資産を奪った' : '獲物の資産を奪った'}</div>
+        <div class="as-amt">+${fmtYen(amount || 0)}</div>
+        <div class="bk-sub">夜の闇にまぎれて、誰にも気づかれずに</div>`, 3600, el => {
+        const st = el.querySelector('.bk-stage');
+        sfx('attack');
+        [-30, 0, 30].forEach((dx, i) => {
+          // 爪が振り下ろされて、そのまま振り抜ける
+          const c = document.createElement('div'); c.className = 'claw'; st.appendChild(c);
+          c.animate([
+            { transform: `translate(${dx - 80}px,-130px) rotate(-28deg) scaleY(.3)`, opacity: 0 },
+            { transform: `translate(${dx}px,0) rotate(-28deg) scaleY(1)`, opacity: 1, offset: .45 },
+            { transform: `translate(${dx + 80}px,130px) rotate(-28deg) scaleY(.4)`, opacity: 0 },
+          ], { duration: 700, delay: 150 + i * 70, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'both' });
+          // 残る爪痕
+          const g = document.createElement('div'); g.className = 'as-gash'; st.appendChild(g);
+          g.animate([
+            { transform: `translate(${dx}px,0) rotate(-28deg) scaleY(0)`, opacity: 0 },
+            { transform: `translate(${dx}px,0) rotate(-28deg) scaleY(1)`, opacity: 1, offset: .25 },
+            { transform: `translate(${dx}px,0) rotate(-28deg) scaleY(1)`, opacity: .85 },
+          ], { duration: 2600, delay: 420 + i * 70, easing: 'ease-out', fill: 'both' });
+        });
+        setTimeout(() => {
+          st.classList.add('shake'); sfx('steal');
+          burst(st, { n: 22, chars: ['🪙', '💴'], dist: 190, up: 150 });
+        }, 700);
       }));
     },
     /* ───────── その他の役職（本人の画面だけ） ───────── */
