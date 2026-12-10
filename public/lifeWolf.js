@@ -5,27 +5,27 @@ const SQUARES = [
   {idx:1,  type:'work',   label:'仕事マス',  icon:'💰', x:43, y:86},
   {idx:2,  type:'happen', label:'ハプニングマス', icon:'❓', x:35, y:84},
   {idx:3,  type:'work',   label:'仕事マス',  icon:'💰', x:29, y:80},
-  {idx:4,  type:'fate',   label:'運命マス',  icon:'🎲', x:23, y:74},
+  {idx:4,  type:'fate',   label:'ラッキーマス', icon:'🍀', x:23, y:74},
   {idx:5,  type:'social', label:'社会マス',  icon:'🌍', x:19, y:68},
   {idx:6,  type:'bond',   label:'縁マス',    icon:'🤝', x:16, y:61},
   {idx:7,  type:'work',   label:'仕事マス',  icon:'💰', x:14, y:53},
   {idx:8,  type:'happen', label:'ハプニングマス', icon:'❓', x:14, y:45},
   {idx:9,  type:'work',   label:'仕事マス',  icon:'💰', x:16, y:37},
-  {idx:10, type:'fate',   label:'運命マス',  icon:'🎲', x:19, y:30},
+  {idx:10, type:'fate',   label:'ラッキーマス', icon:'🍀', x:19, y:30},
   {idx:11, type:'work',   label:'仕事マス',  icon:'💰', x:23, y:24},
   {idx:12, type:'social', label:'社会マス',  icon:'🌍', x:29, y:18},
   {idx:13, type:'bond',   label:'縁マス',    icon:'🤝', x:35, y:14},
   {idx:14, type:'work',   label:'仕事マス',  icon:'💰', x:43, y:12},
   {idx:15, type:'happen', label:'ハプニングマス', icon:'❓', x:50, y:11},
   {idx:16, type:'work',   label:'仕事マス',  icon:'💰', x:58, y:12},
-  {idx:17, type:'fate',   label:'運命マス',  icon:'🎲', x:65, y:14},
+  {idx:17, type:'fate',   label:'ラッキーマス', icon:'🍀', x:65, y:14},
   {idx:18, type:'work',   label:'仕事マス',  icon:'💰', x:71, y:18},
   {idx:19, type:'social', label:'社会マス',  icon:'🌍', x:77, y:24},
   {idx:20, type:'bond',   label:'縁マス',    icon:'🤝', x:81, y:30},
   {idx:21, type:'work',   label:'仕事マス',  icon:'💰', x:84, y:37},
   {idx:22, type:'happen', label:'ハプニングマス', icon:'❓', x:86, y:45},
   {idx:23, type:'work',   label:'仕事マス',  icon:'💰', x:86, y:53},
-  {idx:24, type:'fate',   label:'運命マス',  icon:'🎲', x:84, y:61},
+  {idx:24, type:'fate',   label:'ラッキーマス', icon:'🍀', x:84, y:61},
   {idx:25, type:'social', label:'社会マス',  icon:'🌍', x:81, y:68},
   {idx:26, type:'bond',   label:'縁マス',    icon:'🤝', x:77, y:74},
   {idx:27, type:'work',   label:'仕事マス',  icon:'💰', x:71, y:80},
@@ -2121,7 +2121,7 @@ function lwShowRoundBanner(round) {
   ], { duration: 1900, easing: 'ease-out' });
 }
 
-socket.on('lw:turnStart', ({ currentTurn, round, player }) => {
+socket.on('lw:turnStart', ({ currentTurn, round, player, extraRoll }) => {
   setTimeout(lwRefreshInventory, 0);
   setTimeout(() => { try { lwUpdateMenu(); } catch (e) { /* 無視 */ } }, 0);
   G.turnToken   = (G.turnToken || 0) + 1; // 古いdiceResult処理が後から状態を上書きしないようにする識別子
@@ -2134,9 +2134,10 @@ socket.on('lw:turnStart', ({ currentTurn, round, player }) => {
   renderPlayerList();
   renderAction();
   if (round >= 2 && G.bannerRound !== round) { addLogSep(`ラウンド ${round}`); lwShowRoundBanner(round); }
-  addLog(`${player.name} の手番（ラウンド ${round}）`, 'log-sys');
+  if (extraRoll) addLog(`🍀 ${player.name} がもう一度サイコロを振ります`, 'log-fate');
+  else addLog(`${player.name} の手番（ラウンド ${round}）`, 'log-sys');
   lwScene('day', 'move');
-  if (player.id === G.myId) { if (window.LwAudio) LwAudio.sfx('myTurn'); lwMyTurnFx(); }
+  if (player.id === G.myId) { if (window.LwAudio) LwAudio.sfx('myTurn'); lwMyTurnFx(extraRoll ? '🍀 もう一度サイコロ！' : null); }
 });
 
 /* サイコロ結果
@@ -2242,6 +2243,10 @@ function lwSquareFx(playerId, ev) {
   const pieceEl = ev.isAll ? null : document.getElementById('piece-' + playerId);
   const known = isMe || ev.isAll;
   const big = known && Math.abs(ev.amount || 0) >= 200000;
+  if (ev.squareType === 'fate') {
+    lwBurst(pieceEl, ['🍀', '✨', '🍀'], 14, { spread: 150, rise: 100, size: 22 });
+    return;
+  }
   if (ev.squareType === 'goal' || ev.squareType === 'start') {
     if (pieceEl) { pieceEl.classList.remove('lw-shine'); void pieceEl.offsetWidth; pieceEl.classList.add('lw-shine'); setTimeout(() => pieceEl.classList.remove('lw-shine'), 1800); }
     lwBurst(pieceEl, ['⭐', '✨', '🌟'], 20, { spread: 170, rise: 110, size: 24 });
@@ -2259,14 +2264,14 @@ function lwSquareFx(playerId, ev) {
   }
 }
 /** ⑦ 自分の番：上からバナーが降りてきて、コマが跳ねる */
-function lwMyTurnFx() {
+function lwMyTurnFx(text) {
   // ルール確認画面が出ている間は出さず、「ゲームを始める」を押した時に出す
   const rm = $('rules-modal'), ro = $('role-modal');
   if ((rm && rm.style.display !== 'none') || (ro && ro.style.display !== 'none')) { G.pendingMyTurnFx = true; return; }
   G.pendingMyTurnFx = false;
   let b = document.getElementById('lw-myturn');
   if (!b) { b = document.createElement('div'); b.id = 'lw-myturn'; document.body.appendChild(b); }
-  b.textContent = '🎲 あなたの番です！';
+  b.textContent = text || '🎲 あなたの番です！';
   b.getAnimations().forEach(a => a.cancel());
   b.animate([
     { transform: 'translate(-50%,-120%)', opacity: 0 },
@@ -2317,7 +2322,7 @@ function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, p
   // 演出つきのカードの時は、カードの方で、めくれて金額が出るタイミングに鳴らす
   if (window.LwAudio && !fxCard) {
     const sq = ev.squareType;
-    const name = sq === 'social' ? 'social' : sq === 'fate' && ev.direction === 'up' ? 'fate'
+    const name = sq === 'social' ? 'social' : sq === 'fate' ? 'fate'
       : ev.direction === 'up' ? 'gain' : ev.direction === 'down' ? 'loss' : 'neutral';
     LwAudio.sfx(name);
   }
@@ -2338,7 +2343,9 @@ function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, p
     fate:'log-fate', bond:'log-bond', start:'log-sys', goal:'log-sys'
   }[ev.squareType] || 'log-sys';
 
-  if (ev.isAll) {
+  if (ev.extraRoll || ev.luckyAgain) {
+    addLog(`🍀 ${playerName}：${ev.name}  ${ev.extraRoll ? 'もう一度サイコロを振れる！' : '（もう一度振れるのは1手番に1回まで）'}`, logCls);
+  } else if (ev.isAll) {
     addLog(`${ev.icon} 【社会イベント】${ev.name}  全員 ${amtText}`, logCls);
   } else {
     addLog(`${ev.icon} ${playerName}：${ev.name}  ${showAmount ? amtText : dirText}`, logCls);

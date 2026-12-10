@@ -714,8 +714,10 @@ function lwProcessTurn(room, roomId, playerId) {
         if (room._gen !== gen || room.phase !== 'moving') return;       // 中断・終了された
         if (!move) { lwAdvanceTurn(room, roomId); return; }
 
-        const ev = room.processSquareEvent(move.squareType, playerId);
+        const ev = room.processSquareEvent(move.squareType, playerId, { extraUsed: room._extraRollUsed === playerId });
         if (!ev)  { lwAdvanceTurn(room, roomId); return; }
+        // 🍀 ラッキーマス：確認の後、同じ人がもう一度サイコロを振る
+        room._extraRollFor = ev.extraRoll ? playerId : null;
 
         room.phase = 'event';
 
@@ -1818,6 +1820,7 @@ function lwAutoRollIfOffline(room, roomId, p, ms) {
 /* ── ターン管理 ── */
 
 function lwStartRoundTurn(room, roomId) {
+    room._extraRollFor = null; room._extraRollUsed = null;   // 🍀 もう一度振る権利は手番ごと
     room.advanceToActivePlayer(); // 脱落/資産0で非活動になったプレイヤーの手番を飛ばす
     room.phase   = 'rolling';
     const next   = room.currentPlayer();
@@ -1830,6 +1833,17 @@ function lwStartRoundTurn(room, roomId) {
 /** ターンを次へ進める。ラウンド終了なら能力→会議→投票フェーズへ */
 function lwAdvanceTurn(room, roomId) {
     if (room.phase === 'advancing' || room.phase === 'gameover') return;
+    // 🍀 ラッキーマス：同じ人の手番のまま、もう一度サイコロ（1手番に1回まで）
+    const cur0 = room.currentPlayer();
+    if (room._extraRollFor && cur0 && cur0.id === room._extraRollFor && room.isActive(cur0)) {
+        room._extraRollFor = null; room._extraRollUsed = cur0.id;
+        room.phase = 'rolling';
+        lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: cur0, extraRoll: true });
+        if (cur0.cpu) setTimeout(() => lwProcessTurn(room, roomId, cur0.id), 1600);
+        lwAutoRollIfOffline(room, roomId, cur0, 3000);
+        return;
+    }
+    room._extraRollFor = null;
     room.phase  = 'advancing';
     const tr    = room.nextTurn();
 

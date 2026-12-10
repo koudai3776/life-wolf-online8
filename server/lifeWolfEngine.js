@@ -6,27 +6,27 @@ const SQUARES = [
   {idx:1,  type:'work',   label:'仕事'},
   {idx:2,  type:'happen', label:'ハプニング'},
   {idx:3,  type:'work',   label:'仕事'},
-  {idx:4,  type:'fate',   label:'運命'},
+  {idx:4,  type:'fate',   label:'ラッキー'},
   {idx:5,  type:'social', label:'社会'},
   {idx:6,  type:'bond',   label:'縁'},
   {idx:7,  type:'work',   label:'仕事'},
   {idx:8,  type:'happen', label:'ハプニング'},
   {idx:9,  type:'work',   label:'仕事'},
-  {idx:10, type:'fate',   label:'運命'},
+  {idx:10, type:'fate',   label:'ラッキー'},
   {idx:11, type:'work',   label:'仕事'},
   {idx:12, type:'social', label:'社会'},
   {idx:13, type:'bond',   label:'縁'},
   {idx:14, type:'work',   label:'仕事'},
   {idx:15, type:'happen', label:'ハプニング'},
   {idx:16, type:'work',   label:'仕事'},
-  {idx:17, type:'fate',   label:'運命'},
+  {idx:17, type:'fate',   label:'ラッキー'},
   {idx:18, type:'work',   label:'仕事'},
   {idx:19, type:'social', label:'社会'},
   {idx:20, type:'bond',   label:'縁'},
   {idx:21, type:'work',   label:'仕事'},
   {idx:22, type:'happen', label:'ハプニング'},
   {idx:23, type:'work',   label:'仕事'},
-  {idx:24, type:'fate',   label:'運命'},
+  {idx:24, type:'fate',   label:'ラッキー'},
   {idx:25, type:'social', label:'社会'},
   {idx:26, type:'bond',   label:'縁'},
   {idx:27, type:'work',   label:'仕事'},
@@ -362,19 +362,12 @@ const EVENTS = {
     { name:'💣 罠にはまった…',  desc:'誰かに仕掛けられた罠で損害を受けた！',         amount:-130000, icon:'💣' },
   ],
 
-  /* 🎲 運命マス：大きなランダムイベント */
+  /* 🍀 ラッキーマス：お金は動かず、もう一度サイコロを振れる（1手番に1回まで） */
   fate: [
-    { name:'🌈 大逆転！',       desc:'まさかの大当たり！人生何があるかわからない！',   amount:+500000, icon:'🌈' },
-    { name:'🍀 幸運の風！',     desc:'幸運が舞い込んできました！',                     amount:+200000, icon:'🍀' },
-    { name:'🎁 棚からぼたもち！',desc:'何もしていないのに大きな幸運が！',             amount:+150000, icon:'🎁' },
-    { name:'🤝 運命の出会い',   desc:'人生を変えるような出会いがありました',           amount:+100000, icon:'🤝' },
-    { name:'✨ 小さな幸せ',     desc:'少しだけ運が向いてきました',                     amount:+50000,  icon:'✨' },
-    { name:'😐 普通の一日',     desc:'特に何も起きませんでした',                       amount:0,       icon:'😐' },
-    { name:'🍂 不運…',         desc:'ついてない一日でした…',                          amount:-50000,  icon:'🍂' },
-    { name:'⚡ 天からの試練',   desc:'運命の悪戯…大きな損失です',                     amount:-300000, icon:'⚡' },
-    { name:'💔 大損失…',       desc:'大きな損失を被りました…立て直せるか',            amount:-200000, icon:'💔' },
-    { name:'💣 破産の危機！',   desc:'かなりの損失です…なんとか踏ん張れ！',           amount:-400000, icon:'💣' },
-    { name:'🌟 二重の幸運！',   desc:'連続して良いことが起きました！',                 amount:+250000, icon:'🌟' },
+    { name:'🍀 ラッキー！',       desc:'幸運の四つ葉を見つけた！もう一度サイコロを振れる！', amount:0, icon:'🍀', extraRoll:true },
+    { name:'🌈 追い風が吹いた！', desc:'背中を押されるように前へ！もう一度サイコロを振れる！', amount:0, icon:'🌈', extraRoll:true },
+    { name:'⭐ 流れ星に願いを',   desc:'願いが届いた！もう一度サイコロを振れる！',           amount:0, icon:'⭐', extraRoll:true },
+    { name:'🎯 絶好調！',         desc:'今日はツイてる！もう一度サイコロを振れる！',         amount:0, icon:'🎯', extraRoll:true },
   ],
 
   start: [
@@ -570,7 +563,12 @@ class LifeWolfRoom {
     return { playerId, oldPos, newPos, steps, squareType: sq.type, squareLabel: sq.label };
   }
 
-  processSquareEvent(squareType, playerId) {
+  processSquareEvent(squareType, playerId, opt = {}) {
+    // 🍀 ラッキーマス：この手番でもう一度振った後なら、さらにもう一度は振れない
+    if (squareType === 'fate' && opt.extraUsed) {
+      return { name:'🍀 ラッキー連続！', desc:'ツキが続いている！…でも、もう一度振れるのは1手番に1回まで', amount:0, icon:'🍀',
+               extraRoll:false, luckyAgain:true, boosted:false, squareType, playerId, isAll:false };
+    }
     const list = EVENTS[squareType];
     if (!list || list.length === 0) return null;
     const ev    = list[Math.floor(Math.random() * list.length)];

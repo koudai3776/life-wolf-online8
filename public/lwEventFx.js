@@ -23,7 +23,7 @@
 .evx-boost{text-align:center;font-size:11px;color:#ffcc55;margin-top:2px;position:relative;z-index:2}
 /* マスごとの色 */
 .evx-work{--c:#4f86ff;--b1:#08111f;--b2:#0f2347;--g:rgba(80,140,255,.45)}
-.evx-fate{--c:#f2c040;--b1:#140d00;--b2:#3a2a05;--g:rgba(255,200,60,.5)}
+.evx-fate{--c:#8fe86a;--b1:#071405;--b2:#1f3a0c;--g:rgba(150,240,100,.45)}
 .evx-happen{--c:#ffcc22;--b1:#120c02;--b2:#2a1c06;--g:rgba(255,190,30,.4)}
 .evx-social{--c:#4fd88a;--b1:#06140c;--b2:#0e2c1b;--g:rgba(80,220,140,.4)}
 .evx-bond{--c:#ff7ab8;--b1:#16070f;--b2:#36122a;--g:rgba(255,110,180,.45)}
@@ -36,11 +36,11 @@
 /* 仕事：方眼の背景 */
 .evx-work .evx-front{background-image:linear-gradient(160deg,rgba(15,35,71,.92),rgba(8,17,31,.95)),
   repeating-linear-gradient(0deg,rgba(79,134,255,.12) 0 1px,transparent 1px 14px),repeating-linear-gradient(90deg,rgba(79,134,255,.12) 0 1px,transparent 1px 14px)}
-/* 運命：スロット */
+/* ラッキー：スロット */
 .evx-reel{height:42px;margin:0 auto 2px;width:64px;border-radius:8px;overflow:hidden;position:relative;z-index:2;
-  background:#0b0800;border:2px solid #f2c040;box-shadow:inset 0 6px 10px rgba(0,0,0,.8),0 0 14px rgba(255,200,60,.5)}
+  background:#061003;border:2px solid #8fe86a;box-shadow:inset 0 6px 10px rgba(0,0,0,.8),0 0 14px rgba(150,240,100,.5)}
 .evx-reel .rl{font-size:28px;line-height:42px;text-align:center}
-.evx-fate .evx-front .shine{position:absolute;inset:-40%;z-index:1;background:conic-gradient(from 0deg,transparent 0 20deg,rgba(255,210,90,.18) 30deg,transparent 40deg 80deg,rgba(255,210,90,.14) 90deg,transparent 100deg);animation:evxSpin 6s linear infinite}
+.evx-fate .evx-front .shine{position:absolute;inset:-40%;z-index:1;background:conic-gradient(from 0deg,transparent 0 20deg,rgba(170,255,120,.16) 30deg,transparent 40deg 80deg,rgba(170,255,120,.12) 90deg,transparent 100deg);animation:evxSpin 6s linear infinite}
 @keyframes evxSpin{to{transform:rotate(360deg)}}
 /* 浮かんで消える粒 */
 .evx-pt{position:fixed;z-index:9200;pointer-events:none;line-height:1;will-change:transform,opacity}
@@ -59,6 +59,10 @@
 .evx-big.win{background:radial-gradient(circle at 50% 50%,rgba(255,210,80,.35),rgba(0,0,0,0) 65%)}
 .evx-big.win .bt{color:#ffe27a;text-shadow:0 0 24px rgba(255,190,40,.95),0 4px 0 #7a4a00}
 .evx-big.win .bs{color:#fff2b0;text-shadow:0 0 16px rgba(255,190,40,.8)}
+.evx-big.lucky{background:radial-gradient(circle at 50% 50%,rgba(90,230,130,.3),rgba(0,0,0,0) 62%)}
+.evx-big.lucky .bt{color:#b8ffcf;text-shadow:0 0 24px rgba(60,230,120,.95),0 4px 0 #0b4a22}
+.evx-big.lucky .bs{color:#fff4b8;font-size:26px;text-shadow:0 0 14px rgba(255,210,80,.8)}
+.evx-lucky{font-size:19px !important;color:#ffe27a;text-shadow:0 0 12px rgba(255,200,60,.7)}
 .evx-big.lose{background:radial-gradient(circle at 50% 50%,rgba(120,0,10,.45),rgba(0,0,0,.55) 75%)}
 .evx-big.lose .bt{color:#ff5a66;text-shadow:0 0 24px rgba(255,20,40,.95),0 4px 0 #300}
 .evx-big.lose .bs{color:#ffb0b6}
@@ -78,7 +82,7 @@
 `;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
-  const MARK = { work: ['💼', '仕事'], fate: ['🎲', '運命'], happen: ['❗', 'ハプニング'], social: ['🌍', '社会'], bond: ['🤝', '縁'], goal: ['⭐', 'GOAL'], start: ['🏠', 'START'] };
+  const MARK = { work: ['💼', '仕事'], fate: ['🍀', 'ラッキー'], happen: ['❗', 'ハプニング'], social: ['🌍', '社会'], bond: ['🤝', '縁'], goal: ['⭐', 'GOAL'], start: ['🏠', 'START'] };
   const fmt = n => Math.round(n).toLocaleString('ja-JP');
   const yen = n => (n > 0 ? '+' : n < 0 ? '-' : '±') + fmt(Math.abs(n)) + '円';
   const sfx = n => { try { if (window.LwAudio) LwAudio.sfx(n); } catch (e) {} };
@@ -188,6 +192,25 @@
     setTimeout(() => d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, fill: 'both' }).onfinish = () => d.remove(), 2200);
   }
 
+  /** 🍀 ラッキー：自分の画面に「LUCKY!」＋四つ葉が広がる */
+  function luckyFx() {
+    if (reduce) return;
+    const d = document.createElement('div'); d.className = 'evx-big lucky';
+    d.innerHTML = '<div class="bt">🍀 LUCKY!</div><div class="bs">もう一度サイコロを振れる！</div>';
+    document.body.appendChild(d);
+    d.querySelector('.bt').animate([{ transform: 'scale(2.4) rotate(-8deg)', opacity: 0 }, { transform: 'scale(.92) rotate(2deg)', opacity: 1, offset: .6 }, { transform: 'none', opacity: 1 }], { duration: 560, easing: 'cubic-bezier(.2,1.4,.4,1)', fill: 'both' });
+    d.querySelector('.bs').animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 400, delay: 300, fill: 'both' });
+    for (let i = 0; i < 26; i++) {
+      const c = document.createElement('div'); c.className = 'evx-pt'; c.textContent = i % 5 ? '🍀' : '✨';
+      c.style.left = '50%'; c.style.top = '50%'; c.style.fontSize = (18 + Math.random() * 16) + 'px'; document.body.appendChild(c);
+      const a = Math.random() * Math.PI * 2, r = 180 + Math.random() * 260;
+      c.animate([{ transform: 'translate(-50%,-50%) scale(.2)', opacity: 0 }, { transform: `translate(calc(-50% + ${Math.cos(a) * r * .55}px),calc(-50% + ${Math.sin(a) * r * .55}px)) scale(1.1) rotate(${Math.random() * 180}deg)`, opacity: 1, offset: .4 },
+        { transform: `translate(calc(-50% + ${Math.cos(a) * r}px),calc(-50% + ${Math.sin(a) * r + 60}px)) scale(.8) rotate(${Math.random() * 360}deg)`, opacity: 0 }],
+        { duration: 1500 + Math.random() * 500, delay: 120 + Math.random() * 200, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'both' }).onfinish = () => c.remove();
+    }
+    setTimeout(() => d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: 'both' }).onfinish = () => d.remove(), 1900);
+  }
+
   window.LwEventFx = {
     /** ① カードを描いて、めくって、マスごとの演出をする */
     async card(panel, ev, o) {
@@ -195,6 +218,7 @@
       const [mk, lb] = MARK[type];
       const isMe = !!o.isMe, show = !!o.showAmount;
       const reel = type === 'fate' && isMe;
+      const lucky = type === 'fate' && (ev.extraRoll || ev.luckyAgain);
       panel.innerHTML = `<div class="evx evx-${type}"><div class="evx-flip">
         <div class="evx-face evx-front">
           ${type === 'fate' ? '<div class="shine"></div>' : ''}
@@ -202,7 +226,8 @@
           <div class="evx-title" ${reel ? 'style="opacity:0"' : ''}>${esc(ev.name)}</div>
           <div class="evx-who">${ev.isAll ? '👥 全員に影響！' : esc(o.who) + 'に発生'}</div>
           ${o.boosted ? '<div class="evx-boost">📈 積立プランで1.5倍になりました</div>' : ''}
-          ${show ? `<div class="evx-amt" style="color:${o.amtColor}${reel ? ';opacity:0' : ''}">${ev.amount === 0 ? '±0円' : yen(0)}</div>`
+          ${lucky ? `<div class="evx-amt evx-lucky" style="${reel ? 'opacity:0' : ''}">${ev.extraRoll ? '🎲 もう一度サイコロ！' : '今回はここまで'}</div>`
+           : show ? `<div class="evx-amt" style="color:${o.amtColor}${reel ? ';opacity:0' : ''}">${ev.amount === 0 ? '±0円' : yen(0)}</div>`
                  : `<div class="evx-amt" style="font-size:16px;color:${o.dirColor}">${esc(o.dirText)}</div>`}
           <div class="evx-desc">${esc(ev.desc || '')}</div>
         </div>
@@ -222,9 +247,9 @@
       }
       // ② マスごとの演出
       if (reel && !reduce) {
-        // 🎲 運命：スロットが回って止まる
+        // 🍀 ラッキー：スロットが回って止まる
         sfx('fate');
-        const rl = panel.querySelector('.evx-reel .rl'), pool = ['🌈', '🍀', '🎁', '⚡', '💔', '💣', '✨', '🌟', '🤝', '🍂'];
+        const rl = panel.querySelector('.evx-reel .rl'), pool = ['🍀', '🌈', '⭐', '🎯', '✨', '🎲', '🌟', '🎁'];
         let i = 0, delay = 45;
         await new Promise(res => { const tick = () => { rl.textContent = pool[i++ % pool.length]; sfx('tick'); delay *= 1.16; if (delay < 260) setTimeout(tick, delay); else res(); }; tick(); });
         rl.textContent = ev.icon || '🎲';
@@ -247,6 +272,13 @@
       }
       // ③ 金額のカウントアップ
       if (typeof o.onReveal === 'function') { try { o.onReveal(); } catch (e) {} }
+      if (lucky) {
+        // 🍀 ラッキー：お金は動かない。もう一度振れる時は、自分の画面に「LUCKY!」
+        amt.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.18)', opacity: 1, offset: .65 }, { transform: 'scale(1)', opacity: 1 }], { duration: 600, easing: 'cubic-bezier(.2,1.5,.4,1)', fill: 'both' });
+        if (ev.extraRoll) { sfx('extend'); float(front, ['🍀', '✨', '🎲'], isMe ? 12 : 6, { rise: 130 }); if (isMe) setTimeout(luckyFx, 350); }
+        else sfx('neutral');
+        return;
+      }
       if (!show) sfx(ev.direction === 'up' ? 'gain' : ev.direction === 'down' ? 'loss' : 'neutral');
       if (show && ev.amount === 0) sfx('neutral');
       if (show && ev.amount !== 0) {
