@@ -81,22 +81,34 @@ function closeGuide(){
 
 
 // 人狼 ONLINE の画像カルーセル
-// images フォルダ内の画像ファイル名を指定してください。
 const carouselImages = [
-    "image/online1.png",
-    "image/online2.png",
-    "image/online3.png"
+    {
+        src: "image/online1.png",
+        caption: "1.遊びたいゲームを選択"
+    },
+    {
+        src: "image/online2.png",
+        caption: "2.名前を入力＆3.ルームID入力"
+    },
+    {
+        src: "image/online3.png",
+        caption: "3.ルームを作成・参加"
+    }
 ];
 
 let currentImage = 0;
 
 function changeImage(direction) {
-    currentImage = (currentImage + direction + carouselImages.length)
+    currentImage =
+        (currentImage + direction + carouselImages.length)
         % carouselImages.length;
 
     const imageElement = document.getElementById("carouselImage");
     const counterElement = document.getElementById("carouselCounter");
+    const captionElement = document.getElementById("carouselCaption");
 
-    imageElement.src = carouselImages[currentImage];
-    counterElement.textContent = `${currentImage + 1} / ${carouselImages.length}`;
+    imageElement.src = carouselImages[currentImage].src;
+    captionElement.textContent = carouselImages[currentImage].caption;
+    counterElement.textContent =
+        `${currentImage + 1} / ${carouselImages.length}`;
 }

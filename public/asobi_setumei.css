@@ -310,3 +310,23 @@ li{
         height: 220px;
     }
 }
+
+/* カルーセル画像の外側・上部に表示する説明文 */
+.carousel-wrapper {
+    flex: 1.5;
+    min-width: 0;
+}
+
+#carouselCaption {
+    margin-bottom: 10px;
+    color: #333;
+    font-size: 18px;
+    font-weight: bold;
+    text-align: center;
+}
+
+/* wrapper側で幅を管理するため、カルーセル本体のflex指定を解除 */
+.carousel-wrapper .carousel {
+    width: 100%;
+    flex: none;
+}
