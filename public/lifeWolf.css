@@ -615,16 +615,17 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
   border-top:none; border-radius:0 0 10px 10px;
   padding:16px; margin-top:-2px;
 }
-.rs-role-head {
+.rs-role-head {  /* 人狼ONLINE の「選択・デフォルト・クリア」と同じデザイン */
   display:flex; justify-content:space-between; align-items:center;
-  font-size:12px; color:#4050a0; margin-bottom:14px;
+  background:#05060d; border:1px solid #161a33; border-radius:8px;
+  padding:9px 13px; margin:18px 0 14px; font-size:13px; color:#d0d6f5;
 }
 .rs-preset-btn {
-  padding:5px 12px; background:#0d1025;
-  border:1px solid #1c2040; border-radius:6px;
-  color:#6070a0; font-size:11px; cursor:pointer;
+  display:inline-block; padding:6px 13px; background:#252840;
+  border:none; border-radius:9px;
+  color:#b0bcd8; font-size:13px; font-weight:600; cursor:pointer; transition:filter .15s;
 }
-.rs-preset-btn:hover { background:#12152a; }
+.rs-preset-btn:hover { filter:brightness(1.2); }
 .rs-camp-label {
   font-size:10px; font-weight:700; text-transform:uppercase;
   letter-spacing:1px; padding:3px 10px; border-radius:4px;

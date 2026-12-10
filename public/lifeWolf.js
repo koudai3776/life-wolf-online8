@@ -412,7 +412,7 @@ function renderRoleCounters() {
   const selected = Object.values(G.rolePool).reduce((a,b) => a+b, 0);
   const total    = G.players.length;
   const el = $('rs-role-count');
-  if (el) el.textContent = `選択: ${selected} / ${total} プレイヤー`;
+  if (el) el.innerHTML = `選択：<b>${selected}</b> / <b>${total}</b> プレイヤー`;
 
   // 人狼陣営（人狼・詐欺師・ギャンブラー・スパイ）が多すぎる構成への警告（開始は止めない）
   const wolfN = ['werewolf','scammer','gambler','spy'].reduce((a, r) => a + (G.rolePool[r] || 0), 0);
