@@ -292,8 +292,8 @@ const ITEMS = {
     name    : '偽造パスポート',
     icon    : '🛂',
     price   : 350000,
-    desc    : '次に占い師に占われても「市民」と判定される',
-    phases  : ['ability', 'council', 'voting', 'wolfAction'],
+    desc    : '持っているだけで効果：占いや双眼鏡で調べられても「市民（人狼ではない）」に見える（ごまかした時に1個消える）',
+    passive : true,
   },
 };
 
@@ -666,9 +666,8 @@ class LifeWolfRoom {
 
     if (def.ability === 'divine') {
       // スパイは常時、詐欺師は偽装発動中のみ「人狼ではない」と判定される（人狼ONLINEと同じ白黒判定）
-      if (target.role === 'spy' || target.disguiseActive) {
+      if (this.seenAsCitizen(target)) {
         result.isWolf = false;
-        target.disguiseActive = false; // 偽装は1回使うと消費される
       } else {
         result.isWolf = (this.roles[target.role] || this.roles.villager).team === 'wolf';
       }
@@ -782,10 +781,9 @@ class LifeWolfRoom {
         targetId, targetName: target.name, inventory: actor.inventory.slice(),
       };
       // スパイは常時、詐欺師は偽装発動中のみ「市民」に見える（占い師と同じ仕様）
-      if (target.role === 'spy' || target.disguiseActive) {
+      if (this.seenAsCitizen(target)) {
         result.revealRole     = this.roles.villager.name;
         result.revealRoleIcon = this.roles.villager.icon;
-        target.disguiseActive = false;
       } else {
         const tDef = this.roles[target.role] || this.roles.villager;
         result.revealRole     = tDef.name;
@@ -834,12 +832,6 @@ class LifeWolfRoom {
     if (itemId === 'voteShield') {
       actor.inventory.splice(idx, 1);
       actor.voteShield = true;
-      return { itemId, itemName: item.name, itemIcon: item.icon, inventory: actor.inventory.slice(), selfEffect: true };
-    }
-
-    if (itemId === 'forgedPassport') {
-      actor.inventory.splice(idx, 1);
-      actor.disguiseActive = true;
       return { itemId, itemName: item.name, itemIcon: item.icon, inventory: actor.inventory.slice(), selfEffect: true };
     }
 
@@ -983,6 +975,19 @@ class LifeWolfRoom {
     }
     return pen;
   }
+  /** 占い・双眼鏡で「市民（人狼ではない）」に見えるか。
+   *  スパイは常に。詐欺師の偽装は発動中なら（1回で消費）。
+   *  偽造パスポートは持っているだけで効果：人狼陣営が持っていて実際にごまかした時だけ1個消える
+   *  （村人陣営はもともと「人狼ではない」と出るので消えない）。消えた時は _passportUsedBy に記録（持ち主に知らせるため） */
+  seenAsCitizen(target) {
+    if (!target) return false;
+    if (target.role === 'spy') return true;
+    if (target.disguiseActive) { target.disguiseActive = false; return true; }
+    const wolf = (this.roles[target.role] || this.roles.villager).team === 'wolf';
+    if (wolf && this.consumeItem(target, 'forgedPassport')) { this._passportUsedBy = target.id; return true; }
+    return false;
+  }
+
   /** 脱落なし：収監中か（収監された夜と、次のラウンドの間） */
   isJailed(p) { return this.elimination === 'survive' && !!p && (p.jailedThroughRound || 0) >= this.round; }
   /** 脱落なし：減給中か */

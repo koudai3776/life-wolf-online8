@@ -1198,12 +1198,12 @@ function skipWolfAbility() {
 }
 
 /* ===== 🛒 ショップ（能力フェーズ中に資産で購入→持ち物バッグへ。使うタイミングは自分で選べる） ===== */
-const LW_ITEM_ANY = ['ability', 'council', 'voting', 'wolfAction'];   // スリ・双眼鏡・偽造パスポート：移動フェーズとショップフェーズ以外
+const LW_ITEM_ANY = ['ability', 'council', 'voting', 'wolfAction'];   // スリ・双眼鏡：移動フェーズとショップフェーズ以外
 const LW_SHOP_ITEMS = [
   { id: 'pickpocket',     name: 'スリ',           icon: '👛', price: 200000, desc: '指定した相手から資産の一部（15%）を盗む（相手が資産ロックを持っていると失敗する）', needsTarget: true, category: 'black', phases: LW_ITEM_ANY },
   { id: 'voteBoost',      name: '票買収',         icon: '🗳️', price: 250000, desc: 'この投票で、自分の1票を2票分としてカウントする', category: 'black', phases: ['voting'] },
   { id: 'voteShield',     name: '根回し',         icon: '🤝', price: 250000, desc: 'この投票で、自分への票を1票分減らす', category: 'black', phases: ['voting'] },
-  { id: 'forgedPassport', name: '偽造パスポート', icon: '🛂', price: 350000, desc: '次に占い師に占われても「市民」と判定される', category: 'black', phases: LW_ITEM_ANY },
+  { id: 'forgedPassport', name: '偽造パスポート', icon: '🛂', price: 350000, desc: '持っているだけで効果：占いや双眼鏡で調べられても「市民（人狼ではない）」に見える（ごまかした時に1個消える）', category: 'black', passive: true },
   { id: 'binoculars',     name: '双眼鏡',         icon: '🔭', price: 500000, desc: '指定した相手の役職を知ることができる', needsTarget: true, category: 'item', phases: LW_ITEM_ANY },
   { id: 'assetLock',      name: '資産ロック',     icon: '🔒', price: 150000, desc: '持っているだけで効果：他人から受けるスリを1回無効化する（使うと消える）', category: 'item', passive: true },
   { id: 'charm',          name: 'お守り',         icon: '🍀', price: 400000, desc: '持っているだけで効果：処刑（罰則）か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：罰則を受けない（前科も付かない）・暗殺で資産を奪われない', category: 'item', passive: true },
@@ -3209,8 +3209,9 @@ socket.on('lw:lockSaved', ({ inventory }) => {
   if (window.RoleFx) RoleFx.lockSaved();
 });
 /* 偽装（詐欺師の能力・偽造パスポート）で、正体を見破られずに済んだ（本人のみ受信） */
-socket.on('lw:disguiseUsed', () => {
-  addLog('🛂 偽装が役に立ちました：何者かに調べられましたが、「市民」に見せかけました', 'log-fate');
+socket.on('lw:disguiseUsed', (d) => {
+  addLog(d && d.passport ? '🛂 偽造パスポートが役に立ちました：何者かに調べられましたが、「市民」に見せかけました（1個使いました）'
+                         : '🛂 偽装が役に立ちました：何者かに調べられましたが、「市民」に見せかけました', 'log-fate');
   if (window.RoleFx) RoleFx.disguiseUsed();
 });
 /* お守りなどで持ち物が減った（本人のみ受信） */

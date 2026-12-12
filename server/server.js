@@ -983,7 +983,9 @@ function lwUseItem(room, roomId, actorId, itemId, targetId) {
     const actor = room.players.find(p => p.id === actorId);
     const target = targetId ? room.players.find(p => p.id === targetId) : null;
     const disguisedBefore = !!(target && target.disguiseActive);
+    room._passportUsedBy = null;
     const result = room.useItem(actorId, itemId, targetId);
+    lwNotifyPassport(room);
     if (actor && !actor.cpu) io.to(actorId).emit('lw:itemResult', result);
     if (!result || result.error || !target || target.cpu) return result;
     if (itemId === 'pickpocket') {
@@ -994,6 +996,14 @@ function lwUseItem(room, roomId, actorId, itemId, targetId) {
     return result;
 }
 
+/** 偽造パスポートで正体をごまかせた：持ち主にだけ知らせて、持ち物を更新する */
+function lwNotifyPassport(room) {
+    const id = room._passportUsedBy; room._passportUsedBy = null;
+    const p = id && room.players.find(q => q.id === id);
+    if (!p || p.cpu) return;
+    io.to(p.id).emit('lw:disguiseUsed', { passport: true });
+    io.to(p.id).emit('lw:inventoryUpdate', { inventory: (p.inventory || []).slice() });
+}
 /** CPU：自分が疑われているか（前科がある・人狼だと発表された・票が集まっている） */
 function lwCpuSuspected(room, cpu) {
     if (cpu.convictions) return true;
@@ -1018,7 +1028,6 @@ function lwCpuUseItems(room, roomId, kind) {
                 if (kind === 'move' && has('savingsPlan') && !cpu.workBoostActive) lwUseItem(room, roomId, cpu.id, 'savingsPlan');
                 if (kind === 'voting') { if (has('voteBoost')) lwUseItem(room, roomId, cpu.id, 'voteBoost'); if (has('voteShield')) lwUseItem(room, roomId, cpu.id, 'voteShield'); }
                 if (kind === 'council') {
-                    if (has('forgedPassport') && !cpu.disguiseActive) lwUseItem(room, roomId, cpu.id, 'forgedPassport');
                     if (has('pickpocket') && Math.random() < 0.7) { const t = lwCpuPickRichestPlayer(others); if (t) lwUseItem(room, roomId, cpu.id, 'pickpocket', t.id); }
                     if (has('binoculars') && Math.random() < 0.7 && others.length) lwUseItem(room, roomId, cpu.id, 'binoculars', others[Math.floor(Math.random() * others.length)].id);
                 }
@@ -1033,8 +1042,6 @@ function lwCpuUseItems(room, roomId, kind) {
                 if (has('voteBoost') && sure) lwUseItem(room, roomId, cpu.id, 'voteBoost');
             }
             if (kind === 'council') {
-                // 偽造パスポート：人狼陣営だけ（占い師に見破られないように）
-                if (has('forgedPassport') && wolf && !cpu.disguiseActive && cpu.role !== 'spy') lwUseItem(room, roomId, cpu.id, 'forgedPassport');
                 // スリ：人狼は村人のお金持ちから、村人は一番怪しい人から（怪しい人がいなければ使わない）
                 if (has('pickpocket')) {
                     let t = null;
@@ -1084,7 +1091,7 @@ function lwCpuTryShopping(room, roomId, cpu) {
     if (sus && !has('charm')) want.push('charm');                       // 疑われている：お守り（罰則を1回防ぐ）
     if (sus && !has('voteShield')) want.push('voteShield');              // 疑われている：根回し
     if (wolf) {
-        if (!has('forgedPassport') && !cpu.disguiseActive && cpu.role !== 'spy' && room.players.some(p => (room.roles[p.role] || {}).ability === 'divine')) want.push('forgedPassport');
+        if (!has('forgedPassport') && cpu.role !== 'spy' && room.players.some(p => (room.roles[p.role] || {}).ability === 'divine')) want.push('forgedPassport');
         if (!has('pickpocket')) want.push('pickpocket');
         if (!has('binoculars') && (room._claims || []).some(c => c.kind === 'seer')) want.push('binoculars');
     } else {
@@ -1293,7 +1300,9 @@ function lwApplyAbility(room, roomId, actorId, targetId) {
     if (!actor) return;
     const tgt = room.players.find(p => p.id === targetId);
     const disguisedBefore = !!(tgt && tgt.disguiseActive);
+    room._passportUsedBy = null;
     const result = room.useAbility(actorId, targetId);
+    lwNotifyPassport(room);
     if (tgt && !tgt.cpu && disguisedBefore && !tgt.disguiseActive && result && typeof result.isWolf === 'boolean') io.to(tgt.id).emit('lw:disguiseUsed', {});
     if (result && !result.error) {
         io.to(actorId).emit('lw:abilityResult', lwWithAsset(room, actorId, result)); // 結果は本人のみ
