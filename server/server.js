@@ -1194,10 +1194,7 @@ function lwApplyAbility(room, roomId, actorId, targetId) {
         }
         if (actor.cpu && typeof result.revealAsset === 'number') lwMind(actor).det.push({ target: targetId, asset: result.revealAsset });
 
-        // 護衛/弁護/偽装は静かな効果なので全体ログには流さない（本人にのみ結果が届く）
-        if (!['guardExecution', 'guardAssassination', 'disguise'].includes(room.roles[actor.role].ability)) {
-            io.to('lw:' + roomId).emit('lw:abilityUsed', { playerName: actor.name });
-        }
+        // 誰が能力を使ったかは全体ログに流さない（名前が出ると役職がばれるため。結果は本人にのみ届く）
 
         // 暗殺（資産を奪われた）場合は対象本人にだけ気づきを通知
         if (result.amount && room.roles[actor.role].ability !== 'gamble') {
@@ -1646,10 +1643,7 @@ function lwResolveWolfPhase(room, roomId) {
             const m = memoOf(room, actorId); (m.abilities = m.abilities || []).push(Object.assign({ round: room.round }, result));
         }
 
-            // 警備員の護衛は静かな効果なので全体ログには流さない
-            if (room.roles[actor.role].ability !== 'guardAssassination') {
-                io.to('lw:' + roomId).emit('lw:abilityUsed', { playerName: actor.name });
-            }
+            // 誰が夜に行動したかは全体ログに流さない（名前が出ると人狼陣営だとばれるため）
 
             // 脱落なし：暗殺が護衛で防がれた → 守った警備員にだけ「護衛成功」を知らせる
             if (result.blocked && room.roles[actor.role].ability === 'steal') {
