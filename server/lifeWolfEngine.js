@@ -948,10 +948,10 @@ class LifeWolfRoom {
 
   /* ===== プレイヤーが「活動中」かどうか（脱落設定により判定方法が異なる） =====
      elim    : 生存している（alive === true）
-     survive : 資産が0より大きい（資産0＝事実上のリタイア） */
+     survive : 誰も脱落しない（資産が0になってもリタイアせず、手番・能力・投票・ショップに参加できる） */
   isActive(p) {
     if (p.quit) return false;   // ゲームを抜けた人は以後なにもしない
-    if (this.elimination === 'survive') return p.asset > 0;
+    if (this.elimination === 'survive') return true;
     return p.alive;
   }
 
@@ -1046,7 +1046,7 @@ class LifeWolfRoom {
   nextTurn() {
     let next  = (this.currentTurn + 1) % this.players.length;
     let count = 0;
-    // 脱落なし設定は資産0＝リタイア扱いで手番スキップ
+    // 脱落した人・ゲームを抜けた人の手番は飛ばす
     while (!this.isActive(this.players[next]) && count < this.players.length) {
       next = (next + 1) % this.players.length;
       count++;
