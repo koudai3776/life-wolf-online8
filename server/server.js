@@ -811,6 +811,11 @@ function lwCpuCouncilTalk(room, roomId) {
                 `【神父】${EW}を受けた ${nm(r.target)} は……${r.isWolf ? '🐺 人狼でした！' : '🕊️ 人狼ではありませんでした'}`, { kind: 'priest', target: r.target, isWolf: r.isWolf })));
             m.saidP = m.priest.length;
         }
+        if (m.bino && m.bino.length > (m.saidB || 0)) {
+            m.bino.slice(m.saidB || 0).forEach(r => later(() => lwCpuSay(room, roomId, cpu,
+                `【双眼鏡】${nm(r.target)} をのぞいたら……${r.isWolf ? '🐺 人狼陣営だった！' : '🕊️ 人狼陣営ではなかった'}`, { kind: 'bino', target: r.target, isWolf: r.isWolf })));
+            m.saidB = m.bino.length;
+        }
         if (m.det.length > m.saidD) {
             m.det.slice(m.saidD).forEach(r => {
                 const rich = r.asset > 1000000 + room.round * 80000;   // 普通に稼いだにしては多すぎる＝奪っているかも
@@ -863,6 +868,7 @@ function lwCpuVillageScore(room, cpu, p, tally) {
         if (c.target !== p.id) return;
         if (c.kind === 'seer') s += c.isWolf ? 70 * trust(c.by) : -50 * trust(c.by);
         if (c.kind === 'priest') s += c.isWolf ? 80 : -40;
+        if (c.kind === 'bino') s += c.isWolf ? 60 : -40;
         if (c.kind === 'detective' && c.rich) s += 25;
     });
     // 自分（村人）を人狼だと言った占い師は嘘つき
@@ -886,6 +892,30 @@ function lwCpuProtectPick(room, cpu, pool) {
     claims.filter(c => c.kind === 'priest').forEach(c => { if (!trusted.includes(c.by)) trusted.push(c.by); });
     const cand = pool.filter(p => trusted.includes(p.id) && p.id !== cpu.id);
     return cand.length ? cand[Math.floor(Math.random() * cand.length)] : null;
+}
+/** 夜の行動をするか（CPU）。
+ *  警備員は毎回守る。人狼は、仲間が収監されている夜は必ず暗殺する（静かな夜＝収監された人が人狼、と読まれないように）。
+ *  仲間が収監されていない夜は、ときどき（20%）わざと見送る（静かな夜を混ぜて、収監との関係を読みにくくする）。
+ *  ギャンブラーは今まで通り75% */
+function lwCpuNightAct(room, cpu) {
+    const ab = lwAbil(room, cpu);
+    if (ab === 'guardAssassination' || ab === 'guardAttack') return true;
+    if (ab === 'steal') {
+        const allyJailed = room.players.some(q => q.id !== cpu.id && lwTeam(room, q) === 'wolf' && room.isJailed(q));
+        if (allyJailed) return true;
+        return room.elimination !== 'survive' || Math.random() >= 0.2;
+    }
+    return Math.random() < 0.75;
+}
+/** 人狼CPU：本物の占い師（双眼鏡で確かめた人／ただ1人名乗っている人）を狙う */
+function lwCpuSeerTarget(room, cpu, pool) {
+    const m = lwMind(cpu);
+    if (m.realSeer && pool.some(q => q.id === m.realSeer) && Math.random() < 0.7) return pool.find(q => q.id === m.realSeer);
+    const seerBy = [...new Set((room._claims || []).filter(c => c.kind === 'seer' && !c.fake).map(c => c.by))];
+    const fakes = new Set((room._claims || []).filter(c => c.fake).map(c => c.by));
+    const real = seerBy.filter(id => !fakes.has(id));
+    if (real.length === 1 && pool.some(q => q.id === real[0]) && Math.random() < 0.5) return pool.find(q => q.id === real[0]);
+    return null;
 }
 /** CPUの投票（時間差で1人ずつ） */
 function lwCpuCastVote(room, roomId, cpu) {
@@ -950,37 +980,92 @@ function lwUseItem(room, roomId, actorId, itemId, targetId) {
     return result;
 }
 
-/** CPU用：持っているアイテムを、そのフェーズで使えるものだけ使う（kind: 'move' | 'council' | 'voting'） */
+/** CPU：自分が疑われているか（前科がある・人狼だと発表された・票が集まっている） */
+function lwCpuSuspected(room, cpu) {
+    if (cpu.convictions) return true;
+    if ((room._claims || []).some(c => c.target === cpu.id && c.isWolf)) return true;
+    const n = Object.values(room.votes || {}).filter(id => id === cpu.id).length;
+    return n >= 2;
+}
+/** 双眼鏡で見えた役職名から陣営を判断（偽装中の詐欺師・スパイは「市民」に見える） */
+function lwRoleTeamByName(room, name) {
+    const id = Object.keys(room.roles).find(k => room.roles[k].name === name);
+    return id ? { id, team: (room.roles[id] || {}).team === 'wolf' ? 'wolf' : 'village' } : null;
+}
+/** CPU用：持っているアイテムを、そのフェーズで使えるものだけ、状況を見て使う（kind: 'move' | 'council' | 'voting'） */
 function lwCpuUseItems(room, roomId, kind) {
     room.players.filter(p => p.cpu && room.isActive(p) && !room.isJailed(p) && (p.inventory || []).length).forEach(cpu => {
-        const others = room.players.filter(q => room.isActive(q) && q.id !== cpu.id);
         const has = id => (cpu.inventory || []).includes(id);
         const delay = 600 + Math.random() * 2500;
         setTimeout(() => {
             if (!room.isActive(cpu) || room.isJailed(cpu)) return;
+            const others = room.players.filter(q => room.isActive(q) && q.id !== cpu.id);
+            const wolf = lwTeam(room, cpu) === 'wolf', m = lwMind(cpu);
             if (kind === 'move' && has('savingsPlan') && !cpu.workBoostActive) lwUseItem(room, roomId, cpu.id, 'savingsPlan');
             if (kind === 'voting') {
-                if (has('voteBoost')) lwUseItem(room, roomId, cpu.id, 'voteBoost');
-                if (has('voteShield')) lwUseItem(room, roomId, cpu.id, 'voteShield');
+                // 根回し：自分が疑われている時だけ ／ 票買収：投票したい相手がはっきりしている時
+                if (has('voteShield') && lwCpuSuspected(room, cpu)) lwUseItem(room, roomId, cpu.id, 'voteShield');
+                const sure = wolf || Object.values(m.know).some(v => v === true) || (room._claims || []).some(c => c.isWolf && c.by !== cpu.id);
+                if (has('voteBoost') && sure) lwUseItem(room, roomId, cpu.id, 'voteBoost');
             }
             if (kind === 'council') {
-                if (has('forgedPassport') && !cpu.disguiseActive) lwUseItem(room, roomId, cpu.id, 'forgedPassport');
-                if (has('pickpocket') && Math.random() < 0.7) { const t = lwCpuPickRichestPlayer(others); if (t) lwUseItem(room, roomId, cpu.id, 'pickpocket', t.id); }
-                if (has('binoculars') && Math.random() < 0.7 && others.length) lwUseItem(room, roomId, cpu.id, 'binoculars', others[Math.floor(Math.random() * others.length)].id);
+                // 偽造パスポート：人狼陣営だけ（占い師に見破られないように）
+                if (has('forgedPassport') && wolf && !cpu.disguiseActive && cpu.role !== 'spy') lwUseItem(room, roomId, cpu.id, 'forgedPassport');
+                // スリ：人狼は村人のお金持ちから、村人は一番怪しい人から（怪しい人がいなければ使わない）
+                if (has('pickpocket')) {
+                    let t = null;
+                    if (wolf) t = lwCpuPickRichestPlayer(others.filter(q => lwTeam(room, q) !== 'wolf'));
+                    else {
+                        let bs = 40; others.forEach(q => { const v = lwCpuVillageScore(room, cpu, q, {}); if (v > bs) { bs = v; t = q; } });
+                    }
+                    if (t) lwUseItem(room, roomId, cpu.id, 'pickpocket', t.id);
+                }
+                // 双眼鏡：村人は怪しいのにまだ分からない人を、人狼は占い師を名乗った人（本物を見つけて狙うため）を見る
+                if (has('binoculars') && others.length) {
+                    const unknown = others.filter(q => m.know[q.id] === undefined && !(m.binoSeen || {})[q.id]);
+                    let t = null;
+                    if (wolf) {
+                        const claim = [...new Set((room._claims || []).filter(c => c.kind === 'seer' && !c.fake).map(c => c.by))].filter(id => unknown.some(q => q.id === id));
+                        t = claim.length ? unknown.find(q => q.id === claim[0]) : null;
+                    } else if (unknown.length) {
+                        let bs = -Infinity; unknown.forEach(q => { const v = lwCpuVillageScore(room, cpu, q, {}); if (v > bs) { bs = v; t = q; } });
+                    }
+                    if (t) {
+                        const r = lwUseItem(room, roomId, cpu.id, 'binoculars', t.id);
+                        const seen = r && !r.error && r.revealRole ? lwRoleTeamByName(room, r.revealRole) : null;
+                        if (seen) {
+                            m.binoSeen = m.binoSeen || {}; m.binoSeen[t.id] = seen;
+                            if (!wolf) { m.know[t.id] = seen.team === 'wolf'; (m.bino = m.bino || []).push({ target: t.id, isWolf: seen.team === 'wolf' }); }
+                            else if (seen.id === 'seer') m.realSeer = t.id;   // 本物の占い師を見つけた
+                        }
+                    }
+                }
             }
         }, delay);
     });
 }
 
-/** CPU用：ショップで資産に見合ったアイテムを買う（使うのは、それぞれ使えるフェーズになってから） */
+/** CPU用：ショップで、役職と状況に合ったアイテムを買う（使うのは、それぞれ使えるフェーズになってから）
+ *  脱落なしは資産の多さで勝敗が決まるので、手元に資金を残せる時だけ買う */
 function lwCpuTryShopping(room, roomId, cpu) {
     if (room.phase !== 'shop' || !room.isActive(cpu) || room.isJailed(cpu)) return;
-    const affordable = Object.values(LW_ITEMS).filter(it =>
-        (!it.elimOnly || room.elimination === 'elim') && cpu.asset >= it.price);
-    if (!affordable.length) return;
-
-    const item = affordable[Math.floor(Math.random() * affordable.length)];
-    room.buyItem(cpu.id, item.id);
+    const wolf = lwTeam(room, cpu) === 'wolf', sus = lwCpuSuspected(room, cpu), inv = cpu.inventory || [];
+    const has = id => inv.includes(id);
+    const want = [];
+    if (sus && !has('charm')) want.push('charm');                       // 疑われている：お守り（罰則を1回防ぐ）
+    if (sus && !has('voteShield')) want.push('voteShield');              // 疑われている：根回し
+    if (wolf) {
+        if (!has('forgedPassport') && !cpu.disguiseActive && cpu.role !== 'spy' && room.players.some(p => (room.roles[p.role] || {}).ability === 'divine')) want.push('forgedPassport');
+        if (!has('pickpocket')) want.push('pickpocket');
+        if (!has('binoculars') && (room._claims || []).some(c => c.kind === 'seer')) want.push('binoculars');
+    } else {
+        if (!has('binoculars')) want.push('binoculars');
+        if (!has('assetLock') && cpu.asset >= 1200000) want.push('assetLock');   // お金持ちはスリ対策
+        if (!has('savingsPlan')) want.push('savingsPlan');
+    }
+    const reserve = room.elimination === 'survive' ? 400000 : 0;
+    const pick = want.map(id => LW_ITEMS[id]).find(it => it && (!it.elimOnly || room.elimination === 'elim') && cpu.asset - it.price >= reserve);
+    if (pick) room.buyItem(cpu.id, pick.id);
 }
 
 /** 能力使用フェーズ（ラウンド終了後・生存者全員が同時に）
@@ -1024,7 +1109,7 @@ function lwShopPhaseImpl(room, roomId) {
     lwPub(room, roomId, 'lw:shopPhaseStart', { round: room.round, duration, total: humans.length });
     // CPUの経済行動：一定確率でアイテムを買い、必要なら即座に使う
     room.players.filter(p => p.cpu && room.isActive(p)).forEach(cpu => {
-        if (Math.random() > 0.35) return; // 毎ラウンド35%の確率で行動
+        if (!lwCpuSuspected(room, cpu) && Math.random() > 0.35) return; // 毎ラウンド35%の確率で買い物（疑われている時は必ず考える）
         setTimeout(() => lwCpuTryShopping(room, roomId, cpu), 300 + Math.random() * (duration > 4 ? 2500 : 1500));
     });
     lwStartTimer(room, '_shopTimer', duration, () => lwEndShopPhase(room, roomId));
@@ -1528,12 +1613,14 @@ function lwWolfActionPhaseImpl(room, roomId) {
                     // 襲撃は必ず投票。すでに票が入っている相手に乗る（人間の仲間と足並みをそろえる）
                     const t = lwCpuBandwagonPick(targetPlayers, room._wolfQueue) || lwCpuPickRichestPlayer(targetPlayers);
                     if (t) lwQueueWolfAbility(room, roomId, p.id, t.id);
-                } else if (targetPlayers.length && Math.random() < 0.75) {
+                } else if (targetPlayers.length && lwCpuNightAct(room, p)) {
                     // 人狼/ギャンブラーは仲間を狙わない、警備員も仲間を守っても仕方ないので村人陣営を優先
                     const villagePool = targetPlayers.filter(q => (room.roles[q.role] || {}).team !== 'wolf');
                     const pool = villagePool.length ? villagePool : targetPlayers;
                     const isGuard = ['guardAssassination', 'guardAttack'].includes(lwAbil(room, p));
-                    const t = (isGuard && lwCpuProtectPick(room, p, targetPlayers)) || lwCpuPickRichestPlayer(pool);
+                    // 人狼：本物の占い師が分かっていれば優先して狙う（それ以外はお金持ち）
+                    const seer = lwAbil(room, p) === 'steal' && lwCpuSeerTarget(room, p, pool);
+                    const t = (isGuard && lwCpuProtectPick(room, p, targetPlayers)) || seer || lwCpuPickRichestPlayer(pool);
                     if (t) lwQueueWolfAbility(room, roomId, p.id, t.id);
                     else lwSkipWolfAbility(room, roomId, p.id);
                 } else {
