@@ -1090,7 +1090,7 @@ function lwCpuShopWants(room, cpu) {
     const urgent = [], extra = [];
     const add = (arr, id) => { if (!has(id) && !urgent.includes(id) && !extra.includes(id)) arr.push(id); };
     // 人狼陣営：占い師がいる・誰かが双眼鏡を使っている（使いそう）なら、偽造パスポートを1個持っておく
-    if (wolf && cpu.role !== 'spy') {
+    if (wolf && cpu.role !== 'spy' && !cpu.passportUsed) {   // 一度ごまかしたら、もう効かないので買わない
         const seerThreat = room.players.some(p => (room.roles[p.role] || {}).ability === 'divine');
         const binoThreat = room._binoUsed || claims.some(c => c.kind === 'bino');
         if ((seerThreat || binoThreat) && think()) add(urgent, 'forgedPassport');
@@ -1984,7 +1984,7 @@ function lwStartGame(socket, room, roomId, params) {
     room.assignRolesFromPool(rolePool || {});
     // 🤖 CPUの推理の記憶は、ゲームごとに最初から
     room._claims = []; room._fakeSeerDecided = false; room._fakeSeerId = null; room._binoUsed = false;
-    room.players.forEach(p => { delete p._mind; delete p._cpuChecked; delete p._stolenRound; delete p._pickedRound; });
+    room.players.forEach(p => { delete p._mind; delete p._cpuChecked; delete p._stolenRound; delete p._pickedRound; delete p.passportUsed; });
     room.started        = true;
     room.phase          = 'roleReveal';
     room.round          = 1;

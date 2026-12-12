@@ -292,7 +292,7 @@ const ITEMS = {
     name    : '偽造パスポート',
     icon    : '🛂',
     price   : 350000,
-    desc    : '持っているだけで効果：占いや双眼鏡で調べられても「市民（人狼ではない）」に見える（ごまかした時に1個消える）',
+    desc    : '持っているだけで効果：占いや双眼鏡で調べられても「市民（人狼ではない）」に見える（ごまかした時に1個消える・ごまかせるのは1ゲーム1回まで）',
     passive : true,
   },
 };
@@ -977,14 +977,15 @@ class LifeWolfRoom {
   }
   /** 占い・双眼鏡で「市民（人狼ではない）」に見えるか。
    *  スパイは常に。詐欺師の偽装は発動中なら（1回で消費）。
-   *  偽造パスポートは持っているだけで効果：人狼陣営が持っていて実際にごまかした時だけ1個消える
+   *  偽造パスポートは持っているだけで効果：人狼陣営が持っていて実際にごまかした時だけ1個消える（1人1ゲーム1回まで）
    *  （村人陣営はもともと「人狼ではない」と出るので消えない）。消えた時は _passportUsedBy に記録（持ち主に知らせるため） */
   seenAsCitizen(target) {
     if (!target) return false;
     if (target.role === 'spy') return true;
     if (target.disguiseActive) { target.disguiseActive = false; return true; }
     const wolf = (this.roles[target.role] || this.roles.villager).team === 'wolf';
-    if (wolf && this.consumeItem(target, 'forgedPassport')) { this._passportUsedBy = target.id; return true; }
+    // ごまかせるのは1人1ゲーム1回まで（何個持っていても2回目からは効かない）
+    if (wolf && !target.passportUsed && this.consumeItem(target, 'forgedPassport')) { target.passportUsed = true; this._passportUsedBy = target.id; return true; }
     return false;
   }
 
