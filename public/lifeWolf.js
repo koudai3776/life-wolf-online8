@@ -2286,9 +2286,11 @@ function lwMyTurnFx(text) {
   ], { duration: 900, easing: 'ease-out' });
 }
 
-function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, playerAssets }, tk) {
+function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, playerAssets, inventory }, tk) {
   // プレイヤー状態を更新
   G.players = room.players;
+  // 🤝 縁マスでアイテムをもらった（本人だけ持ち物が届く）
+  if (Array.isArray(inventory)) { G.myInventory = inventory; lwRefreshInventory(); }
   // 別のウィンドウを見ている間などに処理が遅れ、もう次の手番が始まっている場合：
   // 資産とログだけ反映して、イベントカード表示で今の手番の画面（サイコロ）を上書きしない
   const stale = tk !== undefined && G.turnToken !== tk;
@@ -2343,7 +2345,10 @@ function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, p
     fate:'log-fate', bond:'log-bond', start:'log-sys', goal:'log-sys'
   }[ev.squareType] || 'log-sys';
 
-  if (ev.extraRoll || ev.luckyAgain) {
+  if (ev.gift) {
+    addLog(ev.giftItem ? `🎁 ${playerName}：${ev.name}  ${ev.giftItem.icon} ${ev.giftItem.name} をもらった！（持ち物バッグに入りました）`
+                       : `🎁 ${playerName}：${ev.name}  何かをもらったようだ…（中身は本人だけが知っています）`, logCls);
+  } else if (ev.extraRoll || ev.luckyAgain) {
     addLog(`🍀 ${playerName}：${ev.name}  ${ev.extraRoll ? 'もう一度サイコロを振れる！' : '（もう一度振れるのは1手番に1回まで）'}`, logCls);
   } else if (ev.isAll) {
     addLog(`${ev.icon} 【社会イベント】${ev.name}  全員 ${amtText}`, logCls);

@@ -737,6 +737,7 @@ function lwProcessTurn(room, roomId, playerId) {
             const publicEvent = { ...ev };
             publicEvent.direction = ev.amount > 0 ? 'up' : ev.amount < 0 ? 'down' : 'flat';
             delete publicEvent.amount;
+            delete publicEvent.giftItem;   // 縁マスで何をもらったかは本人だけ（ショップの買い物と同じく秘密）
             io.to('lw:' + roomId).except(playerId).emit('lw:squareEvent', {
                 playerId,
                 playerName : cur.name,
@@ -749,6 +750,7 @@ function lwProcessTurn(room, roomId, playerId) {
                 event      : ev,
                 room       : room.sanitize(),
                 myAsset    : cur.asset,
+                inventory  : ev.giftItem ? cur.inventory : undefined,
             });
         }
         

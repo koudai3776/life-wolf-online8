@@ -62,6 +62,7 @@
 .evx-big.lucky{background:radial-gradient(circle at 50% 50%,rgba(90,230,130,.3),rgba(0,0,0,0) 62%)}
 .evx-big.lucky .bt{color:#b8ffcf;text-shadow:0 0 24px rgba(60,230,120,.95),0 4px 0 #0b4a22}
 .evx-big.lucky .bs{color:#fff4b8;font-size:26px;text-shadow:0 0 14px rgba(255,210,80,.8)}
+.evx-gift{font-size:16px !important;color:#ffb3d6;text-shadow:0 0 12px rgba(255,110,180,.7)}
 .evx-lucky{font-size:19px !important;color:#ffe27a;text-shadow:0 0 12px rgba(255,200,60,.7)}
 .evx-big.lose{background:radial-gradient(circle at 50% 50%,rgba(120,0,10,.45),rgba(0,0,0,.55) 75%)}
 .evx-big.lose .bt{color:#ff5a66;text-shadow:0 0 24px rgba(255,20,40,.95),0 4px 0 #300}
@@ -219,6 +220,7 @@
       const isMe = !!o.isMe, show = !!o.showAmount;
       const reel = type === 'fate' && isMe;
       const lucky = type === 'fate' && (ev.extraRoll || ev.luckyAgain);
+      const gift  = !!ev.gift;   // 🤝 縁マス：アイテムのプレゼント
       panel.innerHTML = `<div class="evx evx-${type}"><div class="evx-flip">
         <div class="evx-face evx-front">
           ${type === 'fate' ? '<div class="shine"></div>' : ''}
@@ -226,7 +228,9 @@
           <div class="evx-title" ${reel ? 'style="opacity:0"' : ''}>${esc(ev.name)}</div>
           <div class="evx-who">${ev.isAll ? '👥 全員に影響！' : esc(o.who) + 'に発生'}</div>
           ${o.boosted ? '<div class="evx-boost">📈 積立プランで1.5倍になりました</div>' : ''}
-          ${lucky ? `<div class="evx-amt evx-lucky" style="${reel ? 'opacity:0' : ''}">${ev.extraRoll ? '🎲 もう一度サイコロ！' : '今回はここまで'}</div>`
+          ${gift ? `<div class="evx-amt evx-gift">${ev.giftItem ? `${esc(ev.giftItem.icon)} ${esc(ev.giftItem.name)} をもらった！` : '🎁 プレゼントをもらった'}</div>
+                   ${ev.giftItem ? `<div class="evx-desc" style="color:#ffd0e6;margin-bottom:4px">${esc(ev.giftItem.desc)}</div>` : '<div class="evx-desc" style="margin-bottom:4px">中身は本人だけが知っています</div>'}`
+           : lucky ? `<div class="evx-amt evx-lucky" style="${reel ? 'opacity:0' : ''}">${ev.extraRoll ? '🎲 もう一度サイコロ！' : '今回はここまで'}</div>`
            : show ? `<div class="evx-amt" style="color:${o.amtColor}${reel ? ';opacity:0' : ''}">${ev.amount === 0 ? '±0円' : yen(0)}</div>`
                  : `<div class="evx-amt" style="font-size:16px;color:${o.dirColor}">${esc(o.dirText)}</div>`}
           <div class="evx-desc">${esc(ev.desc || '')}</div>
@@ -264,6 +268,19 @@
       } else if (type === 'work') {
         sfx(ev.amount >= 0 ? 'coin' : 'loss');
         float(front, ev.amount >= 0 ? ['💴', '📄', '💴'] : ['📉', '📄'], isMe ? 10 : 5);
+      } else if (type === 'bond' && gift && !reduce) {
+        // 🎁 プレゼントの箱が揺れて開き、中のアイテムが飛び出す
+        const ic = panel.querySelector('.evx-icon'), g = panel.querySelector('.evx-gift');
+        if (g) g.style.opacity = '0';
+        ic.textContent = '🎁'; sfx('shuffle');
+        await ic.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-14deg)' }, { transform: 'rotate(12deg)' }, { transform: 'rotate(-10deg)' }, { transform: 'rotate(8deg) scale(1.1)' }, { transform: 'scale(1.25)' }],
+          { duration: isMe ? 760 : 420, easing: 'ease-in-out' }).finished.catch(() => {});
+        ic.textContent = isMe && ev.giftItem ? ev.giftItem.icon : '✨';
+        sfx(isMe ? 'buyLight' : 'neutral');
+        ic.animate([{ transform: 'scale(.2) translateY(14px)', opacity: 0 }, { transform: 'scale(1.5) translateY(-6px)', opacity: 1, offset: .6 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.2,1.5,.4,1)' });
+        float(front, ['✨', '🎀', '💕'], isMe ? 14 : 6, { rise: 140 });
+        if (g) g.animate([{ opacity: 0, transform: 'translateY(8px) scale(.8)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 200, fill: 'both' });
+        return;
       } else if (type === 'bond') {
         sfx('buyLight');
         float(front, ev.amount >= 0 ? ['💕', '🤝', '💗'] : ['💔', '😟'], isMe ? 12 : 6, { rise: 140 });

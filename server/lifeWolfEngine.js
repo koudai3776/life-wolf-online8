@@ -333,6 +333,11 @@ const EVENTS = {
     { name:'🤝 運命の出会い',   desc:'人生を変えるような出会いがありました',           amount:+100000, icon:'🤝' },
     { name:'✨ 小さな幸せ',     desc:'少しだけ運が向いてきました',                     amount:+50000,  icon:'✨' },
     { name:'🌟 二重の幸運！',   desc:'連続して良いことが起きました！',                 amount:+250000, icon:'🌟' },
+    { name:'親友からの贈り物',     desc:'困っていたら友人が助けてくれました！',           amount:+120000, icon:'🎁' },
+    { name:'人脈で大成功',         desc:'紹介してもらった仕事がうまくいきました！',       amount:+180000, icon:'🤝' },
+    { name:'恩人との出会い',       desc:'人生を変える出会いがありました！',               amount:+220000, icon:'✨' },
+    { name:'紹介料が入った',       desc:'知人を紹介したお礼をもらいました',               amount:+90000,  icon:'💌' },
+    { name:'ビジネスパートナー発見', desc:'頼もしい仲間が見つかりました！',               amount:+150000, icon:'🤝' },
   ],
 
   /* 🌍 社会マス：全員に影響するイベント */
@@ -370,6 +375,11 @@ const EVENTS = {
     { name:'⚡ 天からの試練',   desc:'運命の悪戯…大きな損失です',                     amount:-300000, icon:'⚡' },
     { name:'💔 大損失…',       desc:'大きな損失を被りました…立て直せるか',            amount:-200000, icon:'💔' },
     { name:'💣 破産の危機！',   desc:'かなりの損失です…なんとか踏ん張れ！',           amount:-400000, icon:'💣' },
+    { name:'同窓会で再会',         desc:'懐かしい仲間と思い出話に花が咲きました',         amount:-30000,  icon:'🍻' },
+    { name:'結婚式のご祝儀',       desc:'友人の晴れ舞台にお祝いを包みました',             amount:-80000,  icon:'💐' },
+    { name:'人間関係のもつれ',     desc:'ちょっとしたすれ違いで気まずい雰囲気に…',       amount:-60000,  icon:'😟' },
+    { name:'飲み会続きで出費',     desc:'お付き合いが続いて財布が軽くなりました',         amount:-50000,  icon:'🍶' },
+    { name:'裏切られた…',         desc:'信じていた人に裏切られてしまいました',           amount:-150000, icon:'💔' },
   ],
 
   /* 🍀 ラッキーマス：お金は動かず、もう一度サイコロを振れる（1手番に1回まで） */
@@ -387,18 +397,12 @@ const EVENTS = {
     { name:'ゴール通過！', desc:'おめでとう！ゴールボーナス獲得！', amount:+300000, icon:'⭐' },
   ],
 
-  /* 🤝 縁マス：人とのつながりに関するイベント */
+  /* 🤝 縁マス：人とのつながりで、ショップのアイテムを1つ無料でもらえる（何をもらったかは本人だけが知る） */
   bond: [
-    { name:'親友からの贈り物',     desc:'困っていたら友人が助けてくれました！',           amount:+120000, icon:'🎁' },
-    { name:'人脈で大成功',         desc:'紹介してもらった仕事がうまくいきました！',       amount:+180000, icon:'🤝' },
-    { name:'同窓会で再会',         desc:'懐かしい仲間と思い出話に花が咲きました',         amount:-30000,  icon:'🍻' },
-    { name:'結婚式のご祝儀',       desc:'友人の晴れ舞台にお祝いを包みました',             amount:-80000,  icon:'💐' },
-    { name:'恩人との出会い',       desc:'人生を変える出会いがありました！',               amount:+220000, icon:'✨' },
-    { name:'人間関係のもつれ',     desc:'ちょっとしたすれ違いで気まずい雰囲気に…',       amount:-60000,  icon:'😟' },
-    { name:'紹介料が入った',       desc:'知人を紹介したお礼をもらいました',               amount:+90000,  icon:'💌' },
-    { name:'飲み会続きで出費',     desc:'お付き合いが続いて財布が軽くなりました',         amount:-50000,  icon:'🍶' },
-    { name:'ビジネスパートナー発見', desc:'頼もしい仲間が見つかりました！',               amount:+150000, icon:'🤝' },
-    { name:'裏切られた…',         desc:'信じていた人に裏切られてしまいました',           amount:-150000, icon:'💔' },
+    { name:'🎁 親友からのプレゼント', desc:'仲良しの友人がプレゼントをくれました！',       amount:0, icon:'🎁', gift:true },
+    { name:'💝 お祝いの品が届いた',   desc:'日頃の感謝をこめて、お祝いの品が届きました！', amount:0, icon:'💝', gift:true },
+    { name:'🤝 恩人からのお礼',       desc:'昔助けた人が、お礼の品を持ってきてくれました！', amount:0, icon:'🤝', gift:true },
+    { name:'📦 差出人不明の小包',     desc:'玄関に小包が…中には役に立ちそうな物が！',       amount:0, icon:'📦', gift:true },
   ],
 };
 
@@ -602,7 +606,19 @@ class LifeWolfRoom {
         p.asset = Math.max(0, p.asset + amount);
       }
     }
-    return { ...ev, amount, boosted, squareType, playerId, isAll };
+    // 🤝 縁マス：ショップのアイテムを1つ無料でもらえる（ランダム・お金は動かない）
+    let giftItem = null;
+    if (ev.gift) {
+      const p = this.players.find(q => q.id === playerId);
+      const ids = Object.keys(ITEMS);
+      const it  = ITEMS[ids[Math.floor(Math.random() * ids.length)]];
+      if (p) {
+        if (!Array.isArray(p.inventory)) p.inventory = [];
+        p.inventory.push(it.id);
+        giftItem = { id: it.id, name: it.name, icon: it.icon, desc: it.desc };
+      }
+    }
+    return { ...ev, amount, boosted, squareType, playerId, isAll, giftItem };
   }
 
   /* ===== 役職能力を使用 ===== */
