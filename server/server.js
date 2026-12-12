@@ -815,12 +815,12 @@ function lwUseItem(room, roomId, actorId, itemId, targetId) {
 
 /** CPU用：持っているアイテムを、そのフェーズで使えるものだけ使う（kind: 'move' | 'council' | 'voting'） */
 function lwCpuUseItems(room, roomId, kind) {
-    room.players.filter(p => p.cpu && room.isActive(p) && (p.inventory || []).length).forEach(cpu => {
+    room.players.filter(p => p.cpu && room.isActive(p) && !room.isJailed(p) && (p.inventory || []).length).forEach(cpu => {
         const others = room.players.filter(q => room.isActive(q) && q.id !== cpu.id);
         const has = id => (cpu.inventory || []).includes(id);
         const delay = 600 + Math.random() * 2500;
         setTimeout(() => {
-            if (!room.isActive(cpu)) return;
+            if (!room.isActive(cpu) || room.isJailed(cpu)) return;
             if (kind === 'move' && has('savingsPlan') && !cpu.workBoostActive) lwUseItem(room, roomId, cpu.id, 'savingsPlan');
             if (kind === 'voting') {
                 if (has('voteBoost')) lwUseItem(room, roomId, cpu.id, 'voteBoost');
@@ -837,7 +837,7 @@ function lwCpuUseItems(room, roomId, kind) {
 
 /** CPU用：ショップで資産に見合ったアイテムを買う（使うのは、それぞれ使えるフェーズになってから） */
 function lwCpuTryShopping(room, roomId, cpu) {
-    if (room.phase !== 'shop' || !room.isActive(cpu)) return;
+    if (room.phase !== 'shop' || !room.isActive(cpu) || room.isJailed(cpu)) return;
     const affordable = Object.values(LW_ITEMS).filter(it =>
         (!it.elimOnly || room.elimination === 'elim') && cpu.asset >= it.price);
     if (!affordable.length) return;
@@ -877,7 +877,7 @@ function lwRoundAbilityPhase(room, roomId) {
     lwCountdown(room, roomId, 'shop', () => lwShopPhaseImpl(room, roomId));
 }
 /** 「買い物を終える」の対象：参加中で接続している人間 */
-function lwShopVoters(room) { return room.players.filter(p => !p.cpu && room.isActive(p) && p.connected !== false); }
+function lwShopVoters(room) { return room.players.filter(p => !p.cpu && room.isActive(p) && !room.isJailed(p) && p.connected !== false); }
 function lwShopPhaseImpl(room, roomId) {
     if (room.phase === 'gameover' || room._lwFinalizing) return;
     room.phase = 'shop';
@@ -929,7 +929,7 @@ function lwAbilityActors(room) {
         ? ['divine', 'inspectItems', 'disguise', 'gamble']
         : ['divine', 'inspectAsset', 'disguise'];
     return room.players.filter(
-        p => room.isActive(p) && INFO_ABILITIES.includes((room.roles[p.role] || {}).ability) && p.abilityCooldown === 0
+        p => room.isActive(p) && !room.isJailed(p) && INFO_ABILITIES.includes((room.roles[p.role] || {}).ability) && p.abilityCooldown === 0
     );
 }
 function lwRoundAbilityPhaseImpl(room, roomId) {
@@ -1146,7 +1146,7 @@ function lwVoteStartImpl(room, roomId) {
     lwPub(room, roomId, 'lw:voteProgress', { voted: Object.keys(room.votes).length, total: active.length });
 
     // 弁護士：投票フェーズ中、誰か1人をこの回の処刑からこっそり守れる（人狼ONLINE方式。結果は本人にのみ）
-    const lawyers = active.filter(p => (room.roles[p.role] || {}).ability === 'guardExecution' && p.abilityCooldown === 0);
+    const lawyers = active.filter(p => (room.roles[p.role] || {}).ability === 'guardExecution' && p.abilityCooldown === 0 && !room.isJailed(p));
     room._voteGuardActors = new Set(lawyers.map(p => p.id));
     room._voteGuardQueue  = {};
     lawyers.forEach(p => {
@@ -1247,10 +1247,13 @@ function lwFinishVote(room, roomId) {
                     room          : room.sanitize(),
                 };
             } else {
+                room._lastPenalty = null;
                 room.executePlayer(result.targetId);
+                const penalty = room.elimination === 'survive' ? room._lastPenalty : null;
 
-                // 資産半減（脱落なしモード）は即座に本人の画面へ反映させる
-                if (!target.cpu) io.to(target.id).emit('lw:myAssetUpdate', { asset: target.asset });
+                // 脱落なし：罰則で資産・持ち物が変わったら、すぐ本人の画面へ反映させる
+                if (!target.cpu) io.to(target.id).emit('lw:myAssetUpdate', { asset: target.asset, penaltyLost: penalty && penalty.lost });
+                if (!target.cpu && penalty && penalty.kind === 'seize') io.to(target.id).emit('lw:inventoryUpdate', { inventory: [] });
 
                 // 神父：処刑された直後、生存している神父にだけ「人狼かどうか」をこっそり教える（役職名は教えない）
                 const tDef = room.roles[target.role] || room.roles.villager;
@@ -1269,6 +1272,8 @@ function lwFinishVote(room, roomId) {
                     tally      : result.tally,
                     breakdown  : result.breakdown,
                     elimination: room.elimination,
+                    // 脱落なし：罰則の内容（前科の回数・種類・没収した持ち物）。失った額は資産がばれるので本人にだけ送る
+                    penalty    : penalty ? Object.assign({}, penalty, { lost: undefined }) : null,
                     room       : room.sanitize(),
                 };
             }
@@ -1359,7 +1364,7 @@ function lwWolfActionPhaseImpl(room, roomId) {
     } else {
         const WOLF_ABILITIES = ['steal', 'gamble', 'guardAssassination'];
         actors = room.players.filter(
-            p => room.isActive(p) && WOLF_ABILITIES.includes((room.roles[p.role] || {}).ability) && p.abilityCooldown === 0
+            p => room.isActive(p) && !room.isJailed(p) && WOLF_ABILITIES.includes((room.roles[p.role] || {}).ability) && p.abilityCooldown === 0
         );
     }
     room._wolfActors = new Set(actors.map(p => p.id));
@@ -1829,8 +1834,16 @@ function lwAutoRollIfOffline(room, roomId, p, ms) {
 function lwStartRoundTurn(room, roomId) {
     room._extraRollFor = null; room._extraRollUsed = null;   // 🍀 もう一度振る権利は手番ごと
     room.advanceToActivePlayer(); // 脱落/資産0で非活動になったプレイヤーの手番を飛ばす
-    room.phase   = 'rolling';
     const next   = room.currentPlayer();
+    // 脱落なし：収監中の人は一回休み（サイコロを振らずに次の人へ）
+    if (next && room.isJailed(next)) {
+        room.phase = 'jailSkip';
+        lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: next, jailSkip: true });
+        const gen = room._gen;
+        setTimeout(() => { if (room._gen === gen && room.phase === 'jailSkip') lwAdvanceTurn(room, roomId); }, 2600);
+        return;
+    }
+    room.phase   = 'rolling';
     lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: next });
     lwCpuUseItems(room, roomId, 'move');
     if (next && next.cpu) setTimeout(() => lwProcessTurn(room, roomId, next.id), 1200);

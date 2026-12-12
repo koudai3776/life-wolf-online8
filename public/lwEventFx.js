@@ -228,6 +228,7 @@
           <div class="evx-title" ${reel ? 'style="opacity:0"' : ''}>${esc(ev.name)}</div>
           <div class="evx-who">${ev.isAll ? '👥 全員に影響！' : esc(o.who) + 'に発生'}</div>
           ${o.boosted ? '<div class="evx-boost">📈 積立プランで1.5倍になりました</div>' : ''}
+          ${o.paycut ? `<div class="evx-boost" style="color:#ff9a6a">📉 減給中のため${ev.squareType === 'happen' ? '減る額が2倍' : '収入が半分'}になりました</div>` : ''}
           ${gift ? `<div class="evx-amt evx-gift">${ev.giftItem ? `${esc(ev.giftItem.icon)} ${esc(ev.giftItem.name)} をもらった！` : '🎁 プレゼントをもらった'}</div>
                    ${ev.giftItem ? `<div class="evx-desc" style="color:#ffd0e6;margin-bottom:4px">${esc(ev.giftItem.desc)}</div>` : '<div class="evx-desc" style="margin-bottom:4px">中身は本人だけが知っています</div>'}`
            : lucky ? `<div class="evx-amt evx-lucky" style="${reel ? 'opacity:0' : ''}">${ev.extraRoll ? '🎲 もう一度サイコロ！' : '今回はここまで'}</div>`

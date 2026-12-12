@@ -260,7 +260,7 @@ const ITEMS = {
     name    : 'お守り',
     icon    : '🍀',
     price   : 400000,
-    desc    : '持っているだけで効果：処刑か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：処刑で資産が半減しない・暗殺で資産を奪われない',
+    desc    : '持っているだけで効果：処刑（罰則）か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：罰則を受けない（前科も付かない）・暗殺で資産を奪われない',
     passive : true,
   },
   savingsPlan: {
@@ -589,6 +589,7 @@ class LifeWolfRoom {
     const isAll = !!ev.all;
     let amount  = ev.amount;
     let boosted = false;
+    let paycut  = false;
 
     if (isAll) {
       this.players.forEach(p => {
@@ -602,6 +603,11 @@ class LifeWolfRoom {
           amount  = Math.round(amount * 1.5);
           boosted = true;
           p.workBoostActive = false;
+        }
+        // 減給中（罰則2回目）：仕事マスの収入が半分・ハプニングマスで減る額が2倍
+        if (this.isPaycut(p)) {
+          if (squareType === 'work' && amount > 0)   { amount = Math.round(amount * 0.5); paycut = true; }
+          if (squareType === 'happen' && amount < 0) { amount = amount * 2;               paycut = true; }
         }
         p.asset = Math.max(0, p.asset + amount);
       }
@@ -618,7 +624,7 @@ class LifeWolfRoom {
         giftItem = { id: it.id, name: it.name, icon: it.icon, desc: it.desc };
       }
     }
-    return { ...ev, amount, boosted, squareType, playerId, isAll, giftItem };
+    return { ...ev, amount, boosted, paycut, squareType, playerId, isAll, giftItem };
   }
 
   /* ===== 役職能力を使用 ===== */
@@ -637,6 +643,7 @@ class LifeWolfRoom {
   useAbility(actorId, targetId) {
     const actor = this.players.find(p => p.id === actorId);
     if (!actor || !actor.alive) return { error: 'invalid_actor' };
+    if (this.isJailed(actor)) return { error: 'jailed' };
     const def = this.roles[actor.role] || this.roles.villager;
     if (!def.ability || def.ability === 'attack') return { error: 'no_ability' }; // 襲撃は resolveAttack で集計
     if (actor.abilityCooldown > 0) return { error: 'cooldown' };
@@ -723,6 +730,7 @@ class LifeWolfRoom {
   buyItem(actorId, itemId) {
     const actor = this.players.find(p => p.id === actorId);
     if (!actor || !this.isActive(actor)) return { error: 'invalid_actor' };
+    if (this.isJailed(actor)) return { error: 'jailed' };
     const item = ITEMS[itemId];
     if (!item) return { error: 'invalid_item' };
     if (item.elimOnly && this.elimination !== 'elim') return { error: 'invalid_item' };
@@ -756,6 +764,7 @@ class LifeWolfRoom {
     const item = ITEMS[itemId];
     if (!item) return { error: 'invalid_item' };
     actor.inventory = actor.inventory || [];
+    if (!item.passive && this.isJailed(actor)) return { error: 'jailed' };
     const idx = actor.inventory.indexOf(itemId);
     if (idx === -1) return { error: 'not_owned' };
     if (item.passive) return { error: 'passive_item' };                                  // 持っているだけで効果
@@ -939,12 +948,45 @@ class LifeWolfRoom {
     const p = this.players.find(q => q.id === playerId);
     if (!p) return null;
     if (this.elimination === 'survive') {
-      p.asset = Math.floor(p.asset / 2);
+      this._lastPenalty = this.applyPenalty(p);   // 脱落なし：罰則（前科が増えるほど重くなる）
     } else {
       this.eliminatePlayer(playerId); // 脱落順を記録（最終結果の順位付けに使用）
     }
     return p;
   }
+
+  /* ===== 脱落なし：投票による罰則（前科の回数で重くなる） =====
+     1回目：収監（今夜と次のラウンドは、サイコロ・能力・アイテム・ショップが使えない）
+     2回目：減給（次の3ラウンドの間、仕事マスの収入が半分・ハプニングマスの減る額が2倍）
+     3回目：取り調べ（持ち物を全員に公開して、全部没収）
+     4回目：資産が半減
+     5回目以降：毎回、資産の30% */
+  applyPenalty(p) {
+    p.convictions = (p.convictions || 0) + 1;
+    const level = p.convictions;
+    const pen = { level, convictions: level, playerId: p.id, playerName: p.name };
+    if (level === 1) {
+      p.jailedThroughRound = this.round + 1;
+      Object.assign(pen, { kind: 'jail', title: '🚔 収監', text: '今夜と次のラウンドは、サイコロ・能力・アイテム・ショップが使えない' });
+    } else if (level === 2) {
+      p.paycutThroughRound = this.round + 3;
+      Object.assign(pen, { kind: 'paycut', title: '📉 減給', text: '次の3ラウンドの間、仕事マスの収入が半分・ハプニングマスで減る額が2倍' });
+    } else if (level === 3) {
+      const items = (p.inventory || []).map(id => ITEMS[id]).filter(Boolean).map(it => ({ id: it.id, name: it.name, icon: it.icon }));
+      p.inventory = [];
+      Object.assign(pen, { kind: 'seize', title: '🔍 取り調べ', text: items.length ? '持ち物を全員に公開して、全部没収' : '持ち物を調べたが、何も持っていなかった', items });
+    } else {
+      const rate = level === 4 ? 0.5 : 0.3;
+      const lost = Math.floor(p.asset * rate);
+      p.asset -= lost;
+      Object.assign(pen, { kind: level === 4 ? 'halve' : 'fine', title: level === 4 ? '💸 資産が半減' : '💸 罰金（資産の30%）', text: level === 4 ? '資産が半分になった' : '資産の30%を失った', lost, rate });
+    }
+    return pen;
+  }
+  /** 脱落なし：収監中か（収監された夜と、次のラウンドの間） */
+  isJailed(p) { return this.elimination === 'survive' && !!p && (p.jailedThroughRound || 0) >= this.round; }
+  /** 脱落なし：減給中か */
+  isPaycut(p) { return this.elimination === 'survive' && !!p && (p.paycutThroughRound || 0) >= this.round; }
 
   /* ===== プレイヤーが「活動中」かどうか（脱落設定により判定方法が異なる） =====
      elim    : 生存している（alive === true）
@@ -1106,6 +1148,9 @@ class LifeWolfRoom {
         laps     : p.laps,
         offline  : p.connected === false,
         quit     : !!p.quit,
+        convictions: p.convictions || 0,           // 脱落なし：前科（罰則を受けた回数）
+        jailed     : this.isJailed(p),             // 脱落なし：収監中
+        paycut     : this.isPaycut(p),             // 脱落なし：減給中
         // role / asset / lastAction は送らない
       })),
     };

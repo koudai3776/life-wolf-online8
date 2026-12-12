@@ -64,7 +64,7 @@
             🔴 脱落あり<span>処刑・襲撃で脱落。人数で決着（ラウンド制限なし）</span>
           </button>
           <button class="rs-mode-btn" id="rm-survive" onclick="setElimination('survive')">
-            🟡 脱落なし<span>処刑されても資産半減して継続・規定ラウンドで資産平均勝負</span>
+            🟡 脱落なし<span>誰も脱落しない・投票で罰則（前科が増えるほど重くなる）・規定ラウンドで資産平均勝負</span>
           </button>
         </div>
       </div>
@@ -126,7 +126,7 @@
           <div class="rs-role-card">
             <div class="rs-role-icon">⚖️</div>
             <div class="rs-role-name">弁護士</div>
-            <div class="rs-role-desc">誰かを処刑（投票）から守れる（CT:2）</div>
+            <div class="rs-role-desc">誰かを処刑・罰則（投票）から守れる（CT:2）</div>
             <div class="rs-counter-row">
               <button onclick="changeRole('lawyer',-1)">－</button>
               <span id="rc-lawyer">0</span>
@@ -146,7 +146,7 @@
           <div class="rs-role-card">
             <div class="rs-role-icon">⛪</div>
             <div class="rs-role-name">神父</div>
-            <div class="rs-role-desc">処刑された人が人狼かどうかをこっそり教えてもらえる</div>
+            <div class="rs-role-desc">処刑（脱落なしは罰則）された人が人狼かどうかをこっそり教えてもらえる</div>
             <div class="rs-counter-row">
               <button onclick="changeRole('priest',-1)">－</button>
               <span id="rc-priest">0</span>

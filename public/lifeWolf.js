@@ -365,7 +365,7 @@ function renderLwRoundsView() {
 /* ===== 非ホスト向け 脱落設定 表示 ===== */
 function renderLwModeView() {
   const e = $('rs-elim-view-text');
-  if (e) e.textContent = G.elimination === 'elim' ? '🔴 脱落あり（人数で決着・ラウンド制限なし）' : '🟡 脱落なし（資産半減して継続・規定ラウンドで資産平均勝負）';
+  if (e) e.textContent = G.elimination === 'elim' ? '🔴 脱落あり（人数で決着・ラウンド制限なし）' : '🟡 脱落なし（投票で罰則・前科が増えるほど重くなる・規定ラウンドで資産平均勝負）';
   renderLwRoundsVisibility();
 }
 
@@ -650,7 +650,7 @@ const phaseLabels = {
 /* 脱落設定ごとのルール説明文（ロビーで確定した設定に応じて出し分け） */
 const LW_RULES_TEXT = {
   elim: '処刑されるか、人狼陣営に襲撃されると脱落します。\n人狼陣営が全滅すれば村人陣営の勝利、人狼陣営が村人陣営以上の人数になれば人狼陣営の勝利です。ラウンド数の制限はなく、決着がつくまで続きます。',
-  survive: '処刑されても脱落せず、資産が半分になって続行します。\n規定ラウンド終了時に、陣営メンバーの平均資産が多い方が勝利します。',
+  survive: '誰も脱落しません。投票で最多票の人は「罰則」を受け、前科が増えるほど重くなります。\n1回目：収監（今夜と次のラウンドはサイコロ・能力・アイテム・ショップ不可）／2回目：次の3ラウンド、仕事マスの収入が半分・ハプニングで減る額が2倍／3回目：取り調べ（持ち物を全員に公開して没収）／4回目：資産が半減／5回目以降：資産の30%を失う\n規定ラウンド終了時に、陣営メンバーの平均資産が多い方が勝利します。',
 };
 
 function lwElimLabel()   { return G.elimination === 'survive' ? '🟡 脱落なし' : '🔴 脱落あり'; }
@@ -754,6 +754,22 @@ function lwMemoText(result) {
 }
 function lwPriestMemoText(r) { return `${r.round ? `R${r.round} ` : ''}${r.targetName}：${r.isWolf ? '🐺 人狼だった' : '🕊️ 人狼ではなかった'}`; }
 
+/* ===== 脱落なし：罰則（前科）まわりの小道具 ===== */
+function lwMe() { return (G.players || []).find(p => p.id === G.myId); }
+function lwAmIJailed() { const m = lwMe(); return G.elimination === 'survive' && !!(m && m.jailed); }
+/** 脱落なしでは「処刑」を「罰則」と呼ぶ */
+function lwExecWord() { return G.elimination === 'survive' ? '罰則' : '処刑'; }
+function lwModeText(s) { return G.elimination === 'survive' && typeof s === 'string' ? s.replace(/処刑/g, '罰則') : s; }
+/** プレイヤー欄の印：前科の回数・収監中・減給中（全員に見える） */
+function lwPenaltyBadges(p) {
+  if (G.elimination !== 'survive' || !p) return '';
+  let h = '';
+  if (p.convictions) h += ` <span class="lw-conv" title="罰則を受けた回数">前科${p.convictions}</span>`;
+  if (p.jailed) h += ' <span class="lw-conv jail" title="今夜と次のラウンドは、サイコロ・能力・アイテム・ショップが使えない">🚔収監中</span>';
+  if (p.paycut) h += ' <span class="lw-conv cut" title="仕事マスの収入が半分・ハプニングマスで減る額が2倍">📉減給中</span>';
+  return h;
+}
+
 function renderPlayerList() {
   $('g-player-list').innerHTML = G.players.map((p, i) => {
     const isCur     = i === G.currentTurn;
@@ -763,7 +779,7 @@ function renderPlayerList() {
     const isDead     = !p.alive;
     return `<div class="gp-row${isCur ? ' current' : ''}${isDead ? ' dead' : ''}${isBankrupt ? ' bankrupt' : ''}${isDead && lwHasMark(p) ? ' res' : ''}">
       <div class="gp-color" style="background:${p.color}"></div>
-      <span class="gp-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}${lwResultMark(p)}</span>
+      <span class="gp-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}${lwResultMark(p)}${lwPenaltyBadges(p)}</span>
       <span class="gp-pos">${lwPosLabel(p.position)}</span>
       ${isMe && isBankrupt ? `<span class="gp-asset bankrupt-text">💸 破産</span>` : ''}
     </div>`;
@@ -775,6 +791,14 @@ function renderAction() {
   const cur    = G.players[G.currentTurn];
   const isMyTurn = cur && cur.id === G.myId;
 
+  if (G.phase === 'jailSkip' && cur) {
+    panel.innerHTML = `<div class="action-idle lw-jail-skip">
+      <div style="font-size:34px;margin-bottom:6px">🚔</div>
+      <div><span style="color:${cur.color};font-weight:700">${cur.name}</span> は収監中のため</div>
+      <div style="font-weight:700;color:#ffb36a;margin-top:2px">一回休みです</div>
+    </div>`;
+    return;
+  }
   if (!isMyTurn || !cur?.alive) {
     panel.innerHTML = `<div class="action-idle">
       ${cur ? `<div style="margin-bottom:8px"><span style="color:${cur.color};font-weight:700">${cur.name}</span> の手番です</div>` : ''}
@@ -892,7 +916,7 @@ function renderPhasePlayerList() {
     return `<div class="lwp-pc${!p.alive ? ' dead' : ''}${isMe ? ' me' : ''}${mk}${!p.alive && lwHasMark(p) ? ' res' : ''}">
       <div class="lwp-pc-dot" style="background:${p.color}"></div>
       <div style="flex:1;min-width:0">
-        <div class="lwp-pc-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}${cnt}${lwResultMark(p)}</div>
+        <div class="lwp-pc-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}${cnt}${lwResultMark(p)}${lwPenaltyBadges(p)}</div>
         <div class="lwp-pc-tag">${p.alive ? lwPosLabel(p.position) : '脱落'}</div>
       </div>
       ${actionBtn}
@@ -945,7 +969,7 @@ function showEventCard(playerName, ev, isMe, onReveal) {
   // 演出つきのカード（めくれて登場・マスごとの演出・金額のカウントアップ・大当たり／大損）
   if (window.LwEventFx) {
     LwEventFx.card(panel, ev, { who: playerName, isMe, showAmount, amtText, amtColor, dirText, dirColor,
-      boosted: isMe && ev.boosted, after, onReveal }).catch(e => console.error(e));
+      boosted: isMe && ev.boosted, paycut: isMe && ev.paycut, after, onReveal }).catch(e => console.error(e));
     return;
   }
   panel.innerHTML = html + after;
@@ -990,6 +1014,11 @@ function lwRenderAbilityPanelInner() {
         : `<button class="lw-action-btn" id="btn-shop-done" style="margin-top:8px">✅ 買い物を終える ${prog}</button>`}`;
     const b = $('btn-shop-done');
     if (b) b.onclick = () => { G.shopDone = true; socket.emit('lw:shopDone', { roomId: G.roomId }); renderAbilityPanel(); };
+    return;
+  }
+  if (lwAmIJailed()) {
+    panel.innerHTML = `<div class="ap-title lwp-title-ability">🧠 能力使用フェーズ</div>
+      <div class="ap-info">🚔 収監中のため、このラウンドは能力を使えません</div>`;
     return;
   }
   if (!info) {
@@ -1081,6 +1110,11 @@ function skipAbility() {
 function renderWolfAbilityPanel() {
   const panel = $('lwp-action');
   const info  = G.wolfAbilityInfo;
+  if (lwAmIJailed()) {
+    panel.innerHTML = `<div class="ap-title lwp-title-wolf">🐺 人狼行動フェーズ</div>
+      <div class="ap-info">🚔 収監中のため、今夜は行動できません</div>`;
+    return;
+  }
   if (!info) {
     panel.innerHTML = `<div class="ap-title lwp-title-wolf">🐺 人狼行動フェーズ</div>
       <div class="ap-info">他のプレイヤーが行動中…</div>`;
@@ -1148,7 +1182,7 @@ const LW_SHOP_ITEMS = [
   { id: 'forgedPassport', name: '偽造パスポート', icon: '🛂', price: 350000, desc: '次に占い師に占われても「市民」と判定される', category: 'black', phases: LW_ITEM_ANY },
   { id: 'binoculars',     name: '双眼鏡',         icon: '🔭', price: 500000, desc: '指定した相手の役職を知ることができる', needsTarget: true, category: 'item', phases: LW_ITEM_ANY },
   { id: 'assetLock',      name: '資産ロック',     icon: '🔒', price: 150000, desc: '持っているだけで効果：他人から受けるスリを1回無効化する（使うと消える）', category: 'item', passive: true },
-  { id: 'charm',          name: 'お守り',         icon: '🍀', price: 400000, desc: '持っているだけで効果：処刑か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：処刑で資産が半減しない・暗殺で資産を奪われない', category: 'item', passive: true },
+  { id: 'charm',          name: 'お守り',         icon: '🍀', price: 400000, desc: '持っているだけで効果：処刑（罰則）か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：罰則を受けない（前科も付かない）・暗殺で資産を奪われない', category: 'item', passive: true },
   { id: 'savingsPlan',    name: '積立プラン',     icon: '💰', price: 100000, desc: '次に仕事マスに止まった時の収入を1.5倍にする', category: 'item', phases: ['rolling', 'moving', 'waiting', 'event'] }  // 画面上の移動フェーズ（サーバーでは rolling / event）,
 ];
 /** アイテムが使えるフェーズの表示名 */
@@ -1256,8 +1290,10 @@ function renderInventoryBody(isActive) {
     // 使えるのは、そのアイテムのフェーズ中だけ（残り5秒を切ったら使えない）。お守り・資産ロックは持っているだけで効果
     const inPhase = !item.passive && (item.phases || []).includes(G.phase);
     const closing = inPhase && lwFxClosed();
-    const canUse = isActive && inPhase && !closing && (!item.needsTarget || targets.length > 0);
+    const jailed = !item.passive && lwAmIJailed();
+    const canUse = isActive && inPhase && !closing && !jailed && (!item.needsTarget || targets.length > 0);
     const hint = item.passive ? '🛡️ 持っているだけで効果があります（使う必要はありません）'
+      : jailed ? '🚔 収監中のため、使えません'
       : closing ? '⏳ 残り5秒を切ったため、使えません'
       : inPhase ? `✅ 今使えます（${lwItemPhaseText(item)}）` : `⏸ 使えるフェーズ：${lwItemPhaseText(item)}`;
     const optionsHtml = targets.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
@@ -1418,7 +1454,7 @@ function renderVotePanel() {
   }
 
   panel.innerHTML = `
-    <div class="ap-title lwp-title-voting">🗳️ 投票フェーズ — 誰を処刑しますか？</div>
+    <div class="ap-title lwp-title-voting">🗳️ 投票フェーズ — ${G.elimination === 'survive' ? '誰に罰則を与えますか？' : '誰を処刑しますか？'}</div>
     <div class="ap-status">あなたの投票：${voteStatus}</div>
     <div class="ap-status" style="font-size:18px;font-weight:700;margin-top:6px">
       <span style="color:#f5a020">${cast}</span>
@@ -1959,13 +1995,13 @@ socket.on('lw:roleReveal', (info) => {
   teamEl.className    = `rmc-team ${info.roleTeam === 'wolf' ? 'wolf' : 'village'}`;
 
   // 説明
-  $('rmc-desc').textContent = info.roleDesc;
+  $('rmc-desc').textContent = lwModeText(info.roleDesc);
 
   // 能力
   if (info.abilityName) {
     $('rmc-ability').style.display     = '';
     $('rmc-ability-name').textContent  = `${info.abilityName}`;
-    $('rmc-ability-desc').textContent  = info.abilityDesc;
+    $('rmc-ability-desc').textContent  = lwModeText(info.abilityDesc);
   } else {
     $('rmc-ability').style.display = 'none';
   }
@@ -2030,7 +2066,7 @@ function fillLwRoleTooltip() {
   $('lw-rt-name').textContent = G.myRoleName || '不明';
   $('lw-rt-team').textContent = G.myRoleTeam === 'wolf' ? '🐺 人狼陣営' : '🏘 村人陣営';
   $('lw-rt-ability').textContent = G.myAbilityName ? `🎯 ${G.myAbilityName}` : '';
-  $('lw-rt-desc').textContent = [G.myAbilityDesc, G.myRoleDesc].filter(Boolean).join('\n\n');
+  $('lw-rt-desc').textContent = lwModeText([G.myAbilityDesc, G.myRoleDesc].filter(Boolean).join('\n\n'));
 
   const memo = $('lw-rt-memo'), list = $('lw-rt-memo-list');
   const abilityId = LW_ROLE_TO_ABILITY[G.myRole];
@@ -2145,8 +2181,19 @@ function lwApplyPendingAsset() {
   }
 }
 
-socket.on('lw:turnStart', ({ currentTurn, round, player, extraRoll }) => {
+socket.on('lw:turnStart', ({ currentTurn, round, player, extraRoll, jailSkip }) => {
   setTimeout(lwApplyPendingAsset, 0);
+  if (jailSkip) {
+    // 脱落なし：収監中の人は一回休み
+    G.turnToken = (G.turnToken || 0) + 1;
+    G.currentTurn = currentTurn; G.round = round; G.phase = 'jailSkip'; G.rolling = false;
+    showBoardView(); renderGameHeader(); renderPlayerList(); renderAction();
+    if (round >= 2 && G.bannerRound !== round) { addLogSep(`ラウンド ${round}`); lwShowRoundBanner(round); }
+    addLog(`🚔 ${player.name} は収監中のため、一回休み`, 'log-wolf');
+    lwScene('day', 'move');
+    if (window.RoleFx) RoleFx.jailSkip({ name: player.name, isMe: player.id === G.myId });
+    return;
+  }
   setTimeout(lwRefreshInventory, 0);
   setTimeout(() => { try { lwUpdateMenu(); } catch (e) { /* 無視 */ } }, 0);
   G.turnToken   = (G.turnToken || 0) + 1; // 古いdiceResult処理が後から状態を上書きしないようにする識別子
@@ -2484,6 +2531,7 @@ function lwShopCantBuy(item) {
   const me = (G.players || []).find(p => p.id === G.myId);
   if (G.phase !== 'shop' || !G.shopOpen) return '今は買い物ができません';
   if (!me || !me.alive) return '脱落しているため買い物できません';
+  if (lwAmIJailed()) return '収監中のため買い物できません';
   if (G.shopDone) return '買い物を終えています';
   if (G.shopUsedThisRound) return '今ラウンドはすでに購入済みです（1ラウンド1回まで）';
   if (typeof G.myAsset !== 'number' || G.myAsset < item.price) return '資産が足りません';
@@ -2529,6 +2577,7 @@ function lwRenderShopFoot() {
   const me = (G.players || []).find(p => p.id === G.myId);
   const pr = G.shopProgress ? `（${G.shopProgress.done}/${G.shopProgress.total}人 完了）` : '';
   if (!me || !me.alive) { f.innerHTML = `<div class="sh-wait">💀 脱落しているため買い物はできません ${pr}</div>`; return; }
+  if (lwAmIJailed()) { f.innerHTML = `<div class="sh-wait">🚔 収監中のため、このラウンドは買い物できません ${pr}</div>`; return; }
   f.innerHTML = G.shopDone
     ? `<div class="sh-wait">✅ 買い物を終えました。ほかの人を待っています… ${pr}</div>`
     : `<button class="sh-done" onclick="lwShopFinish()">✅ 買い物を終える ${pr}</button>`;
@@ -2806,7 +2855,7 @@ socket.on('lw:priestReveal', (pv) => {
   const { targetName, isWolf } = pv;
   G.priestMarks[pv.targetId] = pv; G.priestMemo.push(lwPriestMemoText(pv));   // プレイヤー欄の印・役職バッジの懺悔メモに残す
   renderPlayerList(); renderPhasePlayerList();
-  addLog(`⛪ 懺悔：処刑された ${targetName} は ${isWolf ? '🐺 人狼でした' : '🕊️ 人狼ではありませんでした'}`, 'log-fate');
+  addLog(`⛪ 懺悔：${lwExecWord()}を受けた ${targetName} は ${isWolf ? '🐺 人狼でした' : '🕊️ 人狼ではありませんでした'}`, 'log-fate');
   lwQueueResFx(() => RoleFx.priest({ name: targetName, isWolf }));   // 夜明け・処刑の演出のあと、結果ウィンドウの前に流す
 });
 
@@ -2823,6 +2872,7 @@ socket.on('lw:itemResult', (result) => {
       wrong_phase: '今のフェーズでは使えません',
       passive_item: 'このアイテムは持っているだけで効果があります（使う必要はありません）',
       closing: '残り5秒を切ったため、使えません',
+      jailed: '収監中のため、使えません',
     }[result.error] || '操作に失敗しました';
     const box = $('lwp-shop-result');
     if (box) box.innerHTML = `<div class="lwp-shop-result err">❌ ${msg}</div>`;
@@ -2898,7 +2948,7 @@ function lwShake(strength) {
 }
 
 /** ① 処刑の瞬間：暗転 →「投票の結果…」→ 名前を1文字ずつ → 揺れと重い音 */
-async function lwDramaExecute({ executed, blocked, name, survive }) {
+async function lwDramaExecute({ executed, blocked, name, survive, penalty }) {
   const tk = ++lwDramaToken;
   const L = lwDramaLayer();
   L.className = 'on exec';
@@ -2915,13 +2965,13 @@ async function lwDramaExecute({ executed, blocked, name, survive }) {
   await lwWait(250); if (tk !== lwDramaToken) return false;
   const v = document.getElementById('ld-verdict');
   if (executed) {
-    v.textContent = survive ? '処刑 ── 資産半減' : '処刑 ── 追放';
+    v.textContent = survive ? `罰則 ── 前科${penalty ? penalty.level : ''}` : '処刑 ── 追放';
     v.className = 'ld-verdict bad';
     L.classList.add('flash');
     lwShake(12);
     if (window.LwAudio) LwAudio.sfx('execute');
   } else if (blocked) {
-    v.textContent = '……処刑を免れた！';
+    v.textContent = survive ? '……罰則を免れた！' : '……処刑を免れた！';
     v.className = 'ld-verdict good';
     if (window.LwAudio) LwAudio.sfx('guard');
   } else {
@@ -3105,7 +3155,7 @@ socket.on('lw:charmSaved', (d) => {
 
 /* 弁護士：処刑を阻止した（本人のみ受信） */
 socket.on('lw:lawyerSuccess', ({ targetName }) => {
-  addLog(`⚖️ 弁護成功：${targetName} の処刑を阻止しました！`, 'log-fate');
+  addLog(`⚖️ 弁護成功：${targetName} の${lwExecWord()}を阻止しました！`, 'log-fate');
   lwQueueResFx(() => RoleFx.lawyer({ name: targetName }));
 });
 
@@ -3200,14 +3250,16 @@ socket.on('lw:voteProgress', ({ voted, total }) => {
 });
 
 /* 処刑による資産半減（脱落なしモード）を即座に画面へ反映 */
-socket.on('lw:myAssetUpdate', ({ asset }) => {
+socket.on('lw:myAssetUpdate', ({ asset, penaltyLost }) => {
+  G._penaltyLost = typeof penaltyLost === 'number' ? penaltyLost : null;
   if (typeof asset === 'number') {
     G.myAsset = asset;
     renderGameHeader();
   }
 });
 
-socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination, blockedByLawyer, blockedByCharm, breakdown, skipped, skipCount, anon, skipWin, room }) => {
+socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination, blockedByLawyer, blockedByCharm, breakdown, skipped, skipCount, anon, skipWin, penalty, room }) => {
+  const EW = elimination === 'survive' ? '罰則' : '処刑';   // 脱落なしでは「罰則」と呼ぶ
   G.ackMe = false;
   hideTimer();
   if (room) { G.players = room.players; renderPlayerList(); renderPhasePlayerList(); }
@@ -3225,13 +3277,16 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
   skipped = { length: skipN };
   if (skipN) addLog(anon ? `　⏭ スキップ：${skipN}票` : `　⏭ スキップ：${skipNames.join('、')}　(${skipN}票)`, 'log-sys');
 
-  if (executed) {
-    const penalty = elimination === 'survive' ? '資産が半減しました' : '脱落しました';
-    addLog(`⚖️ ${targetName} が最多票で処理対象に → ${penalty}`, 'log-wolf');
+  if (executed && penalty) {
+    addLog(`⚖️ ${targetName} が最多票で罰則 → 前科${penalty.level}：${penalty.title}（${penalty.text}）`, 'log-wolf');
+    if (penalty.kind === 'seize' && penalty.items && penalty.items.length)
+      addLog(`🔍 取り調べで見つかった持ち物：${penalty.items.map(it => it.icon + ' ' + it.name).join('、')}（すべて没収）`, 'log-wolf');
+  } else if (executed) {
+    addLog(`⚖️ ${targetName} が最多票で処理対象に → 脱落しました`, 'log-wolf');
   } else if (blockedByLawyer) {
-    addLog(`⚖️ ${targetName} が最多票でしたが、弁護士に守られて処刑を免れました！`, 'log-fate');
+    addLog(`⚖️ ${targetName} が最多票でしたが、弁護士に守られて${EW}を免れました！`, 'log-fate');
   } else if (blockedByCharm) {
-    addLog(`🍀 ${targetName} が最多票でしたが、お守りの効果で処刑を免れました！`, 'log-fate');
+    addLog(`🍀 ${targetName} が最多票でしたが、お守りの効果で${EW}を免れました！`, 'log-fate');
   } else if (skipWin) {
     addLog('⚖️ スキップが最多票のため、今回は追放を見送りました', 'log-sys');
   } else {
@@ -3254,26 +3309,39 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
     const isMe = executed && targetId === G.myId;
     G.ackMe = isMe && elimination === 'elim'; // 脱落したばかりの本人も結果ウィンドウで確認できる
     let main, sub, icon;
-    if (executed) {
+    if (executed && penalty) {
+      icon = { jail: '🚔', paycut: '📉', seize: '🔍', halve: '💸', fine: '💸' }[penalty.kind] || '⚖️';
+      main = `<b>${lwEsc(targetName)}</b> に罰則（前科${penalty.level}）`;
+      sub  = `${lwEsc(penalty.title)}：${lwEsc(penalty.text)}`;
+      if (penalty.kind === 'seize' && penalty.items && penalty.items.length)
+        sub += `<div class="res-seize">${penalty.items.map(it => `<span>${lwEsc(it.icon)} ${lwEsc(it.name)}</span>`).join('')}</div>`;
+    } else if (executed) {
       icon = '⚖️';
       main = `<b>${lwEsc(targetName)}</b> が追放されました`;
-      sub  = elimination === 'survive' ? '処刑の効果：資産が半分になりました' : '処刑の効果：脱落しました';
+      sub  = '処刑の効果：脱落しました';
     } else if (blockedByLawyer || blockedByCharm) {
       icon = blockedByCharm ? '🍀' : '🛡️';
-      main = `<b>${lwEsc(targetName)}</b> は処刑を免れました`;
+      main = `<b>${lwEsc(targetName)}</b> は${EW}を免れました`;
       sub  = blockedByCharm ? 'お守りの効果で守られました' : '何者かに守られました';
     } else {
       icon = '🤝'; main = '今回は追放なし'; sub = skipWin ? 'スキップが最多票だったため、追放を見送りました' : '誰も投票しませんでした';
     }
-    const meLine = isMe ? `<div class="res-me">${elimination === 'survive' ? '💸 あなたの資産が半分になりました' : '☠️ あなたは脱落しました'}</div>` : '';
+    const meText = !isMe ? '' : elimination !== 'survive' ? '☠️ あなたは脱落しました'
+      : !penalty ? '' : penalty.kind === 'jail' ? '🚔 あなたは収監されました（今夜と次のラウンドは行動できません）'
+      : penalty.kind === 'paycut' ? '📉 あなたは減給されました（次の3ラウンド）'
+      : penalty.kind === 'seize' ? '🔍 あなたの持ち物はすべて没収されました'
+      : `💸 あなたは ${fmt(G._penaltyLost || 0)}円 を失いました`;
+    const meLine = meText ? `<div class="res-me">${meText}</div>` : '';
+    // 脱落なし：罰則の演出（全員の画面。結果ウィンドウの前に流す）
+    if (executed && penalty && window.RoleFx) lwQueueResFx(() => RoleFx.penalty(Object.assign({}, penalty, { name: targetName, isMe, lost: isMe ? G._penaltyLost : null })));
     const resHtml = `<div class="res-icon">${icon}</div><div class="res-main">${main}</div><div class="res-sub">${sub}</div>${meLine}${rows}`;
-    lwDramaExecute({ executed, blocked: blockedByLawyer || blockedByCharm, name: targetName, survive: elimination === 'survive' })
+    lwDramaExecute({ executed, blocked: blockedByLawyer || blockedByCharm, name: targetName, survive: elimination === 'survive', penalty })
       .then(ok => lwAfterMyDeath(ok, isMe && elimination !== 'survive'))
       .then(ok => { if (ok) lwShowResultModal('vote', '🗳️ 投票結果', resHtml, ok === 'late'); });
   }
-  const blockedMsg = blockedByLawyer ? `${targetName} は処刑を免れました` : blockedByCharm ? `${targetName} はお守りで処刑を免れました` : '今回は処理なし';
+  const blockedMsg = blockedByLawyer ? `${targetName} は${EW}を免れました` : blockedByCharm ? `${targetName} はお守りで${EW}を免れました` : '今回は処理なし';
   $('lwp-action').innerHTML = `<div class="ap-title lwp-title-voting">⚖️ 投票結果</div>
-    <div class="ap-info">${executed ? `${targetName} が処理されました` : blockedMsg}</div>
+    <div class="ap-info">${executed ? (penalty ? `${targetName} に罰則：${penalty.title}` : `${targetName} が処理されました`) : blockedMsg}</div>
     <div class="ap-info" style="margin-top:6px">次のラウンドへ進みます…</div>`;
 });
 

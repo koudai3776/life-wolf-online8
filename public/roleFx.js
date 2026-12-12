@@ -85,6 +85,15 @@
 #rfx.t-green{--glow:rgba(110,255,160,.85);--tc:#dcffe8;--sc:#8cd8a8;background:radial-gradient(ellipse at center,rgba(8,40,22,.93),rgba(2,10,6,.98) 70%)}
 #rfx.t-orange{--glow:rgba(255,160,60,.85);--tc:#fff0dc;--sc:#d8b08a;background:radial-gradient(ellipse at center,rgba(50,24,6,.93),rgba(10,5,1,.98) 70%)}
 #rfx.t-gray{--glow:rgba(200,200,220,.5);--tc:#e8e8f0;--sc:#9a9aae;background:radial-gradient(ellipse at center,rgba(24,24,30,.95),rgba(4,4,6,.99) 70%)}
+/* 脱落なし：罰則 */
+#rfx .jail-bars{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(90deg,transparent 0 9%,rgba(40,44,60,.95) 9% 11.5%,rgba(150,160,190,.55) 11.5% 12%,transparent 12% 18%);
+  box-shadow:inset 0 0 120px rgba(0,0,0,.8);transform:translateY(-105%)}
+#rfx .jail-bars::before,#rfx .jail-bars::after{content:'';position:absolute;left:0;right:0;height:16px;background:linear-gradient(180deg,#3a3f55,#1c1f2c);box-shadow:0 2px 6px rgba(0,0,0,.7)}
+#rfx .jail-bars::before{top:16%}#rfx .jail-bars::after{bottom:16%}
+#rfx .pn-items{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:14px auto 4px;max-width:min(560px,90vw)}
+#rfx .pn-items span{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);font-size:16px;font-weight:700;color:#fff}
+#rfx .pn-stamp{position:relative;display:inline-block;margin-top:10px;padding:4px 18px;border:4px solid #ff4b5c;color:#ff4b5c;font-size:30px;font-weight:900;letter-spacing:8px;border-radius:6px;transform:rotate(-8deg);opacity:0}
+#rfx .pn-lv{display:table;margin:0 auto 8px;padding:3px 12px;border-radius:999px;background:rgba(255,80,90,.18);border:1px solid rgba(255,90,100,.6);color:#ffb3ba;font-size:13px;font-weight:800;letter-spacing:2px}
 /* 変身：アイコンが入れ替わる */
 #rfx .morph{position:relative;width:120px;height:120px}
 #rfx .morph span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px}
@@ -465,6 +474,58 @@
       return enqueue(() => simple({ theme, tag: `${esc(icon || '')} アイテム使用`, icon: icon || '🎁', title: `${esc(name)} を使った`, sub: esc(effect || ''), ms: 2800,
         run: el => { sfx('ability'); setTimeout(() => burst(el, { n: 14, dist: 180 }), 500); } }));
     },
+    /* ───────── 脱落なし：罰則（全員の画面） ───────── */
+    /** ⚖️ 罰則：前科の回数ごとに演出を変える */
+    penalty({ level, kind, title, text, items, name, isMe, lost }) {
+      const nm = esc(name), lv = `<div class="pn-lv">前科 ${level} 回目</div>`;
+      if (kind === 'jail') {
+        return enqueue(() => stage('t-gray', `<div class="jail-bars"></div>
+          <div class="rfx-tag" style="color:var(--sc)">⚖️ 罰則</div>${lv}
+          <div class="fx-icon">🚔</div>
+          <div class="fx-title">${isMe ? 'あなた' : nm} は収監された</div>
+          <div class="fx-sub">${esc(text)}</div>`, 3400, el => {
+          sfx('execute');
+          const b = el.querySelector('.jail-bars');
+          b.animate([{ transform: 'translateY(-105%)' }, { transform: 'translateY(0)', offset: .8 }, { transform: 'translateY(-2%)' }, { transform: 'translateY(0)' }],
+            { duration: 900, delay: 350, easing: 'cubic-bezier(.5,0,.7,1)', fill: 'both' });
+          setTimeout(() => sfx('shutterDown'), 350);
+          setTimeout(() => sfx('impact'), 1150);
+        }));
+      }
+      if (kind === 'paycut') {
+        return enqueue(() => simple({ theme: 't-orange', tag: '⚖️ 罰則', icon: '📉',
+          title: `${lv}${isMe ? 'あなた' : nm} は減給された`, sub: esc(text), ms: 3200,
+          run: el => { sfx('loss'); setTimeout(() => burst(el, { n: 16, chars: ['💴', '📄'], dist: 160, up: -120 }), 500); } }));
+      }
+      if (kind === 'seize') {
+        const list = (items || []).length
+          ? `<div class="pn-items">${items.map(it => `<span>${esc(it.icon)} ${esc(it.name)}</span>`).join('')}</div><div class="pn-stamp">没収</div>`
+          : '<div class="fx-sub" style="margin-top:12px">……何も持っていなかった</div>';
+        return enqueue(() => stage('t-blue', `
+          <div class="rfx-tag" style="color:var(--sc)">⚖️ 罰則</div>${lv}
+          <div class="fx-icon">🔍</div>
+          <div class="fx-title">${isMe ? 'あなた' : nm} は取り調べを受けた</div>${list}`, 3800, el => {
+          sfx('reveal');
+          el.querySelectorAll('.pn-items span').forEach((sp, i) => sp.animate([{ opacity: 0, transform: 'translateY(-30px) rotate(-10deg)' }, { opacity: 1, transform: 'none' }],
+            { duration: 380, delay: 500 + i * 160, easing: 'cubic-bezier(.2,1.4,.4,1)', fill: 'both' }));
+          const st = el.querySelector('.pn-stamp');
+          if (st) setTimeout(() => { sfx('impact'); st.animate([{ opacity: 0, transform: 'rotate(-8deg) scale(2.4)' }, { opacity: 1, transform: 'rotate(-8deg) scale(1)' }], { duration: 260, easing: 'ease-in', fill: 'both' }); }, 700 + (items || []).length * 160);
+        }));
+      }
+      // 💸 半減・30%
+      return enqueue(() => simple({ theme: 't-red', tag: '⚖️ 罰則', icon: '💸',
+        title: `${lv}${isMe ? 'あなた' : nm} は${kind === 'halve' ? '資産が半分になった' : '資産の30%を失った'}`,
+        big: isMe && typeof lost === 'number' ? '-' + fmtYen(lost) : '', sub: isMe ? '' : esc(text), ms: 3200,
+        run: el => { sfx('execute'); setTimeout(() => burst(el, { n: 22, chars: ['🪙', '💴'], dist: 200, up: -140 }), 600); } }));
+    },
+    /** 🚔 収監中で一回休み（全員の画面・短め） */
+    jailSkip({ name, isMe }) {
+      return enqueue(() => stage('t-gray', `<div class="jail-bars" style="transform:none"></div>
+        <div class="rfx-tag" style="color:var(--sc)">🚔 収監中</div>
+        <div class="fx-title" style="color:#fff">${isMe ? 'あなた' : esc(name)} は一回休み</div>
+        <div class="fx-sub">${isMe ? '収監中のため、今回はサイコロを振れません' : '収監中のため、サイコロを振れません'}</div>`, 2000, () => sfx('neutral')));
+    },
+
     /** 👛 スリにあった（やられた側） */
     pickpocketed({ amount }) {
       return enqueue(() => simple({ theme: 't-red', tag: '👛 スリ', icon: '💸', title: '何者かに財布をすられた……', big: '-' + fmtYen(amount || 0),
