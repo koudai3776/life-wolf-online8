@@ -2121,7 +2121,32 @@ function lwShowRoundBanner(round) {
   ], { duration: 1900, easing: 'ease-out' });
 }
 
+/** 人狼行動フェーズで変わった自分の資産を、移動フェーズの始まりに反映する（増えた時は演出つき） */
+function lwApplyPendingAsset() {
+  if (typeof G._pendingAsset !== 'number') return;
+  const from = G.myAsset, to = G._pendingAsset;
+  G._pendingAsset = null;
+  if (from === to) return;
+  G.myAsset = to;
+  renderGameHeader();
+  if (typeof from !== 'number') return;
+  const el = $('g-my-asset');
+  if (el && window.LwEventFx) {
+    el.textContent = fmt(from);
+    setTimeout(() => {
+      LwEventFx.asset(from, to, () => G.myAsset);
+      if (to > from) {
+        if (window.LwAudio) LwAudio.sfx('gain');
+        lwBurst(el, ['🪙', '💴', '✨'], 16, { spread: 160, rise: 90, size: 20 });
+        const box = el.closest('.gh-myasset') || el.parentElement;
+        if (box) box.animate([{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.18)', filter: 'brightness(1.6) drop-shadow(0 0 10px #ffd36a)' }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 900, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+      } else if (window.LwAudio) LwAudio.sfx('loss');
+    }, 450);
+  }
+}
+
 socket.on('lw:turnStart', ({ currentTurn, round, player, extraRoll }) => {
+  setTimeout(lwApplyPendingAsset, 0);
   setTimeout(lwRefreshInventory, 0);
   setTimeout(() => { try { lwUpdateMenu(); } catch (e) { /* 無視 */ } }, 0);
   G.turnToken   = (G.turnToken || 0) + 1; // 古いdiceResult処理が後から状態を上書きしないようにする識別子
@@ -2736,6 +2761,8 @@ socket.on('lw:voteGuardSelected', ({ targetId }) => {
 /* 能力使用結果（本人のみ受信） */
 socket.on('lw:abilityResult', (result) => {
   if (window.LwAudio) LwAudio.sfx('ability');
+  // 暗殺・賭けで自分の資産が変わった：次の移動フェーズが始まった時に、増える演出つきでヘッダーに反映する
+  if (typeof result.myAsset === 'number' && result.myAsset !== G.myAsset) G._pendingAsset = result.myAsset;
   if (typeof result.isWolf === 'boolean') {
     const label = result.isWolf ? '🐺 人狼' : '🕊️ 人狼ではない';
     addLog(`🔮 占い結果：${result.targetName} は「${label}」でした`, 'log-fate');

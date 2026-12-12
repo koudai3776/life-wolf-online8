@@ -1045,7 +1045,7 @@ function lwApplyAbility(room, roomId, actorId, targetId) {
     const result = room.useAbility(actorId, targetId);
     if (tgt && !tgt.cpu && disguisedBefore && !tgt.disguiseActive && result && typeof result.isWolf === 'boolean') io.to(tgt.id).emit('lw:disguiseUsed', {});
     if (result && !result.error) {
-        io.to(actorId).emit('lw:abilityResult', result); // 結果は本人のみ
+        io.to(actorId).emit('lw:abilityResult', lwWithAsset(room, actorId, result)); // 結果は本人のみ
         // 占い・探偵の結果はメモとして残す（再接続した時に戻す）
         if (!actor.cpu && (typeof result.isWolf === 'boolean' || typeof result.revealAsset === 'number' || Array.isArray(result.revealItems))) {
             const m = memoOf(room, actorId); (m.abilities = m.abilities || []).push(Object.assign({ round: room.round }, result));
@@ -1499,7 +1499,7 @@ function lwResolveWolfPhase(room, roomId) {
     entries.forEach(({ actorId, targetId, actor }) => {
         const result = room.useAbility(actorId, targetId);
         if (result && !result.error) {
-            io.to(actorId).emit('lw:abilityResult', result); // 結果は本人のみ
+            io.to(actorId).emit('lw:abilityResult', lwWithAsset(room, actorId, result)); // 結果は本人のみ
         // 占い・探偵の結果はメモとして残す（再接続した時に戻す）
         if (!actor.cpu && (typeof result.isWolf === 'boolean' || typeof result.revealAsset === 'number' || Array.isArray(result.revealItems))) {
             const m = memoOf(room, actorId); (m.abilities = m.abilities || []).push(Object.assign({ round: room.round }, result));
@@ -1539,6 +1539,11 @@ function lwResolveWolfPhase(room, roomId) {
     }
 }
 const LW_WOLF_FX_WAIT_MS = 2500; // ＋もともとの1.5秒で、合計約4秒
+/** 能力の結果に、本人の今の資産を添える（暗殺・賭けで資産が変わった時に、本人の画面の資産を合わせるため） */
+function lwWithAsset(room, actorId, result) {
+    const a = room.players.find(p => p.id === actorId);
+    return a ? Object.assign({}, result, { myAsset: a.asset }) : result;
+}
 
 /** 脱落あり：警備員の護衛 → 人狼陣営の襲撃投票を集計して脱落させる */
 function lwResolveNightAttack(room, roomId, queue) {

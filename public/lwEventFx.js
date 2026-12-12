@@ -314,7 +314,9 @@
       if (reduce) return;
       const c = center(el), d = document.createElement('div'); d.className = 'evx-delta';
       const diff = to - from; d.textContent = (diff > 0 ? '+' : '-') + (Math.abs(diff) >= 10000 ? fmt(Math.abs(diff) / 10000) + '万' : fmt(Math.abs(diff)));
-      d.style.color = diff > 0 ? '#6dffa0' : '#ff7080'; d.style.left = (c.r.right + 6) + 'px'; d.style.top = (c.r.top) + 'px';
+      d.style.color = diff > 0 ? '#6dffa0' : '#ff7080';
+      // 画面の右端で切れないように、資産の数字のすぐ下に出す
+      d.style.left = Math.min(c.x, innerWidth - 60) + 'px'; d.style.top = (c.r.bottom + 2) + 'px'; d.style.marginLeft = '-24px';
       document.body.appendChild(d);
       d.animate([{ transform: 'translateY(6px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1, offset: .2 }, { transform: 'translateY(-22px)', opacity: 0 }], { duration: 1700, fill: 'both' }).onfinish = () => d.remove();
     },
