@@ -202,10 +202,10 @@ const fmt = n  => n.toLocaleString('ja-JP');
 const LW_CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler'];
 const LW_CT_DEFAULTS = {
   elim   : { werewolf:0, seer:2, detective:1, lawyer:2, guard:0, scammer:2, gambler:2 },
-  survive: { werewolf:0, seer:2, detective:0, lawyer:2, guard:2, scammer:2, gambler:2 },
+  survive: { werewolf:1, seer:2, detective:0, lawyer:2, guard:2, scammer:2, gambler:2 },
 };
 G.ctByMode = { elim: { ...LW_CT_DEFAULTS.elim }, survive: { ...LW_CT_DEFAULTS.survive } };
-G.stealPct = 20;
+G.stealPct = 10;   // 脱落なし：人狼の暗殺で奪う割合の初期値（CPU同士の検証で、20%だと人狼がほぼ必ず勝つため10%に）
 
 function setRoleCt(role, value) {
   const mode = G.elimination === 'survive' ? 'survive' : 'elim';

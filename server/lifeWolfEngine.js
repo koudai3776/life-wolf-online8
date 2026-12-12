@@ -57,8 +57,8 @@ const ROLES = {
     desc        : '正体を隠しながら村人の資産を狙え！人狼仲間とは秘密裏に連携できる。',
     ability     : 'steal',
     abilityName : '暗殺',
-    abilityDesc : '対象プレイヤーの資産の20%を奪う（CTなし）',
-    cooldown    : 0,
+    abilityDesc : '対象プレイヤーの資産の20%を奪う（1ターンCT）',
+    cooldown    : 1,
     resolveOrder: 2,
     lockable    : false,
   },
@@ -424,7 +424,7 @@ class LifeWolfRoom {
     this.roles               = ELIM_ROLES; // 現在のルールで使う役職表（ゲーム開始時に脱落設定で確定）
     this.attackCT            = 0;       // 脱落あり：人狼陣営の襲撃クールタイム（ラウンド数）
     this.ctSettings          = {};      // ホスト設定：役職ごとのCT上書き（脱落設定ごとに別々の値が送られてくる）
-    this.stealPct            = 20;      // 脱落なし：人狼の暗殺で奪う資産の割合（%）
+    this.stealPct            = 10;      // 脱落なし：人狼の暗殺で奪う資産の割合（%・初期値10%）
     this._lastAttackRound    = -99;
     this.maxRounds           = 10;
     this._eliminationSeq     = 0;   // 脱落順カウンター（脱落ありモードで処刑された順に採番）
@@ -489,7 +489,7 @@ class LifeWolfRoom {
 
   /* ===== 役職をプールから配布（ホストが設定した構成で） ===== */
   assignRolesFromPool(pool) {
-    this.stealPct = clampInt(this.stealPct, STEAL_PCT_MIN, STEAL_PCT_MAX, 20);
+    this.stealPct = clampInt(this.stealPct, STEAL_PCT_MIN, STEAL_PCT_MAX, 10);
     this.roles = buildRolesWithSettings(this.elimination === 'elim', this.ctSettings, this.stealPct); // 脱落設定・CT設定で能力表を確定
     this.attackCT = this.elimination === 'elim' ? this.roles.werewolf.cooldown : 0;
     this._lastAttackRound = -99;
