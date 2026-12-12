@@ -2840,10 +2840,10 @@ socket.on('lw:abilityResult', (result) => {
     if (window.RoleFx) RoleFx.gamble({ win: false, loss: result.loss });
   } else if (result.blocked) {
     addLog(`🐺 暗殺失敗：${result.targetName} は何者かに守られていました`, 'log-wolf');
-    if (window.RoleFx) RoleFx.blocked({ name: result.targetName });
+    lwQueueResFx(() => RoleFx.blocked({ name: result.targetName }));   // 夜明けの演出のあと、結果ウィンドウの前に流す
   } else if (typeof result.amount === 'number') {
     addLog(`🐺 暗殺成功：${result.targetName} から ${fmt(result.amount)}円 を奪いました`, 'log-wolf');
-    if (window.RoleFx) RoleFx.assassinate({ name: result.targetName, amount: result.amount });
+    lwQueueResFx(() => RoleFx.assassinate({ name: result.targetName, amount: result.amount }));
   }
   if (G.phase === 'ability') renderAbilityPanel();
   const tip = $('lw-role-tooltip');
@@ -2985,7 +2985,7 @@ async function lwDramaExecute({ executed, blocked, name, survive, penalty }) {
 }
 
 /** ②③ 襲撃の爪あと → 夜明け */
-async function lwDramaDawn({ victim }) {
+async function lwDramaDawn({ victim, names, survive }) {
   const tk = ++lwDramaToken;
   const L = lwDramaLayer();
   if (victim) {
@@ -2996,6 +2996,19 @@ async function lwDramaDawn({ victim }) {
     await lwWait(1000); if (tk !== lwDramaToken) return false;
   }
   L.className = 'on dawn ' + (victim ? 'blood' : 'calm');
+  if (survive) {
+    // 脱落なし：襲われた人の名前と、こぼれ落ちる金貨／何もなければ小鳥と朝の光
+    const coins = victim ? Array.from({ length: 22 }, () => `<i style="left:${(20 + Math.random() * 60).toFixed(1)}%;animation-delay:${(0.4 + Math.random() * 0.9).toFixed(2)}s;animation-duration:${(1.4 + Math.random() * 0.8).toFixed(2)}s">${Math.random() < .7 ? '🪙' : '💴'}</i>`).join('') : '';
+    const birds = victim ? '' : Array.from({ length: 4 }, (_, i) => `<b style="top:${18 + i * 9}%;animation-delay:${(0.2 + i * 0.35).toFixed(2)}s">🐦</b>`).join('');
+    L.innerHTML = `<div class="ld-sun"></div>${victim ? '' : '<div class="ld-rays"></div>'}<div class="ld-coins">${coins}</div><div class="ld-birds">${birds}</div>
+      <div class="ld-center"><div class="ld-pre">夜が明けました……</div>${victim
+        ? `<div class="ld-name" style="font-size:30px">${(names || []).map(lwEsc).join('・')}</div><div class="ld-verdict bad">人狼に襲われ、資産を奪われた</div>`
+        : '<div class="ld-verdict good">昨晩は何も起きなかった</div>'}</div>`;
+    if (window.LwAudio) LwAudio.sfx(victim ? 'steal' : 'guard');
+    await lwWait(victim ? 2300 : 2100); if (tk !== lwDramaToken) return false;
+    lwDramaClear();
+    return true;
+  }
   L.innerHTML = '<div class="ld-sun"></div><div class="ld-center"><div class="ld-pre">夜が明けました……</div></div>';
   if (window.LwAudio && !victim) LwAudio.sfx('guard');
   await lwWait(1700); if (tk !== lwDramaToken) return false;
@@ -3144,8 +3157,8 @@ socket.on('lw:attackBlocked', ({ targetName }) => {
 socket.on('lw:charmSaved', (d) => {
   if (d && Array.isArray(d.inventory)) { G.myInventory = d.inventory; lwRefreshInventory(); }
   if (d && d.mode === 'survive') {
-    // 脱落なし：暗殺の身代わり（人狼行動フェーズの後。結果ウィンドウがないのですぐ流す）
-    if (window.RoleFx) RoleFx.charm({ survive: true }); else if (window.LwAudio) LwAudio.sfx('guard');
+    // 脱落なし：暗殺の身代わり（夜明けの演出のあと、結果ウィンドウの前に流す）
+    if (window.RoleFx) lwQueueResFx(() => RoleFx.charm({ survive: true })); else if (window.LwAudio) LwAudio.sfx('guard');
     addLog('🍀 お守りが身代わりになり、資産を奪われずにすみました！', 'log-fate');
     return;
   }
@@ -3181,19 +3194,40 @@ socket.on('lw:inventoryUpdate', ({ inventory }) => { if (Array.isArray(inventory
 
 /* 警備員：護衛が成功した（本人のみ受信） */
 socket.on('lw:guardSuccess', ({ targetName }) => {
-  // 脱落あり：襲撃結果（夜明け）の演出のあと、結果ウィンドウの前に流す ／ 脱落なし：結果ウィンドウがないのですぐ流す
-  if (G.elimination === 'elim') lwQueueResFx(() => RoleFx.guard({ name: targetName }));
-  else if (window.RoleFx) RoleFx.guard({ name: targetName }); else if (window.LwAudio) LwAudio.sfx('guard');
+  // 夜明けの演出のあと、結果ウィンドウの前に流す（脱落あり・なし共通）
+  lwQueueResFx(() => RoleFx.guard({ name: targetName }));
   addLog(`💂 護衛成功：${targetName} への襲撃を防ぎました！`, 'log-fate');
 });
 
 /* 自分の資産が何者かに奪われた（暗殺の被害） */
 socket.on('lw:assetStolen', ({ amount, asset }) => {
-  if (window.RoleFx) RoleFx.stolen({ amount }); else if (window.LwAudio) LwAudio.sfx('steal');
-  G.myAsset = asset;
-  renderGameHeader();
-  renderPlayerList();
+  G._stolenAmount = amount;
   addLog(`🌙 何者かに ${fmt(amount)}円 を奪われました…`, 'log-happen');
+  // 夜明けの演出のあと、結果ウィンドウの前に「奪われた」演出を流し、そこで資産の表示も減らす
+  lwQueueResFx(() => { G.myAsset = asset; renderGameHeader(); renderPlayerList(); return RoleFx.stolen({ amount }); });
+});
+
+/* 🌅 脱落なし：夜明けの結果（全員）。金額は奪われた本人にだけ出す */
+socket.on('lw:dawnResult', ({ victims, pct, room }) => {
+  G.ackMe = false;
+  if (room) { G.players = room.players; renderPlayerList(); renderPhasePlayerList(); }
+  lwStopHowls(); lwNightAmbience(false);
+  const names = (victims || []).map(v => v.name);
+  const meHit = (victims || []).some(v => v.id === G.myId);
+  if (names.length) addLog(`🐺 昨晩、${names.join('・')} が人狼に暗殺され、資産を奪われました`, 'log-wolf');
+  else addLog('🌙 昨晩は何も起きませんでした', 'log-sys');
+  const html = names.length
+    ? `<div class="res-icon">🐺</div><div class="res-main"><b>${names.map(lwEsc).join('</b> と <b>')}</b> が<br>人狼に襲われ、資産を奪われた</div>
+       <div class="res-sub">奪われたのは資産の${pct || 10}%。夜が明けました…</div>
+       ${meHit ? `<div class="res-me">💸 あなたは ${fmt(G._stolenAmount || 0)}円 を奪われました</div>` : ''}`
+    : `<div class="res-icon">🌅</div><div class="res-main">昨晩は何も起きなかった</div><div class="res-sub">平和な朝がやってきました</div>`;
+  G._stolenAmount = null;
+  lwDramaDawn({ victim: names.length > 0, names, survive: true })
+    .then(ok => lwAfterMyDeath(ok, false))
+    .then(ok => { if (ok) lwShowResultModal('night', '🌅 夜が明けました', html, ok === 'late'); });
+  const panel = $('lwp-action');
+  if (panel) panel.innerHTML = `<div class="ap-title lwp-title-wolf">🌅 夜明け</div>
+    <div class="ap-info">${names.length ? `${names.join('・')} が人狼に襲われた` : '昨晩は何も起きなかった'}</div><div class="ap-info" style="margin-top:6px">次のラウンドへ進みます…</div>`;
 });
 
 /* ===== ③ 会議フェーズ（画面切替・全員参加） ===== */

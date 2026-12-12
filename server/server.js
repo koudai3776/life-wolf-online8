@@ -1627,7 +1627,8 @@ function lwResolveWolfPhase(room, roomId) {
 
     // 一度終了処理をしたら、もう「人狼行動中」ではない（ホストのスキップ連打などで二重に処理されないように）
     room.phase = 'wolfResolved';
-    let fxShown = false; // 本人の画面に演出が出る結果があったか（あれば次のラウンドへの切り替えを少し待つ）
+    let fxShown = false; // 本人の画面に演出が出る結果があったか
+    const victims = [];  // 暗殺で資産を奪われた人（夜明けに全員へ知らせる。金額は本人にだけ）
 
     const entries = Object.entries(queue)
         .map(([actorId, targetId]) => ({ actorId, targetId, actor: room.players.find(p => p.id === actorId) }))
@@ -1659,19 +1660,21 @@ function lwResolveWolfPhase(room, roomId) {
             if (result.amount && room.roles[actor.role].ability !== 'gamble') {
                 if (!actor.cpu) fxShown = true; // 人狼本人に「暗殺成功」の演出
                 const target = room.players.find(p => p.id === targetId);
-                if (target) { if (!target.cpu) fxShown = true; io.to(targetId).emit('lw:assetStolen', { amount: result.amount, asset: target.asset }); }
+                if (target) { if (!target.cpu) fxShown = true; io.to(targetId).emit('lw:assetStolen', { amount: result.amount, asset: target.asset }); if (!victims.some(v => v.id === target.id)) victims.push(target); }
             }
         }
     });
 
     if (lwCheckWinner(room, roomId)) return;
-    // 演出が出る人がいる回は、次のラウンドへのカウントダウンが演出と重ならないよう少し待つ（判定はすでに確定済み）
-    if (fxShown) {
-        const gen = room._gen;
-        setTimeout(() => { if (room._gen === gen && room.phase === 'wolfResolved') lwAfterVotePhase(room, roomId); }, LW_WOLF_FX_WAIT_MS);
-    } else {
-        lwAfterVotePhase(room, roomId);
-    }
+    // 🌅 夜明けの結果（全員）：誰が暗殺されたか／何も起きなかったか。
+    //   護衛・お守りで防いだ時や、誰も暗殺しなかった時は、どれも「何も起きなかった」（区別がつかないようにする）
+    //   本人だけの演出（暗殺成功・奪われた・護衛成功など）は、夜明けの演出のあと結果ウィンドウの前に流れる
+    io.to('lw:' + roomId).emit('lw:dawnResult', {
+        victims: victims.map(v => ({ id: v.id, name: v.name })),
+        pct    : room.stealPct,
+        room   : room.sanitize(),
+    });
+    lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId));
 }
 const LW_WOLF_FX_WAIT_MS = 2500; // ＋もともとの1.5秒で、合計約4秒
 /** 能力の結果に、本人の今の資産を添える（暗殺・賭けで資産が変わった時に、本人の画面の資産を合わせるため） */
