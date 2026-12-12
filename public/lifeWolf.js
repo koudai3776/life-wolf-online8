@@ -3220,14 +3220,16 @@ socket.on('lw:dawnResult', ({ victims, pct, room }) => {
     ? `<div class="res-icon">🐺</div><div class="res-main"><b>${names.map(lwEsc).join('</b> と <b>')}</b> が<br>人狼に襲われ、資産を奪われた</div>
        <div class="res-sub">奪われたのは資産の${pct || 10}%。夜が明けました…</div>
        ${meHit ? `<div class="res-me">💸 あなたは ${fmt(G._stolenAmount || 0)}円 を奪われました</div>` : ''}`
-    : `<div class="res-icon">🌅</div><div class="res-main">昨晩は何も起きなかった</div><div class="res-sub">平和な朝がやってきました</div>`;
+    : `<div class="res-icon">🌅</div><div class="res-main">平和な朝でした</div>
+         <div class="res-sub">昨夜は何も起きませんでした。<br>誰も資産を奪われませんでした。</div>`;   // 脱落ありの「平和な朝」と同じ見た目
   G._stolenAmount = null;
-  lwDramaDawn({ victim: names.length > 0, names, survive: true })
+  // 何も起きなかった時の演出は、脱落ありと同じ（朝日がのぼる）
+  lwDramaDawn(names.length ? { victim: true, names, survive: true } : { victim: false })
     .then(ok => lwAfterMyDeath(ok, false))
-    .then(ok => { if (ok) lwShowResultModal('night', '🌅 夜が明けました', html, ok === 'late'); });
+    .then(ok => { if (ok) lwShowResultModal('night', '🌙 夜が明けました', html, ok === 'late'); });
   const panel = $('lwp-action');
   if (panel) panel.innerHTML = `<div class="ap-title lwp-title-wolf">🌅 夜明け</div>
-    <div class="ap-info">${names.length ? `${names.join('・')} が人狼に襲われた` : '昨晩は何も起きなかった'}</div><div class="ap-info" style="margin-top:6px">次のラウンドへ進みます…</div>`;
+    <div class="ap-info">${names.length ? `${names.join('・')} が人狼に襲われた` : '平和な朝でした（昨夜は何も起きませんでした）'}</div><div class="ap-info" style="margin-top:6px">次のラウンドへ進みます…</div>`;
 });
 
 /* ===== ③ 会議フェーズ（画面切替・全員参加） ===== */
