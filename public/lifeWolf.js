@@ -486,8 +486,32 @@ function toggleRoleSettings() {
   arrow.textContent   = open ? '▲' : '▼';
 }
 
+/* CPU追加：強さを選んでから追加する（かんたん／ふつう／つよい） */
+const LW_CPU_LEVELS = {
+  easy:   { label: 'かんたん', icon: '🌱', desc: 'あまり考えずに行動します。投票はみんなに合わせるかランダム。初めての人向け' },
+  normal: { label: 'ふつう',   icon: '🤖', desc: '占いなどの結果を発表して推理します。ときどき見落としもあります' },
+  hard:   { label: 'つよい',   icon: '🧠', desc: '発表・双眼鏡・罰則の結果まで全部使って推理します。人狼ならなりすましや揺さぶりも' },
+};
 function addCpu() {
-  socket.emit('lw:addCpu', { roomId: G.roomId });
+  let ov = document.getElementById('lw-cpu-level');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'lw-cpu-level';
+    ov.innerHTML = `<div class="cl-card">
+      <div class="cl-title">🤖 CPUの強さを選んでください</div>
+      ${Object.entries(LW_CPU_LEVELS).map(([k, v]) => `<button class="cl-btn cl-${k}" onclick="lwAddCpuWithLevel('${k}')">
+        <span class="cl-ic">${v.icon}</span><span class="cl-txt"><b>${v.label}</b><small>${v.desc}</small></span></button>`).join('')}
+      <button class="cl-cancel" onclick="lwCloseCpuLevel()">キャンセル</button>
+    </div>`;
+    ov.addEventListener('click', e => { if (e.target === ov) lwCloseCpuLevel(); });
+    document.body.appendChild(ov);
+  }
+  ov.classList.add('on');
+}
+function lwCloseCpuLevel() { const ov = document.getElementById('lw-cpu-level'); if (ov) ov.classList.remove('on'); }
+function lwAddCpuWithLevel(level) {
+  lwCloseCpuLevel();
+  socket.emit('lw:addCpu', { roomId: G.roomId, level });
 }
 function removeCpu() {
   socket.emit('lw:removeCpu', { roomId: G.roomId });
@@ -538,7 +562,7 @@ function renderRoomPlayers(players) {
       </div>
       <span class="rs-player-name">${p.cpu ? '🤖 ' : ''}${p.name}</span>
       ${p.id === G.roomHostId ? '<span class="rs-player-badge">ホスト</span>' : ''}
-      ${p.cpu ? '<span class="rs-player-cpu">CPU</span>' : ''}
+      ${p.cpu ? `<span class="rs-player-cpu lv-${p.cpuLevel || 'normal'}" title="${(LW_CPU_LEVELS[p.cpuLevel || 'normal'] || {}).desc || ''}">CPU・${(LW_CPU_LEVELS[p.cpuLevel || 'normal'] || {}).label || 'ふつう'}</span>` : ''}
     </div>`).join('');
 
   // ホストのみ：3人未満はボタンを無効化 & ラベルで人数不足を表示
