@@ -831,11 +831,23 @@ function lwCpuCouncilTalk(room, roomId) {
     });
     // 人狼陣営のなりすまし（偽の占い師）：一度決めたら、毎回の会議で嘘の結果を発表する
     const claims = room._claims || [];
-    if (!room._fakeSeerDecided && (room.round >= 2 || claims.some(c => c.kind === 'seer'))) {
+    // つよい：状況を見て決める（毎回の会議で考え直す）
+    //  - 自分が人狼だと発表された → 言い返すために占い師を名乗る（追いつめられているので）
+    //  - まだ誰も占い師を名乗っていない → 先に名乗って村人の信用を取る
+    //  - 本物の占い師がもう名乗っていて、自分は疑われていない → 名乗らずに隠れる（名乗り合いになると疑われるだけなので）
+    const hardWolves = cpus.filter(p => lwTeam(room, p) === 'wolf' && lwLv(p) === 'hard');
+    if (!room._fakeSeerId && hardWolves.length) {
+        const accused = hardWolves.filter(p => claims.some(c => c.kind === 'seer' && c.target === p.id && c.isWolf && !c.fake));
+        if (accused.length) { if (Math.random() < 0.8) room._fakeSeerId = accused[0].id; }
+        else if (!claims.some(c => c.kind === 'seer') && room.round >= 2 && !room._hardFakeTried) {
+            room._hardFakeTried = true;
+            if (Math.random() < 0.6) room._fakeSeerId = hardWolves[Math.floor(Math.random() * hardWolves.length)].id;
+        }
+    } else if (!room._fakeSeerDecided && (room.round >= 2 || claims.some(c => c.kind === 'seer'))) {
         room._fakeSeerDecided = true;
-        const wolvesCpu = cpus.filter(p => lwTeam(room, p) === 'wolf' && lwLv(p) !== 'easy');
+        const wolvesCpu = cpus.filter(p => lwTeam(room, p) === 'wolf' && lwLv(p) === 'normal');
         const pick = wolvesCpu.length ? wolvesCpu[Math.floor(Math.random() * wolvesCpu.length)] : null;
-        if (pick && Math.random() < (lwLv(pick) === 'hard' ? 0.6 : 0.35)) room._fakeSeerId = pick.id;
+        if (pick && Math.random() < 0.35) room._fakeSeerId = pick.id;
     }
     const fake = room._fakeSeerId && cpus.find(p => p.id === room._fakeSeerId);
     if (fake) {
@@ -846,8 +858,13 @@ function lwCpuCouncilTalk(room, roomId) {
         // 自分を人狼だと言った占い師がいれば、その人を人狼だと言い返す
         const accuser = claims.find(c => c.kind === 'seer' && c.target === fake.id && c.isWolf);
         let target = null, isWolf = true;
+        // つよい：神父・双眼鏡で「人狼ではない」と出ている人を人狼だと言うと嘘がばれるので避ける。本物の占い師がいればその人を人狼だと言う
+        const cleared = new Set(claims.filter(c => (c.kind === 'priest' || c.kind === 'bino') && !c.isWolf).map(c => c.target));
+        const rivals = lwLv(fake) === 'hard' ? village.filter(p => claims.some(c => c.kind === 'seer' && c.by === p.id && !c.fake)) : [];
+        const safeVillage = lwLv(fake) === 'hard' ? village.filter(p => !cleared.has(p.id)) : village;
         if (accuser && room.players.some(p => p.id === accuser.by && room.isActive(p))) target = room.players.find(p => p.id === accuser.by);
-        else if (village.length && Math.random() < 0.65) target = village[Math.floor(Math.random() * village.length)];
+        else if (rivals.length) target = rivals[0];
+        else if (safeVillage.length && Math.random() < 0.65) target = safeVillage[Math.floor(Math.random() * safeVillage.length)];
         else if (others.length) { target = others[Math.floor(Math.random() * others.length)]; isWolf = false; }
         if (target) {
             m.fakeSaid.add(target.id);
@@ -884,9 +901,19 @@ function lwCpuVillageScore(room, cpu, p, tally) {
 /** 人狼陣営のCPU：仲間は避け、仲間を人狼だと言った人や票が集まっている人を狙う */
 function lwCpuWolfScore(room, cpu, p, tally) {
     const claims = room._claims || [];
-    let s = Math.random() * 15 + (tally[p.id] || 0) * 10;
-    if (claims.some(c => c.by === p.id && (c.kind === 'seer' || c.kind === 'priest') && c.isWolf && room.players.some(q => q.id === c.target && lwTeam(room, q) === 'wolf'))) s += 60;
+    const hard = lwLv(cpu) === 'hard';
+    let s = Math.random() * (hard ? 8 : 15) + (tally[p.id] || 0) * (hard ? 18 : 10);
+    if (claims.some(c => c.by === p.id && (c.kind === 'seer' || c.kind === 'priest' || c.kind === 'bino') && c.isWolf && room.players.some(q => q.id === c.target && lwTeam(room, q) === 'wolf'))) s += 60;
     if (claims.some(c => c.by === p.id && c.kind === 'seer' && !c.fake)) s += 20;
+    if (hard) {
+        // 仲間の人狼が票を集めているときは、村人の中で一番票が多い人に全員で票を重ねて、仲間を守る
+        const allyTop = Math.max(0, ...room.players.filter(q => q.id !== cpu.id && lwTeam(room, q) === 'wolf').map(q => tally[q.id] || 0));
+        if (allyTop >= 1) s += (tally[p.id] || 0) * 12;
+        // 仲間の偽の占い師が「人狼」と言った人に票を合わせる（話のつじつまを合わせる）
+        if (claims.some(c => c.fake && c.target === p.id && c.isWolf)) s += 35;
+        // 脱落なし：前科のある村人は次の罰則が重い（資産を減らせる）ので狙う
+        if (room.elimination === 'survive') s += (p.convictions || 0) * 12 + Math.min(20, p.asset / 100000);
+    }
     return s;
 }
 /** 守る役（警備員・弁護士）のCPU：信じている占い師・神父がいれば、その人を守る（人狼に狙われやすいので） */
@@ -924,6 +951,27 @@ function lwCpuSeerTarget(room, cpu, pool) {
     const real = seerBy.filter(id => !fakes.has(id));
     if (real.length === 1 && pool.some(q => q.id === real[0]) && Math.random() < 0.5) return pool.find(q => q.id === real[0]);
     return null;
+}
+/** つよい人狼CPU：夜に狙う相手を選ぶ。
+ *  脱落あり：人狼を見つけられる人（本物らしい占い師・神父・仲間を人狼だと言った人）を最優先で消す
+ *  脱落なし：資産が一番多い村人から奪う（警備員に守られていそうな、名乗り出た占い師・神父は避ける） */
+function lwCpuHardWolfTarget(room, cpu, pool, elim) {
+    if (lwLv(cpu) !== 'hard' || !pool.length) return null;
+    const claims = room._claims || [];
+    const m = lwMind(cpu);
+    const isWolfId = id => room.players.some(q => q.id === id && lwTeam(room, q) === 'wolf');
+    const fakes = new Set(claims.filter(c => c.fake).map(c => c.by));
+    const claimant = new Set(claims.filter(c => (c.kind === 'seer' || c.kind === 'priest') && !fakes.has(c.by)).map(c => c.by));
+    if (elim) {
+        const score = q => (m.realSeer === q.id ? 100 : 0)
+            + (claims.some(c => c.by === q.id && !fakes.has(c.by) && c.isWolf && isWolfId(c.target)) ? 80 : 0)
+            + (claimant.has(q.id) ? 50 : 0)
+            + (claims.some(c => c.kind === 'bino' && c.by === q.id) ? 20 : 0)
+            + Math.random() * 10;
+        return [...pool].sort((a, b) => score(b) - score(a))[0];
+    }
+    const safe = pool.filter(q => !claimant.has(q.id));
+    return [...(safe.length ? safe : pool)].sort((a, b) => b.asset - a.asset)[0];
 }
 /** CPUの投票（時間差で1人ずつ） */
 function lwCpuCastVote(room, roomId, cpu) {
@@ -1676,7 +1724,9 @@ function lwWolfActionPhaseImpl(room, roomId) {
                 if (!room._wolfActors || !room._wolfActors.has(p.id)) return;
                 if (isAttacker) {
                     // 襲撃は必ず投票。すでに票が入っている相手に乗る（人間の仲間と足並みをそろえる）
-                    const t = lwCpuBandwagonPick(targetPlayers, room._wolfQueue) || lwCpuPickRichestPlayer(targetPlayers);
+                    const queued = Object.values(room._wolfQueue || {}).some(Boolean);
+                    const smart = !queued && lwCpuHardWolfTarget(room, p, targetPlayers, true);
+                    const t = smart || lwCpuBandwagonPick(targetPlayers, room._wolfQueue) || lwCpuPickRichestPlayer(targetPlayers);
                     if (t) lwQueueWolfAbility(room, roomId, p.id, t.id);
                 } else if (targetPlayers.length && lwCpuNightAct(room, p)) {
                     // 人狼/ギャンブラーは仲間を狙わない、警備員も仲間を守っても仕方ないので村人陣営を優先
@@ -1684,7 +1734,7 @@ function lwWolfActionPhaseImpl(room, roomId) {
                     const pool = villagePool.length ? villagePool : targetPlayers;
                     const isGuard = ['guardAssassination', 'guardAttack'].includes(lwAbil(room, p));
                     // 人狼：本物の占い師が分かっていれば優先して狙う（それ以外はお金持ち）
-                    const seer = lwAbil(room, p) === 'steal' && lwCpuSeerTarget(room, p, pool);
+                    const seer = lwAbil(room, p) === 'steal' && (lwCpuHardWolfTarget(room, p, pool, elim) || lwCpuSeerTarget(room, p, pool));
                     const t = (isGuard && lwCpuProtectPick(room, p, targetPlayers)) || seer || lwCpuPickRichestPlayer(pool);
                     if (t) lwQueueWolfAbility(room, roomId, p.id, t.id);
                     else lwSkipWolfAbility(room, roomId, p.id);
@@ -1983,7 +2033,7 @@ function lwStartGame(socket, room, roomId, params) {
     if (stealPct !== undefined) room.stealPct = stealPct;
     room.assignRolesFromPool(rolePool || {});
     // 🤖 CPUの推理の記憶は、ゲームごとに最初から
-    room._claims = []; room._fakeSeerDecided = false; room._fakeSeerId = null; room._binoUsed = false;
+    room._claims = []; room._fakeSeerDecided = false; room._fakeSeerId = null; room._hardFakeTried = false; room._binoUsed = false;
     room.players.forEach(p => { delete p._mind; delete p._cpuChecked; delete p._stolenRound; delete p._pickedRound; delete p.passportUsed; });
     room.started        = true;
     room.phase          = 'roleReveal';
