@@ -1239,7 +1239,8 @@ function lwCpuCouncilTalk(room, roomId) {
 function lwCpuVillageScore(room, cpu, p, tally) {
     const m = lwMind(cpu), lv = lwLv(cpu);
     // ふつう：発表の3割は聞き逃し、迷い（ランダム）も大きい
-    const claims = (room._claims || []).filter(c => lv === 'hard' || ((c.round * 7 + c.target.length + cpu.id.length) % 10) >= 3);
+    // 誰がどの発表を聞き逃すかは、CPU と発表の組み合わせごとに決まる（全員が同じ発表を一斉に聞き逃さないように）
+    const claims = (room._claims || []).filter(c => c.by === cpu.id || lv === 'hard' || wwHash(cpu.id + '|' + c.by + '|' + c.target + '|' + c.round + '|' + c.kind) % 10 >= 3);
     let s = Math.random() * (lv === 'hard' ? 15 : 45) + (tally[p.id] || 0) * 8;
     if (m.know[p.id] === true) s += 150;
     if (m.know[p.id] === false) s -= 60;   // 白でも偽造パスポートでごまかしている可能性があるので、信じすぎない
