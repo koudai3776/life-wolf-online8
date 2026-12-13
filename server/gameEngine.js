@@ -18,14 +18,26 @@ class GameEngine {
 
     /* ── デフォルト役職構成 ── */
     defaultPool(n) {
-        if (n<=3) return ["wolf","seer","villager"];
-        if (n===4) return ["wolf","seer","guard","villager"];
-        if (n===5) return ["wolf","seer","guard","villager","villager"];
-        if (n===6) return ["wolf","wolf","seer","guard","villager","villager"];
-        if (n===7) return ["wolf","wolf","seer","guard","medium","villager","villager"];
-        const b=["wolf","wolf","wolf","seer","guard","medium","villager","villager","villager"];
-        while(b.length<n) b.push("villager");
-        return b.slice(0,n);
+        // CPU（ふつう）どうしの検証で、人狼の勝率が4〜6割くらいになるように決めた構成（3〜15人）
+        const T = {
+            3:  { wolf:1, seer:1 },
+            4:  { wolf:1, seer:1, guard:1 },
+            5:  { wolf:1, madman:1, seer:1 },
+            6:  { wolf:1, madman:1, seer:1, medium:1 },
+            7:  { wolf:2, seer:1, guard:1, medium:1 },
+            8:  { wolf:2, madman:1, seer:1, guard:1, medium:1 },
+            9:  { wolf:2, madman:1, seer:1, guard:1, medium:1 },
+            10: { wolf:2, madman:1, seer:1, guard:1, medium:1 },
+            11: { wolf:2, madman:1, seer:1, guard:1, medium:1 },
+            12: { wolf:2, madman:1, seer:1, guard:1, medium:1, shared:2 },
+            13: { wolf:2, madman:1, seer:1, guard:1, medium:1, shared:2 },
+            14: { wolf:2, madman:1, seer:1, guard:1, medium:1, shared:2 },
+            15: { wolf:2, madman:1, seer:1, guard:1, medium:1, shared:2 },
+        };
+        const t = T[Math.min(15, Math.max(3, n))];
+        const b = Object.entries(t).flatMap(([id, c]) => Array(c).fill(id));
+        while (b.length < n) b.push("villager");
+        return b.slice(0, n);
     }
 
     /* ── 役職割り当て ── */

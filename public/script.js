@@ -131,14 +131,41 @@ function joinRoom(){
    ロビー
 ══════════════════════════════════ */
 function copyRoomId(){navigator.clipboard.writeText(G.roomId).catch(()=>{});alert("コピー: "+G.roomId);}
-function addCPU(){socket.emit("addCPU",G.roomId);}
+/* CPU追加：強さを選んでから追加する（かんたん／ふつう／つよい） */
+const WW_CPU_LEVELS={
+  easy:  {label:"かんたん",icon:"🌱",desc:"あまり考えずに行動します。投票はみんなに合わせるかランダム。初めての人向け"},
+  normal:{label:"ふつう",  icon:"🤖",desc:"占い・霊媒の結果を発表して推理します。ときどき見落としもあります"},
+  hard:  {label:"つよい",  icon:"🧠",desc:"発表と結果の食い違いまで全部使って推理します。人狼ならなりすましや仲間かばいも"},
+};
+const WW_MAX_PLAYERS=15;
+function addCPU(){
+  if((G.players||[]).length>=WW_MAX_PLAYERS){alert(`これ以上は追加できません（最大${WW_MAX_PLAYERS}人）`);return;}
+  let ov=document.getElementById("ww-cpu-level");
+  if(!ov){
+    ov=document.createElement("div");
+    ov.id="ww-cpu-level";
+    ov.innerHTML=`<div class="cl-card">
+      <div class="cl-title">🤖 CPUの強さを選んでください</div>
+      ${Object.entries(WW_CPU_LEVELS).map(([k,v])=>`<button class="cl-btn cl-${k}" onclick="wwAddCpuWithLevel('${k}')">
+        <span class="cl-ic">${v.icon}</span><span class="cl-txt"><b>${v.label}</b><small>${v.desc}</small></span></button>`).join("")}
+      <button class="cl-cancel" onclick="wwCloseCpuLevel()">キャンセル</button>
+    </div>`;
+    ov.addEventListener("click",e=>{if(e.target===ov)wwCloseCpuLevel();});
+    document.body.appendChild(ov);
+  }
+  ov.classList.add("on");
+}
+function wwCloseCpuLevel(){const ov=document.getElementById("ww-cpu-level");if(ov)ov.classList.remove("on");}
+function wwAddCpuWithLevel(level){wwCloseCpuLevel();socket.emit("addCPU",{roomId:G.roomId,level});}
 function removeCPU(){socket.emit("removeCPU",G.roomId);}
 function startGame(){socket.emit("startGame",G.roomId);}
 
 function renderLobby(room){
   $("lobby-rid").textContent=G.roomId;
   let h="";
-  room.players.forEach(p=>{h+=`<div class="lobby-player">${p.cpu?"🤖":"😊"} <b>${escHtml(p.name)}</b></div>`;});
+  room.players.forEach(p=>{
+    const lv=p.cpu?(WW_CPU_LEVELS[p.cpuLevel||"normal"]||WW_CPU_LEVELS.normal):null;
+    h+=`<div class="lobby-player">${p.cpu?"🤖":"😊"} <b>${escHtml(p.name)}</b>${lv?` <span class="lobby-cpu-lv lv-${p.cpuLevel||"normal"}" title="${lv.desc}">${lv.icon} ${lv.label}</span>`:""}</div>`;});
   $("lobby-players").innerHTML=h;
   $("lobby-host-area").style.display=G.isHost?"block":"none";
   $("rc-players").textContent=room.players.length;
@@ -202,14 +229,20 @@ function updateRoleSummary(){
   else if(sharedOne){warn.textContent=" ⚠️ 共有者は2人以上で選択してください（現在1人）";warn.className="ng";}
   else{warn.textContent=" ✅ OK";warn.className="ok";}
 }
+/* 人数ごとの初期の役職（サーバーの gameEngine.js の defaultPool と同じ。CPU どうしの検証で人狼の勝率が4〜6割くらいになる構成） */
+const WW_DEFAULT_ROLES={
+  3:{wolf:1,seer:1}, 4:{wolf:1,seer:1,guard:1}, 5:{wolf:1,madman:1,seer:1}, 6:{wolf:1,madman:1,seer:1,medium:1},
+  7:{wolf:2,seer:1,guard:1,medium:1},
+  8:{wolf:2,madman:1,seer:1,guard:1,medium:1}, 9:{wolf:2,madman:1,seer:1,guard:1,medium:1},
+  10:{wolf:2,madman:1,seer:1,guard:1,medium:1}, 11:{wolf:2,madman:1,seer:1,guard:1,medium:1},
+  12:{wolf:2,madman:1,seer:1,guard:1,medium:1,shared:2}, 13:{wolf:2,madman:1,seer:1,guard:1,medium:1,shared:2},
+  14:{wolf:2,madman:1,seer:1,guard:1,medium:1,shared:2}, 15:{wolf:2,madman:1,seer:1,guard:1,medium:1,shared:2},
+};
 function setDefaultRoles(){
   const n=G.players.length;
-  if(n<=3)     G.rolePool={wolf:1,seer:1,villager:1};
-  else if(n===4) G.rolePool={wolf:1,seer:1,guard:1,villager:1};
-  else if(n===5) G.rolePool={wolf:1,seer:1,guard:1,villager:2};
-  else if(n===6) G.rolePool={wolf:2,seer:1,guard:1,villager:2};
-  else if(n===7) G.rolePool={wolf:2,seer:1,guard:1,medium:1,villager:2};
-  else{ G.rolePool={wolf:3,seer:1,guard:1,medium:1}; G.rolePool.villager=Math.max(1,n-6); }
+  G.rolePool={...WW_DEFAULT_ROLES[Math.min(15,Math.max(3,n))]};
+  const used=Object.values(G.rolePool).reduce((a,b)=>a+b,0);
+  G.rolePool.villager=Math.max(0,n-used);
   socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool});
   renderRoleGrid();
 }

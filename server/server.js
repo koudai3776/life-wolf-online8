@@ -38,7 +38,7 @@ function sanitize(room) {
         hostId:     room.host,
         subphase:   room.subphase || 'night',
         round:      room.engine.round,
-        players:    room.players.map(p => ({ id: p.id, name: p.name, cpu: p.cpu, alive: p.alive, offline: p.connected === false })),
+        players:    room.players.map(p => ({ id: p.id, name: p.name, cpu: p.cpu, cpuLevel: p.cpu ? wwLv(p) : undefined, alive: p.alive, offline: p.connected === false })),
         rolePool:   room.rolePool   || {},
         timeConfig: room.timeConfig || { night: 60, discuss: 90, vote: 30 },
         voteMode:   room.voteMode   || 'open',   // 投票の公開：'open'（記名）| 'count'（票数のみ）
@@ -132,6 +132,7 @@ function fxLate(room) { return !!(room && room._tm && room._tm.deadline - Date.n
 const WW_KNIGHT_FX_WAIT_MS = 4000; // 断罪の演出（約3.6秒）が終わるまで
 const WW_MYDEATH_FX_MS    = 3800; // 自分が死んだ時の演出（約4秒）
 const WW_EXTEND_SEC = 60;
+const WW_MAX_PLAYERS = 15;   // 1部屋の上限（人間＋CPU）
 /** 時間延長の投票権：生きていて接続中の人間 */
 function wwExtendVoters(room) { return room.players.filter(p => !p.cpu && p.alive && p.connected !== false); }
 
@@ -318,6 +319,7 @@ function wwStartGame(rid, socket) {
     }
 
     room.engine.startGame();
+    wwCpuReset(room);
     room.started  = true;
     room.subphase = 'night';
 
@@ -432,24 +434,387 @@ function wwCursedTurned(room, pid) {
     });
 }
 
+/* ════════════════════════════════════════════════════════════════
+   🤖 人狼ONLINE の CPU（人間のプレイヤーでも知れる情報だけを使う）
+   - 占い師・霊媒師のCPUは、自分の結果を覚えて、議論フェーズのチャットで発表する
+   - 狩人のCPUは、信じている占い師（いなければ霊媒師）を守る
+   - 人狼陣営のCPUは、ときどき占い師になりすまして嘘の結果を発表する（狂人が優先）
+   - 村人陣営のCPUは、発表と自分の情報から点数をつけて投票先を決める
+   - 投票は時間差で1人ずつ行う
+   強さ：easy＝何も考えない（ランダム・票に乗る）／normal＝推理するが、ときどき見落とす／hard＝全部の情報を使う
+════════════════════════════════════════════════════════════════ */
+const wwLv = cpu => (cpu && cpu.cpuLevel) || 'normal';
+const WW_CPU_LEVELS = ['easy', 'normal', 'hard'];
+function wwMind(cpu) { return cpu._mind || (cpu._mind = { know: {}, seer: [], medium: [], favor: null, favorM: null, said: 0, saidM: 0 }); }
+/** 陣営（投票の考え方を分けるため）：wolf＝人狼陣営／fox＝妖狐陣営／other＝ジョーカー・てるてる坊主／village＝それ以外 */
+function wwSide(role) {
+    if (['wolf', 'alpha', 'pup', 'madman', 'fanatic'].includes(role)) return 'wolf';
+    if (['fox', 'heretic'].includes(role)) return 'fox';
+    if (['joker', 'angel'].includes(role)) return 'other';
+    return 'village';
+}
+/** その人が人狼（襲撃する側）だと知っているか：人狼どうしと狂信者は仲間の人狼を知っている */
+function wwKnowsWolves(p) { return isWolfRole(p.role) || p.role === 'fanatic'; }
+const wwAlive = room => room.players.filter(p => p.alive);
+const wwHash = str => { let h = 7; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0; return h; };
+const wwRand = arr => arr.length ? arr[Math.floor(Math.random() * arr.length)] : null;
+
+/** CPUの発言：全員のチャットに流し、発表の内容（claim）は全CPUが覚えられるよう記録する */
+function wwCpuSay(room, rid, cpu, message, claim) {
+    if (!room || room._over || !cpu.alive || !['discuss', 'vote'].includes(room.subphase)) return false;
+    io.to(rid).emit('chat', { name: cpu.name, message, isWolfChat: false });
+    if (claim) (room._claims = room._claims || []).push(Object.assign({ by: cpu.id, round: room.engine.round }, claim));
+    return true;
+}
+/** そのCPUが聞いた発表（ふつうは2割を聞き逃す） */
+function wwHeard(room, cpu) {
+    const lv = wwLv(cpu);
+    // 誰がどの発表を聞き逃すかは、CPU と発表の組み合わせごとに決まる（毎回変わらない）
+    return (room._claims || []).filter(c => c.by === cpu.id || lv === 'hard' || wwHash(cpu.id + '|' + c.by + '|' + c.target + '|' + c.round) % 10 >= 2);
+}
+/** 占い師を名乗る人と、霊媒師を名乗る人（名乗った順） */
+const wwClaimers = (claims, kind) => [...new Set(claims.filter(c => c.kind === kind).map(c => c.by))];
+
+/** 占い師の名乗りのうち、霊媒の結果と食い違うもの（＝偽物）を数える */
+function wwSeerContradict(claims, seerId, mediumIds) {
+    let bad = 0;
+    claims.filter(c => c.kind === 'seer' && c.by === seerId).forEach(c => {
+        claims.filter(m => m.kind === 'medium' && mediumIds.includes(m.by) && m.target === c.target)
+            .forEach(m => { if (m.isWolf !== c.isWolf) bad++; });
+    });
+    return bad;
+}
+
+/** 議論フェーズ：CPUが結果を発表する（少しずつ時間をずらして） */
+function wwCpuDiscussTalk(room, rid) {
+    const gen = room._gen;
+    const nm = id => (room.players.find(p => p.id === id) || {}).name || '？';
+    const cpus = room.players.filter(p => p.cpu && p.alive);
+    let delay = 1500;
+    const later = fn => { const d = delay + Math.random() * 1500; delay += 1800; setTimeout(() => { if (room._gen === gen && !room._over) fn(); }, d); };
+    cpus.forEach(cpu => {
+        if (wwLv(cpu) === 'easy') return;   // かんたん：結果を発表しない
+        const m = wwMind(cpu);
+        if (cpu.role === 'seer' && m.seer.length > m.said) {
+            m.seer.slice(m.said).forEach(r => later(() => wwCpuSay(room, rid, cpu,
+                `【占い師】${nm(r.target)} を占ったら……${r.isWolf ? '🐺 人狼でした！' : '🕊️ 人狼ではありませんでした'}`, { kind: 'seer', target: r.target, isWolf: r.isWolf })));
+            m.said = m.seer.length;
+        }
+        if (cpu.role === 'medium' && m.medium.length > m.saidM) {
+            m.medium.slice(m.saidM).forEach(r => later(() => wwCpuSay(room, rid, cpu,
+                `【霊媒師】処刑された ${nm(r.target)} は……${r.isWolf ? '🐺 人狼でした！' : '🕊️ 人狼ではありませんでした'}`, { kind: 'medium', target: r.target, isWolf: r.isWolf })));
+            m.saidM = m.medium.length;
+        }
+    });
+    // 人狼陣営のなりすまし（偽の占い師）
+    const claims = room._claims || [];
+    const wolfSide = cpus.filter(p => wwSide(p.role) === 'wolf' && wwLv(p) !== 'easy');
+    if (!room._fakeSeerId && wolfSide.length) {
+        const hard = wolfSide.filter(p => wwLv(p) === 'hard');
+        // 自分が人狼だと言われた人狼（つよい）は、言い返すために名乗る
+        const accused = hard.filter(p => isWolfRole(p.role) && claims.some(c => c.kind === 'seer' && c.target === p.id && c.isWolf && !c.fake));
+        if (accused.length) { if (Math.random() < 0.7) room._fakeSeerId = accused[0].id; }
+        else if (!room._fakeDecided) {
+            room._fakeDecided = true;
+            // 狂人がいれば狂人がなりすます（人狼が名乗るより安全）。つよいほど名乗りやすい
+            const madmen = wolfSide.filter(p => p.role === 'madman' || p.role === 'fanatic');
+            const pick = madmen.length ? wwRand(madmen) : wwRand(wolfSide);
+            const pr = madmen.length ? (wwLv(pick) === 'hard' ? 0.85 : 0.6) : (wwLv(pick) === 'hard' ? 0.45 : 0.3);
+            if (pick && Math.random() < pr) room._fakeSeerId = pick.id;
+        }
+    }
+    const fake = room._fakeSeerId && cpus.find(p => p.id === room._fakeSeerId);
+    if (fake && room.engine.round > (fake._fakeLastRound || 0)) {
+        fake._fakeLastRound = room.engine.round;
+        const m = wwMind(fake);
+        m.fakeSaid = m.fakeSaid || new Set();
+        const knows = wwKnowsWolves(fake);
+        const others = wwAlive(room).filter(p => p.id !== fake.id && !m.fakeSaid.has(p.id));
+        const nonWolf = knows ? others.filter(p => !isWolfRole(p.role)) : others;
+        const hard = wwLv(fake) === 'hard';
+        // 霊媒で「人狼ではない」と出た人などに「人狼」と言うと嘘がばれる → つよいは避ける
+        const cleared = new Set(claims.filter(c => c.kind === 'medium' && !c.isWolf).map(c => c.target));
+        const accuser = claims.find(c => c.kind === 'seer' && c.target === fake.id && c.isWolf);
+        const rivals = hard ? nonWolf.filter(p => claims.some(c => c.kind === 'seer' && c.by === p.id)) : [];
+        let target = null, isWolf = true;
+        if (accuser && room.players.some(p => p.id === accuser.by && p.alive)) target = room.players.find(p => p.id === accuser.by);
+        else if (rivals.length) target = rivals[0];
+        else {
+            const pool = hard ? nonWolf.filter(p => !cleared.has(p.id)) : nonWolf;
+            if (pool.length && Math.random() < 0.6) target = wwRand(pool);
+            else {
+                // 白（人狼ではない）と言う：人狼を知っていれば仲間を白にしてかばう
+                const allies = knows ? others.filter(p => isWolfRole(p.role)) : [];
+                target = (allies.length && Math.random() < 0.6) ? wwRand(allies) : wwRand(others); isWolf = false;
+            }
+        }
+        if (target) {
+            m.fakeSaid.add(target.id);
+            later(() => wwCpuSay(room, rid, fake,
+                `【占い師】${target.name} を占ったら……${isWolf ? '🐺 人狼でした！' : '🕊️ 人狼ではありませんでした'}`, { kind: 'seer', target: target.id, isWolf, fake: true }));
+        }
+    }
+    // 騎士：信じている占い師が「人狼」と言った相手を断罪する（1ゲーム1回）
+    cpus.filter(p => p.role === 'knight' && !p.knightUsed && wwLv(p) !== 'easy').forEach(k => {
+        later(() => {
+            if (room.subphase !== 'discuss' || !k.alive || k.knightUsed) return;
+            const t = wwKnightPick(room, k);
+            if (t && Math.random() < (wwLv(k) === 'hard' ? 0.8 : 0.45)) wwKnightAccuse(room, rid, k, t.id);
+        });
+    });
+}
+
+/** 騎士CPU：確かな証拠がある相手だけを断罪する（ただ1人の占い師が「人狼」と言った人／霊媒と食い違う偽の占い師） */
+function wwKnightPick(room, k) {
+    const claims = wwHeard(room, k);
+    const seerBy = wwClaimers(claims, 'seer'), medBy = wwClaimers(claims, 'medium');
+    const trustedMed = medBy.length === 1 ? medBy : [];
+    const liar = seerBy.filter(id => wwSeerContradict(claims, id, trustedMed) > 0);
+    const live = seerBy.filter(id => !liar.includes(id));
+    const alive = id => room.players.some(p => p.id === id && p.alive && p.id !== k.id);
+    // 偽物だとわかった占い師は、人狼かもしれないが狂人かもしれない → つよいだけが狙う（ふつうは確実な黒だけ）
+    const cands = [];
+    if (live.length === 1) claims.filter(c => c.kind === 'seer' && c.by === live[0] && c.isWolf).forEach(c => cands.push(c.target));
+    if (wwLv(k) === 'hard' && live.length === 1) liar.forEach(id => cands.push(id));
+    const id = cands.find(alive);
+    return id ? room.players.find(p => p.id === id) : null;
+}
+/** 村人陣営のCPUが、その人をどれくらい怪しいと思うか（高いほど投票したい） */
+function wwCpuVillageScore(room, cpu, p, tally) {
+    const m = wwMind(cpu), lv = wwLv(cpu);
+    const claims = wwHeard(room, cpu);
+    let s = Math.random() * (lv === 'hard' ? 15 : 30) + (tally[p.id] || 0) * (lv === 'hard' ? 12 : 9);
+    if (m.know[p.id] === true) s += 200;
+    if (m.know[p.id] === false) s -= 120;
+    if (cpu.role === 'shared' && p.role === 'shared') s -= 300;             // 共有者どうしは仲間だとわかっている
+    if (cpu.loverId === p.id) s -= 300;                                      // 恋人は相手を処刑したくない
+    const seerBy = wwClaimers(claims, 'seer');
+    const medBy = wwClaimers(claims, 'medium');
+    const iAmSeer = cpu.role === 'seer', iAmMed = cpu.role === 'medium';
+    // 霊媒の結果と食い違う占い師は偽物（つよい・ふつう）
+    const trustedMed = iAmMed ? [cpu.id] : medBy.length === 1 ? medBy : [];
+    const liar = new Set(seerBy.filter(id => id !== cpu.id && wwSeerContradict(claims, id, trustedMed) > 0));
+    const live = seerBy.filter(id => !liar.has(id));
+    if (!iAmSeer && live.length >= 2 && (!m.favor || !live.includes(m.favor))) m.favor = wwRand(live);
+    const trust = by => by === cpu.id ? 1 : liar.has(by) ? 0 : iAmSeer ? 0 : live.length <= 1 ? 0.85 : by === m.favor ? 0.7 : 0.15;
+    if (liar.has(p.id)) s += lv === 'hard' ? 130 : 80;
+    if (iAmSeer && seerBy.includes(p.id) && p.id !== cpu.id) s += 130;       // 本物の占い師から見れば、名乗った他の人は偽物
+    else if (live.length >= 2 && live.includes(p.id) && p.id !== m.favor) s += 25;
+    if (iAmMed && medBy.includes(p.id) && p.id !== cpu.id) s += 110;         // 霊媒師を名乗った他の人は偽物
+    claims.forEach(c => {
+        if (c.target !== p.id) return;
+        if (c.kind === 'seer') s += c.isWolf ? 75 * trust(c.by) : -30 * trust(c.by);
+    });
+    // 自分を人狼だと言った占い師は嘘つき
+    if (claims.some(c => c.kind === 'seer' && c.by === p.id && c.target === cpu.id && c.isWolf)) s += 140;
+    // 占い師・霊媒師を名乗っていて信じられている人は、処刑しない
+    if (live.length === 1 && live[0] === p.id) s -= 60;
+    if (medBy.length === 1 && medBy[0] === p.id) s -= 50;
+    return s;
+}
+/** 人狼陣営のCPU：仲間は避け、仲間を人狼だと言った人や本物らしい占い師・票が集まっている村人を狙う */
+function wwCpuWolfScore(room, cpu, p, tally) {
+    const claims = room._claims || [];
+    const hard = wwLv(cpu) === 'hard';
+    const knows = wwKnowsWolves(cpu);
+    let s = Math.random() * (hard ? 8 : 15) + (tally[p.id] || 0) * (hard ? 16 : 10);
+    if (!knows) {
+        // 狂人：誰が人狼かわからない。「人狼」と言われた人はかばい、占い師・霊媒師を名乗る人を疑う
+        if (claims.some(c => c.kind === 'seer' && c.target === p.id && c.isWolf && c.by !== cpu.id)) s -= 30;
+        if (claims.some(c => (c.kind === 'seer' || c.kind === 'medium') && c.by === p.id && c.by !== room._fakeSeerId)) s += 35;
+        return s;
+    }
+    const isAllyId = id => room.players.some(q => q.id === id && isWolfRole(q.role));
+    if (claims.some(c => c.by === p.id && c.kind === 'seer' && c.isWolf && isAllyId(c.target))) s += 70;
+    if (claims.some(c => c.by === p.id && (c.kind === 'seer' || c.kind === 'medium') && !c.fake)) s += 25;
+    if (hard) {
+        // 仲間が票を集めているときは、村人の中で一番票が多い人に票を重ねて仲間を守る
+        const allyTop = Math.max(0, ...room.players.filter(q => q.id !== cpu.id && isWolfRole(q.role)).map(q => tally[q.id] || 0));
+        if (allyTop >= 1) s += (tally[p.id] || 0) * 12;
+        if (claims.some(c => c.fake && c.target === p.id && c.isWolf)) s += 35;   // 偽の占い師の話に合わせる
+        // 嘘の結果を言っている占い師（＝狂人）は仲間なので残す
+        if (claims.some(c => c.kind === 'seer' && c.by === p.id && c.isWolf !== isAllyId(c.target))) s -= 60;
+    }
+    return s;
+}
+
+/** CPU の投票先（スキップはしない） */
+function wwCpuVoteTarget(room, cpu) {
+    const others = wwAlive(room).filter(p => p.id !== cpu.id);
+    if (!others.length) return null;
+    const tally = voteTally(room.engine);
+    const side = wwSide(cpu.role);
+    const knows = wwKnowsWolves(cpu);
+    const pool0 = knows ? others.filter(p => !isWolfRole(p.role)) : others;
+    const pool = pool0.length ? pool0 : others;
+    if (wwLv(cpu) === 'easy' || side === 'other') {
+        const withVotes = pool.filter(p => tally[p.id]);
+        if (withVotes.length && Math.random() < 0.7) return withVotes.sort((a, b) => tally[b.id] - tally[a.id])[0];
+        return wwRand(pool);
+    }
+    const score = side === 'wolf' ? (p => wwCpuWolfScore(room, cpu, p, tally)) : (p => wwCpuVillageScore(room, cpu, p, tally));
+    let best = null, bs = -Infinity;
+    pool.forEach(p => { const v = score(p); if (v > bs) { bs = v; best = p; } });
+    return best;
+}
+function wwCpuCastVote(room, rid, cpu) {
+    if (room.subphase !== 'vote' || room.voteFinished || !cpu.alive || room.engine.votes[cpu.id] !== undefined) return;
+    const t = wwCpuVoteTarget(room, cpu);
+    if (!t) return;
+    room.engine.vote(cpu.id, t.id);
+    io.to(rid).emit('voteUpdate', { cast: Object.keys(room.engine.votes).length, total: wwAlive(room).length });
+}
+/** 投票フェーズ：CPUは時間差で1人ずつ投票する（制限時間の前半のうちに） */
+function wwCpuScheduleVotes(room, rid) {
+    const cpus = room.players.filter(p => p.cpu && p.alive);
+    const limit = (room.timeConfig && room.timeConfig.vote) || 0;
+    const span = limit > 0 ? Math.max(2000, Math.min(limit * 600, 12000)) : 9000;
+    const order = cpus.slice().sort(() => Math.random() - 0.5);
+    const gen = room._gen;
+    room._cpuVotePending = new Set(order.map(c => c.id));
+    order.forEach((cpu, i) => {
+        const d = 1200 + (span - 1200) * (i + Math.random() * 0.8) / Math.max(1, order.length);
+        setTimeout(() => {
+            if (room._gen !== gen || !room._cpuVotePending || !room._cpuVotePending.has(cpu.id)) return;
+            room._cpuVotePending.delete(cpu.id);
+            wwCpuCastVote(room, rid, cpu);
+        }, d);
+    });
+}
+/** 投票の締め切り：まだ投票していないCPUの票を入れる */
+function wwCpuFlushVotes(room, rid) {
+    const pend = room._cpuVotePending; room._cpuVotePending = null;
+    if (!pend) return;
+    room.players.filter(p => pend.has(p.id)).forEach(cpu => wwCpuCastVote(room, rid, cpu));
+}
+
+/** 占い師CPU：まだ占っていない人。疑いが出ている人や、名乗っていない人を優先 */
+function wwCpuDivinePick(room, cpu) {
+    const m = wwMind(cpu);
+    const pool = wwAlive(room).filter(p => p.id !== cpu.id && m.know[p.id] === undefined);
+    if (!pool.length) return null;
+    if (wwLv(cpu) === 'easy') return wwRand(pool);
+    const claims = room._claims || [];
+    const sc = p => Math.random() * 20
+        + (claims.some(c => c.target === p.id && c.isWolf && c.by !== cpu.id) ? 40 : 0)
+        + (claims.some(c => c.kind === 'seer' && c.by === p.id && c.by !== cpu.id) ? (wwLv(cpu) === 'hard' ? 35 : 15) : 0)
+        - (claims.some(c => c.kind === 'medium' && c.by === p.id) ? 25 : 0);
+    return pool.sort((a, b) => sc(b) - sc(a))[0];
+}
+/** 狩人CPU：信じている占い師（いなければ霊媒師）を守る */
+function wwCpuGuardPick(room, cpu) {
+    const pool = wwAlive(room).filter(p => p.id !== cpu.id);
+    if (!pool.length) return null;
+    const lv = wwLv(cpu);
+    if (lv !== 'easy' && Math.random() < (lv === 'hard' ? 0.85 : 0.55)) {
+        const m = wwMind(cpu), claims = wwHeard(room, cpu);
+        const medBy = wwClaimers(claims, 'medium');
+        const trustedMed = medBy.length === 1 ? medBy : [];
+        const live = wwClaimers(claims, 'seer').filter(id => wwSeerContradict(claims, id, trustedMed) === 0);
+        const seer = live.length === 1 ? live[0] : live.includes(m.favor) ? m.favor : null;
+        const cand = [seer, ...medBy].filter(id => id && pool.some(p => p.id === id));
+        if (cand.length) return pool.find(p => p.id === cand[0]);
+    }
+    return wwRand(pool);
+}
+/** 人狼CPU：襲撃先。ふつう以上は、仲間が先に選んでいればそれに合わせ、本物らしい占い師・霊媒師を狙う */
+function wwCpuAttackPick(room, cpu) {
+    const pool = wwAlive(room).filter(p => !isWolfRole(p.role));
+    if (!pool.length) return null;
+    const lv = wwLv(cpu);
+    if (lv === 'easy') return wwRand(pool);
+    const tally = room.engine.getAttackTally();
+    const voted = pool.filter(p => tally[p.id]);
+    if (voted.length && Math.random() < 0.8) return voted.sort((a, b) => tally[b.id] - tally[a.id])[0];
+    const claims = room._claims || [];
+    const isAllyId = id => room.players.some(q => q.id === id && isWolfRole(q.role));
+    const blocked = room._wwLastBlocked;   // 前の夜に守られた人（狩人がまた守るかもしれない）
+    const sc = p => {
+        let s = Math.random() * 20;
+        const mySeer = claims.filter(c => c.kind === 'seer' && c.by === p.id);
+        if (mySeer.length) {
+            // 嘘の結果を言っていれば狂人（仲間）なので残す（つよいだけが見抜く）
+            const lying = mySeer.some(c => c.isWolf !== isAllyId(c.target));
+            s += lv === 'hard' ? (lying ? -40 : 70) : 45;
+            if (mySeer.some(c => c.isWolf && isAllyId(c.target))) s += 40;
+        }
+        if (claims.some(c => c.kind === 'medium' && c.by === p.id)) s += lv === 'hard' ? 45 : 30;
+        if (p.role === 'fox') s += 0;            // 誰が妖狐かはわからない
+        if (lv === 'hard' && blocked === p.id) s -= 50;
+        return s;
+    };
+    return pool.sort((a, b) => sc(b) - sc(a))[0];
+}
+/** 夜のCPUの行動（1夜1回）。phaseNight で時間差に予約し、夜の締め切りで残りを実行する */
+function wwCpuNightAct(room, rid, cpu) {
+    if (!cpu.alive || cpu._nightDone === room.engine.round || room.subphase !== 'night' && room.subphase !== 'transition') return;
+    cpu._nightDone = room.engine.round;
+    const round = room.engine.round;
+    if (isWolfRole(cpu.role) && round > 1) {
+        const t = wwCpuAttackPick(room, cpu);
+        if (t) { room.engine.nightAction(cpu.role, t.id, cpu.id); broadcastWolfTally(room, rid); notifyWolfTargetChange(room, cpu, t); }
+    } else if (cpu.role === 'seer') {
+        const t = wwCpuDivinePick(room, cpu);
+        if (t && room.engine.nightAction('seer', t.id, cpu.id)) {
+            const res = room.engine.getSeerResult(t.id);
+            if (res) { const m = wwMind(cpu); m.seer.push({ target: t.id, isWolf: res.isWolf, round }); m.know[t.id] = res.isWolf; }
+        }
+    } else if (cpu.role === 'guard' && round > 1) {
+        const t = wwCpuGuardPick(room, cpu);
+        if (t) room.engine.nightAction('guard', t.id, cpu.id);
+    }
+}
+function wwCpuScheduleNight(room, rid) {
+    const gen = room._gen;
+    room.players.filter(p => p.cpu && p.alive).forEach(cpu => {
+        const d = (isWolfRole(cpu.role) ? 2500 : 1200) + Math.random() * 2500;
+        setTimeout(() => { if (room._gen === gen && room.subphase === 'night') wwCpuNightAct(room, rid, cpu); }, d);
+    });
+}
+function wwCpuFlushNight(room, rid) {
+    room.players.filter(p => p.cpu && p.alive).forEach(cpu => wwCpuNightAct(room, rid, cpu));
+}
+/** 新しいゲームの開始：CPUの記憶をリセット */
+function wwCpuReset(room) {
+    room._claims = []; room._fakeSeerId = null; room._fakeDecided = false; room._wwLastBlocked = null; room._cpuVotePending = null;
+    room.players.forEach(p => { p._mind = null; p._nightDone = 0; p._fakeLastRound = 0; });
+}
+
+/** 騎士の断罪（人間・CPU共通）。使用済みなら false */
+function wwKnightAccuse(room, roomId, me, targetId) {
+    const result = room.engine.knightAccuse(targetId, me.id);
+    if (!result.ok) return false;
+    me.knightUsed = true;
+    const logs = result.dead.map(p => result.result === 'wolf_died'
+        ? `⚔️ ${result.targetName}は人狼でした！討伐成功`
+        : `⚔️ ${result.targetName}は人狼ではありません。騎士 ${p.name} が死亡`);
+    io.to(roomId).emit('knightResult', { result: result.result, dead: result.dead.map(p => p.id), logs, room: sanitize(room), accuserId: me.id,
+        targetName: result.targetName, knightName: me.name,
+        died: result.dead.map((p, i) => ({ id: p.id, name: p.name, cause: i === 0 ? 'shown' : 'mystery' })) });
+    const winner = room.engine.checkWinner();
+    if (winner) {
+        // 断罪で勝負が決まった：全員の画面で断罪の演出（＋騎士本人の死亡の演出）が終わってから勝敗の画面へ
+        clearRoomTimer(roomId);
+        room.subphase = 'ending';                              // 投票・断罪・フェーズ終了ボタンを止める
+        io.to(roomId).emit('timerStart', { duration: 0, ts: Date.now() }); // 画面のタイマーも止める
+        const knightDied = result.result === 'knight_died' && !me.cpu;
+        const gen = room._gen;
+        setTimeout(() => {
+            if (rooms[roomId] !== room || room._gen !== gen || room._over) return;
+            wwGameOver(roomId, room, winner);
+        }, WW_KNIGHT_FX_WAIT_MS + (knightDied ? WW_MYDEATH_FX_MS : 0));
+    }
+    return true;
+}
+
 /** 夜フェーズ開始 */
 function phaseNight(rid) {
     const room = rooms[rid];
     if (!room || room._over) return;
     room.subphase = 'night';
 
-    // CPU人狼は各自ランダムに襲撃先を選ぶ（1夜目は襲撃が無効なのでスキップ）
-    if (room.engine.round > 1) {
-        const cpuWolves = room.players.filter(p => p.cpu && isWolfRole(p.role) && p.alive);
-        cpuWolves.forEach(cpu => {
-            const tgts = room.players.filter(p => p.alive && !isWolfRole(p.role));
-            if (tgts.length) {
-                const t = tgts[Math.floor(Math.random() * tgts.length)];
-                room.engine.nightAction('wolf', t.id, cpu.id);
-                notifyWolfTargetChange(room, cpu, t);
-            }
-        });
-    }
+    // CPUの夜の行動（人狼の襲撃・占い・護衛）は少し時間をずらして行う（夜の締め切りでまだのCPUも行動する）
+    wwCpuScheduleNight(room, rid);
 
     io.to(rid).emit('nightStart', sanitize(room));
     if (room.engine.round > 1) broadcastWolfTally(room, rid);
@@ -462,7 +827,8 @@ function phaseFinishNight(rid) {
     if (!room || room._over) return;
     clearRoomTimer(rid);
 
-    // CPU狼の自動行動は phaseNight() 開始時にすでに実施済み
+    // まだ行動していないCPUの夜の行動をここで済ませる
+    wwCpuFlushNight(room, rid);
 
     const wasFirst        = room.engine.round === 1;
     const aliveBefore     = wwAliveIds(room);
@@ -475,6 +841,7 @@ function phaseFinishNight(rid) {
      // startDay()でリセットされる前に、結果通知用の情報を確保しておく
     const resolvedAttack  = room.engine.lastResolvedAttack;
     const wasBlocked      = events.some(e => e.type === 'attack_blocked');
+    room._wwLastBlocked   = wasBlocked ? resolvedAttack : null;   // CPU人狼が覚えておく（守られた人をまた狙わない）
 
     // 即時勝利判定は startDay() が this.events をリセットする前に行う
     // （これを後回しにすると joker_win 等の夜間の即時勝利イベントが消えてしまうバグになる）
@@ -526,6 +893,9 @@ function phaseFinishNight(rid) {
 
     // 霊媒師通知（複数人いれば全員に個別通知）
     if (room.lastExecuted) {
+        room.players.filter(p => p.role === 'medium' && p.alive && p.cpu).forEach(medium => {
+            wwMind(medium).medium.push({ target: room.lastExecuted.id, isWolf: isWolfRole(room.lastExecuted.role) });
+        });
         room.players.filter(p => p.role === 'medium' && p.alive && !p.cpu).forEach(medium => {
             // 役職名は教えず「人狼かどうか」だけ（人狼・大狼・子狼が人狼。狂人・狂信者は人狼ではない）
             const mr = { targetId: room.lastExecuted.id, name: room.lastExecuted.name, isWolf: isWolfRole(room.lastExecuted.role), day: room.lastExecutedDay || 0 };
@@ -547,6 +917,7 @@ function phaseDiscuss(rid) {
     if (!room || room._over) return;
     room.subphase = 'discuss';
     io.to(rid).emit('discussStart', sanitize(room));
+    wwCpuDiscussTalk(room, rid);
     startTimer(rid, room.timeConfig?.discuss || 0, () => wwCountdown(rid, 'vote', () => phaseVote(rid)));
 }
 
@@ -557,20 +928,10 @@ function phaseVote(rid) {
     room.subphase   = 'vote';
     room.voteFinished = false; // 二重実行防止フラグをリセット
 
-    // ── CPUは投票フェーズ開始時に即自動投票 ──
-    room.players.filter(p => p.cpu && p.alive).forEach(cpu => {
-        if (!room.engine.votes[cpu.id]) {
-            const targets = room.players.filter(p => p.alive && p.id !== cpu.id);
-            if (targets.length) {
-                const t = targets[Math.floor(Math.random() * targets.length)];
-                room.engine.vote(cpu.id, t.id);
-            }
-        }
-    });
-
     io.to(rid).emit('votePhaseStart', sanitize(room));
+    // CPUは時間差で1人ずつ投票する（締め切りまでに投票していないCPUは、締め切りの時に投票する）
+    wwCpuScheduleVotes(room, rid);
 
-     // CPU票込みの合計を即送信
     const cast  = Object.keys(room.engine.votes).length;
     const total = room.players.filter(p => p.alive).length;
     io.to(rid).emit('voteUpdate', { cast, total });
@@ -587,7 +948,8 @@ function phaseFinishVote(rid) {
 
     // 未投票の人は数えない（以前は自分自身に1票入れていた）。「投票をスキップ」は選択肢の1つとして数える
 
-    // CPU票はphaseVote開始時に投票済みのため、ここでは何もしない
+    // まだ投票していないCPUの票をここで入れる
+    room.voteFinished = false; wwCpuFlushVotes(room, rid); room.voteFinished = true;
 
     // ── 投票内訳収集（誰が誰に入れたか） ──
     const rawVotes  = room.engine.votes;
@@ -2262,6 +2624,7 @@ io.on('connection', socket => {
         if (room.players.find(p => p.name === name)) {
             socket.emit('errorMessage', 'その名前はすでに使われています'); return;
         }
+        if (room.players.length >= WW_MAX_PLAYERS) { socket.emit('errorMessage', `このルームは満員です（最大${WW_MAX_PLAYERS}人）`); return; }
         const me = { id: wwSid(socket), name, cpu: false, alive: true, role: null, token: wwToken(), connected: true };
         room.players.push(me);
         socket.join(roomId);
@@ -2271,11 +2634,16 @@ io.on('connection', socket => {
     });
 
     /* CPU追加 / 削除 */
-    socket.on('addCPU', rid => {
+    socket.on('addCPU', arg => {
+        const rid = typeof arg === 'object' && arg ? arg.roomId : arg;   // 強さを選んだ時は { roomId, level }
+        const level = typeof arg === 'object' && arg && WW_CPU_LEVELS.includes(arg.level) ? arg.level : 'normal';
         const room = rooms[rid];
-        if (!room || room.host !== wwSid(socket)) return;
-        const n = room.players.filter(p => p.cpu).length + 1;
-        room.players.push({ id: 'cpu_' + uuidv4(), name: 'CPU' + n, cpu: true, alive: true, role: null });
+        if (!room || room.host !== wwSid(socket) || room.started) return;
+        if (room.players.length >= WW_MAX_PLAYERS) { socket.emit('errorMessage', `これ以上は追加できません（最大${WW_MAX_PLAYERS}人）`); return; }
+        const used = new Set(room.players.map(p => p.name));
+        let n = room.players.filter(p => p.cpu).length + 1;
+        while (used.has('CPU' + n)) n++;
+        room.players.push({ id: 'cpu_' + uuidv4(), name: 'CPU' + n, cpu: true, cpuLevel: level, alive: true, role: null });
         broadcast(rid);
     });
     socket.on('removeCPU', rid => {
@@ -2464,28 +2832,7 @@ io.on('connection', socket => {
         if (room._over || room.subphase === 'ending') return; // 勝負が決まって終了演出を待っている間は受け付けない
         // 断罪は演出がすぐ出るので、残り5秒を切ったら受け付けない
         if (fxLate(room)) { wwPriv(room, me.id, 'abilityClosed', { role: 'knight' }); return; }
-        const result = room.engine.knightAccuse(targetId, wwSid(socket));
-        if (result.ok) me.knightUsed = true;
-        if (!result.ok) { socket.emit('errorMessage', '断罪はすでに使用済みです'); return; }
-        const logs = result.dead.map(p => result.result === 'wolf_died'
-            ? `⚔️ ${result.targetName}は人狼でした！討伐成功`
-            : `⚔️ ${result.targetName}は人狼ではありません。騎士 ${p.name} が死亡`);
-        io.to(roomId).emit('knightResult', { result: result.result, dead: result.dead.map(p => p.id), logs, room: sanitize(room), accuserId: wwSid(socket),
-            targetName: result.targetName, knightName: me.name,
-            died: result.dead.map((p, i) => ({ id: p.id, name: p.name, cause: i === 0 ? 'shown' : 'mystery' })) });
-        const winner = room.engine.checkWinner();
-        if (winner) {
-            // 断罪で勝負が決まった：全員の画面で断罪の演出（＋騎士本人の死亡の演出）が終わってから勝敗の画面へ
-            clearRoomTimer(roomId);
-            room.subphase = 'ending';                              // 投票・断罪・フェーズ終了ボタンを止める
-            io.to(roomId).emit('timerStart', { duration: 0, ts: Date.now() }); // 画面のタイマーも止める
-            const knightDied = result.result === 'knight_died' && !me.cpu;
-            const gen = room._gen;
-            setTimeout(() => {
-                if (rooms[roomId] !== room || room._gen !== gen || room._over) return;
-                wwGameOver(roomId, room, winner);
-            }, WW_KNIGHT_FX_WAIT_MS + (knightDied ? WW_MYDEATH_FX_MS : 0));
-        }
+        if (!wwKnightAccuse(room, roomId, me, targetId)) socket.emit('errorMessage', '断罪はすでに使用済みです');
     });
 
     /* 投票 */
