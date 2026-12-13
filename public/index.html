@@ -394,6 +394,7 @@ window.addEventListener('message', function(e){
   var f = document.getElementById('game-frame');
   if (f) { f.style.display = 'none'; f.src = 'about:blank'; }
   document.documentElement.style.overflow = '';
+  if (window.LwAudio && LwAudio.ambience) LwAudio.ambience(null);   // ゲーム中の環境音（第1夜・オープニング）が残っていたら止める
   if (window.LwAudio) LwAudio.scene('lobby', true);   // ゲームから戻ったらロビー曲を最初から
 });</script>
 </body>

@@ -246,5 +246,8 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
     });
   }
 
+  // ゲームの画面が閉じられる・読み込み直される時は、環境音を止める（TOPページの中で開いている時は、音はTOPページ側で鳴っているため）
+  window.addEventListener('pagehide', () => { try { if (window.LwAudio && LwAudio.ambience) LwAudio.ambience(null); } catch (e) { /* 無視 */ } });
+
   window.EndingFx = { play, opening, stop: () => finish(false), isPlaying: () => !!cur, scenes: Object.keys(SCENES) };
 })();
