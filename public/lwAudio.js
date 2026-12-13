@@ -550,7 +550,7 @@
   /* ════════ 🌙 環境音（オープニング用）：夜の不気味な音を鳴らし続ける ════════
    *   ambience('ww') … 人狼ONLINE：夜の村（風・低いうなり・虫の声・フクロウ）
    *   ambience('lw') … LIFE WOLF：不気味な夜（風・不協和なうなり・心臓の鼓動・オルゴールのような音）
-   *   ambience('night') … 人狼ONLINEの第1夜（曲なし）：虫の声・ひぐらし・風・ときどきフクロウや遠吠え
+   *   ambience('night') … 人狼ONLINEの第1夜（曲なし）：虫の声・ひぐらし・風・ときどきフクロウ
    *   ambience(null) … 少しずつ小さくして止める
    * 効果音の音量（ミュートを含む）に合わせる。音声ファイルは使わず合成している。 */
   let amb = null;
@@ -627,8 +627,6 @@
       // フクロウ（ときどき）
       const owl = () => { [[0, 0.45], [0.6, 0.22], [0.86, 0.3]].forEach(([st, d]) => tone({ freq: 400, to: 352, type: 'sine', start: st, dur: d, vol: 0.1, attack: 0.06 })); };
       after(7000, owl); every(17000, owl);
-      // 遠くの遠吠え（たまに）
-      after(14000, distantHowl); every(24000, distantHowl);
     } else if (!lw) {
       // 虫の声：高い音を細かく3回ずつ
       every(1700, () => { if (Math.random() < 0.7) { const f = 4200 + Math.random() * 600; for (let i = 0; i < 3; i++) tone({ freq: f, type: 'sine', start: i * 0.06, dur: 0.04, vol: 0.035 }); } });
