@@ -1199,6 +1199,11 @@ function skipWolfAbility() {
 
 /* ===== 🛒 ショップ（能力フェーズ中に資産で購入→持ち物バッグへ。使うタイミングは自分で選べる） ===== */
 const LW_ITEM_ANY = ['ability', 'council', 'voting', 'wolfAction'];   // スリ・双眼鏡：移動フェーズとショップフェーズ以外
+/** アイテムの説明：モード（脱落あり／なし）で効果が違うものは、今のモードの説明だけを出す */
+function lwItemDesc(it) {
+  const m = G.elimination === 'survive' ? 'survive' : 'elim';
+  return (it && it.descByMode && it.descByMode[m]) || (it && it.desc) || '';
+}
 const LW_SHOP_ITEMS = [
   { id: 'pickpocket',     name: 'スリ',           icon: '👛', price: 200000, desc: '指定した相手から資産の一部（15%）を盗む（相手が資産ロックを持っていると失敗する）', needsTarget: true, category: 'black', phases: LW_ITEM_ANY },
   { id: 'voteBoost',      name: '票買収',         icon: '🗳️', price: 250000, desc: 'この投票で、自分の1票を2票分としてカウントする', category: 'black', phases: ['voting'] },
@@ -1206,7 +1211,7 @@ const LW_SHOP_ITEMS = [
   { id: 'forgedPassport', name: '偽造パスポート', icon: '🛂', price: 350000, desc: '持っているだけで効果：占いや双眼鏡で調べられても「市民（人狼ではない）」に見える（ごまかした時に1個消える・ごまかせるのは1ゲーム1回まで）', category: 'black', passive: true },
   { id: 'binoculars',     name: '双眼鏡',         icon: '🔭', price: 500000, desc: '指定した相手の役職を知ることができる', needsTarget: true, category: 'item', phases: LW_ITEM_ANY },
   { id: 'assetLock',      name: '資産ロック',     icon: '🔒', price: 150000, desc: '持っているだけで効果：他人から受けるスリを1回無効化する（使うと消える）', category: 'item', passive: true },
-  { id: 'charm',          name: 'お守り',         icon: '🍀', price: 400000, desc: '持っているだけで効果：処刑（罰則）か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：罰則を受けない（前科も付かない）・暗殺で資産を奪われない', category: 'item', passive: true },
+  { id: 'charm',          name: 'お守り',         icon: '🍀', price: 400000, desc: '持っているだけで効果：処刑（罰則）か襲撃（暗殺）を1回だけ防ぐ', descByMode: { elim: '持っているだけで効果：処刑か人狼の襲撃を1回だけ防いで、生き残れる', survive: '持っているだけで効果：罰則か暗殺を1回だけ防ぐ。罰則なら前科も付かず、暗殺なら資産を奪われない' }, category: 'item', passive: true },
   { id: 'savingsPlan',    name: '積立プラン',     icon: '💰', price: 100000, desc: '次に仕事マスに止まった時の収入を1.5倍にする', category: 'item', phases: ['rolling', 'moving', 'waiting', 'event'] }  // 画面上の移動フェーズ（サーバーでは rolling / event）,
 ];
 /** アイテムが使えるフェーズの表示名 */
@@ -1285,7 +1290,7 @@ function renderShopBuyBody(isActive) {
           <div class="lwp-shop-item-name">${item.icon} ${item.name}</div>
           <div class="lwp-shop-item-price">${fmt(item.price)}円</div>
         </div>
-        <div class="lwp-shop-item-desc">${item.desc}</div>
+        <div class="lwp-shop-item-desc">${lwItemDesc(item)}</div>
         <div class="lwp-shop-row">
           <button class="lwp-shop-buy-btn" ${affordable ? '' : 'disabled'} onclick="buyShopItem('${item.id}')">購入</button>
         </div>
@@ -1327,7 +1332,7 @@ function renderInventoryBody(isActive) {
           <div class="lwp-shop-item-name">${item.icon} ${item.name}</div>
           <div class="lwp-shop-item-price">所持数：${count}</div>
         </div>
-        <div class="lwp-shop-item-desc">${item.desc}</div>
+        <div class="lwp-shop-item-desc">${lwItemDesc(item)}</div>
         <div class="lwp-shop-item-desc" style="margin-top:4px;font-weight:700;color:${item.passive ? '#8fe8b0' : canUse ? '#ffd36a' : '#8a92b8'}">${hint}</div>
         ${item.passive ? '' : `<div class="lwp-shop-row">
           ${item.needsTarget ? `<select class="lwp-shop-select" id="lwp-inv-target-${item.id}" ${targets.length ? '' : 'disabled'}>
@@ -2570,7 +2575,7 @@ function lwRenderShop() {
       const why = lwShopCantBuy(it);
       return `<div class="sh-card${why ? ' off' : ''}" id="sh-card-${it.id}">
         <div class="sh-ic">${it.icon}</div>
-        <div class="sh-body"><div class="sh-nm">${it.name}</div><div class="sh-desc">${it.desc}</div></div>
+        <div class="sh-body"><div class="sh-nm">${it.name}</div><div class="sh-desc">${lwItemDesc(it)}</div></div>
         <div class="sh-side"><div class="sh-price">${fmt(it.price)}<small>円</small></div>
           <button class="sh-buy" onclick="buyShopItem('${it.id}')">購入</button></div>
         <div class="sh-sold">SOLD</div>

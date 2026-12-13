@@ -261,6 +261,7 @@ const ITEMS = {
     icon    : '🍀',
     price   : 400000,
     desc    : '持っているだけで効果：処刑（罰則）か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：罰則を受けない（前科も付かない）・暗殺で資産を奪われない',
+    descByMode: { elim: '持っているだけで効果：処刑か人狼の襲撃を1回だけ防いで、生き残れる', survive: '持っているだけで効果：罰則か暗殺を1回だけ防ぐ。罰則なら前科も付かず、暗殺なら資産を奪われない' },   // モードごとの説明（ショップ・縁マスのプレゼントで使う）
     passive : true,
   },
   savingsPlan: {
@@ -621,7 +622,7 @@ class LifeWolfRoom {
       if (p) {
         if (!Array.isArray(p.inventory)) p.inventory = [];
         p.inventory.push(it.id);
-        giftItem = { id: it.id, name: it.name, icon: it.icon, desc: it.desc };
+        giftItem = { id: it.id, name: it.name, icon: it.icon, desc: (it.descByMode && it.descByMode[this.elimination === 'survive' ? 'survive' : 'elim']) || it.desc };
       }
     }
     return { ...ev, amount, boosted, paycut, squareType, playerId, isAll, giftItem };
