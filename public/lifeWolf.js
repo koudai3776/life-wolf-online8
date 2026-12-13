@@ -2035,6 +2035,8 @@ socket.on('lw:gameStarted', ({ room, opening }) => {
 
 /* 役職確認モーダルを開く */
 socket.on('lw:roleReveal', (info) => {
+  // オープニングのあと真っ暗で待っていたら、明るく戻して役職確認の画面を見せる
+  if (window.EndingFx && EndingFx.isPlaying() && G.phase !== 'gameover') EndingFx.stop();
   if (window.LwAudio) LwAudio.sfx('reveal');
   G.myRole        = info.role;
   G.myRoleName    = info.roleName;

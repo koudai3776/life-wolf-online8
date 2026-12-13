@@ -45,6 +45,13 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
 #end-fx .op-title.on{opacity:1}
 #end-fx .op-stars{position:absolute;inset:0;opacity:.7;background-image:radial-gradient(1.5px 1.5px at 8% 12%,#fff 0,transparent 100%),radial-gradient(1px 1px at 18% 36%,#ccd 0,transparent 100%),radial-gradient(2px 2px at 27% 8%,#fff 0,transparent 100%),radial-gradient(1px 1px at 38% 28%,#ccd 0,transparent 100%),radial-gradient(1.5px 1.5px at 47% 16%,#fff 0,transparent 100%),radial-gradient(1px 1px at 56% 40%,#ccd 0,transparent 100%),radial-gradient(2px 2px at 64% 10%,#fff 0,transparent 100%),radial-gradient(1px 1px at 73% 30%,#ccd 0,transparent 100%),radial-gradient(1.5px 1.5px at 91% 26%,#fff 0,transparent 100%),radial-gradient(1px 1px at 12% 52%,#ccd 0,transparent 100%),radial-gradient(1.5px 1.5px at 33% 48%,#fff 0,transparent 100%),radial-gradient(1px 1px at 84% 44%,#ccd 0,transparent 100%)}
 #end-fx .op-sq{position:absolute;width:46px;height:46px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:24px;border:3px solid}
+#end-fx .op-black{position:absolute;inset:0;background:#000;opacity:0;transition:opacity 1.8s ease;pointer-events:none}
+#end-fx .op-black.fast{transition-duration:.9s}
+#end-fx.dark.out{transition:opacity 1s ease}
+#end-fx .op-black.on{opacity:1}
+#end-fx .op-wait{position:absolute;left:0;right:0;bottom:24%;text-align:center;color:rgba(255,255,255,.55);font-size:13px;letter-spacing:.2em;opacity:0;transition:opacity 1s}
+#end-fx .op-wait.on{opacity:1}
+#end-fx.dark .ef-skip{opacity:0;pointer-events:none;transition:opacity .4s}
 @keyframes efCrawl{to{transform:translateY(calc(-100% - 100vh))}}
 @keyframes efPulse{50%{opacity:.6}}
 @keyframes efFog{to{transform:translateX(10%)}}
@@ -228,11 +235,27 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
       el.innerHTML = `<div class="ef-bg" style="background:${sc.bg}"></div><div class="ef-deco">${sc.deco()}</div>
         <div class="op-crawl"${sc.crawlBottom ? ` style="bottom:${sc.crawlBottom}"` : ''}><div class="op-in" style="animation-duration:${OP_CRAWL_MS}ms">${sc.lines.map(line).join('')}</div></div>
         <div class="op-title">${sc.title}</div>
+        <div class="op-black"></div><div class="op-wait">他のプレイヤーを待っています…</div>
         <button class="ef-skip">スキップ ▶</button>`;
       document.body.appendChild(el);
       const timers = [];
-      cur = { el, done: resolve, timers };
-      el.querySelector('.ef-skip').addEventListener('click', e => { e.stopPropagation(); finish(true); });
+      const c = cur = { el, done: resolve, timers };
+      /* 終わり方：画面が少しずつ暗くなる → 真っ暗のまま待つ（ここで「見終わった」と知らせる）
+       * → 役職確認の画面が出る時に EndingFx.stop() で明るく戻る。スキップした時は少し速く暗くなる */
+      const toBlack = fast => {
+        if (c.dark || cur !== c) return;
+        c.dark = true;
+        el.classList.add('dark');
+        const bk = el.querySelector('.op-black'); if (fast) bk.classList.add('fast');
+        requestAnimationFrame(() => bk.classList.add('on'));
+        if (c.onEnd) { try { c.onEnd(); } catch (e) { /* 無視 */ } c.onEnd = null; }   // 環境音も一緒に小さくして止める
+        timers.push(setTimeout(() => {
+          const d = c.done; c.done = () => {}; d(true);                                   // 見終わった（サーバーへ知らせる）
+          timers.push(setTimeout(() => { const w = el.querySelector('.op-wait'); if (w) w.classList.add('on'); }, 1500));
+          timers.push(setTimeout(() => { if (cur === c) finish(false); }, 12000));         // 念のため：ずっと暗いままにはしない
+        }, fast ? 900 : 1800));
+      };
+      el.querySelector('.ef-skip').addEventListener('click', e => { e.stopPropagation(); toBlack(true); });
       requestAnimationFrame(() => el.classList.add('on'));
       // 🌙 夜の不気味な環境音（効果音の音量に合わせる）。「人狼」の行とタイトルで、遠くに遠吠えが聞こえる
       const A = window.LwAudio;
@@ -242,7 +265,7 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
         (sc.howlAt || []).forEach(ms => timers.push(setTimeout(() => { try { A.distantHowl(); } catch (e) { /* 無視 */ } }, ms)));
       }
       timers.push(setTimeout(() => el.querySelector('.op-title').classList.add('on'), OP_TITLE_AT));
-      timers.push(setTimeout(() => finish(true), OP_END_AT));
+      timers.push(setTimeout(() => toBlack(false), OP_END_AT));
     });
   }
 
