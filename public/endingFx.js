@@ -30,7 +30,10 @@
 #end-fx .ef-stat b{display:block;font-size:clamp(20px,3.2vw,30px);font-weight:900;letter-spacing:.04em;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.5)}
 #end-fx .ef-stat.vs{min-width:0;padding:0 2px;background:none;border:none;box-shadow:none;backdrop-filter:none;display:flex;align-items:center}
 #end-fx .ef-stat.vs b{font-size:clamp(14px,2vw,18px);color:rgba(255,255,255,.7)}
-#end-fx .ef-skip{position:absolute;right:20px;bottom:20px;padding:8px 16px;border-radius:20px;font-size:13px;cursor:pointer;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.3);color:rgba(255,255,255,.85)}
+/* ムービー中も🔊（音量ボタン）を使えるように、ムービーより前に出す */
+body:has(#end-fx) .lw-sound-ui{z-index:9700}
+/* スキップは、右下の🔊（音量ボタン・幅42px）の左に並べる（重ならないように） */
+#end-fx .ef-skip{position:absolute;right:74px;bottom:17px;padding:8px 16px;border-radius:20px;font-size:13px;cursor:pointer;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.3);color:rgba(255,255,255,.85)}
 #end-fx .ef-skip:hover{background:rgba(0,0,0,.6)}
 #end-fx .p{position:absolute;font-style:normal}
 #end-fx .ef-sil{position:absolute;bottom:0;left:0;width:100%;height:30%}
