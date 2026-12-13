@@ -1672,6 +1672,13 @@ socket.on('lw:returnedToRoom', ({ room, aborted }) => {
 function showGameOver(results, info = {}) {
   const { teamWinner, reasonText } = info;
 
+  // 結果の効果音と曲は、結果画面が出た時に鳴らす（人狼ONLINEと同じ）
+  if (window.LwAudio) {
+    const myTeam = G.myRoleTeam === 'wolf' ? 'wolf' : 'village';
+    LwAudio.sfx(teamWinner === null || teamWinner === undefined ? 'neutral' : teamWinner === myTeam ? 'win' : 'lose');
+    LwAudio.scene('result');
+  }
+
   // teamWinner が null の場合は引き分け
   const bannerHtml = teamWinner
     ? `<div class="gameover-banner ${teamWinner === 'wolf' ? 'gob-wolf' : 'gob-village'}">
@@ -3455,12 +3462,6 @@ socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats }) =>
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
   lwPlayEnding(teamWinner, results, stats).then(go => {
     if (!go || G.phase !== 'gameover') return;
-    // 結果の効果音と曲は、エンディングが終わってから（勝利演出と一緒に）
-    if (window.LwAudio) {
-      const myTeam = G.myRoleTeam === 'wolf' ? 'wolf' : 'village';
-      LwAudio.sfx(teamWinner === null || teamWinner === undefined ? 'neutral' : teamWinner === myTeam ? 'win' : 'lose');
-      LwAudio.scene('result');
-    }
     lwDramaVictory(teamWinner).then(ok => ok && showGameOver(results, { teamWinner, reason, reasonText }));
   });
 });
