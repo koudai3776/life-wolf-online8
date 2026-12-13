@@ -67,7 +67,7 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 
 /* ── タイマー設定 ── */
 #timer-config{margin-top:14px;background:#0a0c18;border-radius:9px;padding:12px 14px}
-#info-mode-config{margin-top:10px;background:#0a0c18;border-radius:9px;padding:12px 14px}
+#info-mode-config,#vote-mode-config,#ending-config{margin-top:10px;background:#0a0c18;border-radius:9px;padding:12px 14px}
 .im-hint{font-size:11px;color:#5060a0;margin-top:6px;padding-left:2px}
 .tc-title{font-size:12px;font-weight:700;color:#7888a8;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px}
 .tc-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}

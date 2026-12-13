@@ -1,0 +1,164 @@
+/* ════════════════════════════════════════════════════════════════
+   🎬 エンディングムービー（人狼ONLINE・LIFE WOLF 共通）
+   勝敗が決まったあと、陣営ごとの背景と文章が流れる（約9秒）。
+   そのあとに今までの勝利演出 → 結果画面へ進む。
+     EndingFx.play({ scene, stats:[{label, value}] }) → Promise<boolean>
+       true＝最後まで流れた／スキップした、false＝途中で止められた（ゲームの中断など）
+     EndingFx.stop()  … 流れているムービーを止める
+   右下の「スキップ ▶」で、自分の画面だけ飛ばせる。
+════════════════════════════════════════════════════════════════ */
+(function () {
+  const CSS = `
+#end-fx{position:fixed;inset:0;z-index:9600;overflow:hidden;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;opacity:0;transition:opacity .7s ease}
+#end-fx.on{opacity:1}
+#end-fx.out{opacity:0;transition:opacity .6s ease}
+#end-fx .ef-bg{position:absolute;inset:0}
+#end-fx .ef-deco{position:absolute;inset:0;pointer-events:none}
+#end-fx .ef-tag{position:absolute;left:0;right:0;top:9%;text-align:center;font-size:clamp(11px,1.6vw,14px);letter-spacing:.6em;opacity:0;transition:opacity 1.5s}
+#end-fx .ef-tag.on{opacity:.85}
+#end-fx .ef-lines{position:absolute;left:4%;right:4%;top:20%;text-align:center}
+#end-fx .ef-lines p{font-size:clamp(17px,2.7vw,26px);letter-spacing:.14em;line-height:2.25;opacity:0;transform:translateY(12px);filter:blur(5px);transition:opacity 1.3s ease,transform 1.3s ease,filter 1.3s ease}
+#end-fx .ef-lines p.on{opacity:1;transform:none;filter:none}
+#end-fx .ef-stats{position:absolute;left:0;right:0;top:57%;display:flex;justify-content:center;flex-wrap:wrap;gap:12px;padding:0 4%;opacity:0;transform:translateY(10px);transition:opacity 1s ease,transform 1s ease}
+#end-fx .ef-stats.on{opacity:1;transform:none}
+#end-fx .ef-stat{min-width:140px;padding:10px 20px 12px;border-radius:14px;text-align:center;background:rgba(8,10,24,.62);border:1px solid rgba(255,255,255,.22);box-shadow:0 8px 30px rgba(0,0,0,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#end-fx .ef-stat small{display:block;font-size:clamp(11px,1.4vw,13px);letter-spacing:.12em;color:rgba(255,255,255,.75);margin-bottom:3px}
+#end-fx .ef-stat b{display:block;font-size:clamp(20px,3.2vw,30px);font-weight:900;letter-spacing:.04em;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.5)}
+#end-fx .ef-stat.vs{min-width:0;padding:0 2px;background:none;border:none;box-shadow:none;backdrop-filter:none;display:flex;align-items:center}
+#end-fx .ef-stat.vs b{font-size:clamp(14px,2vw,18px);color:rgba(255,255,255,.7)}
+#end-fx .ef-skip{position:absolute;right:20px;bottom:20px;padding:8px 16px;border-radius:20px;font-size:13px;cursor:pointer;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.3);color:rgba(255,255,255,.85)}
+#end-fx .ef-skip:hover{background:rgba(0,0,0,.6)}
+#end-fx .p{position:absolute;font-style:normal}
+#end-fx .ef-sil{position:absolute;bottom:0;left:0;width:100%;height:30%}
+@keyframes efRise{to{transform:translateY(-130px)}}
+@keyframes efFall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(120vh) rotate(540deg)}}
+@keyframes efFlick{50%{opacity:.3}}
+@keyframes efUp{0%{transform:translateY(0);opacity:0}20%{opacity:1}100%{transform:translateY(-100vh);opacity:.2}}
+@keyframes efSwing{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(12deg)}}
+@keyframes efRain{to{transform:translateY(110vh)}}
+@keyframes efRainStop{to{opacity:0}}
+@keyframes efClear{to{opacity:1}}
+@keyframes efSpot{0%,100%{transform:translateX(-30%)}50%{transform:translateX(30%)}}
+@keyframes efDim{to{opacity:.85}}
+@keyframes efGlow{0%,100%{opacity:.55}50%{opacity:1}}
+`;
+  const VILLAGE_SIL = '<svg class="ef-sil" viewBox="0 0 1000 300" preserveAspectRatio="none"><path fill="FILL" d="M0 300V200l40-30 40 30v-40h30l50-60 50 60v20h40l35-35 35 35v60h30v-90l60-50 60 50v30h40l30-25 30 25v70h40v-120l70-60 70 60v50h50l40-40 40 40v30h40l45-45 45 45V300z"/></svg>';
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+  const eyes = (x, y) => `<div class="p" style="left:${x}%;top:${y}%;display:flex;gap:14px;animation:efGlow 2.4s infinite">${'<b style="width:14px;height:6px;border-radius:50%;background:#ff3b3b;box-shadow:0 0 12px 4px rgba(255,40,40,.7)"></b>'.repeat(2)}</div>`;
+  // 月はゲームで使っている画像（image/moon_red.webp・moon_yellow.webp）
+  const redMoon = (r, t, sz) => `<div class="p" style="right:${r}%;top:${t}%;width:${sz}px;height:${sz}px;border-radius:50%;background:url(image/moon_red.webp) center/cover no-repeat;box-shadow:0 0 90px 24px rgba(230,30,40,.55),0 0 200px 60px rgba(200,0,20,.25)"></div>`;
+  const yellowMoon = (r, t, sz, op) => `<div class="p" style="right:${r}%;top:${t}%;width:${sz}px;height:${sz}px;border-radius:50%;opacity:${op};background:url(image/moon_yellow.webp) center/cover no-repeat;box-shadow:0 0 80px 20px rgba(255,230,160,.3)"></div>`;
+  // てるてる坊主（ひもで吊るされて、ゆらゆら揺れる）
+  const TERU = '<div class="p" style="left:9%;top:0;width:70px;transform-origin:50% 0;animation:efSwing 2.6s ease-in-out infinite;filter:drop-shadow(0 6px 10px rgba(0,0,0,.25))">'
+    + '<div style="width:2px;height:46px;background:#c8cfe0;margin:0 auto"></div>'
+    + '<div style="position:relative;width:52px;height:50px;margin:0 auto;border-radius:50%;background:#fff;z-index:1">'
+    + '<i style="position:absolute;left:14px;top:20px;width:5px;height:7px;border-radius:50%;background:#333"></i><i style="position:absolute;right:14px;top:20px;width:5px;height:7px;border-radius:50%;background:#333"></i>'
+    + '<i style="position:absolute;left:19px;top:30px;width:14px;height:7px;border-bottom:2.5px solid #e66;border-radius:0 0 50% 50%"></i>'
+    + '<i style="position:absolute;left:6px;top:28px;width:8px;height:5px;border-radius:50%;background:rgba(255,140,160,.5)"></i><i style="position:absolute;right:6px;top:28px;width:8px;height:5px;border-radius:50%;background:rgba(255,140,160,.5)"></i></div>'
+    + '<div style="width:0;height:0;margin:-14px auto 0;border-left:34px solid transparent;border-right:34px solid transparent;border-bottom:50px solid #fff;border-radius:0 0 8px 8px"></div>'
+    + '<div style="width:40px;height:4px;margin:-36px auto 0;background:#e88;border-radius:2px;position:relative"></div></div>';
+  const sunrise = (top, size) => `<div class="p" style="left:50%;top:${top}%;width:${size}px;height:${size}px;margin-left:-${size / 2}px;border-radius:50%;background:radial-gradient(#fff8d8,#ffcf6b 55%,rgba(255,160,60,0) 72%);animation:efRise 9s ease-out forwards"></div>`;
+
+  /* 場面ごとの設定：bg＝背景、color＝文字色、tag＝上の小さな英字、lines＝文章、hl＝光らせる行、deco＝背景の飾り */
+  const SCENES = {
+    /* ── 人狼ONLINE ── */
+    ww_village: { bg: 'linear-gradient(#0d1a3a 0%,#3a5a9a 35%,#f6b46a 70%,#ffe3a6 100%)', color: '#fff', tag: 'VILLAGE WINS',
+      lines: ['長い夜が、ようやく明けた。', '人狼は、一匹残らず姿を消した。', '村に、静かな朝が戻ってきた。'], hl: 2, hlc: '#fff3c4',
+      deco: () => sunrise(66, 220) + VILLAGE_SIL.replace('FILL', '#2a2440') + many(6, () => `<div class="p" style="left:${rnd(5, 95)}%;top:${rnd(12, 40)}%;font-size:18px;opacity:.85">🕊️</div>`) },
+    ww_wolf: { bg: 'radial-gradient(ellipse at 70% 20%,#4a0f18 0%,#16060c 45%,#050205 85%)', color: '#ffd6d6', tag: 'WEREWOLVES WIN',
+      lines: ['最後の灯りが、消えた。', 'もう、この村に人間はいない。', '月夜に、勝利の遠吠えが響く。'], hl: 2, hlc: '#ff5b5b',
+      deco: () => redMoon(14, 7, 130) + VILLAGE_SIL.replace('FILL', '#070205') + eyes(20, 80) + eyes(64, 83) },
+    ww_fox: { bg: 'radial-gradient(ellipse at 50% 60%,#2a2a3a 0%,#121222 55%,#07070f 100%)', color: '#ffe2b0', tag: 'FOX WINS',
+      lines: ['人も、狼も、気づかなかった。', 'すべてを見ていたのは――妖狐。', '村は、狐のものになった。'], hl: 1, hlc: '#ffb347',
+      deco: () => yellowMoon(16, 8, 120, .75) + '<div class="p" style="left:0;right:0;top:0;height:40%;background:linear-gradient(rgba(30,30,50,.35),transparent)"></div>'
+        + '<div class="p" style="left:0;right:0;bottom:0;height:45%;background:linear-gradient(transparent,rgba(180,180,220,.12))"></div>'
+        + many(14, () => { const s = rnd(8, 16); return `<div class="p" style="left:${rnd(4, 96)}%;top:${rnd(70, 95)}%;width:${s}px;height:${s}px;border-radius:50%;background:radial-gradient(#fff2c0,#ff9a2a 60%,transparent 72%);box-shadow:0 0 18px 6px rgba(255,150,40,.45);animation:efFlick ${rnd(1.2, 2.4).toFixed(2)}s infinite"></div>`; }) },
+    ww_lover: { bg: 'linear-gradient(#2a1030 0%,#6a2a5a 45%,#f0a0c0 100%)', color: '#fff', tag: 'LOVERS WIN',
+      lines: ['疑いと裏切りの中でも、', '二人は、最後まで信じ合った。', '勝ったのは――愛だった。'], hl: 2, hlc: '#ffd0e4',
+      deco: () => many(26, () => `<div class="p" style="left:${rnd(0, 100)}%;top:-6%;font-size:${rnd(12, 22).toFixed(0)}px;animation:efFall ${rnd(6, 11).toFixed(1)}s linear ${-rnd(0, 8).toFixed(1)}s infinite">🌸</div>`)
+        + '<div class="p" style="left:50%;bottom:5%;margin-left:-40px;font-size:60px;filter:drop-shadow(0 0 20px rgba(255,120,180,.8))">💑</div>' },
+    ww_joker: { bg: 'radial-gradient(ellipse at 50% 30%,#3a1a5a 0%,#150a26 55%,#06030c 100%)', color: '#e9dcff', tag: 'JOKER WINS',
+      lines: ['人狼に襲われた――はずだった。', 'それこそが、ジョーカーの狙い。', '最後に笑ったのは、道化師だった。'], hl: 2, hlc: '#c89bff',
+      deco: () => '<div class="p" style="left:20%;right:20%;top:-10%;height:120%;background:radial-gradient(ellipse at 50% 0%,rgba(220,190,255,.22),transparent 60%);animation:efSpot 6s ease-in-out infinite"></div>'
+        + many(18, () => `<div class="p" style="left:${rnd(0, 100)}%;top:-8%;font-size:${rnd(18, 30).toFixed(0)}px;animation:efFall ${rnd(5, 9).toFixed(1)}s linear ${-rnd(0, 7).toFixed(1)}s infinite">${['🃏', '♠️', '♥️', '♦️', '♣️'][Math.floor(Math.random() * 5)]}</div>`) },
+    ww_angel: { bg: 'linear-gradient(#5a7fb8 0%,#9cc4ea 50%,#e6f4ff 100%)', color: '#fff', tag: 'TERU TERU BOZU WINS',
+      lines: ['最初の処刑台に、迷わず立った。', 'それが、てるてる坊主の願い。', '雨は上がり、空はひとりで笑っている。'], hl: 2, hlc: '#fff8c8',
+      deco: () => '<div class="p" style="inset:0;background:linear-gradient(#2a3448,#4a5a74);animation:efRainStop 3s ease 2.5s forwards"></div>'
+        + many(60, () => `<div class="p" style="left:${rnd(0, 100)}%;top:-12%;width:1.5px;height:${rnd(14, 26).toFixed(0)}px;background:rgba(200,220,255,.55);animation:efRain ${rnd(.5, .9).toFixed(2)}s linear ${-rnd(0, 1).toFixed(2)}s infinite,efRainStop 1.5s ease 3s forwards"></div>`)
+        + TERU
+        + '<div class="p" style="left:-10%;right:-10%;bottom:-30%;height:60%;border-radius:50%;border-top:14px solid rgba(255,120,120,.35);box-shadow:inset 0 14px 0 rgba(255,210,120,.3),inset 0 28px 0 rgba(140,220,140,.25),inset 0 42px 0 rgba(120,170,255,.25);opacity:0;animation:efClear 2s ease 4s forwards"></div>' },
+    ww_saint: { bg: 'radial-gradient(ellipse at 50% 30%,#3a3420 0%,#14100a 55%,#050403 100%)', color: '#f2e6c8', tag: 'THE SAINT HAS FALLEN',
+      lines: ['村人は、聖女を手にかけてしまった。', '祈りは途絶え、加護は消えた。', '闇に包まれた村を、人狼が嗤う。'], hl: 2, hlc: '#ff6b6b',
+      deco: () => '<div class="p" style="left:50%;top:6%;margin-left:-60px;width:120px;height:150px;border-radius:60px 60px 0 0;background:linear-gradient(135deg,#e8c060 0 25%,#6aa0e8 25% 50%,#e07070 50% 75%,#80d090 75%);opacity:.55;box-shadow:0 0 60px rgba(255,220,140,.35)"></div>'
+        + '<div class="p" style="inset:0;background:#000;opacity:0;animation:efDim 5s ease 1s forwards"></div>'
+        + many(16, () => `<div class="p" style="left:${rnd(35, 65)}%;top:${rnd(5, 30)}%;width:4px;height:4px;border-radius:50%;background:#ffe9a8;box-shadow:0 0 8px 3px rgba(255,220,140,.6);animation:efFall ${rnd(5, 9).toFixed(1)}s linear ${-rnd(0, 6).toFixed(1)}s infinite"></div>`)
+        + eyes(30, 82) + eyes(62, 80) },
+    /* ── LIFE WOLF ── */
+    lw_village_elim: { bg: 'linear-gradient(#1c2a5a 0%,#4a76c0 35%,#ffcf8a 75%,#fff0c8 100%)', color: '#fff', tag: 'VILLAGE WINS',
+      lines: ['人狼は、すべて捕まった。', '町に、いつもの朝が戻ってきた。', '人生は、まだまだ続いていく。'], hl: 2, hlc: '#fff3c4',
+      deco: () => sunrise(62, 200)
+        + '<svg class="ef-sil" viewBox="0 0 1000 300" preserveAspectRatio="none"><path d="M-50 300 C 300 200, 600 180, 1050 120 L1050 300Z" fill="#3d7a3a"/><path d="M-50 300 C 300 220, 600 200, 1050 150" stroke="#f3d79a" stroke-width="40" fill="none"/></svg>'
+        + '<div class="p" style="right:8%;bottom:20%;width:54px;height:54px;border-radius:12px;background:#fff7e6;border:3px solid #e8a33c;box-shadow:0 6px 0 #b9771f;display:flex;align-items:center;justify-content:center;font-size:28px">🏆</div>' },
+    lw_village_survive: { bg: 'linear-gradient(#3a1a5a 0%,#c0507a 40%,#ffc66a 100%)', color: '#fff', tag: 'VILLAGE WINS',
+      lines: ['働いて、稼いで、守り抜いた。', '奪われても、何度でも立ち上がった。', '村人たちの資産は、人狼に勝った。'], hl: 2, hlc: '#ffe08a',
+      deco: () => many(40, () => `<div class="p" style="left:${rnd(0, 100)}%;top:-6%;width:${rnd(6, 11).toFixed(0)}px;height:${rnd(10, 16).toFixed(0)}px;background:hsl(${rnd(0, 360).toFixed(0)},85%,65%);animation:efFall ${rnd(4, 8).toFixed(1)}s linear ${-rnd(0, 6).toFixed(1)}s infinite"></div>`)
+        + many(10, () => `<div class="p" style="left:${rnd(2, 96)}%;top:-6%;font-size:24px;animation:efFall ${rnd(5, 9).toFixed(1)}s linear ${-rnd(0, 6).toFixed(1)}s infinite">${Math.random() < 0.5 ? '💰' : '🪙'}</div>`) },
+    lw_wolf_elim: { bg: 'linear-gradient(#050210 0%,#1c0614 50%,#3a0a14 100%)', color: '#ffd6d6', tag: 'WEREWOLVES WIN',
+      lines: ['町から、人の声が消えた。', '双六のマスに、もう誰も止まらない。', '最後に残ったのは――人狼だけ。'], hl: 2, hlc: '#ff5b6b',
+      deco: () => redMoon(14, 7, 120)
+        + [.1, .22, .34, .46, .58, .7, .82].map((x, i) => `<div class="p" style="left:${x * 100}%;bottom:${4 + i * 2}%;width:46px;height:46px;border-radius:10px;background:#1a0a10;border:2px solid #4a1420;display:flex;align-items:center;justify-content:center;font-size:22px;opacity:.75">${i === 6 ? '🐺' : '🕳️'}</div>`).join('') },
+    lw_wolf_survive: { bg: 'radial-gradient(ellipse at 50% 70%,#3a1420 0%,#14060e 55%,#050206 100%)', color: '#ffe0c0', tag: 'WEREWOLVES WIN',
+      lines: ['少しずつ、確実に、奪い続けた。', '誰にも、気づかれないように。', '町の富は――人狼の手に落ちた。'], hl: 2, hlc: '#ffb347',
+      deco: () => '<div class="p" style="left:50%;bottom:2%;margin-left:-55px;font-size:96px;filter:drop-shadow(0 0 30px rgba(255,170,60,.55))">🐺</div>'
+        + many(14, () => `<div class="p" style="left:${rnd(30, 70)}%;bottom:${rnd(5, 20)}%;font-size:${rnd(16, 26).toFixed(0)}px;animation:efUp ${rnd(3, 6).toFixed(1)}s linear ${-rnd(0, 5).toFixed(1)}s infinite">🪙</div>`) },
+  };
+
+  const LINE_START = 900, LINE_GAP = 1700, HOLD_AFTER_STATS = 2600;
+  let cur = null;   // { el, done(result), timers }
+
+  function ensureCss() {
+    if (document.getElementById('end-fx-css')) return;
+    const s = document.createElement('style'); s.id = 'end-fx-css'; s.textContent = CSS; document.head.appendChild(s);
+  }
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function finish(result) {
+    if (!cur) return;
+    const c = cur; cur = null;
+    c.timers.forEach(clearTimeout);
+    c.el.classList.add('out');
+    setTimeout(() => c.el.remove(), 650);
+    c.done(result);
+  }
+
+  function play(opt) {
+    const sc = SCENES[opt && opt.scene];
+    if (!sc) return Promise.resolve(true);
+    ensureCss();
+    if (cur) finish(false);
+    return new Promise(resolve => {
+      const el = document.createElement('div');
+      el.id = 'end-fx';
+      const stats = (opt.stats || []).filter(Boolean);
+      el.innerHTML = `<div class="ef-bg" style="background:${sc.bg}"></div><div class="ef-deco">${sc.deco()}</div>
+        <div class="ef-tag" style="color:${sc.color}">${esc(sc.tag)}</div>
+        <div class="ef-lines">${sc.lines.map((t, i) => `<p style="color:${i === sc.hl ? sc.hlc : sc.color};${i === sc.hl ? `font-weight:800;text-shadow:0 0 18px ${sc.hlc}` : 'text-shadow:0 2px 10px rgba(0,0,0,.5)'}">${esc(t)}</p>`).join('')}</div>
+        <div class="ef-stats">${stats.map(s => s.vs ? '<div class="ef-stat vs"><b>vs</b></div>' : `<div class="ef-stat"><small>${esc(s.label)}</small><b>${esc(s.value)}</b></div>`).join('')}</div>
+        <button class="ef-skip">スキップ ▶</button>`;
+      document.body.appendChild(el);
+      const timers = [];
+      cur = { el, done: resolve, timers };
+      el.querySelector('.ef-skip').addEventListener('click', e => { e.stopPropagation(); finish(true); });
+      const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+      requestAnimationFrame(() => el.classList.add('on'));
+      at(400, () => el.querySelector('.ef-tag').classList.add('on'));
+      el.querySelectorAll('.ef-lines p').forEach((p, i) => at(LINE_START + i * LINE_GAP, () => p.classList.add('on')));
+      const statsAt = LINE_START + sc.lines.length * LINE_GAP;
+      if (stats.length) at(statsAt, () => el.querySelector('.ef-stats').classList.add('on'));
+      at(statsAt + HOLD_AFTER_STATS, () => finish(true));   // 全体で約9秒
+    });
+  }
+
+  window.EndingFx = { play, stop: () => finish(false), scenes: Object.keys(SCENES) };
+})();

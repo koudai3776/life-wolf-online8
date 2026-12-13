@@ -42,6 +42,7 @@ function sanitize(room) {
         rolePool:   room.rolePool   || {},
         timeConfig: room.timeConfig || { night: 60, discuss: 90, vote: 30 },
         voteMode:   room.voteMode   || 'open',   // 投票の公開：'open'（記名）| 'count'（票数のみ）
+        ending:     room.ending !== false,        // 勝敗が決まった時のエンディングムービー（あり／なし）
     };
 }
 
@@ -2329,11 +2330,14 @@ function lwFinalizeGame(room, roomId, result) {
         }
     }
 
+    // エンディングムービーの最後に出す数字（ラウンド・陣営の平均資産）
+    const avgs = room.teamAssetAverages();
     lwPub(room, roomId, 'lw:gameOver', {
         results,
         teamWinner,
         reason,
         reasonText,
+        stats: { round: room.round, mode: room.elimination, wolfAvg: avgs.wolfAvg, villageAvg: avgs.villageAvg },
     });
 }
 
@@ -2680,6 +2684,14 @@ io.on('connection', socket => {
         broadcast(roomId);
     });
 
+    /* エンディングムービー（ホストのみ）：あり／なし */
+    socket.on('setEnding', ({ roomId, ending }) => {
+        const room = rooms[roomId];
+        if (!room || room.host !== wwSid(socket)) return;
+        room.ending = ending !== false;
+        broadcast(roomId);
+    });
+
     socket.on('setInfoMode', ({ roomId, infoMode }) => {
         const room = rooms[roomId];
         if (!room || room.host !== wwSid(socket)) return;
@@ -2952,6 +2964,14 @@ io.on('connection', socket => {
         if (!room || room.host !== lwSid(socket) || room.started) return;
         if (elimination !== 'elim' && elimination !== 'survive') return;
         room.elimination = elimination;
+        io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+    });
+
+    /* エンディングムービー（ホストのみ）：あり／なし */
+    socket.on('lw:setEnding', ({ roomId, ending }) => {
+        const room = lwRooms[roomId];
+        if (!room || room.host !== lwSid(socket) || room.started) return;
+        room.ending = ending !== false;
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
 

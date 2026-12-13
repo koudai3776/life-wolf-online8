@@ -44,7 +44,8 @@ const G={
   rolePool:{},
   timeConfig:{night:60,discuss:90,vote:30},
   infoMode:"full",  // "full" | "faction" | "hidden"
-  voteMode:"open"   // 投票の公開："open"（記名）| "count"（票数のみ）
+  voteMode:"open",  // 投票の公開："open"（記名）| "count"（票数のみ）
+  ending:true       // 勝敗が決まった時のエンディングムービー（あり／なし）
 };
 
 const socket=io();
@@ -278,6 +279,31 @@ function setVoteMode(mode,noEmit){
   const c=$("tcb-votemode");
   if(c) c.querySelectorAll(".tc-btn").forEach(btn=>btn.classList.toggle("sel", btn.dataset.val===G.voteMode));
   const hint=$("vm-hint"); if(hint) hint.textContent=VOTE_MODE_HINTS[G.voteMode];
+}
+/* エンディングムービー（ホストの設定）：あり／なし */
+function setEnding(on,noEmit){
+  G.ending=on!==false;
+  if(!noEmit) socket.emit("setEnding",{roomId:G.roomId, ending:G.ending});
+  const c=$("tcb-ending");
+  if(c) c.querySelectorAll(".tc-btn").forEach(btn=>btn.classList.toggle("sel", btn.dataset.val===(G.ending?"on":"off")));
+  const hint=$("en-hint"); if(hint) hint.textContent=G.ending?"勝敗が決まったら、勝った陣営のエンディング（約9秒）が流れてから結果画面へ進みます":"エンディングを流さずに、すぐ勝利演出と結果画面へ進みます";
+}
+/* 勝敗が決まった：勝った陣営のエンディングムービー（設定が「あり」の時だけ）。全員の画面で同じムービーが流れる */
+function wwPlayEnding(d){
+  if(G.ending===false||!window.EndingFx) return Promise.resolve(true);
+  const ps=(d&&d.players)||[], w=d&&d.winner, day=`${G.round||1}日目`;
+  const alive=f=>ps.filter(p=>p.alive&&f(p));
+  const names=arr=>arr.map(p=>p.name).join("・");
+  let scene=null, stats=[];
+  if(w==="village"){ scene="ww_village"; stats=[{label:"生き残った村人",value:`${alive(p=>p.team==="village").length}人`},{label:"決着",value:day}]; }
+  else if(w==="wolf"&&d.cause==="saint"){ scene="ww_saint"; stats=[{label:"処刑された聖女",value:d.specialName||"？"},{label:"決着",value:day}]; }
+  else if(w==="wolf"){ scene="ww_wolf"; stats=[{label:"生き残った人狼",value:`${alive(p=>["wolf","alpha","pup"].includes(p.role)).length}人`},{label:"決着",value:day}]; }
+  else if(w==="fox"){ scene="ww_fox"; const f=alive(p=>p.role==="fox"); stats=[{label:"最後まで化かしきった妖狐",value:names(f)||"？"}]; }
+  else if(w==="lover"){ scene="ww_lover"; stats=[{label:"最後まで生き残った二人",value:d.specialName||"？"}]; }
+  else if(w==="joker"){ scene="ww_joker"; stats=[{label:"ジョーカー",value:d.specialName||"？"},{label:"決着",value:day}]; }
+  else if(w==="angel"){ scene="ww_angel"; stats=[{label:"てるてる坊主",value:d.specialName||"？"},{label:"決着",value:day}]; }
+  if(!scene) return Promise.resolve(true);
+  return EndingFx.play({scene,stats});
 }
 function renderTimerButtons(){
   ["night","discuss","vote"].forEach(phase=>{
@@ -836,6 +862,7 @@ socket.on("resync",d=>{
   const same=G.roomId===d.roomId&&$("s-game").classList.contains("active");
   wwSaveSession(d);
   G.roomId=d.roomId; G.isHost=d.isHost; G.players=d.room.players; G.round=d.room.round;
+  if(typeof d.room.ending==="boolean") G.ending=d.room.ending;
   const r=d.role||{}; G.myRole=r.role; G.myRoleName=r.roleName; G.myRoleIcon=r.roleIcon; G.myTeam=r.team; G.myRoleDesc=r.desc||"";
   G.allies=d.allies||{};
   if(!same){ ["game-logs","chat-messages","spec-messages"].forEach(id=>{ const e=$(id); if(e) e.innerHTML=""; }); }
@@ -898,6 +925,7 @@ socket.on("playerQuit",({name,room})=>{
   if($("s-game").classList.contains("active")){ updateGameScreen(); wwUpdateMenu(); }
 });
 socket.on("gameAborted",({room})=>{
+  if(window.EndingFx) EndingFx.stop();
   stopCountdown(); wwHideRoleModal(); wwHideResultModal(); wwHideTransition(); wwNight(false);
   G.transitioning=false; G.players=room.players; G.isHost=room.hostId===G.myId;
   if(window.LwAudio) LwAudio.scene("lobby",true);
@@ -1145,6 +1173,7 @@ socket.on("updateRoom",d=>{
     if(was!==G.isHost&&$("s-gameover").classList.contains("active")) wwRenderGameOverBtns(); }
   if(d.room.timeConfig){ G.timeConfig=d.room.timeConfig; renderTimerButtons(); }
   if(d.room.voteMode) setVoteMode(d.room.voteMode,true);
+  if(typeof d.room.ending==="boolean") setEnding(d.room.ending,true);
   if($("s-lobby").classList.contains("active")) renderLobby(d.room);
 });
 socket.on("rolesUpdated",d=>{ if(!G.isHost) G.rolePool=d.rolePool; });
@@ -1228,7 +1257,8 @@ function addRoleSummaryBlock(roleSummary, total, infoMode){
   $("chat-messages").scrollTop=$("chat-messages").scrollHeight;
 }
 
-socket.on("gameStarted",room=>{ G._over=false;
+socket.on("gameStarted",room=>{ G._over=false; if(window.EndingFx) EndingFx.stop();
+  if(typeof room.ending==="boolean") G.ending=room.ending;
   G.phase=room.phase; G.subphase=room.subphase||"night"; G.round=room.round; G.players=room.players; G.transitioning=true;  // 役職確認が終わるまで行動不可
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.seerResults={}; G.mediumResults={};
   G.mediumPending=null; G.voteCast=0; G.voteTotal=0; G.knightUsed=false; G.wolfTally={};
@@ -1430,7 +1460,8 @@ socket.on("knightResult",d=>{
 
 socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat));
 socket.on("gameOver",d=>{ G._over=true; wwHideRoleModal(); wwHideResultModal(); if(window.RoleFx) RoleFx.skip(); G.transitioning=false; wwHideTransition(); wwNight(false);
-  wwDramaVictory(d.winner,d).then(ok=>{ if(ok) showGameOver(d); }); });
+  // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
+  wwPlayEnding(d).then(go=>{ if(!go||!G._over) return; wwDramaVictory(d.winner,d).then(ok=>{ if(ok) showGameOver(d); }); }); });
 
 /* ボタンを押した時のクリック音（🔊の音量操作そのものでは鳴らさない） */
 document.addEventListener("click",e=>{

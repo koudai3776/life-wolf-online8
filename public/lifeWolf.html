@@ -82,6 +82,19 @@
         </div>
       </div>
 
+      <!-- エンディング（ホストのみ） -->
+      <div id="rs-ending-section">
+        <div class="rs-mode-label">🎬 エンディング</div>
+        <div class="rs-mode-btns">
+          <button class="rs-mode-btn active" id="ren-on" onclick="setEnding(true)">
+            🎬 あり<span>勝敗が決まったら、勝った陣営のエンディング（約9秒）が流れてから結果画面へ</span>
+          </button>
+          <button class="rs-mode-btn" id="ren-off" onclick="setEnding(false)">
+            ⏭ なし<span>エンディングを流さずに、すぐ勝利演出と結果画面へ</span>
+          </button>
+        </div>
+      </div>
+
         <div class="rs-role-head">
           <span id="rs-role-count">選択：<b>0</b> / <b>0</b> プレイヤー</span>
           <div style="display:flex;gap:8px">
@@ -507,6 +520,7 @@
 <script src="roleFx.js"></script>
 <script src="logMax.js"></script>
 <script src="lwEventFx.js"></script>
+<script src="endingFx.js"></script>
 <script src="lifeWolf.js"></script>
 </body>
 </html>

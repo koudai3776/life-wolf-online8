@@ -60,6 +60,7 @@ const G = {
   lwTimeConfig: { ability: 60, council: 90, vote: 60, wolf: 60 }, // 秒（0=無制限）
   lwMaxRounds : 10, // 3〜30
   voteMode    : 'open', // 投票の公開：'open'（記名）| 'count'（票数のみ）
+  ending      : true,   // 勝敗が決まった時のエンディングムービー（あり／なし）
   players   : [],
   phase     : 'lobby',
   round     : 0,
@@ -292,6 +293,29 @@ function setElimination(e) {
 }
 
 /* 投票の公開（ホストのみ変更できる）。noEmit：サーバーから届いた設定を画面に反映するだけの時 */
+/* エンディングムービー（ホストの設定）：あり／なし */
+function setEnding(on, noEmit) {
+  G.ending = on !== false;
+  ['on', 'off'].forEach(id => { const el = $('ren-' + id); if (el) el.classList.toggle('active', id === (G.ending ? 'on' : 'off')); });
+  if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setEnding', { roomId: G.roomId, ending: G.ending });
+}
+/* 勝敗が決まった：勝った陣営のエンディングムービー（設定が「あり」の時だけ）。全員の画面で同じムービーが流れる */
+function lwPlayEnding(teamWinner, results, stats) {
+  if (G.ending === false || !window.EndingFx || (teamWinner !== 'wolf' && teamWinner !== 'village')) return Promise.resolve(true);
+  const st = stats || {};
+  const survive = (st.mode || G.elimination) === 'survive';
+  const round = `ラウンド ${st.round || G.round || 1}`;
+  const alive = team => (results || []).filter(p => p.alive && (team === 'wolf' ? p.team === 'wolf' : p.team !== 'wolf')).length;
+  const yen = n => `${fmt(Math.round(n || 0))}円`;
+  let s;
+  if (survive) {
+    const v = { label: '村人陣営の平均資産', value: yen(st.villageAvg) }, w = { label: '人狼陣営の平均資産', value: yen(st.wolfAvg) };
+    s = teamWinner === 'village' ? [v, { vs: true }, w] : [w, { vs: true }, v];
+  } else {
+    s = [{ label: teamWinner === 'wolf' ? '生き残った人狼陣営' : '生き残った村人陣営', value: `${alive(teamWinner)}人` }, { label: '決着', value: round }];
+  }
+  return EndingFx.play({ scene: `lw_${teamWinner}_${survive ? 'survive' : 'elim'}`, stats: s });
+}
 function setVoteMode(m, noEmit) {
   G.voteMode = m === 'count' ? 'count' : 'open';
   ['open', 'count'].forEach(id => { const el = $('rv-' + id); if (el) el.classList.toggle('active', id === G.voteMode); });
@@ -1636,6 +1660,8 @@ socket.on('lw:returnedToRoom', ({ room, aborted }) => {
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
   if (room.voteMode) setVoteMode(room.voteMode, true);
+  if (typeof room.ending === 'boolean') setEnding(room.ending, true);
+  if (window.EndingFx) EndingFx.stop();
   showScreen('s-room');
   if (window.LwAudio) LwAudio.scene('lobby', true);   // ゲーム後にルームへ戻ったら、ロビー曲を最初から
   lwApplyHostChange(room);
@@ -1955,6 +1981,7 @@ socket.on('lw:roomUpdate', ({ room }) => {
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
   if (room.voteMode) setVoteMode(room.voteMode, true);
+  if (typeof room.ending === 'boolean') setEnding(room.ending, true);
   if (!G.isHost) {
     renderLwModeView();
     renderLwTimerView();
@@ -1969,6 +1996,8 @@ socket.on('lw:error', ({ message }) => { showErr(message); });
 /* ゲーム開始 */
 socket.on('lw:gameStarted', ({ room }) => {
   lwResetGameClient();
+  if (window.EndingFx) EndingFx.stop();
+  if (typeof room.ending === 'boolean') G.ending = room.ending;
   if (window.LwMemo) LwMemo.reset();   // 新しいゲーム：推理メモを空にする
   G.players    = room.players;
   G.round      = room.round;
@@ -3412,7 +3441,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
 });
 
 /* ===== ⑥ ゲーム終了 ===== */
-socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText }) => {
+socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats }) => {
   lwStopHowls();
   lwHideResultModal();
   if (window.RoleFx) RoleFx.skip();
@@ -3428,7 +3457,11 @@ socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText }) => {
   addLogSep(`${emoji} ゲーム終了！`);
   if (reasonText) addLog(reasonText, teamWinner === 'wolf' ? 'log-wolf' : 'log-sys');
   lwNightAmbience(false);
-  lwDramaVictory(teamWinner).then(ok => ok && showGameOver(results, { teamWinner, reason, reasonText }));
+  // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
+  lwPlayEnding(teamWinner, results, stats).then(go => {
+    if (!go || G.phase !== 'gameover') return;
+    lwDramaVictory(teamWinner).then(ok => ok && showGameOver(results, { teamWinner, reason, reasonText }));
+  });
 });
 
 /* ===== 🔊 サウンド設定（画面右下のボタン） ===== */
