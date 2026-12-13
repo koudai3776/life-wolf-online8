@@ -59,7 +59,14 @@ let _timerInterval=null, _timerEnd=0, _timerDur=0;
 /* 効果音（lwAudio.js。無ければ何もしない） */
 function sfx(n){ try{ if(window.LwAudio) LwAudio.sfx(n); }catch(e){} }
 /* フェーズごとのBGM（夜＝night / 昼の議論＝werewolf / 投票＝vote）。場面が変わった時だけ曲を最初から流す */
-function wwScene(name){ try{ if(window.LwAudio && LwAudio.sceneName!==name) LwAudio.scene(name,true); }catch(e){} }
+function wwScene(name){ wwFirstNightSound(false); try{ if(window.LwAudio && LwAudio.sceneName!==name) LwAudio.scene(name,true); }catch(e){} }
+/* 第1夜（曲なし）の環境音：虫の声・ひぐらし・風など。夜が明けたら止める */
+let _wwNightAmb=false;
+function wwFirstNightSound(on){
+  if(!window.LwAudio||!LwAudio.ambience) return;
+  if(on){ if(!_wwNightAmb){ _wwNightAmb=true; try{ LwAudio.ambience("night"); }catch(e){} } }
+  else if(_wwNightAmb){ _wwNightAmb=false; try{ LwAudio.ambience(null); }catch(e){} }
+}
 let _lastTickSec=-1;
 function startCountdown(duration, ts){
   stopCountdown();
@@ -106,6 +113,7 @@ function showScreen(id){
   $(id).classList.add("active");
   try{ wwUpdateMenu(); }catch(e){}
   // BGM: ログイン／ロビーはロビー曲、ゲーム開始後はゲーム曲（頭から）、終了画面では止める
+  if (id !== "s-game") wwFirstNightSound(false);   // ゲーム画面を離れたら第1夜の環境音も止める
   if (window.LwAudio) {
     if (id === "s-login" || id === "s-lobby") LwAudio.scene("lobby");
     else if (id === "s-game") { if (LwAudio.sceneName === "lobby") LwAudio.scene(null); } // 曲は各フェーズの開始で切り替える
@@ -880,7 +888,7 @@ socket.on("resync",d=>{
   wwHideRoleModal(); wwHideResultModal(); wwHideTransition();
   showScreen("s-game");
   // フェーズのBGM・夜の雰囲気（第1夜は出さない）
-  if(sp==="night"){ if(G.round>1){ wwScene("night"); wwNight(true); } else if(window.LwAudio) LwAudio.scene(null); }
+  if(sp==="night"){ if(G.round>1){ wwScene("night"); wwNight(true); } else { if(window.LwAudio) LwAudio.scene(null); wwFirstNightSound(true); } }
   else if(sp==="vote") { wwNight(false); wwScene("vote"); }
   else { wwNight(false); if(G.round>1||sp==="discuss") wwScene("werewolf"); }
   if(d.remain>0) startCountdown(d.total,Date.now()-(d.total-d.remain)*1000); else stopCountdown();
@@ -928,7 +936,7 @@ socket.on("playerQuit",({name,room})=>{
   if($("s-game").classList.contains("active")){ updateGameScreen(); wwUpdateMenu(); }
 });
 socket.on("gameAborted",({room})=>{
-  if(window.EndingFx) EndingFx.stop();
+  if(window.EndingFx) EndingFx.stop(); wwFirstNightSound(false);
   stopCountdown(); wwHideRoleModal(); wwHideResultModal(); wwHideTransition(); wwNight(false);
   G.transitioning=false; G.players=room.players; G.isHost=room.hostId===G.myId;
   if(window.LwAudio) LwAudio.scene("lobby",true);
@@ -1293,7 +1301,7 @@ socket.on("nightStart",room=>{
   // 第1夜は役職の確認が中心なので、BGM・遠吠え・赤黒い縁と霧は出さない（2夜目から）
   const firstNight=room.round<=1;
   sfx("night");
-  if(firstNight){ if(window.LwAudio) LwAudio.scene(null); } else wwScene("night");
+  if(firstNight){ if(window.LwAudio) LwAudio.scene(null); wwFirstNightSound(true); } else wwScene("night");
   wwNight(!firstNight); wwBanner(`🌙 第${room.round}夜`,true);
   updateGameScreen();
   addLog(`🌙 第${G.round}夜が始まりました`,"sys");
@@ -1312,7 +1320,7 @@ socket.on("wolfTargetLog",d=>{
   addLog(d.text,"kill");
 });
 
-socket.on("dayStart",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
+socket.on("dayStart",d=>{ wwFirstNightSound(false); G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
   G.phase=d.room.phase; G.round=d.room.round; G.players=d.room.players;
   G.myVote=null; G.voteCast=0; G.voteTotal=0; G.subphase="discuss";
   G.transitioning=false; wwHideTransition(); wwNight(false); wwBanner(`☀️ ${d.room.round}日目`,false);
@@ -1467,7 +1475,7 @@ socket.on("knightResult",d=>{
 });
 
 socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat));
-socket.on("gameOver",d=>{ G._over=true; wwHideRoleModal(); wwHideResultModal(); if(window.RoleFx) RoleFx.skip(); G.transitioning=false; wwHideTransition(); wwNight(false);
+socket.on("gameOver",d=>{ G._over=true; wwFirstNightSound(false); wwHideRoleModal(); wwHideResultModal(); if(window.RoleFx) RoleFx.skip(); G.transitioning=false; wwHideTransition(); wwNight(false);
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
   wwPlayEnding(d).then(go=>{ if(!go||!G._over) return; wwDramaVictory(d.winner,d).then(ok=>{ if(ok) showGameOver(d); }); }); });
 

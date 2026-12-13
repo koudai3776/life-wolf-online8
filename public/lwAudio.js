@@ -550,6 +550,7 @@
   /* ════════ 🌙 環境音（オープニング用）：夜の不気味な音を鳴らし続ける ════════
    *   ambience('ww') … 人狼ONLINE：夜の村（風・低いうなり・虫の声・フクロウ）
    *   ambience('lw') … LIFE WOLF：不気味な夜（風・不協和なうなり・心臓の鼓動・オルゴールのような音）
+   *   ambience('night') … 人狼ONLINEの第1夜（曲なし）：虫の声・ひぐらし・風・ときどきフクロウや遠吠え
    *   ambience(null) … 少しずつ小さくして止める
    * 効果音の音量（ミュートを含む）に合わせる。音声ファイルは使わず合成している。 */
   let amb = null;
@@ -579,7 +580,7 @@
     out.connect(master);
     const a = { out, nodes: [], timers: [], timeouts: [] };
     amb = a;
-    const lw = kind === 'lw';
+    const lw = kind === 'lw', night = kind === 'night';
     // 風：ノイズを低い音だけ残して、ゆっくり強弱をつける
     if (noiseBuf) {
       const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
@@ -587,7 +588,7 @@
       const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07;
       const lfoAmt = ctx.createGain(); lfoAmt.gain.value = lw ? 220 : 320;
       lfo.connect(lfoAmt); lfoAmt.connect(lp.frequency);
-      const g = ctx.createGain(); g.gain.value = (lw ? 0.2 : 0.16) * v;
+      const g = ctx.createGain(); g.gain.value = (lw ? 0.2 : night ? 0.1 : 0.16) * v;
       const gl = ctx.createOscillator(); gl.frequency.value = 0.11;
       const glAmt = ctx.createGain(); glAmt.gain.value = (lw ? 0.08 : 0.07) * v;
       gl.connect(glAmt); glAmt.connect(g.gain);
@@ -595,14 +596,40 @@
       [n, lfo, gl].forEach(x => { x.start(t0); a.nodes.push(x); });
     }
     // 低いうなり：少しずらした2つの音で、ゆっくり揺れる不安な響きにする（LIFE WOLFは不協和）
-    (lw ? [[46, 0.07], [49, 0.06], [69, 0.025]] : [[55, 0.06], [55.7, 0.05]]).forEach(([f, gv]) => {
+    (lw ? [[46, 0.07], [49, 0.06], [69, 0.025]] : night ? [[55, 0.035], [55.6, 0.03]] : [[55, 0.06], [55.7, 0.05]]).forEach(([f, gv]) => {
       const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
       const g = ctx.createGain(); g.gain.value = gv * v;
       o.connect(g); g.connect(out); o.start(t0); a.nodes.push(o);
     });
     const every = (ms, fn) => a.timers.push(setInterval(() => { if (amb === a) fn(); }, ms));
     const after = (ms, fn) => a.timeouts.push(setTimeout(() => { if (amb === a) fn(); }, ms));
-    if (!lw) {
+    if (night) {
+      // 虫の声（ずっと鳴いている）：高い音を細かく震わせる
+      [[4300, 31, 0.018], [3700, 23, 0.012]].forEach(([f, rate, gv]) => {
+        const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+        const g = ctx.createGain(); g.gain.value = 0;
+        const am = ctx.createOscillator(); am.type = 'square'; am.frequency.value = rate;
+        const amAmt = ctx.createGain(); amAmt.gain.value = gv * v;
+        am.connect(amAmt); amAmt.connect(g.gain);
+        const sw = ctx.createOscillator(); sw.frequency.value = 0.09 + Math.random() * 0.05;   // ゆっくり強弱
+        const swAmt = ctx.createGain(); swAmt.gain.value = gv * v * 0.6;
+        sw.connect(swAmt); swAmt.connect(g.gain);
+        o.connect(g); g.connect(out);
+        [o, am, sw].forEach(x => { x.start(t0); a.nodes.push(x); });
+      });
+      // コオロギ：「リリッ」
+      every(1300, () => { if (Math.random() < 0.65) { const f = 4600 + Math.random() * 500; for (let i = 0; i < 3; i++) tone({ freq: f, type: 'sine', start: i * 0.055, dur: 0.035, vol: 0.04 }); } });
+      // ひぐらし：「カナカナカナ…」（高い音が速く震えながら、少しずつ下がって消えていく）
+      const higurashi = () => { const base = 4100 + Math.random() * 300, n = 22, pan = Math.random() * 1.2 - 0.6;
+        for (let i = 0; i < n; i++) { const k = 1 - i / n;
+          tone({ freq: base * (1 - i * 0.004), to: base * (1 - i * 0.004) * 0.94, type: 'sine', start: i * 0.085, dur: 0.07, vol: 0.06 * (0.35 + 0.65 * k), attack: 0.008 }); } };
+      after(2500, higurashi); every(11000, higurashi);
+      // フクロウ（ときどき）
+      const owl = () => { [[0, 0.45], [0.6, 0.22], [0.86, 0.3]].forEach(([st, d]) => tone({ freq: 400, to: 352, type: 'sine', start: st, dur: d, vol: 0.1, attack: 0.06 })); };
+      after(7000, owl); every(17000, owl);
+      // 遠くの遠吠え（たまに）
+      after(14000, distantHowl); every(24000, distantHowl);
+    } else if (!lw) {
       // 虫の声：高い音を細かく3回ずつ
       every(1700, () => { if (Math.random() < 0.7) { const f = 4200 + Math.random() * 600; for (let i = 0; i < 3; i++) tone({ freq: f, type: 'sine', start: i * 0.06, dur: 0.04, vol: 0.035 }); } });
       // フクロウ：ホー……ホーホー
