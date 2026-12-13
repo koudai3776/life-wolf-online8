@@ -144,6 +144,7 @@
     if (!cur) return;
     const c = cur; cur = null;
     c.timers.forEach(clearTimeout);
+    if (c.onEnd) try { c.onEnd(); } catch (e) { /* 無視 */ }
     c.el.classList.add('out');
     setTimeout(() => c.el.remove(), 650);
     c.done(result);
@@ -192,16 +193,16 @@
     + '<div style="margin-top:8px;padding:8px 22px;border-radius:24px;background:#3a0a14;border:1px solid #ff3b4c;color:#ffb0b8;font-weight:800;letter-spacing:.2em;box-shadow:0 0 24px rgba(255,40,60,.45)">GAME START</div>';
   /* 文章の先頭に * を付けた行は、色付きで光らせる */
   const OPENINGS = {
-    ww: { bg: 'radial-gradient(ellipse at 72% 18%,#1b2550 0%,#0a0f26 45%,#04060f 85%)', color: '#fff', em: '#ff6b6b', em2: '#ffe08a',
+    ww: { sound: 'ww', howlAt: [9500, 23500], bg: 'radial-gradient(ellipse at 72% 18%,#1b2550 0%,#0a0f26 45%,#04060f 85%)', color: '#fff', em: '#ff6b6b', em2: '#ffe08a',
       deco: () => '<div class="op-stars"></div>'
         + '<div class="p" style="right:12%;top:8%;width:130px;height:130px;border-radius:50%;background:url(image/moon_yellow.webp) center/cover;box-shadow:0 0 90px 24px rgba(255,230,160,.3)"></div>'
         + '<svg class="ef-sil" style="height:26%" viewBox="0 0 1000 300" preserveAspectRatio="none"><path fill="#03040c" d="M0 300V200l40-30 40 30v-40h30l50-60 50 60v20h40l35-35 35 35v60h30v-90l60-50 60 50v30h40l30-25 30 25v70h40v-120l70-60 70 60v50h50l40-40 40 40v30h40l45-45 45 45V300z"/><g fill="#ffcf6b" opacity=".75"><rect x="150" y="170" width="10" height="12"/><rect x="415" y="185" width="10" height="12"/><rect x="740" y="180" width="10" height="12"/></g></svg>',
       lines: ['山あいの小さな村。', '人々は畑を耕し、', '肩を寄せ合って暮らしていた。', '', 'ある満月の夜、村人が一人、姿を消した。', '残されていたのは、大きな獣の足跡だけ。', '',
         '*「この村の中に、人狼がいる」', '', '昼は話し合い、', '怪しい者を一人選んで処刑する。', '夜になれば、人狼が牙をむく。', '', '占い師は真実を見抜き、', '狩人は仲間を守る。', '', '疑え。信じろ。', '**そして――生き残れ。'],
       title: '<div style="font-size:15px;letter-spacing:.6em;color:#8c96c8">THE NIGHT BEGINS</div><div style="font-size:clamp(40px,7vw,62px);font-weight:900;color:#dfe5ff;letter-spacing:.15em;margin:12px 0;text-shadow:0 0 30px rgba(120,140,255,.5)">🌙 第1夜</div><div style="font-size:14px;color:#aab3e0;letter-spacing:.2em">あなたの役職を確認してください</div>' },
-    lw_elim: { bg: 'linear-gradient(#020106 0%,#0c0614 35%,#1c0a1c 65%,#2a0c14 100%)', color: '#d8d0e0', em: '#ff4b5c', em2: '#ff8a8a', crawlBottom: '30%', deco: OP_LW_DECO, title: OP_LW_TITLE,
+    lw_elim: { sound: 'lw', howlAt: [9000, 23500], bg: 'linear-gradient(#020106 0%,#0c0614 35%,#1c0a1c 65%,#2a0c14 100%)', color: '#d8d0e0', em: '#ff4b5c', em2: '#ff8a8a', crawlBottom: '30%', deco: OP_LW_DECO, title: OP_LW_TITLE,
       lines: [...OP_LW_COMMON, '夜になれば、一人、また一人と襲っていく。', '', '会議で話し合い、', '投票で怪しい者を処刑せよ。', '倒れた者は、二度と双六に戻れない。', '', '**最後に生き残るのは、村人か、人狼か。'] },
-    lw_survive: { bg: 'linear-gradient(#020106 0%,#0c0614 35%,#1c0a1c 65%,#2a0c14 100%)', color: '#d8d0e0', em: '#ff4b5c', em2: '#ff8a8a', crawlBottom: '30%', deco: OP_LW_DECO, title: OP_LW_TITLE,
+    lw_survive: { sound: 'lw', howlAt: [9000, 23500], bg: 'linear-gradient(#020106 0%,#0c0614 35%,#1c0a1c 65%,#2a0c14 100%)', color: '#d8d0e0', em: '#ff4b5c', em2: '#ff8a8a', crawlBottom: '30%', deco: OP_LW_DECO, title: OP_LW_TITLE,
       lines: [...OP_LW_COMMON, '夜になれば、こっそり資産を奪っていく。', '', '会議で話し合い、', '投票で怪しい者に罰則を。', '罪を重ねるほど、罰は重くなる。', '', '誰も脱落しない――', '勝負を決めるのは、資産だけ。', '', '**最後に笑うのは、村人か、人狼か。'] },
   };
   const OP_CRAWL_MS = 24000, OP_TITLE_AT = 23500, OP_END_AT = 26000;   // 文章は24秒かけてゆっくり流れる
@@ -230,6 +231,13 @@
       cur = { el, done: resolve, timers };
       el.querySelector('.ef-skip').addEventListener('click', e => { e.stopPropagation(); finish(true); });
       requestAnimationFrame(() => el.classList.add('on'));
+      // 🌙 夜の不気味な環境音（効果音の音量に合わせる）。「人狼」の行とタイトルで、遠くに遠吠えが聞こえる
+      const A = window.LwAudio;
+      if (A && A.ambience && sc.sound) {
+        try { A.ambience(sc.sound); } catch (e) { /* 無視 */ }
+        cur.onEnd = () => { try { A.ambience(null); } catch (e) { /* 無視 */ } };
+        (sc.howlAt || []).forEach(ms => timers.push(setTimeout(() => { try { A.distantHowl(); } catch (e) { /* 無視 */ } }, ms)));
+      }
       timers.push(setTimeout(() => el.querySelector('.op-title').classList.add('on'), OP_TITLE_AT));
       timers.push(setTimeout(() => finish(true), OP_END_AT));
     });

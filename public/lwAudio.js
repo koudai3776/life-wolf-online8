@@ -547,6 +547,83 @@
   else buildUI();
   function setUiVisible(v) { if (uiEl) uiEl.style.display = v ? '' : 'none'; }
 
+  /* ════════ 🌙 環境音（オープニング用）：夜の不気味な音を鳴らし続ける ════════
+   *   ambience('ww') … 人狼ONLINE：夜の村（風・低いうなり・虫の声・フクロウ）
+   *   ambience('lw') … LIFE WOLF：不気味な夜（風・不協和なうなり・心臓の鼓動・オルゴールのような音）
+   *   ambience(null) … 少しずつ小さくして止める
+   * 効果音の音量（ミュートを含む）に合わせる。音声ファイルは使わず合成している。 */
+  let amb = null;
+  function ambStop(fade) {
+    if (!amb) return;
+    const a = amb; amb = null;
+    a.timers.forEach(t => clearInterval(t));
+    a.timeouts.forEach(t => clearTimeout(t));
+    const f = fade == null ? 1.5 : fade;
+    try {
+      const t0 = ctx.currentTime;
+      a.out.gain.cancelScheduledValues(t0);
+      a.out.gain.setValueAtTime(Math.max(0.0001, a.out.gain.value), t0);
+      a.out.gain.exponentialRampToValueAtTime(0.0001, t0 + f + 0.01);
+      a.nodes.forEach(n => { try { n.stop(t0 + f + 0.1); } catch (e) { /* 無視 */ } });
+    } catch (e) { /* 無視 */ }
+  }
+  function ambience(kind) {
+    ambStop(kind ? 0.3 : 1.5);
+    if (!kind || !ready()) return;
+    const v = sfxGain();
+    if (v <= 0) return;
+    const t0 = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t0);
+    out.gain.exponentialRampToValueAtTime(1, t0 + 2.5);
+    out.connect(master);
+    const a = { out, nodes: [], timers: [], timeouts: [] };
+    amb = a;
+    const lw = kind === 'lw';
+    // 風：ノイズを低い音だけ残して、ゆっくり強弱をつける
+    if (noiseBuf) {
+      const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = lw ? 380 : 520; lp.Q.value = 1.4;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07;
+      const lfoAmt = ctx.createGain(); lfoAmt.gain.value = lw ? 220 : 320;
+      lfo.connect(lfoAmt); lfoAmt.connect(lp.frequency);
+      const g = ctx.createGain(); g.gain.value = (lw ? 0.2 : 0.16) * v;
+      const gl = ctx.createOscillator(); gl.frequency.value = 0.11;
+      const glAmt = ctx.createGain(); glAmt.gain.value = (lw ? 0.08 : 0.07) * v;
+      gl.connect(glAmt); glAmt.connect(g.gain);
+      n.connect(lp); lp.connect(g); g.connect(out);
+      [n, lfo, gl].forEach(x => { x.start(t0); a.nodes.push(x); });
+    }
+    // 低いうなり：少しずらした2つの音で、ゆっくり揺れる不安な響きにする（LIFE WOLFは不協和）
+    (lw ? [[46, 0.07], [49, 0.06], [69, 0.025]] : [[55, 0.06], [55.7, 0.05]]).forEach(([f, gv]) => {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      const g = ctx.createGain(); g.gain.value = gv * v;
+      o.connect(g); g.connect(out); o.start(t0); a.nodes.push(o);
+    });
+    const every = (ms, fn) => a.timers.push(setInterval(() => { if (amb === a) fn(); }, ms));
+    const after = (ms, fn) => a.timeouts.push(setTimeout(() => { if (amb === a) fn(); }, ms));
+    if (!lw) {
+      // 虫の声：高い音を細かく3回ずつ
+      every(1700, () => { if (Math.random() < 0.7) { const f = 4200 + Math.random() * 600; for (let i = 0; i < 3; i++) tone({ freq: f, type: 'sine', start: i * 0.06, dur: 0.04, vol: 0.035 }); } });
+      // フクロウ：ホー……ホーホー
+      const owl = () => { [[0, 0.45], [0.6, 0.22], [0.86, 0.3]].forEach(([st, d]) => tone({ freq: 410, to: 360, type: 'sine', start: st, dur: d, vol: 0.12, attack: 0.06 })); };
+      after(4000, owl); every(9000, owl);
+    } else {
+      // 心臓の鼓動（ドクン、ドクン）：だんだん強く
+      let beat = 0;
+      every(1500, () => { const k = Math.min(1, 0.4 + beat++ * 0.04);
+        tone({ freq: 62, to: 40, type: 'sine', dur: 0.16, vol: 0.32 * k, attack: 0.01 });
+        tone({ freq: 58, to: 38, type: 'sine', start: 0.22, dur: 0.14, vol: 0.24 * k, attack: 0.01 }); });
+      // オルゴールのような音：短調の音をぽつぽつと、長く響かせる
+      const notes = [N.A4, N.C5, N.E5, 622.3, N.A5, 466.2];
+      every(2600, () => { if (Math.random() < 0.75) { const f = notes[Math.floor(Math.random() * notes.length)];
+        tone({ freq: f, type: 'sine', dur: 2.2, vol: 0.06, attack: 0.01 }); tone({ freq: f * 2.01, type: 'sine', dur: 1.2, vol: 0.02, attack: 0.01 }); } });
+    }
+    return a;
+  }
+  /** 遠くで狼が遠吠えする（オープニングの決まった場面で） */
+  function distantHowl() { const o = { vol: 0.22, pitch: 0.9 + Math.random() * 0.1, pan: Math.random() * 1.4 - 0.7 }; if (!howlFile(o)) howl(o); }
+
   window.LwAudio = {
     gate,
     hosting: false,
@@ -554,6 +631,7 @@
     setUiVisible,
     sfx: playSfx,
     scene: setScene,
+    ambience, distantHowl,
     setVolume, setMuted,
     get settings() { return { ...settings }; },
     get sceneName() { return currentScene; },
