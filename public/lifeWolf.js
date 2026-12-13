@@ -60,7 +60,7 @@ const G = {
   lwTimeConfig: { ability: 60, council: 90, vote: 60, wolf: 60 }, // 秒（0=無制限）
   lwMaxRounds : 10, // 3〜30
   voteMode    : 'open', // 投票の公開：'open'（記名）| 'count'（票数のみ）
-  ending      : true,   // 勝敗が決まった時のエンディングムービー（あり／なし）
+  ending      : true,   // OP・ED（オープニング・エンディングのムービー）あり／なし。流れるのはルームの最初のゲームだけ
   players   : [],
   phase     : 'lobby',
   round     : 0,
@@ -293,15 +293,16 @@ function setElimination(e) {
 }
 
 /* 投票の公開（ホストのみ変更できる）。noEmit：サーバーから届いた設定を画面に反映するだけの時 */
-/* エンディングムービー（ホストの設定）：あり／なし */
+/* OP・ED（ホストの設定）：あり／なし。「あり」でもルームの最初のゲームだけ流れる */
 function setEnding(on, noEmit) {
   G.ending = on !== false;
   ['on', 'off'].forEach(id => { const el = $('ren-' + id); if (el) el.classList.toggle('active', id === (G.ending ? 'on' : 'off')); });
   if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setEnding', { roomId: G.roomId, ending: G.ending });
 }
-/* 勝敗が決まった：勝った陣営のエンディングムービー（設定が「あり」の時だけ）。全員の画面で同じムービーが流れる */
-function lwPlayEnding(teamWinner, results, stats) {
-  if (G.ending === false || !window.EndingFx || (teamWinner !== 'wolf' && teamWinner !== 'village')) return Promise.resolve(true);
+/* 勝敗が決まった：勝った陣営のエンディングムービー（OP・ED あり、かつルームの最初のゲームの時だけ。サーバーが movies で知らせる）。
+ * 全員の画面で同じムービーが流れる */
+function lwPlayEnding(teamWinner, results, stats, movies) {
+  if (!movies || !window.EndingFx || (teamWinner !== 'wolf' && teamWinner !== 'village')) return Promise.resolve(true);
   const st = stats || {};
   const survive = (st.mode || G.elimination) === 'survive';
   const round = `ラウンド ${st.round || G.round || 1}`;
@@ -2001,7 +2002,7 @@ socket.on('lw:roomUpdate', ({ room }) => {
 socket.on('lw:error', ({ message }) => { showErr(message); });
 
 /* ゲーム開始 */
-socket.on('lw:gameStarted', ({ room }) => {
+socket.on('lw:gameStarted', ({ room, opening }) => {
   lwResetGameClient();
   if (window.EndingFx) EndingFx.stop();
   if (typeof room.ending === 'boolean') G.ending = room.ending;
@@ -2020,6 +2021,13 @@ socket.on('lw:gameStarted', ({ room }) => {
   renderGameHeader();
   renderLwRulesBadges();
   renderPlayerList();
+  // オープニング（OP・ED あり、かつルームの最初のゲーム）：見終わったらサーバーに知らせる。全員がそろうと役職が配られる
+  if (opening && window.EndingFx) {
+    $('role-modal').style.display = 'none';   // 役職の確認画面は、役職が届いた時に出る
+    EndingFx.opening({ scene: (room.elimination || G.elimination) === 'survive' ? 'lw_survive' : 'lw_elim' })
+      .then(() => socket.emit('lw:opDone', { roomId: G.roomId }));
+    return;
+  }
   // 役職モーダルを表示（lw:roleReveal で中身が入る）
   $('role-modal').style.display = '';
   // ルール確認モーダル・ゲームログは役職確認後に表示
@@ -3448,7 +3456,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
 });
 
 /* ===== ⑥ ゲーム終了 ===== */
-socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats }) => {
+socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movies }) => {
   lwStopHowls();
   lwHideResultModal();
   if (window.RoleFx) RoleFx.skip();
@@ -3460,7 +3468,7 @@ socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats }) =>
   if (reasonText) addLog(reasonText, teamWinner === 'wolf' ? 'log-wolf' : 'log-sys');
   lwNightAmbience(false);
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
-  lwPlayEnding(teamWinner, results, stats).then(go => {
+  lwPlayEnding(teamWinner, results, stats, movies).then(go => {
     if (!go || G.phase !== 'gameover') return;
     lwDramaVictory(teamWinner).then(ok => ok && showGameOver(results, { teamWinner, reason, reasonText }));
   });

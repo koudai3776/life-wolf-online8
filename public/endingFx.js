@@ -1,5 +1,9 @@
 /* ════════════════════════════════════════════════════════════════
-   🎬 エンディングムービー（人狼ONLINE・LIFE WOLF 共通）
+   🎬 オープニング・エンディングムービー（人狼ONLINE・LIFE WOLF 共通）
+   ホストの設定「OP・ED あり」の時、ルームの最初のゲームだけ流れる。
+   ▼ オープニング：ゲーム開始時、物語の文章が下から上へ流れる（約20秒）→ 役職の確認へ
+     EndingFx.opening({ scene }) → Promise<boolean>
+   ▼ エンディング
    勝敗が決まったあと、陣営ごとの背景と文章が流れる（約9秒）。
    そのあとに今までの勝利演出 → 結果画面へ進む。
      EndingFx.play({ scene, stats:[{label, value}] }) → Promise<boolean>
@@ -30,6 +34,19 @@
 #end-fx .ef-skip:hover{background:rgba(0,0,0,.6)}
 #end-fx .p{position:absolute;font-style:normal}
 #end-fx .ef-sil{position:absolute;bottom:0;left:0;width:100%;height:30%}
+#end-fx .op-crawl{position:absolute;left:0;right:0;top:0;bottom:0;overflow:hidden;-webkit-mask-image:linear-gradient(transparent 4%,#000 26%,#000 70%,transparent 94%);mask-image:linear-gradient(transparent 4%,#000 26%,#000 70%,transparent 94%)}
+#end-fx .op-in{position:absolute;left:6%;right:6%;top:100%;text-align:center;animation:efCrawl 18s linear forwards}
+#end-fx .op-in p{font-size:clamp(17px,2.6vw,24px);line-height:2.5;letter-spacing:.14em;text-shadow:0 2px 12px rgba(0,0,0,.75)}
+#end-fx .op-in p.gap{height:26px}
+#end-fx .op-title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;opacity:0;transition:opacity 1.2s}
+#end-fx .op-title.on{opacity:1}
+#end-fx .op-stars{position:absolute;inset:0;opacity:.7;background-image:radial-gradient(1.5px 1.5px at 8% 12%,#fff 0,transparent 100%),radial-gradient(1px 1px at 18% 36%,#ccd 0,transparent 100%),radial-gradient(2px 2px at 27% 8%,#fff 0,transparent 100%),radial-gradient(1px 1px at 38% 28%,#ccd 0,transparent 100%),radial-gradient(1.5px 1.5px at 47% 16%,#fff 0,transparent 100%),radial-gradient(1px 1px at 56% 40%,#ccd 0,transparent 100%),radial-gradient(2px 2px at 64% 10%,#fff 0,transparent 100%),radial-gradient(1px 1px at 73% 30%,#ccd 0,transparent 100%),radial-gradient(1.5px 1.5px at 91% 26%,#fff 0,transparent 100%),radial-gradient(1px 1px at 12% 52%,#ccd 0,transparent 100%),radial-gradient(1.5px 1.5px at 33% 48%,#fff 0,transparent 100%),radial-gradient(1px 1px at 84% 44%,#ccd 0,transparent 100%)}
+#end-fx .op-sq{position:absolute;width:46px;height:46px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:24px;border:3px solid}
+@keyframes efCrawl{to{transform:translateY(calc(-100% - 100vh))}}
+@keyframes efPulse{50%{opacity:.6}}
+@keyframes efFog{to{transform:translateX(10%)}}
+@keyframes efBlink{0%,44%,48%,100%{opacity:1}46%{opacity:0}}
+@keyframes efDimFlick{0%,100%{opacity:.75}50%{opacity:.35}}
 @keyframes efRise{to{transform:translateY(-130px)}}
 @keyframes efFall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(120vh) rotate(540deg)}}
 @keyframes efFlick{50%{opacity:.3}}
@@ -160,5 +177,63 @@
     });
   }
 
-  window.EndingFx = { play, stop: () => finish(false), scenes: Object.keys(SCENES) };
+  /* ════════ オープニング（物語の文章が下から上へ流れる） ════════ */
+  const OP_LW_COMMON = ['サイコロを振って進む、', '人生という名の双六。', '', '働いて稼ぎ、ときには大損し、', '思わぬ縁に恵まれる。', '誰もが自分の人生を、懸命に生きていた。', '',
+    '――だが、この村には', '*「人狼」が紛れ込んでいる。', '', '人の顔をして、', 'あなたのすぐ隣で笑いながら。'];
+  const OP_LW_DECO = () => `<div class="p" style="right:13%;top:7%;width:110px;height:110px;border-radius:50%;background:url(image/moon_red.webp) center/cover;opacity:.85;box-shadow:0 0 90px 24px rgba(230,30,40,.4),0 0 200px 60px rgba(200,0,20,.18);animation:efPulse 4s ease-in-out infinite"></div>`
+    + '<svg class="ef-sil" viewBox="0 0 1000 400" preserveAspectRatio="none"><path d="M-50 400 C 250 300, 350 260, 500 230 S 850 170, 1050 140 L1050 400Z" fill="#0c140e"/><path d="M-50 400 C 250 320, 380 290, 520 260 S 860 200, 1050 175" stroke="#3a3428" stroke-width="44" fill="none" opacity=".9"/></svg>'
+    + [['💼', .05, .93], ['🎉', .17, .9], ['🎲', .29, .87], ['🤝', .41, .845], ['💸', .53, .82], ['🏠', .65, .8], ['💼', .77, .78], ['🐺', .89, .76]].map(([ic, x, y], i) =>
+      `<div class="op-sq" style="left:calc(${x * 100}% - 23px);top:calc(${y * 100}% - 23px);${ic === '🐺' ? 'background:#2a0a12;border-color:#ff3b4c;box-shadow:0 6px 0 #4a0a14,0 0 30px rgba(255,40,60,.75)' : `background:#2a2630;border-color:#4a4250;box-shadow:0 6px 0 #18141c;filter:grayscale(.85) brightness(.55);animation:efDimFlick ${(2 + i * .37).toFixed(2)}s infinite`}">${ic}</div>`).join('')
+    + '<div class="p" style="left:-10%;right:-10%;bottom:4%;height:34%;background:radial-gradient(ellipse at 30% 60%,rgba(150,140,170,.16),transparent 60%),radial-gradient(ellipse at 75% 50%,rgba(150,140,170,.12),transparent 60%);animation:efFog 9s linear infinite alternate"></div>'
+    + [[9, 71], [83, 69], [55, 73]].map(([x, y], i) => `<div class="p" style="left:${x}%;top:${y}%;display:flex;gap:12px;animation:efBlink ${3 + i}s infinite ${i * .7}s">${'<b style="width:12px;height:5px;border-radius:50%;background:#ff3b3b;box-shadow:0 0 10px 3px rgba(255,40,40,.7)"></b>'.repeat(2)}</div>`).join('')
+    + '<div class="p" style="inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.7) 100%)"></div>';
+  const OP_LW_TITLE = '<img src="image/moon_wolf.png" alt="" style="width:110px;height:110px;object-fit:contain;filter:drop-shadow(0 0 24px rgba(255,40,60,.5))">'
+    + '<div style="font-size:clamp(40px,7vw,64px);font-weight:900;color:#e8e0ee;margin:6px 0;text-shadow:0 0 30px rgba(160,120,200,.4)">LIFE <span style="color:#ff3b4c;text-shadow:0 0 40px rgba(255,40,60,.8)">WOLF</span></div>'
+    + '<div style="margin-top:8px;padding:8px 22px;border-radius:24px;background:#3a0a14;border:1px solid #ff3b4c;color:#ffb0b8;font-weight:800;letter-spacing:.2em;box-shadow:0 0 24px rgba(255,40,60,.45)">GAME START</div>';
+  /* 文章の先頭に * を付けた行は、色付きで光らせる */
+  const OPENINGS = {
+    ww: { bg: 'radial-gradient(ellipse at 72% 18%,#1b2550 0%,#0a0f26 45%,#04060f 85%)', color: '#fff', em: '#ff6b6b', em2: '#ffe08a',
+      deco: () => '<div class="op-stars"></div>'
+        + '<div class="p" style="right:12%;top:8%;width:130px;height:130px;border-radius:50%;background:url(image/moon_yellow.webp) center/cover;box-shadow:0 0 90px 24px rgba(255,230,160,.3)"></div>'
+        + '<svg class="ef-sil" style="height:26%" viewBox="0 0 1000 300" preserveAspectRatio="none"><path fill="#03040c" d="M0 300V200l40-30 40 30v-40h30l50-60 50 60v20h40l35-35 35 35v60h30v-90l60-50 60 50v30h40l30-25 30 25v70h40v-120l70-60 70 60v50h50l40-40 40 40v30h40l45-45 45 45V300z"/><g fill="#ffcf6b" opacity=".75"><rect x="150" y="170" width="10" height="12"/><rect x="415" y="185" width="10" height="12"/><rect x="740" y="180" width="10" height="12"/></g></svg>',
+      lines: ['山あいの小さな村。', '人々は畑を耕し、', '肩を寄せ合って暮らしていた。', '', 'ある満月の夜、村人が一人、姿を消した。', '残されていたのは、大きな獣の足跡だけ。', '',
+        '*「この村の中に、人狼がいる」', '', '昼は話し合い、', '怪しい者を一人選んで処刑する。', '夜になれば、人狼が牙をむく。', '', '占い師は真実を見抜き、', '狩人は仲間を守る。', '', '疑え。信じろ。', '**そして――生き残れ。'],
+      title: '<div style="font-size:15px;letter-spacing:.6em;color:#8c96c8">THE NIGHT BEGINS</div><div style="font-size:clamp(40px,7vw,62px);font-weight:900;color:#dfe5ff;letter-spacing:.15em;margin:12px 0;text-shadow:0 0 30px rgba(120,140,255,.5)">🌙 第1夜</div><div style="font-size:14px;color:#aab3e0;letter-spacing:.2em">あなたの役職を確認してください</div>' },
+    lw_elim: { bg: 'linear-gradient(#020106 0%,#0c0614 35%,#1c0a1c 65%,#2a0c14 100%)', color: '#d8d0e0', em: '#ff4b5c', em2: '#ff8a8a', crawlBottom: '30%', deco: OP_LW_DECO, title: OP_LW_TITLE,
+      lines: [...OP_LW_COMMON, '夜になれば、一人、また一人と襲っていく。', '', '会議で話し合い、', '投票で怪しい者を処刑せよ。', '倒れた者は、二度と双六に戻れない。', '', '**最後に生き残るのは、村人か、人狼か。'] },
+    lw_survive: { bg: 'linear-gradient(#020106 0%,#0c0614 35%,#1c0a1c 65%,#2a0c14 100%)', color: '#d8d0e0', em: '#ff4b5c', em2: '#ff8a8a', crawlBottom: '30%', deco: OP_LW_DECO, title: OP_LW_TITLE,
+      lines: [...OP_LW_COMMON, '夜になれば、こっそり資産を奪っていく。', '', '会議で話し合い、', '投票で怪しい者に罰則を。', '罪を重ねるほど、罰は重くなる。', '', '誰も脱落しない――', '勝負を決めるのは、資産だけ。', '', '**最後に笑うのは、村人か、人狼か。'] },
+  };
+  const OP_CRAWL_MS = 18000, OP_TITLE_AT = 17500, OP_END_AT = 20000;
+
+  function opening(opt) {
+    const sc = OPENINGS[opt && opt.scene];
+    if (!sc) return Promise.resolve(true);
+    ensureCss();
+    if (cur) finish(false);
+    return new Promise(resolve => {
+      const el = document.createElement('div');
+      el.id = 'end-fx';
+      const line = t => {
+        if (!t) return '<p class="gap"></p>';
+        const em2 = t.startsWith('**'), em = !em2 && t.startsWith('*');
+        const txt = t.replace(/^\*+/, '');
+        const c = em2 ? sc.em2 : em ? sc.em : sc.color;
+        return `<p style="color:${c};${em || em2 ? `font-weight:800;text-shadow:0 0 16px ${c}` : ''}">${esc(txt)}</p>`;
+      };
+      el.innerHTML = `<div class="ef-bg" style="background:${sc.bg}"></div><div class="ef-deco">${sc.deco()}</div>
+        <div class="op-crawl"${sc.crawlBottom ? ` style="bottom:${sc.crawlBottom}"` : ''}><div class="op-in" style="animation-duration:${OP_CRAWL_MS}ms">${sc.lines.map(line).join('')}</div></div>
+        <div class="op-title">${sc.title}</div>
+        <button class="ef-skip">スキップ ▶</button>`;
+      document.body.appendChild(el);
+      const timers = [];
+      cur = { el, done: resolve, timers };
+      el.querySelector('.ef-skip').addEventListener('click', e => { e.stopPropagation(); finish(true); });
+      requestAnimationFrame(() => el.classList.add('on'));
+      timers.push(setTimeout(() => el.querySelector('.op-title').classList.add('on'), OP_TITLE_AT));
+      timers.push(setTimeout(() => finish(true), OP_END_AT));
+    });
+  }
+
+  window.EndingFx = { play, opening, stop: () => finish(false), isPlaying: () => !!cur, scenes: Object.keys(SCENES) };
 })();

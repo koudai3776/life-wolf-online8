@@ -42,7 +42,7 @@ function sanitize(room) {
         rolePool:   room.rolePool   || {},
         timeConfig: room.timeConfig || { night: 60, discuss: 90, vote: 30 },
         voteMode:   room.voteMode   || 'open',   // 投票の公開：'open'（記名）| 'count'（票数のみ）
-        ending:     room.ending !== false,        // 勝敗が決まった時のエンディングムービー（あり／なし）
+        ending:     room.ending !== false,        // OP・ED（オープニング・エンディングのムービー）あり／なし
     };
 }
 
@@ -78,6 +78,7 @@ function gameOverPayload(room, winner) {
     const cause = (winner === 'wolf' && detail?.cause === 'saint') ? 'saint' : undefined;
     return {
         winner, specialName, cause,
+        movies: !!room._movies,   // エンディングを流すか（OP・ED あり、かつルームの最初のゲーム）
         players: room.players.map(p => {
             const r = ri(p.role);
             return { ...p, roleName: r.name, roleIcon: r.icon, team: r.team };
@@ -266,10 +267,30 @@ function wwRoleRevealDone(rid) {
     phaseNight(rid);
 }
 
+/* ── オープニング（ルームの最初のゲームだけ）：人間が全員見終わるか、24秒たったら役職確認へ ── */
+const WW_OPENING_MAX_SEC = 24;
+function wwOpeningWait(rid) {
+    const room = rooms[rid];
+    if (!room) return;
+    room.subphase = 'opening';
+    room._opDone = new Set();
+    const gen = room._gen;
+    if (room._opTimer) clearTimeout(room._opTimer);
+    room._opTimer = setTimeout(() => wwOpeningDone(rid, gen), WW_OPENING_MAX_SEC * 1000);
+}
+function wwOpeningDone(rid, gen) {
+    const room = rooms[rid];
+    if (!room || room.subphase !== 'opening' || (gen !== undefined && room._gen !== gen)) return;
+    if (room._opTimer) { clearTimeout(room._opTimer); room._opTimer = null; }
+    room._opDone = null;
+    wwRoleReveal(rid);
+}
+
 /** ゲーム終了後、メンバーと設定（役職構成・時間）を残したまま、ロビーの状態に戻す */
 function wwResetRoom(room) {
     if (room._ackTimer) { clearTimeout(room._ackTimer); room._ackTimer = null; }
     if (room._rrTimer)  { clearTimeout(room._rrTimer);  room._rrTimer  = null; }
+    if (room._opTimer)  { clearTimeout(room._opTimer);  room._opTimer  = null; }
     room.players.forEach(p => { p.alive = true; p.role = null; });
     room.engine       = new GameEngine(room);
     room.started      = false;
@@ -321,6 +342,9 @@ function wwStartGame(rid, socket) {
 
     room.engine.startGame();
     wwCpuReset(room);
+    // OP・ED は、設定が「あり」の時、ルームの最初のゲームだけ流す
+    room._gameNo = (room._gameNo || 0) + 1;
+    room._movies = room.ending !== false && room._gameNo === 1;
     room.started  = true;
     room.subphase = 'night';
 
@@ -368,9 +392,11 @@ function wwStartGame(rid, socket) {
         return { id, name: r.name, icon: r.icon, team: r.team, count };
     }).sort((a, b) => b.count - a.count); // 人数の多い順
 
-    io.to(rid).emit('gameStarted', { ...sanitize(room), roleSummary, totalPlayers: room.players.length, infoMode: room.infoMode || 'full' });
+    io.to(rid).emit('gameStarted', { ...sanitize(room), roleSummary, totalPlayers: room.players.length, infoMode: room.infoMode || 'full', opening: room._movies });
     room._over = false;
-    wwRoleReveal(rid);   // 役職確認ウィンドウ（全員が確認 or 20秒）→ 第1夜をすぐ始める
+    // オープニングを流す時は、全員が見終わる（スキップを含む）か時間切れになってから役職確認へ
+    if (room._movies) wwOpeningWait(rid);
+    else wwRoleReveal(rid);   // 役職確認ウィンドウ（全員が確認 or 20秒）→ 第1夜をすぐ始める
 }
 
 /* ── 結果ウィンドウ（夜明け・投票結果）の確認待ち ──
@@ -2306,7 +2332,7 @@ function lwFinalizeGame(room, roomId, result) {
     room._lwFinalizing = true;
 
       // 進行中の全タイマーを停止
-    ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => {
+    ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_opTimer', '_ackTimer'].forEach(k => {
         if (room[k]) { clearTimeout(room[k]); room[k] = null; }
     });
 
@@ -2337,6 +2363,7 @@ function lwFinalizeGame(room, roomId, result) {
         teamWinner,
         reason,
         reasonText,
+        movies: !!room._movies,   // エンディングを流すか（OP・ED あり、かつルームの最初のゲーム）
         stats: { round: room.round, mode: room.elimination, wolfAvg: avgs.wolfAvg, villageAvg: avgs.villageAvg },
     });
 }
@@ -2403,13 +2430,37 @@ function lwStartGame(socket, room, roomId, params) {
     room._claims = []; room._fakeSeerDecided = false; room._fakeSeerId = null; room._hardFakeTried = false; room._binoUsed = false;
     room.players.forEach(p => { delete p._mind; delete p._cpuChecked; delete p._stolenRound; delete p._pickedRound; delete p.passportUsed; });
     room.started        = true;
-    room.phase          = 'roleReveal';
     room.round          = 1;
     room._roleConfirmed = new Set();
+    // OP・ED は、設定が「あり」の時、ルームの最初のゲームだけ流す
+    // （ゲームの数は resetForNewGame で消えないよう「_」なしの名前で覚える）
+    room.gamesStarted = (room.gamesStarted || 0) + 1;
+    room._movies = room.ending !== false && room.gamesStarted === 1;
+    room.phase          = room._movies ? 'opening' : 'roleReveal';
 
      // 全員にゲーム開始を通知（役職・資産情報は含まない）
-    io.to('lw:' + roomId).emit('lw:gameStarted', { room: room.sanitize() });
+    io.to('lw:' + roomId).emit('lw:gameStarted', { room: room.sanitize(), opening: room._movies });
 
+    // オープニングを流す時は、全員が見終わる（スキップを含む）か24秒たってから役職を配る
+    if (room._movies) {
+        room._opDone = new Set();
+        room._opTimer = setTimeout(() => lwOpeningDone(room, roomId), 24000);
+        return;
+    }
+    lwBeginRoleReveal(room, roomId);
+}
+
+/** オープニングが終わった → 役職の確認へ */
+function lwOpeningDone(room, roomId) {
+    if (room.phase !== 'opening') return;
+    if (room._opTimer) { clearTimeout(room._opTimer); room._opTimer = null; }
+    room._opDone = null;
+    room.phase = 'roleReveal';
+    lwBeginRoleReveal(room, roomId);
+}
+
+/** 役職を配って、役職確認（全員が確認 or 15秒）を始める */
+function lwBeginRoleReveal(room, roomId) {
     // 各プレイヤーに役職を個別送信
     room.players.forEach(p => {
         const info = room.privateInfo(p.id);
@@ -2445,7 +2496,7 @@ function lwRemovePlayerById(roomId, pid) {
     if (idx === -1) return;
     room.players.splice(idx, 1);
     if (room.players.filter(p => !p.cpu).length === 0) {
-        ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
+        ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_opTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
         delete lwRooms[roomId];
         return;
     }
@@ -2684,7 +2735,7 @@ io.on('connection', socket => {
         broadcast(roomId);
     });
 
-    /* エンディングムービー（ホストのみ）：あり／なし */
+    /* OP・ED（オープニング・エンディングのムービー）（ホストのみ）：あり／なし */
     socket.on('setEnding', ({ roomId, ending }) => {
         const room = rooms[roomId];
         if (!room || room.host !== wwSid(socket)) return;
@@ -2797,6 +2848,17 @@ io.on('connection', socket => {
         room._ackSet.add(wwSid(socket));
         io.to(rid).emit('resultAckProgress', { done: room._ackSet.size, total: room._ackVoters.size });
         if (room._ackSet.size >= room._ackVoters.size && room._ackFinish) room._ackFinish();
+    });
+
+    /* オープニングを見終わった（スキップを含む） */
+    socket.on('opDone', rid => {
+        const room = rooms[rid];
+        if (!room || room.subphase !== 'opening' || !room._opDone) return;
+        const me = room.players.find(p => p.id === wwSid(socket));
+        if (!me || me.cpu) return;
+        room._opDone.add(me.id);
+        const humans = room.players.filter(p => !p.cpu && p.connected !== false);
+        if (humans.every(p => room._opDone.has(p.id))) wwOpeningDone(rid);
     });
 
     /* 役職確認ウィンドウの「確認しました」 */
@@ -2967,7 +3029,7 @@ io.on('connection', socket => {
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
 
-    /* エンディングムービー（ホストのみ）：あり／なし */
+    /* OP・ED（オープニング・エンディングのムービー）（ホストのみ）：あり／なし */
     socket.on('lw:setEnding', ({ roomId, ending }) => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || room.started) return;
@@ -3060,7 +3122,7 @@ io.on('connection', socket => {
         if (room.host === pid) { const n = room.players.find(q => !q.cpu && !q.quit && q.connected !== false) || room.players.find(q => !q.cpu && !q.quit); if (n) room.host = n.id; }
         io.to('lw:' + roomId).emit('lw:playerQuit', { name: p.name, room: room.sanitize() });
         if (room.players.every(q => q.cpu || q.quit)) {
-            ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
+            ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_opTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
             room.phase = 'gameover'; delete lwRooms[roomId]; return;
         }
         if (lwCheckWinner(room, roomId)) return;
@@ -3073,7 +3135,7 @@ io.on('connection', socket => {
     socket.on('lw:abortGame', ({ roomId }) => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || !room.started) return;
-        ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
+        ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_opTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
         room.resetForNewGame();
         if (!room.players.some(p => p.id === room.host)) { const n = room.players.find(p => !p.cpu); if (n) room.host = n.id; }
         io.to('lw:' + roomId).emit('lw:returnedToRoom', { roomId, room: room.sanitize(), aborted: true });
@@ -3089,6 +3151,17 @@ io.on('connection', socket => {
 
     /* 部屋から抜ける（タイトルに戻る時） */
     socket.on('lw:leaveRoom', ({ roomId }) => { lwRemovePlayer(socket, roomId); });
+
+    /* オープニングを見終わった（スキップを含む） */
+    socket.on('lw:opDone', ({ roomId }) => {
+        const room = lwRooms[roomId];
+        if (!room || room.phase !== 'opening' || !room._opDone) return;
+        const me = room.players.find(p => p.id === lwSid(socket));
+        if (!me || me.cpu) return;
+        room._opDone.add(me.id);
+        const humans = room.players.filter(p => !p.cpu && p.connected !== false);
+        if (humans.every(p => room._opDone.has(p.id))) lwOpeningDone(room, roomId);
+    });
 
     /* 役職確認ボタン */
     socket.on('lw:roleConfirm', ({ roomId }) => {
@@ -3336,7 +3409,7 @@ io.on('connection', socket => {
                 if (room.players.every(q => q.cpu || q.connected === false)) {
                     setTimeout(() => {
                         if (lwRooms[rid] !== room || !room.players.every(q => q.cpu || q.connected === false)) return;
-                        ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
+                        ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_opTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
                         room.phase = 'gameover';
                         delete lwRooms[rid];
                     }, 10 * 60 * 1000);

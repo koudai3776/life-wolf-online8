@@ -45,7 +45,7 @@ const G={
   timeConfig:{night:60,discuss:90,vote:30},
   infoMode:"full",  // "full" | "faction" | "hidden"
   voteMode:"open",  // 投票の公開："open"（記名）| "count"（票数のみ）
-  ending:true       // 勝敗が決まった時のエンディングムービー（あり／なし）
+  ending:true       // OP・ED（オープニング・エンディングのムービー）あり／なし。流れるのはルームの最初のゲームだけ
 };
 
 const socket=io();
@@ -280,17 +280,18 @@ function setVoteMode(mode,noEmit){
   if(c) c.querySelectorAll(".tc-btn").forEach(btn=>btn.classList.toggle("sel", btn.dataset.val===G.voteMode));
   const hint=$("vm-hint"); if(hint) hint.textContent=VOTE_MODE_HINTS[G.voteMode];
 }
-/* エンディングムービー（ホストの設定）：あり／なし */
+/* OP・ED（ホストの設定）：あり／なし。「あり」でもルームの最初のゲームだけ流れる */
 function setEnding(on,noEmit){
   G.ending=on!==false;
   if(!noEmit) socket.emit("setEnding",{roomId:G.roomId, ending:G.ending});
   const c=$("tcb-ending");
   if(c) c.querySelectorAll(".tc-btn").forEach(btn=>btn.classList.toggle("sel", btn.dataset.val===(G.ending?"on":"off")));
-  const hint=$("en-hint"); if(hint) hint.textContent=G.ending?"勝敗が決まったら、勝った陣営のエンディング（約9秒）が流れてから結果画面へ進みます":"エンディングを流さずに、すぐ勝利演出と結果画面へ進みます";
+  const hint=$("en-hint"); if(hint) hint.textContent=G.ending?"ルームの最初のゲームだけ、始まる時にオープニング（約20秒）、勝敗のあとにエンディング（約9秒）が流れます":"オープニングもエンディングも流しません";
 }
-/* 勝敗が決まった：勝った陣営のエンディングムービー（設定が「あり」の時だけ）。全員の画面で同じムービーが流れる */
+/* 勝敗が決まった：勝った陣営のエンディングムービー（OP・ED あり、かつルームの最初のゲームの時だけ。サーバーが movies で知らせる）。
+ * 全員の画面で同じムービーが流れる */
 function wwPlayEnding(d){
-  if(G.ending===false||!window.EndingFx) return Promise.resolve(true);
+  if(!d||!d.movies||!window.EndingFx) return Promise.resolve(true);
   const ps=(d&&d.players)||[], w=d&&d.winner, day=`${G.round||1}日目`;
   const alive=f=>ps.filter(p=>p.alive&&f(p));
   const names=arr=>arr.map(p=>p.name).join("・");
@@ -635,6 +636,8 @@ function wwRoleAck(){
   socket.emit("roleAck",G.roomId);
 }
 socket.on("roleRevealStart",({seconds,total})=>{
+  if(window.EndingFx&&EndingFx.isPlaying()&&!G._over) EndingFx.stop();   // 念のため：オープニングが残っていたら閉じる
+  if(G._revealSfx){ G._revealSfx=false; sfx("reveal"); }                 // オープニング中に届いた役職の効果音は、ここで鳴らす
   // yourRole / teamReveal と同時に届くので、少し待ってから描画する
   setTimeout(()=>wwShowRoleModal(seconds,total),60);
 });
@@ -1181,7 +1184,9 @@ socket.on("errorMessage",msg=>{ ["login-err","lobby-err"].forEach(id=>{const e=$
 
 socket.on("yourRole",d=>{
   G.allies={};   // 前のゲームの仲間情報を消す（この直後に teamReveal が届く）
-  sfx("reveal");
+  // 役職はゲーム開始の知らせより先に届く。オープニングが始まったら効果音は役職確認の時まで待たせる
+  G._revealSfx=true;
+  setTimeout(()=>{ if(G._revealSfx&&!(window.EndingFx&&EndingFx.isPlaying())){ G._revealSfx=false; sfx("reveal"); } },80);
   G.myRole=d.role; G.myRoleName=d.roleName; G.myRoleIcon=d.roleIcon; G.myTeam=d.team; G.myRoleDesc=d.desc||"";
   if(d.cursed&&$("s-game").classList.contains("active")) updateGameScreen();   // 呪い師→人狼：役職表示・行動を切り替える
 });
@@ -1259,6 +1264,9 @@ function addRoleSummaryBlock(roleSummary, total, infoMode){
 
 socket.on("gameStarted",room=>{ G._over=false; if(window.EndingFx) EndingFx.stop();
   if(typeof room.ending==="boolean") G.ending=room.ending;
+  // オープニング（OP・ED あり、かつルームの最初のゲーム）：見終わったらサーバーに知らせ、全員がそろうと役職確認へ
+  if(room.opening&&window.EndingFx){
+    EndingFx.opening({scene:"ww"}).then(()=>socket.emit("opDone",G.roomId)); }
   G.phase=room.phase; G.subphase=room.subphase||"night"; G.round=room.round; G.players=room.players; G.transitioning=true;  // 役職確認が終わるまで行動不可
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.seerResults={}; G.mediumResults={};
   G.mediumPending=null; G.voteCast=0; G.voteTotal=0; G.knightUsed=false; G.wolfTally={};
