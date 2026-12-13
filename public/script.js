@@ -286,7 +286,7 @@ function setEnding(on,noEmit){
   if(!noEmit) socket.emit("setEnding",{roomId:G.roomId, ending:G.ending});
   const c=$("tcb-ending");
   if(c) c.querySelectorAll(".tc-btn").forEach(btn=>btn.classList.toggle("sel", btn.dataset.val===(G.ending?"on":"off")));
-  const hint=$("en-hint"); if(hint) hint.textContent=G.ending?"ルームの最初のゲームだけ、始まる時にオープニング（約20秒）、勝敗のあとにエンディング（約9秒）が流れます":"オープニングもエンディングも流しません";
+  const hint=$("en-hint"); if(hint) hint.textContent=G.ending?"ルームの最初のゲームだけ、始まる時にオープニング（約26秒）、勝敗のあとにエンディング（約9秒）が流れます":"オープニングもエンディングも流しません";
 }
 /* 勝敗が決まった：勝った陣営のエンディングムービー（OP・ED あり、かつルームの最初のゲームの時だけ。サーバーが movies で知らせる）。
  * 全員の画面で同じムービーが流れる */

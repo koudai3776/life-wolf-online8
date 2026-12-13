@@ -267,8 +267,8 @@ function wwRoleRevealDone(rid) {
     phaseNight(rid);
 }
 
-/* ── オープニング（ルームの最初のゲームだけ）：人間が全員見終わるか、24秒たったら役職確認へ ── */
-const WW_OPENING_MAX_SEC = 24;
+/* ── オープニング（ルームの最初のゲームだけ）：人間が全員見終わるか、30秒たったら役職確認へ ── */
+const WW_OPENING_MAX_SEC = 30;
 function wwOpeningWait(rid) {
     const room = rooms[rid];
     if (!room) return;
@@ -2441,10 +2441,10 @@ function lwStartGame(socket, room, roomId, params) {
      // 全員にゲーム開始を通知（役職・資産情報は含まない）
     io.to('lw:' + roomId).emit('lw:gameStarted', { room: room.sanitize(), opening: room._movies });
 
-    // オープニングを流す時は、全員が見終わる（スキップを含む）か24秒たってから役職を配る
+    // オープニングを流す時は、全員が見終わる（スキップを含む）か30秒たってから役職を配る
     if (room._movies) {
         room._opDone = new Set();
-        room._opTimer = setTimeout(() => lwOpeningDone(room, roomId), 24000);
+        room._opTimer = setTimeout(() => lwOpeningDone(room, roomId), 30000);
         return;
     }
     lwBeginRoleReveal(room, roomId);

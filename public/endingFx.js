@@ -1,7 +1,7 @@
 /* ════════════════════════════════════════════════════════════════
    🎬 オープニング・エンディングムービー（人狼ONLINE・LIFE WOLF 共通）
    ホストの設定「OP・ED あり」の時、ルームの最初のゲームだけ流れる。
-   ▼ オープニング：ゲーム開始時、物語の文章が下から上へ流れる（約20秒）→ 役職の確認へ
+   ▼ オープニング：ゲーム開始時、物語の文章が下から上へ流れる（約26秒）→ 役職の確認へ
      EndingFx.opening({ scene }) → Promise<boolean>
    ▼ エンディング
    勝敗が決まったあと、陣営ごとの背景と文章が流れる（約9秒）。
@@ -35,7 +35,7 @@
 #end-fx .p{position:absolute;font-style:normal}
 #end-fx .ef-sil{position:absolute;bottom:0;left:0;width:100%;height:30%}
 #end-fx .op-crawl{position:absolute;left:0;right:0;top:0;bottom:0;overflow:hidden;-webkit-mask-image:linear-gradient(transparent 4%,#000 26%,#000 70%,transparent 94%);mask-image:linear-gradient(transparent 4%,#000 26%,#000 70%,transparent 94%)}
-#end-fx .op-in{position:absolute;left:6%;right:6%;top:100%;text-align:center;animation:efCrawl 18s linear forwards}
+#end-fx .op-in{position:absolute;left:6%;right:6%;top:100%;text-align:center;animation:efCrawl 24s linear forwards}
 #end-fx .op-in p{font-size:clamp(17px,2.6vw,24px);line-height:2.5;letter-spacing:.14em;text-shadow:0 2px 12px rgba(0,0,0,.75)}
 #end-fx .op-in p.gap{height:26px}
 #end-fx .op-title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;opacity:0;transition:opacity 1.2s}
@@ -204,7 +204,7 @@
     lw_survive: { bg: 'linear-gradient(#020106 0%,#0c0614 35%,#1c0a1c 65%,#2a0c14 100%)', color: '#d8d0e0', em: '#ff4b5c', em2: '#ff8a8a', crawlBottom: '30%', deco: OP_LW_DECO, title: OP_LW_TITLE,
       lines: [...OP_LW_COMMON, '夜になれば、こっそり資産を奪っていく。', '', '会議で話し合い、', '投票で怪しい者に罰則を。', '罪を重ねるほど、罰は重くなる。', '', '誰も脱落しない――', '勝負を決めるのは、資産だけ。', '', '**最後に笑うのは、村人か、人狼か。'] },
   };
-  const OP_CRAWL_MS = 18000, OP_TITLE_AT = 17500, OP_END_AT = 20000;
+  const OP_CRAWL_MS = 24000, OP_TITLE_AT = 23500, OP_END_AT = 26000;   // 文章は24秒かけてゆっくり流れる
 
   function opening(opt) {
     const sc = OPENINGS[opt && opt.scene];
