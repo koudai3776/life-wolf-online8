@@ -241,6 +241,27 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     return true;
   }
 
+  /** 🔓 全実績解除（合言葉の隠しボタン）：実績だけを全部解除する。戦績はそのまま。知らせは1回だけ */
+  function unlockAll() {
+    const a = ach(), now = Date.now();
+    ACH.forEach(x => { if (!a.unlocked[x.id]) a.unlocked[x.id] = now; a.seen[x.id] = true; });
+    save(K_ACH, a); notifyBadge();
+    if (!document.getElementById('mp-cele-css')) { const st = document.createElement('style'); st.id = 'mp-cele-css';
+      st.textContent = `#mp-cele{position:fixed;inset:0;z-index:9900;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;background:radial-gradient(ellipse at center,rgba(40,20,70,.55),rgba(0,0,0,0) 70%);animation:mpCeleIn .4s ease}
+#mp-cele .box{padding:22px 34px;border-radius:20px;text-align:center;background:linear-gradient(135deg,#2a1f5a,#4a1f4a);border:2px solid #ffd66b;box-shadow:0 0 50px rgba(255,200,90,.55);animation:mpCelePop .7s cubic-bezier(.2,1.6,.4,1)}
+#mp-cele .box b{display:block;font-size:30px;color:#fff;text-shadow:0 0 18px rgba(255,210,100,.8)}#mp-cele .box span{display:block;font-size:20px;color:#ffd98a;margin-top:6px;font-weight:800;letter-spacing:.1em}
+#mp-cele i{position:absolute;top:-20px;width:9px;height:14px;animation:mpCeleFall linear forwards}
+@keyframes mpCeleIn{from{opacity:0}}@keyframes mpCelePop{0%{transform:scale(.4);opacity:0}100%{transform:none;opacity:1}}@keyframes mpCeleFall{to{transform:translateY(110vh) rotate(720deg)}}`;
+      document.head.appendChild(st); }
+    const el = document.createElement('div'); el.id = 'mp-cele';
+    const cols = ['#ffd75e', '#ff7a7a', '#7ad0ff', '#9dff8a', '#e0a0ff', '#ffb347'];
+    el.innerHTML = Array.from({ length: 90 }, () => `<i style="left:${Math.random() * 100}%;background:${cols[Math.floor(Math.random() * cols.length)]};animation-duration:${(2 + Math.random() * 2).toFixed(2)}s;animation-delay:${(Math.random() * .8).toFixed(2)}s"></i>`).join('')
+      + `<div class="box"><b>🏆 全実績解除！</b><span>${ACH.length} / ${ACH.length}</span></div>`;
+    document.body.appendChild(el);
+    try { if (window.LwAudio) LwAudio.sfx('villageWin'); } catch (e) { /* 無視 */ }
+    setTimeout(() => { el.style.transition = 'opacity .6s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 650); }, 3200);
+  }
+
   /* ════════════════ 👤 マイページの画面（TOPページで開く） ════════════════ */
   const UI_CSS = `#mp-ov{position:fixed;inset:0;z-index:9500;background:rgba(3,4,14,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .25s}
 #mp-ov.on{opacity:1}
@@ -305,6 +326,9 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-ov .rc .g{color:#8a93c8;margin-left:auto}
 #mp-ov .empty{color:#6a74a8;font-size:13px;text-align:center;padding:30px 0}`;
   let ov = null, curTab = 'set', achFilter = 'all';
+  let secretOpen = false;   // 合言葉「全実績解除」で現れる隠しボタン（マイページを閉じたら消える）
+  let resetChoosing = false; // 実績・戦績のリセット：何を消すか選んでいる途中
+  const SECRET_WORD = '全実績解除';
   function ensureUiCss() { if (!document.getElementById('mp-ui-css')) { const s = document.createElement('style'); s.id = 'mp-ui-css'; s.textContent = UI_CSS; document.head.appendChild(s); } }
 
   function renderSet() {
@@ -328,7 +352,12 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       <div class="sec"><h3>ℹ️ その他</h3>
         <div class="row"><span class="lb">バージョン</span><span style="font-size:13px;color:#9aa3d8">${VERSION}（${VERSION_DATE}）</span>
           <ul class="chg">${CHANGES.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>
-        <button class="row danger" id="mp-reset">↺ 設定を初期値に戻す（実績・戦績は消えません）</button></div>
+        <button class="row danger" id="mp-reset">↺ 設定を初期値に戻す（実績・戦績は消えません）</button>
+        ${resetChoosing ? `<div class="row" style="border-color:#5a2333"><span class="lb">🗑️ 何を消しますか？</span>
+          <div class="seg"><button data-wipe="ach">実績だけ</button><button data-wipe="stats">戦績だけ</button><button data-wipe="both">両方</button><button data-wipe="cancel">やめる</button></div>
+          <small class="hint">消したものは元に戻せません。設定（音量・名前など）は消えません</small></div>`
+          : '<button class="row danger" id="mp-wipe">🗑️ 実績・戦績をリセット</button>'}
+        ${secretOpen ? '<button class="row" id="mp-unlockall" style="width:100%;justify-content:center;font-weight:800;color:#3a2000;background:linear-gradient(90deg,#ffe48a,#ffb347);border-color:#c99a2e;cursor:pointer;box-shadow:0 0 18px rgba(255,200,90,.45)">🔓 全実績解除</button>' : ''}</div>
     </div></div>`;
   }
   function renderAch() {
@@ -381,7 +410,28 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       else setPref(k, !prefs()[k]);
       return render();
     }
-    if (t.id === 'mp-name-save') { const v = (ov.querySelector('#mp-name').value || '').trim().slice(0, 12); setPref('name', v); t.textContent = '保存しました'; setTimeout(() => { if (t.isConnected) t.textContent = '保存'; }, 1500); return; }
+    if (t.id === 'mp-name-save') {
+      const v = (ov.querySelector('#mp-name').value || '').trim().slice(0, 12);
+      // 🔓 合言葉：名前は前のままにして、隠しボタンを出す
+      if (v === SECRET_WORD) { secretOpen = true; render(); const b = ov && ov.querySelector('#mp-unlockall'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      setPref('name', v); t.textContent = '保存しました'; setTimeout(() => { if (t.isConnected) t.textContent = '保存'; }, 1500); return;
+    }
+    if (t.id === 'mp-unlockall') {
+      if (!confirm(`実績を${ACH.length}個すべて解除しますか？\n（戦績はそのままです。「実績・戦績をリセット」で元に戻せます）`)) return;
+      unlockAll(); return render();
+    }
+    if (t.id === 'mp-wipe') { resetChoosing = true; return render(); }
+    if (t.dataset.wipe) {
+      const w = t.dataset.wipe;
+      if (w === 'cancel') { resetChoosing = false; return render(); }
+      const what = w === 'ach' ? '実績' : w === 'stats' ? '戦績' : '実績と戦績';
+      if (!confirm(`${what}をリセットしますか？\n元に戻せません。`)) return;
+      const typed = prompt('最後の確認です。消してよければ「リセット」と入力してください');
+      if ((typed || '').trim() !== 'リセット') { alert('入力が違うため、リセットしませんでした'); return; }
+      try { if (w !== 'stats') localStorage.removeItem(K_ACH); if (w !== 'ach') localStorage.removeItem(K_STATS); } catch (e) { /* 無視 */ }
+      resetChoosing = false; notifyBadge(); render(); alert(`${what}をリセットしました`);
+      return;
+    }
     if (t.id === 'mp-reset') {
       if (!confirm('設定を初期値に戻しますか？\n（実績・戦績は消えません）')) return;
       save(K_PREFS, DEF_PREFS); applyPrefs();
@@ -397,6 +447,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   }
   function open(tab) {
     ensureUiCss();
+    if (!ov) { secretOpen = false; resetChoosing = false; }
     curTab = tab || (hasNew() ? 'ach' : 'set');
     if (!ov) {
       ov = document.createElement('div'); ov.id = 'mp-ov';
@@ -409,7 +460,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     requestAnimationFrame(() => ov && ov.classList.add('on'));
   }
   function escClose(e) { if (e.key === 'Escape') close(); }
-  function close() { if (!ov) return; const o = ov; ov = null; document.removeEventListener('keydown', escClose); o.classList.remove('on'); setTimeout(() => o.remove(), 260); notifyBadge(); }
+  function close() { if (!ov) return; secretOpen = false; resetChoosing = false; const o = ov; ov = null; document.removeEventListener('keydown', escClose); o.classList.remove('on'); setTimeout(() => o.remove(), 260); notifyBadge(); }
 
   /* TOPページの「👤 マイページ」ボタンの🔴（まだ見ていない実績がある時） */
   const badgeFns = [];
