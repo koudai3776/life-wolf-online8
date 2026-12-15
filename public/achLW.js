@@ -1,36 +1,49 @@
 /* 🏆 LIFE WOLF の実績・戦績（ゲームのイベントを見て MyPage に伝えるだけ。ゲームの動きには関わらない） */
 (function () {
   if (!window.MyPage || typeof socket === 'undefined') return;
-  let T = null;   // 今のゲームの記録
-  const reset = () => { T = { key: 'lw_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), lucky: 0 }; };
-  const rich = a => { if (typeof a !== 'number') return; if (a >= 2000000) MyPage.unlock('lw_rich2'); if (a >= 3000000) MyPage.unlock('lw_rich3'); };
+  let T = null;   // 今のゲームの記録（次のゲームが始まるまで残す）
+  const reset = () => { T = { key: 'lw_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), lucky: 0, squares: new Set(), work: 0, happen: 0, bond: 0, steals: 0, penalized: false }; };
+  const ensure = () => { if (!T) reset(); return T; };
+  const money = a => { if (typeof a !== 'number') return;
+    if (a >= 2000000) MyPage.unlock('lw_rich2'); if (a >= 3000000) MyPage.unlock('lw_rich3'); if (a < 100000) MyPage.unlock('lw_broke'); };
 
   socket.on('lw:gameStarted', () => reset());
-  socket.on('lw:myAssetUpdate', d => rich(d && d.asset));
+  socket.on('lw:myAssetUpdate', d => money(d && d.asset));
   socket.on('lw:squareEvent', d => {
     if (!d || d.playerId !== G.myId) return;
-    if (!T) reset();
-    rich(d.myAsset);
-    const ev = d.event || {};
-    if (ev.squareType === 'fate') { T.lucky++; if (T.lucky >= 3) MyPage.unlock('lw_lucky3'); }
+    ensure(); money(d.myAsset);
+    const ev = d.event || {}, sq = ev.squareType;
+    if (sq) { T.squares.add(sq); if (['work', 'happen', 'social', 'fate', 'bond'].every(x => T.squares.has(x))) MyPage.unlock('lw_squares'); }
+    if (sq === 'fate') { T.lucky++; if (T.lucky >= 3) MyPage.unlock('lw_lucky3'); }
+    if (sq === 'work' && ++T.work >= 5) MyPage.unlock('lw_work5');
+    if (sq === 'happen' && ++T.happen >= 5) MyPage.unlock('lw_happen5');
+    if (sq === 'bond' && ++T.bond >= 3) MyPage.unlock('lw_bond3');
+    if (sq === 'social') MyPage.add('lw_social');
     if (ev.giftItem) MyPage.unlock('lw_gift');
   });
   socket.on('lw:abilityResult', r => {
     if (!r || r.error) return;
-    rich(r.myAsset);
+    money(r.myAsset);
+    if (r.isWolf === true) MyPage.unlock('lw_seer');
+    if (r.win === true) MyPage.unlock('lw_gamble');
     // 暗殺（占い・調査・賭けなどは除く）
     if (typeof r.amount === 'number' && r.win === undefined && r.revealAsset === undefined && r.amount > 0) {
       MyPage.unlock('lw_steal');
       if (r.amount >= 300000) MyPage.unlock('lw_steal30');
+      if (++ensure().steals >= 3) MyPage.unlock('lw_steal3');
     }
   });
   socket.on('lw:guardSuccess', () => MyPage.unlock('lw_guard'));
+  socket.on('lw:lawyerSuccess', () => MyPage.unlock('lw_lawyer'));
   socket.on('lw:charmSaved', () => MyPage.unlock('lw_charm'));
+  socket.on('lw:lockSaved', () => MyPage.unlock('lw_lock'));
+  socket.on('lw:pickpocketed', d => { MyPage.unlock('lw_picked'); money(d && d.asset); });
   socket.on('lw:itemResult', r => { if (r && r.purchased && !r.error) MyPage.add('lw_buy'); });
   socket.on('lw:turnStart', d => { if (d && d.jailSkip && d.player && d.player.id === G.myId) MyPage.unlock('lw_jail'); });
+  socket.on('lw:voteResult', d => { if (d && d.executed && d.targetId === G.myId) ensure().penalized = true; });   // 処刑・罰則を受けた
   socket.on('lw:gameOver', d => {
     if (!d) return;
-    if (!T) reset();
+    ensure();
     const res = d.results || [], tw = d.teamWinner;
     const me = res.find(p => p.id === G.myId);
     if (!me) return;
@@ -39,10 +52,13 @@
     const first = MyPage.recordGame('lw', { key: T.key, role: me.role, roleName: me.roleName, roleIcon: me.roleIcon, team: me.team, won, alive: me.alive, mode, asset: me.asset, players: res.length });
     if (!first) return;   // 同じゲームを2回数えない
     MyPage.unlock('lw_first');
-    rich(me.asset);
-    if (won) MyPage.unlock('lw_win1');
-    if (mode === 'survive' && res[0] && res[0].id === G.myId) MyPage.unlock('lw_top');
+    money(me.asset);
+    const top = res[0] && res[0].id === G.myId;
+    if (won) { MyPage.unlock('lw_win1'); MyPage.collect('lw_winmodes', mode === 'survive' ? 'survive' : 'elim'); }
+    if (mode === 'survive' && top) MyPage.unlock('lw_top');
+    if (mode === 'survive' && won && !T.penalized) MyPage.unlock('lw_clean');
+    // 逆転の人生：途中のラウンドで最下位だったのに、資産1位で終わった（各ラウンドの順位はゲームの終わりにサーバーから届く）
+    if (mode === 'survive' && top && d.worstRank && d.rankN >= 3 && d.worstRank[G.myId] >= d.rankN) MyPage.unlock('lw_comeback');
     if (mode !== 'survive' && won && me.alive) MyPage.unlock('lw_alive');
-    // T は次のゲームが始まるまで残す（同じゲームの終了がもう一度届いても、同じ key なので数えない）
   });
 })();

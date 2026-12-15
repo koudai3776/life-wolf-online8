@@ -2365,6 +2365,8 @@ function lwFinalizeGame(room, roomId, result) {
         reasonText,
         movies: room.ending !== false,   // エンディングを流すか（OP・ED が「あり」なら毎回。オープニングはルームの最初のゲームだけ）
         stats: { round: room.round, mode: room.elimination, wolfAvg: avgs.wolfAvg, villageAvg: avgs.villageAvg },
+        // 🏆 実績用：各プレイヤーの、途中のラウンドでいちばん悪かった資産の順位（ゲームが終わってから送るので、ゲーム中の情報は漏れない）
+        worstRank: room._worstRank || null, rankN: room._rankN || 0,
     });
 }
 
@@ -2435,6 +2437,7 @@ function lwStartGame(socket, room, roomId, params) {
     // OP・ED は、設定が「あり」の時、ルームの最初のゲームだけ流す
     // （ゲームの数は resetForNewGame で消えないよう「_」なしの名前で覚える）
     room.gamesStarted = (room.gamesStarted || 0) + 1;
+    room._worstRank = null; room._rankN = 0;   // 実績「逆転の人生」用の順位の記録もゲームごとに消す
     room._movies = room.ending !== false && room.gamesStarted === 1;
     room.phase          = room._movies ? 'opening' : 'roleReveal';
 
@@ -2448,6 +2451,15 @@ function lwStartGame(socket, room, roomId, params) {
         return;
     }
     lwBeginRoleReveal(room, roomId);
+}
+
+/** 脱落なしの資産の順位を記録する（1位＝いちばんお金持ち）。プレイヤーごとに、いちばん悪かった順位を残す */
+function lwRecordRanks(room) {
+    if (room.elimination !== 'survive') return;
+    const act = room.players.filter(p => room.isActive(p)).sort((a, b) => b.asset - a.asset);
+    room._worstRank = room._worstRank || {};
+    act.forEach((p, i) => { room._worstRank[p.id] = Math.max(room._worstRank[p.id] || 0, i + 1); });
+    room._rankN = act.length;
 }
 
 /** オープニングが終わった → 役職の確認へ */
@@ -2625,6 +2637,7 @@ function lwAdvanceTurn(room, roomId) {
 
     if (tr.roundEnd) {
         io.to('lw:' + roomId).emit('lw:roundEnd', { round: room.round });
+        lwRecordRanks(room);   // 🏆 実績「逆転の人生」用：各ラウンドの資産の順位（いちばん悪かった順位）を覚えておく
         // 全員の移動が終わった → 能力フェーズ → 会議 → 投票 へ
         // （規定ラウンドの最終ラウンドであっても、能力/会議/投票フェーズは必ず行う。
         //   ゲーム終了判定は投票フェーズが終わった後に行う）

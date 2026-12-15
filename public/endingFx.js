@@ -157,6 +157,8 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
     const c = cur; cur = null;
     c.timers.forEach(clearTimeout);
     if (c.onEnd) try { c.onEnd(); } catch (e) { /* 無視 */ }
+    // 🏆 エンディングを最後まで見た（スキップ・中断では数えない）→ 実績
+    if (c.watched && c.scene && window.MyPage && MyPage.endingWatched) try { MyPage.endingWatched(c.scene); } catch (e) { /* 無視 */ }
     c.el.classList.add('out');
     setTimeout(() => c.el.remove(), 650);
     c.done(result);
@@ -178,7 +180,7 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
         <button class="ef-skip">スキップ ▶</button>`;
       document.body.appendChild(el);
       const timers = [];
-      cur = { el, done: resolve, timers };
+      cur = { el, done: resolve, timers, scene: opt.scene };
       el.querySelector('.ef-skip').addEventListener('click', e => { e.stopPropagation(); finish(true); });
       const at = (ms, fn) => timers.push(setTimeout(fn, ms));
       requestAnimationFrame(() => el.classList.add('on'));
@@ -186,7 +188,7 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
       el.querySelectorAll('.ef-lines p').forEach((p, i) => at(LINE_START + i * LINE_GAP, () => p.classList.add('on')));
       const statsAt = LINE_START + sc.lines.length * LINE_GAP;
       if (stats.length) at(statsAt, () => el.querySelector('.ef-stats').classList.add('on'));
-      at(statsAt + HOLD_AFTER_STATS, () => finish(true));   // 全体で約9秒
+      at(statsAt + HOLD_AFTER_STATS, () => { if (cur) cur.watched = true; finish(true); });   // 全体で約9秒（最後まで見た）
     });
   }
 
