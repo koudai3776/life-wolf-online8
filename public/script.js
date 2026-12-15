@@ -770,11 +770,14 @@ async function wwDramaVictory(winner,d){
     L.className="on win-"+kind;
     L.innerHTML=`<div class="ld-moon"></div><div class="ld-center"><div class="ld-title ${kind}">${title}</div></div>`;
     if(kind==="wolf"){ sfx("howl"); setTimeout(()=>sfx("howl"),900); }
+    else sfx("foxWin");   // 🦊 神楽鈴と和風の音
   }else{
     L.className="on win-"+(kind==="village"?"village":kind==="lover"?"lover":"gold");
     const cols=kind==="lover"?["#ff7ab8","#ffb0d8","#ff4f8f","#ffd0e8"]:["#ffd75e","#ff7a7a","#7ad0ff","#9dff8a","#e0a0ff"];
     const conf=Array.from({length:70},()=>`<i style="left:${Math.random()*100}%;background:${cols[Math.floor(Math.random()*cols.length)]};animation-delay:${(Math.random()*1.2).toFixed(2)}s;animation-duration:${(2+Math.random()*1.5).toFixed(2)}s"></i>`).join("");
     L.innerHTML=`<div class="ld-rays"></div><div class="ld-confetti">${conf}</div><div class="ld-center"><div class="ld-title ${kind}">${title}</div></div>`;
+    if(kind==="village") sfx("villageWin");      // 🏘 ファンファーレと鐘
+    else if(kind==="lover") sfx("loverWin");     // 💕 ハープと祝福の鐘
   }
   await wwWait(3000); if(tk!==wwDramaToken) return false;
   wwDramaClear(); return true;

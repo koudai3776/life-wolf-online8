@@ -109,6 +109,13 @@
   }
 
   /** ノイズ（フィルター付き） */
+  /** 鐘の音：基音と、鐘らしい少しずれた倍音を重ねて、長く響かせる */
+  function bell(f, start, vol, dur) {
+    tone({ freq: f, type: 'sine', start, dur, vol, attack: 0.004 });
+    tone({ freq: f * 2.76, type: 'sine', start, dur: dur * 0.55, vol: vol * 0.45, attack: 0.003 });
+    tone({ freq: f * 5.4, type: 'sine', start, dur: dur * 0.3, vol: vol * 0.22, attack: 0.002 });
+    tone({ freq: f * 0.5, type: 'sine', start, dur: dur * 1.2, vol: vol * 0.35, attack: 0.01 });
+  }
   function noise(opts) {
     if (!ready() || !noiseBuf) return;
     const { start = 0, dur = 0.1, vol = 0.4, filter = 'bandpass', freq = 1500, q = 1, to = null } = opts;
@@ -310,6 +317,36 @@
     sunny()    { [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.12, dur: 0.9, vol: 0.22, attack: 0.03 }));
                  [N.E5, N.G5, N.C6].forEach(f => tone({ freq: f, type: 'sine', start: 0.55, dur: 1.6, vol: 0.18, attack: 0.08 }));
                  for (let i = 0; i < 6; i++) tone({ freq: 2000 + i * 260, type: 'sine', start: 0.5 + i * 0.09, dur: 0.25, vol: 0.05 }); },
+    /* ── 勝利演出の効果音（陣営ごと） ── */
+    // 🏘 村人陣営：朝を知らせるファンファーレ（タタタ・ターン）と、鳴りわたる鐘
+    villageWin() {
+      [[N.G4, 0, 0.12], [N.G4, 0.15, 0.12], [N.G4, 0.3, 0.12], [N.C5, 0.45, 0.75]].forEach(([f, st, d]) => {
+        tone({ freq: f, type: 'sawtooth', start: st, dur: d, vol: 0.12, attack: 0.02 });
+        tone({ freq: f, type: 'square', start: st, dur: d, vol: 0.06, attack: 0.02 });
+        tone({ freq: f * 2, type: 'triangle', start: st, dur: d, vol: 0.1, attack: 0.02 }); });
+      [N.C5, N.E5, N.G5].forEach(f => tone({ freq: f, type: 'triangle', start: 1.2, dur: 1.4, vol: 0.18, attack: 0.04 }));
+      tone({ freq: N.C4, type: 'sawtooth', start: 1.2, dur: 1.3, vol: 0.07, attack: 0.04 });
+      bell(N.C6, 0.5, 0.16, 2.4); bell(N.G5, 1.15, 0.14, 2.2); bell(N.C6, 1.8, 0.12, 2.0);
+    },
+    // 🦊 妖狐：神楽鈴の「シャラン」と、怪しい和風の音（都節の音階）
+    foxWin() {
+      const suzu = st => { for (let i = 0; i < 16; i++) tone({ freq: 3200 + Math.random() * 3000, type: 'sine', start: st + Math.random() * 0.35, dur: 0.18 + Math.random() * 0.2, vol: 0.05, attack: 0.003 });
+        noise({ start: st, dur: 0.45, vol: 0.06, filter: 'highpass', freq: 5000, q: 0.7 }); };
+      suzu(0); suzu(0.75);
+      tone({ freq: 146.8, type: 'sine', dur: 2.8, vol: 0.16, attack: 0.3 }); tone({ freq: 148.2, type: 'sine', dur: 2.8, vol: 0.12, attack: 0.3 });
+      [[587.3, 0.3], [622.3, 0.65], [784, 1.0], [880, 1.35], [932.3, 1.7], [880, 2.0]].forEach(([f, st]) => {
+        tone({ freq: f, type: 'triangle', start: st, dur: 0.7, vol: 0.16, attack: 0.004 });     // 琴のようにはじく音
+        tone({ freq: f * 2, type: 'sine', start: st, dur: 0.3, vol: 0.05, attack: 0.004 }); });
+    },
+    // 💕 恋人：ハープのキラキラ（上がっていく分散和音）と、祝福の鐘
+    loverWin() {
+      [N.C5, N.E5, N.G5, 987.8, N.C6, 1318.5, 1568, 1975.5, 2093].forEach((f, i) => {
+        tone({ freq: f, type: 'triangle', start: i * 0.05, dur: 0.9, vol: 0.13, attack: 0.004 });
+        tone({ freq: f / 2, type: 'sine', start: i * 0.05, dur: 0.7, vol: 0.05, attack: 0.004 }); });
+      [N.F4 * 2, N.A5, N.C6, N.E5 * 2].forEach(f => tone({ freq: f, type: 'sine', start: 0.75, dur: 1.8, vol: 0.09, attack: 0.15 }));
+      bell(N.E5 * 2, 0.9, 0.12, 2.0); bell(N.C6, 1.4, 0.12, 2.0); bell(N.G5, 1.9, 0.12, 2.2);
+      for (let i = 0; i < 8; i++) tone({ freq: 2600 + Math.random() * 1800, type: 'sine', start: 0.8 + i * 0.16, dur: 0.2, vol: 0.035 });
+    },
     win()    { [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.13, dur: 0.3, vol: 0.35 }));
                [N.C5, N.E5, N.G5].forEach(f => tone({ freq: f, type: 'triangle', start: 0.6, dur: 1.1, vol: 0.28 })); },
     lose()   { [N.E4, N.D4, N.C4].forEach((f, i) => tone({ freq: f, type: 'sawtooth', start: i * 0.25, dur: 0.5, vol: 0.2 }));

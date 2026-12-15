@@ -3113,6 +3113,7 @@ async function lwDramaVictory(teamWinner) {
       return `<i style="left:${Math.random() * 100}%;background:${c};animation-delay:${(Math.random() * 1.2).toFixed(2)}s;animation-duration:${(2 + Math.random() * 1.5).toFixed(2)}s;transform:rotate(${Math.floor(Math.random() * 360)}deg)"></i>`;
     }).join('');
     L.innerHTML = `<div class="ld-rays"></div><div class="ld-confetti">${conf}</div><div class="ld-center"><div class="ld-title village">🏘 村人陣営の勝利</div></div>`;
+    if (window.LwAudio) LwAudio.sfx('villageWin');   // ファンファーレと鐘
   } else {
     L.className = 'on exec';
     L.innerHTML = '<div class="ld-center"><div class="ld-title">🤝 引き分け</div></div>';
