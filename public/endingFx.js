@@ -58,6 +58,7 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
 @keyframes efBlink{0%,44%,48%,100%{opacity:1}46%{opacity:0}}
 @keyframes efDimFlick{0%,100%{opacity:.75}50%{opacity:.35}}
 @keyframes efRise{to{transform:translateY(-130px)}}
+@keyframes efSunUp{to{transform:translateY(-75px)}}
 @keyframes efFall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(120vh) rotate(540deg)}}
 @keyframes efFlick{50%{opacity:.3}}
 @keyframes efUp{0%{transform:translateY(0);opacity:0}20%{opacity:1}100%{transform:translateY(-100vh);opacity:.2}}
@@ -85,7 +86,8 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
     + '<i style="position:absolute;left:6px;top:28px;width:8px;height:5px;border-radius:50%;background:rgba(255,140,160,.5)"></i><i style="position:absolute;right:6px;top:28px;width:8px;height:5px;border-radius:50%;background:rgba(255,140,160,.5)"></i></div>'
     + '<div style="width:0;height:0;margin:-14px auto 0;border-left:34px solid transparent;border-right:34px solid transparent;border-bottom:50px solid #fff;border-radius:0 0 8px 8px"></div>'
     + '<div style="width:40px;height:4px;margin:-36px auto 0;background:#e88;border-radius:2px;position:relative"></div></div>';
-  const sunrise = (top, size) => `<div class="p" style="left:50%;top:${top}%;width:${size}px;height:${size}px;margin-left:-${size / 2}px;border-radius:50%;background:radial-gradient(#fff8d8,#ffcf6b 55%,rgba(255,160,60,0) 72%);animation:efRise 9s ease-out forwards"></div>`;
+  // 村人の勝利でのぼる太陽（image/sun.webp：光の筋つき、背景は透明）
+  const sunrise = (top, size) => { const w = Math.round(size * 1.35); return `<div class="p" style="left:50%;top:${top + 6}%;width:${w}px;height:${w}px;margin-left:-${w / 2}px;margin-top:-${Math.round(w * 0.2)}px;background:url(image/sun.webp) center/contain no-repeat;animation:efSunUp 9s ease-out forwards"></div>`; };
 
   /* 場面ごとの設定：bg＝背景、color＝文字色、tag＝上の小さな英字、lines＝文章、hl＝光らせる行、deco＝背景の飾り */
   const SCENES = {
