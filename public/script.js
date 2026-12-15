@@ -45,7 +45,7 @@ const G={
   timeConfig:{night:60,discuss:90,vote:30},
   infoMode:"full",  // "full" | "faction" | "hidden"
   voteMode:"open",  // 投票の公開："open"（記名）| "count"（票数のみ）
-  ending:true       // OP・ED（オープニング・エンディングのムービー）あり／なし。流れるのはルームの最初のゲームだけ
+  ending:true       // OP・ED（オープニング・エンディングのムービー）あり／なし。OPはルームの最初のゲームだけ、EDは毎回
 };
 
 const socket=io();
@@ -288,15 +288,15 @@ function setVoteMode(mode,noEmit){
   if(c) c.querySelectorAll(".tc-btn").forEach(btn=>btn.classList.toggle("sel", btn.dataset.val===G.voteMode));
   const hint=$("vm-hint"); if(hint) hint.textContent=VOTE_MODE_HINTS[G.voteMode];
 }
-/* OP・ED（ホストの設定）：あり／なし。「あり」でもルームの最初のゲームだけ流れる */
+/* OP・ED（ホストの設定）：あり／なし。「あり」なら、OPはルームの最初のゲームだけ、EDは毎回流れる */
 function setEnding(on,noEmit){
   G.ending=on!==false;
   if(!noEmit) socket.emit("setEnding",{roomId:G.roomId, ending:G.ending});
   const c=$("tcb-ending");
   if(c) c.querySelectorAll(".tc-btn").forEach(btn=>btn.classList.toggle("sel", btn.dataset.val===(G.ending?"on":"off")));
-  const hint=$("en-hint"); if(hint) hint.textContent=G.ending?"ルームの最初のゲームだけ、始まる時にオープニング（約26秒）、勝敗のあとにエンディング（約9秒）が流れます":"オープニングもエンディングも流しません";
+  const hint=$("en-hint"); if(hint) hint.textContent=G.ending?"オープニング（約26秒）はルームの最初のゲームだけ、エンディング（約9秒）は毎回、勝敗のあとに流れます":"オープニングもエンディングも流しません";
 }
-/* 勝敗が決まった：勝った陣営のエンディングムービー（OP・ED あり、かつルームの最初のゲームの時だけ。サーバーが movies で知らせる）。
+/* 勝敗が決まった：勝った陣営のエンディングムービー（OP・ED が「あり」なら毎回。サーバーが movies で知らせる）。
  * 全員の画面で同じムービーが流れる */
 function wwPlayEnding(d){
   if(!d||!d.movies||!window.EndingFx) return Promise.resolve(true);

@@ -60,7 +60,7 @@ const G = {
   lwTimeConfig: { ability: 60, council: 90, vote: 60, wolf: 60 }, // 秒（0=無制限）
   lwMaxRounds : 10, // 3〜30
   voteMode    : 'open', // 投票の公開：'open'（記名）| 'count'（票数のみ）
-  ending      : true,   // OP・ED（オープニング・エンディングのムービー）あり／なし。流れるのはルームの最初のゲームだけ
+  ending      : true,   // OP・ED（オープニング・エンディングのムービー）あり／なし。OPはルームの最初のゲームだけ、EDは毎回
   players   : [],
   phase     : 'lobby',
   round     : 0,
@@ -293,13 +293,13 @@ function setElimination(e) {
 }
 
 /* 投票の公開（ホストのみ変更できる）。noEmit：サーバーから届いた設定を画面に反映するだけの時 */
-/* OP・ED（ホストの設定）：あり／なし。「あり」でもルームの最初のゲームだけ流れる */
+/* OP・ED（ホストの設定）：あり／なし。「あり」なら、OPはルームの最初のゲームだけ、EDは毎回流れる */
 function setEnding(on, noEmit) {
   G.ending = on !== false;
   ['on', 'off'].forEach(id => { const el = $('ren-' + id); if (el) el.classList.toggle('active', id === (G.ending ? 'on' : 'off')); });
   if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setEnding', { roomId: G.roomId, ending: G.ending });
 }
-/* 勝敗が決まった：勝った陣営のエンディングムービー（OP・ED あり、かつルームの最初のゲームの時だけ。サーバーが movies で知らせる）。
+/* 勝敗が決まった：勝った陣営のエンディングムービー（OP・ED が「あり」なら毎回。サーバーが movies で知らせる）。
  * 全員の画面で同じムービーが流れる */
 function lwPlayEnding(teamWinner, results, stats, movies) {
   if (!movies || !window.EndingFx || (teamWinner !== 'wolf' && teamWinner !== 'village')) return Promise.resolve(true);

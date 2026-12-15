@@ -78,7 +78,7 @@ function gameOverPayload(room, winner) {
     const cause = (winner === 'wolf' && detail?.cause === 'saint') ? 'saint' : undefined;
     return {
         winner, specialName, cause,
-        movies: !!room._movies,   // エンディングを流すか（OP・ED あり、かつルームの最初のゲーム）
+        movies: room.ending !== false,   // エンディングを流すか（OP・ED が「あり」なら毎回。オープニングはルームの最初のゲームだけ）
         players: room.players.map(p => {
             const r = ri(p.role);
             return { ...p, roleName: r.name, roleIcon: r.icon, team: r.team };
@@ -2363,7 +2363,7 @@ function lwFinalizeGame(room, roomId, result) {
         teamWinner,
         reason,
         reasonText,
-        movies: !!room._movies,   // エンディングを流すか（OP・ED あり、かつルームの最初のゲーム）
+        movies: room.ending !== false,   // エンディングを流すか（OP・ED が「あり」なら毎回。オープニングはルームの最初のゲームだけ）
         stats: { round: room.round, mode: room.elimination, wolfAvg: avgs.wolfAvg, villageAvg: avgs.villageAvg },
     });
 }
