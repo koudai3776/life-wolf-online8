@@ -203,6 +203,10 @@ body{
   transition:all .15s;display:flex;align-items:center;gap:6px;
 }
 .nav-btn:hover{background:rgba(255,255,255,.08);color:#7080a0;border-color:#2a3060}
+/* マイページ：まだ見ていない実績がある時の🔴 */
+#nav-mypage{position:relative}
+#nav-mypage .nav-dot{display:none;position:absolute;top:3px;right:8px;width:10px;height:10px;border-radius:50%;background:#ff4b6b;box-shadow:0 0 10px #ff4b6b}
+#nav-mypage.has-new .nav-dot{display:block}
 
 /* ===== レスポンシブ ===== */
 @media(max-width:640px){
@@ -260,7 +264,11 @@ html.intro-wait.intro-go .corner-image{animation:introMoon 2.4s cubic-bezier(.4,
 }
 
 </style>
-<script>try{if(!sessionStorage.getItem('lwBgmChoice'))document.documentElement.classList.add('intro-wait')}catch(e){}</script>
+<script>try{
+  /* マイページ「TOPのはじまり：初回だけ」：前回の答え（BGMを流すか）を使って、確認とムービーを出さない */
+  var pf=JSON.parse(localStorage.getItem('lwPrefs')||'{}'), last=localStorage.getItem('lwLastBgmChoice');
+  if(pf.introOnce&&last&&!sessionStorage.getItem('lwBgmChoice'))sessionStorage.setItem('lwBgmChoice',last);
+  if(!sessionStorage.getItem('lwBgmChoice'))document.documentElement.classList.add('intro-wait')}catch(e){}</script>
 </head>
 <body>
 
@@ -336,7 +344,7 @@ html.intro-wait.intro-go .corner-image{animation:introMoon 2.4s cubic-bezier(.4,
   <nav class="bottom-nav">
     <button class="nav-btn" onclick="openPopup('kurejitto.html','credit')">♬ クレジット</button>
     <button class="nav-btn" onclick="openPopup('asobi_setumei.html','asobiGuide')">📖 遊び方</button>
-    <button class="nav-btn">⚙️ 設定</button>
+    <button class="nav-btn" id="nav-mypage" onclick="if(window.MyPage)MyPage.open()">👤 マイページ<i class="nav-dot"></i></button>
   </nav>
 </div>
 
@@ -364,6 +372,8 @@ function openPopup(url, windowName){
 
 <script src="lwAudio.js"></script>
 <script src="opening.js"></script>
+<script src="myPage.js"></script>
+<script>if (window.MyPage) MyPage.onBadge(function(n){ var b=document.getElementById('nav-mypage'); if(b) b.classList.toggle('has-new', n); });</script>
 <script>if (window.LwAudio) { LwAudio.hosting = true; LwAudio.scene('lobby'); var shown = LwAudio.gate(function(){
     var h = document.documentElement;
     var reveal = function(){
@@ -395,6 +405,7 @@ window.addEventListener('message', function(e){
   if (f) { f.style.display = 'none'; f.src = 'about:blank'; }
   document.documentElement.style.overflow = '';
   if (window.LwAudio && LwAudio.ambience) LwAudio.ambience(null);   // ゲーム中の環境音（第1夜・オープニング）が残っていたら止める
+  if (window.MyPage) MyPage.notifyBadge();   // ゲーム中に解除した実績があれば、マイページのボタンに🔴
   if (window.LwAudio) LwAudio.scene('lobby', true);   // ゲームから戻ったらロビー曲を最初から
 });</script>
 </body>

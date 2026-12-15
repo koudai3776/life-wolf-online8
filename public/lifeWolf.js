@@ -3004,7 +3004,7 @@ socket.on('lw:abilityUsed', ({ playerName }) => {
 let lwResTimer = null;
 /* ================= 演出（処刑・襲撃・夜明け・勝敗） ================= */
 const lwReduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
-const lwWait = ms => new Promise(r => setTimeout(r, ms));
+const lwWait = ms => new Promise(r => setTimeout(r, ms * (window.MyPage ? MyPage.fxScale() : 1)));   // マイページ「演出を短めに」で短くなる
 function lwDramaLayer() {
   let el = document.getElementById('lw-drama');
   if (!el) { el = document.createElement('div'); el.id = 'lw-drama'; document.body.appendChild(el); }

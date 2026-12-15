@@ -45,12 +45,13 @@
   const BGM_EXTS = ['mp3', 'ogg', 'm4a', 'wav'];
   const STORE_KEY = 'lwAudioSettings';
 
-  const settings = { bgm: 0.35, sfx: 0.6, muted: false };
+  const settings = { bgm: 0.35, sfx: 0.6, amb: 0.6, muted: false };   // amb：環境音（オープニング・第1夜）
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
     if (saved) {
       if (typeof saved.bgm === 'number')   settings.bgm   = Math.min(1, Math.max(0, saved.bgm));
       if (typeof saved.sfx === 'number')   settings.sfx   = Math.min(1, Math.max(0, saved.sfx));
+      if (typeof saved.amb === 'number')   settings.amb   = Math.min(1, Math.max(0, saved.amb));
       if (typeof saved.muted === 'boolean') settings.muted = saved.muted;
     }
   } catch (e) { /* 保存が使えない環境では既定値のまま */ }
@@ -89,6 +90,7 @@
   function sfxOff() { try { return sessionStorage.getItem('lwSfxOff') === '1'; } catch (e) { return false; } }
   function setSfxOff(v) { try { if (v) sessionStorage.setItem('lwSfxOff', '1'); else sessionStorage.removeItem('lwSfxOff'); } catch (e) { /* 無視 */ } }
   function sfxGain() { return (settings.muted || sfxOff()) ? 0 : settings.sfx; }
+  function ambGain() { return (settings.muted || sfxOff()) ? 0 : settings.amb; }   // 環境音の音量（マイページで調整）
 
   /** 単音（周波数を滑らせられる） */
   function tone(opts) {
@@ -100,7 +102,7 @@
     osc.type = type;
     osc.frequency.setValueAtTime(freq, t0);
     if (to) osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), t0 + dur);
-    const v = vol * sfxGain();
+    const v = vol * (opts.amb ? ambGain() : sfxGain());   // amb：環境音の音量で鳴らす
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t0 + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -398,7 +400,7 @@
 
   // 「BGMを再生しますか？」で「いいえ」を選んだ間は、BGMだけを止める（効果音はそのまま）
   function getChoice() { try { return sessionStorage.getItem('lwBgmChoice'); } catch (e) { return null; } }
-  function setChoice(v) { try { sessionStorage.setItem('lwBgmChoice', v); } catch (e) { /* 無視 */ } }
+  function setChoice(v) { try { sessionStorage.setItem('lwBgmChoice', v); localStorage.setItem('lwLastBgmChoice', v); } catch (e) { /* 無視 */ } }   // 前回の答えも覚える（マイページ「TOPのはじまり：初回だけ」で使う）
   function targetVolume() { return (settings.muted || getChoice() === 'off') ? 0 : settings.bgm; }
 
   /** 全トラックの音量を、場面に応じた目標へなめらかに近づける（クロスフェード） */
@@ -608,7 +610,7 @@
   function ambience(kind) {
     ambStop(kind ? 0.3 : 1.5);
     if (!kind || !ready()) return;
-    const v = sfxGain();
+    const v = ambGain();
     if (v <= 0) return;
     const t0 = ctx.currentTime;
     const out = ctx.createGain();
@@ -655,31 +657,31 @@
         [o, am, sw].forEach(x => { x.start(t0); a.nodes.push(x); });
       });
       // コオロギ：「リリッ」
-      every(1300, () => { if (Math.random() < 0.65) { const f = 4600 + Math.random() * 500; for (let i = 0; i < 3; i++) tone({ freq: f, type: 'sine', start: i * 0.055, dur: 0.035, vol: 0.04 }); } });
+      every(1300, () => { if (Math.random() < 0.65) { const f = 4600 + Math.random() * 500; for (let i = 0; i < 3; i++) tone({ amb: true,  freq: f, type: 'sine', start: i * 0.055, dur: 0.035, vol: 0.04 }); } });
       // ひぐらし：「カナカナカナ…」（高い音が速く震えながら、少しずつ下がって消えていく）
       const higurashi = () => { const base = 4100 + Math.random() * 300, n = 22, pan = Math.random() * 1.2 - 0.6;
         for (let i = 0; i < n; i++) { const k = 1 - i / n;
-          tone({ freq: base * (1 - i * 0.004), to: base * (1 - i * 0.004) * 0.94, type: 'sine', start: i * 0.085, dur: 0.07, vol: 0.06 * (0.35 + 0.65 * k), attack: 0.008 }); } };
+          tone({ amb: true,  freq: base * (1 - i * 0.004), to: base * (1 - i * 0.004) * 0.94, type: 'sine', start: i * 0.085, dur: 0.07, vol: 0.06 * (0.35 + 0.65 * k), attack: 0.008 }); } };
       after(2500, higurashi); every(11000, higurashi);
       // フクロウ（ときどき）
-      const owl = () => { [[0, 0.45], [0.6, 0.22], [0.86, 0.3]].forEach(([st, d]) => tone({ freq: 400, to: 352, type: 'sine', start: st, dur: d, vol: 0.1, attack: 0.06 })); };
+      const owl = () => { [[0, 0.45], [0.6, 0.22], [0.86, 0.3]].forEach(([st, d]) => tone({ amb: true,  freq: 400, to: 352, type: 'sine', start: st, dur: d, vol: 0.1, attack: 0.06 })); };
       after(7000, owl); every(17000, owl);
     } else if (!lw) {
       // 虫の声：高い音を細かく3回ずつ
-      every(1700, () => { if (Math.random() < 0.7) { const f = 4200 + Math.random() * 600; for (let i = 0; i < 3; i++) tone({ freq: f, type: 'sine', start: i * 0.06, dur: 0.04, vol: 0.035 }); } });
+      every(1700, () => { if (Math.random() < 0.7) { const f = 4200 + Math.random() * 600; for (let i = 0; i < 3; i++) tone({ amb: true,  freq: f, type: 'sine', start: i * 0.06, dur: 0.04, vol: 0.035 }); } });
       // フクロウ：ホー……ホーホー
-      const owl = () => { [[0, 0.45], [0.6, 0.22], [0.86, 0.3]].forEach(([st, d]) => tone({ freq: 410, to: 360, type: 'sine', start: st, dur: d, vol: 0.12, attack: 0.06 })); };
+      const owl = () => { [[0, 0.45], [0.6, 0.22], [0.86, 0.3]].forEach(([st, d]) => tone({ amb: true,  freq: 410, to: 360, type: 'sine', start: st, dur: d, vol: 0.12, attack: 0.06 })); };
       after(4000, owl); every(9000, owl);
     } else {
       // 心臓の鼓動（ドクン、ドクン）：だんだん強く
       let beat = 0;
       every(1500, () => { const k = Math.min(1, 0.4 + beat++ * 0.04);
-        tone({ freq: 62, to: 40, type: 'sine', dur: 0.16, vol: 0.32 * k, attack: 0.01 });
-        tone({ freq: 58, to: 38, type: 'sine', start: 0.22, dur: 0.14, vol: 0.24 * k, attack: 0.01 }); });
+        tone({ amb: true,  freq: 62, to: 40, type: 'sine', dur: 0.16, vol: 0.32 * k, attack: 0.01 });
+        tone({ amb: true,  freq: 58, to: 38, type: 'sine', start: 0.22, dur: 0.14, vol: 0.24 * k, attack: 0.01 }); });
       // オルゴールのような音：短調の音をぽつぽつと、長く響かせる
       const notes = [N.A4, N.C5, N.E5, 622.3, N.A5, 466.2];
       every(2600, () => { if (Math.random() < 0.75) { const f = notes[Math.floor(Math.random() * notes.length)];
-        tone({ freq: f, type: 'sine', dur: 2.2, vol: 0.06, attack: 0.01 }); tone({ freq: f * 2.01, type: 'sine', dur: 1.2, vol: 0.02, attack: 0.01 }); } });
+        tone({ amb: true,  freq: f, type: 'sine', dur: 2.2, vol: 0.06, attack: 0.01 }); tone({ amb: true,  freq: f * 2.01, type: 'sine', dur: 1.2, vol: 0.02, attack: 0.01 }); } });
     }
     return a;
   }

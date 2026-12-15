@@ -1,0 +1,356 @@
+/* ════════════════════════════════════════════════════════════════
+   👤 マイページ（TOPページ・人狼ONLINE・LIFE WOLF 共通）
+   ・⚙️ 設定：サウンド／プレイヤー名／演出／見やすさ／その他
+   ・🏆 実績：遊ぶと解除される実績（金・銀・銅、シークレットあり）
+   ・📊 戦績：遊んだ回数・勝率・役職ごとの成績・最近のゲーム
+   すべて、この端末（ブラウザ）の localStorage に保存する。ほかのプレイヤーには影響しない。
+     MyPage.prefs()            … 設定を読む
+     MyPage.setPref(k, v)      … 設定を変えて保存・反映
+     MyPage.fxScale()          … 演出の長さの倍率（「演出を短めに」で 0.6）
+     MyPage.unlock(id)         … 実績を解除（解除済みなら何もしない）
+     MyPage.add(key, n, max?)  … 回数を数える（累計）
+     MyPage.recordGame(game, info) … ゲームが終わった時の戦績を記録
+     MyPage.open(tab)          … マイページを開く（TOPページ）
+     MyPage.hasNew()           … まだ見ていない実績があるか
+════════════════════════════════════════════════════════════════ */
+(function () {
+  const VERSION = 'v1.9.0';
+  const VERSION_DATE = '2026/12/16';
+  const CHANGES = [
+    '👤 マイページ（設定・実績・戦績）を追加',
+    '🎬 オープニング・エンディングのムービーを追加（OP はルームの最初のゲームだけ）',
+    '🔊 勝利演出の効果音（村人・妖狐・恋人）と、夜の環境音を追加',
+    '🤖 人狼ONLINE の CPU が賢くなり、強さ（かんたん／ふつう／つよい）を選べるように',
+    '👥 人狼ONLINE は最大15人まで遊べるように',
+  ];
+  const K_PREFS = 'lwPrefs', K_ACH = 'lwAch', K_STATS = 'lwStats';
+  const DEF_PREFS = { name: '', introOnce: false, shortFx: false, calm: false, textSize: 'm' };
+  const load = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : def; } catch (e) { return def; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存できない環境では何もしない */ } };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtYen = n => Math.round(n || 0).toLocaleString('ja-JP') + '円';
+
+  /* ───────── 実績の一覧 ─────────
+     rank：g＝金 s＝銀 b＝銅。count：回数を数える実績（key の累計が target に達したら解除）。secret：解除するまで「？？？」 */
+  const ACH = [
+    // 共通
+    { id: 'all_both',   game: 'all', rank: 'b', icon: '🎮', name: '二刀流',       desc: '人狼ONLINE と LIFE WOLF の両方を遊ぶ' },
+    { id: 'all_plays50', game: 'all', rank: 'g', icon: '👑', name: '人狼マスター',  desc: '2つのゲームを合わせて50回遊ぶ', count: 'plays', target: 50 },
+    { id: 'all_ach20',  game: 'all', rank: 'g', icon: '🏅', name: '実績ハンター',  desc: '実績を20個解除する', count: '_ach', target: 20 },
+    // 人狼ONLINE
+    { id: 'ww_first',   game: 'ww', rank: 'b', icon: '🌙', name: 'はじめの一夜',   desc: '人狼ONLINE を最後まで遊ぶ' },
+    { id: 'ww_win1',    game: 'ww', rank: 'b', icon: '🎉', name: 'はじめての勝利', desc: '人狼ONLINE で勝つ' },
+    { id: 'ww_vwin10',  game: 'ww', rank: 's', icon: '🏘️', name: '村の英雄',       desc: '村人陣営で10回勝つ', count: 'ww_vwin', target: 10 },
+    { id: 'ww_wwin5',   game: 'ww', rank: 's', icon: '🐺', name: '闇の支配者',     desc: '人狼で5回勝つ', count: 'ww_wwin', target: 5 },
+    { id: 'ww_seer',    game: 'ww', rank: 'b', icon: '🔮', name: '真実の目',       desc: '占い師で人狼を見つける' },
+    { id: 'ww_medium',  game: 'ww', rank: 'b', icon: '👻', name: '霊の声',         desc: '霊媒師で、処刑された人狼を見抜く' },
+    { id: 'ww_guard',   game: 'ww', rank: 'b', icon: '🛡️', name: '鉄壁の守り',     desc: '狩人で護衛に成功する' },
+    { id: 'ww_knight',  game: 'ww', rank: 's', icon: '⚔️', name: '断罪の剣',       desc: '騎士の断罪で人狼を討つ' },
+    { id: 'ww_perfect', game: 'ww', rank: 'g', icon: '🧠', name: '完全犯罪',       desc: '人狼で、一度も票を入れられずに勝つ（記名投票のゲーム）' },
+    { id: 'ww_alive',   game: 'ww', rank: 's', icon: '🫀', name: '最後まで生き残る', desc: '生き残ったまま勝つ' },
+    { id: 'ww_fox',     game: 'ww', rank: 's', icon: '🦊', name: '化かし合い',     desc: '妖狐で勝つ' },
+    { id: 'ww_lover',   game: 'ww', rank: 's', icon: '💕', name: '運命の二人',     desc: '恋人で勝つ' },
+    { id: 'ww_joker',   game: 'ww', rank: 'g', icon: '🃏', name: '計画通り',       desc: 'ジョーカーで勝つ', secret: true },
+    { id: 'ww_angel',   game: 'ww', rank: 'g', icon: '⛩️', name: 'てるてる日和',   desc: 'てるてる坊主で勝つ', secret: true },
+    { id: 'ww_roles10', game: 'ww', rank: 's', icon: '🎭', name: '役職コレクター', desc: '10種類の役職で遊ぶ', count: 'ww_roles', target: 10 },
+    { id: 'ww_big',     game: 'ww', rank: 'b', icon: '👥', name: '大きな村',       desc: '12人以上のゲームを遊ぶ' },
+    { id: 'ww_plays30', game: 'ww', rank: 's', icon: '📅', name: '村の常連',       desc: '人狼ONLINE を30回遊ぶ', count: 'ww_plays', target: 30 },
+    // LIFE WOLF
+    { id: 'lw_first',   game: 'lw', rank: 'b', icon: '🎲', name: '人生の始まり',   desc: 'LIFE WOLF を最後まで遊ぶ' },
+    { id: 'lw_win1',    game: 'lw', rank: 'b', icon: '🎉', name: '勝ち組',         desc: 'LIFE WOLF で勝つ' },
+    { id: 'lw_rich2',   game: 'lw', rank: 's', icon: '💴', name: 'お金持ち',       desc: '資産が200万円を超える' },
+    { id: 'lw_rich3',   game: 'lw', rank: 'g', icon: '💰', name: '大富豪',         desc: '資産が300万円を超える' },
+    { id: 'lw_top',     game: 'lw', rank: 's', icon: '🏆', name: 'トップの人生',   desc: '脱落なしで、資産1位でゲームを終える' },
+    { id: 'lw_alive',   game: 'lw', rank: 's', icon: '🫀', name: '生き残った者',   desc: '脱落ありで、生き残ったまま勝つ' },
+    { id: 'lw_lucky3',  game: 'lw', rank: 's', icon: '🎲', name: 'ツイてる！',     desc: '1ゲームでラッキーマスに3回止まる' },
+    { id: 'lw_gift',    game: 'lw', rank: 'b', icon: '🎁', name: '縁がつないだ',   desc: '縁マスでアイテムをもらう' },
+    { id: 'lw_steal',   game: 'lw', rank: 'b', icon: '🐺', name: 'はじめての暗殺', desc: '人狼で暗殺に成功する' },
+    { id: 'lw_steal30', game: 'lw', rank: 's', icon: '💸', name: '一夜の稼ぎ',     desc: '一度の暗殺で30万円以上奪う' },
+    { id: 'lw_guard',   game: 'lw', rank: 'b', icon: '🛡️', name: '町の守り手',     desc: '警備員で暗殺を防ぐ' },
+    { id: 'lw_charm',   game: 'lw', rank: 'b', icon: '🍀', name: 'お守りに救われた', desc: 'お守りで暗殺か処刑・罰則を防ぐ' },
+    { id: 'lw_shop10',  game: 'lw', rank: 'b', icon: '🛒', name: '買い物上手',     desc: 'ショップでアイテムを10個買う', count: 'lw_buy', target: 10 },
+    { id: 'lw_jail',    game: 'lw', rank: 'b', icon: '⛓️', name: '塀の中',         desc: '罰則で収監される', secret: true },
+    { id: 'lw_plays20', game: 'lw', rank: 's', icon: '📅', name: '人生のベテラン', desc: 'LIFE WOLF を20回遊ぶ', count: 'lw_plays', target: 20 },
+  ];
+  const ACH_BY = Object.fromEntries(ACH.map(a => [a.id, a]));
+  const RANK = { g: { label: '金', medal: '🥇' }, s: { label: '銀', medal: '🥈' }, b: { label: '銅', medal: '🥉' } };
+
+  /* ───────── 保存データ ───────── */
+  const prefs = () => Object.assign({}, DEF_PREFS, load(K_PREFS, {}));
+  const ach = () => { const a = load(K_ACH, {}); a.unlocked = a.unlocked || {}; a.seen = a.seen || {}; a.counts = a.counts || {}; a.sets = a.sets || {}; return a; };
+  const stats = () => { const s = load(K_STATS, {}); s.recent = s.recent || []; s.ww = s.ww || { plays: 0, wins: 0, roles: {} }; s.lw = s.lw || { plays: 0, wins: 0, roles: {}, elim: 0, survive: 0, maxAsset: 0 }; return s; };
+
+  function setPref(k, v) { const p = prefs(); p[k] = v; save(K_PREFS, p); applyPrefs(); }
+  function fxScale() { return prefs().shortFx ? 0.6 : 1; }
+
+  /* ───────── 設定の反映（文字の大きさ・揺れとフラッシュ） ───────── */
+  const CALM_CSS = `html.lw-calm #lw-drama.exec.flash::after,html.lw-calm #ww-drama.exec.flash::after{display:none!important}
+html.lw-calm #lwop .flash.go{animation:none!important;opacity:0!important}
+html.lw-calm #lwop.shake,html.lw-calm #rfx .bk-stage.shake{animation:none!important}`;
+  function applyPrefs() {
+    const p = prefs(), h = document.documentElement;
+    h.style.zoom = p.textSize === 's' ? '0.9' : p.textSize === 'l' ? '1.12' : '';
+    h.classList.toggle('lw-calm', !!p.calm);
+    if (!document.getElementById('lw-calm-css')) { const s = document.createElement('style'); s.id = 'lw-calm-css'; s.textContent = CALM_CSS; (document.head || h).appendChild(s); }
+  }
+  applyPrefs();
+  // プレイヤー名：登録してあれば、ゲームの名前欄に最初から入れる
+  function fillName() {
+    const n = prefs().name; if (!n) return;
+    ['inp-name', 'lw-name'].forEach(id => { const el = document.getElementById(id); if (el && !el.value) el.value = n; });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fillName); else fillName();
+
+  /* ───────── 実績の解除・回数 ───────── */
+  const queue = []; let showing = false;
+  function unlock(id) {
+    const def = ACH_BY[id]; if (!def) return false;
+    const a = ach(); if (a.unlocked[id]) return false;
+    a.unlocked[id] = Date.now(); save(K_ACH, a);
+    queue.push(def); pump();
+    // 実績ハンター（解除した数）
+    const n = Object.keys(a.unlocked).length;
+    ACH.filter(x => x.count === '_ach' && n >= x.target).forEach(x => unlock(x.id));
+    return true;
+  }
+  function add(key, n, max) {
+    const a = ach(); a.counts[key] = (a.counts[key] || 0) + (n || 1);
+    if (max) a.counts[key] = Math.min(max, a.counts[key]);
+    save(K_ACH, a);
+    ACH.filter(x => x.count === key && a.counts[key] >= x.target).forEach(x => unlock(x.id));
+    return a.counts[key];
+  }
+  /** 種類を集める（同じものは1回だけ数える） */
+  function collect(setKey, item) {
+    const a = ach(); const s = a.sets[setKey] = a.sets[setKey] || [];
+    if (s.includes(item)) return s.length;
+    s.push(item); a.counts[setKey] = s.length; save(K_ACH, a);
+    ACH.filter(x => x.count === setKey && s.length >= x.target).forEach(x => unlock(x.id));
+    return s.length;
+  }
+  const hasNew = () => { const a = ach(); return Object.keys(a.unlocked).some(id => !a.seen[id]); };
+  function markSeen() { const a = ach(); Object.keys(a.unlocked).forEach(id => { a.seen[id] = true; }); save(K_ACH, a); }
+
+  /* ───────── 実績解除の知らせ（画面の上に小さく出る） ───────── */
+  const TOAST_CSS = `#mp-toast{position:fixed;top:18px;left:50%;transform:translate(-50%,-140%);z-index:9800;display:flex;align-items:center;gap:12px;padding:10px 20px 10px 12px;border-radius:30px;
+background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 22px rgba(255,200,90,.3);font-family:inherit;transition:transform .5s cubic-bezier(.2,1.4,.4,1);pointer-events:none;max-width:92vw}
+#mp-toast.on{transform:translate(-50%,0)}
+#mp-toast .ic{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+#mp-toast .ic.g{background:radial-gradient(#ffe48a,#c99a2e);box-shadow:0 0 12px rgba(255,210,90,.6)}
+#mp-toast .ic.s{background:radial-gradient(#f2f4ff,#9aa3c0);box-shadow:0 0 10px rgba(200,210,255,.5)}
+#mp-toast .ic.b{background:radial-gradient(#ffc69a,#b06a3a)}
+#mp-toast small{display:block;font-size:11px;color:#ffd98a;letter-spacing:.12em}
+#mp-toast b{display:block;color:#fff;font-size:16px}
+#mp-toast span{display:block;font-size:11px;color:#b8b0e0}`;
+  function pump() {
+    if (showing || !queue.length || !document.body) return;
+    showing = true;
+    const def = queue.shift();
+    if (!document.getElementById('mp-toast-css')) { const s = document.createElement('style'); s.id = 'mp-toast-css'; s.textContent = TOAST_CSS; document.head.appendChild(s); }
+    const el = document.createElement('div'); el.id = 'mp-toast';
+    el.innerHTML = `<div class="ic ${def.rank}">${def.icon}</div><div><small>🏆 実績解除！ ${RANK[def.rank].medal}</small><b>${esc(def.name)}</b><span>${esc(def.desc)}</span></div>`;
+    document.body.appendChild(el);
+    try { if (window.LwAudio) LwAudio.sfx(def.rank === 'g' ? 'extend' : 'extendVote'); } catch (e) { /* 無視 */ }
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
+    setTimeout(() => { el.classList.remove('on'); setTimeout(() => { el.remove(); showing = false; pump(); }, 550); }, 3600);
+  }
+
+  /* ───────── 戦績の記録（ゲームが終わった時に1回） ─────────
+     info：{ key（同じゲームを2回数えないため）, role, roleName, roleIcon, team, won, alive, players, mode, asset, rank } */
+  function recordGame(game, info) {
+    const a0 = ach();
+    if (info.key && a0.lastGameKey === info.key) return false;
+    a0.lastGameKey = info.key || null; save(K_ACH, a0);
+    const st = stats(), g = st[game];
+    g.plays++; if (info.won) g.wins++;
+    const r = g.roles[info.role] = g.roles[info.role] || { name: info.roleName || info.role, icon: info.roleIcon || '', plays: 0, wins: 0 };
+    r.plays++; if (info.won) r.wins++; r.name = info.roleName || r.name; r.icon = info.roleIcon || r.icon;
+    if (game === 'lw') { if (info.mode === 'survive') g.survive++; else g.elim++; if (info.asset > (g.maxAsset || 0)) g.maxAsset = info.asset; }
+    st.recent.unshift({ game, at: Date.now(), won: !!info.won, roleName: info.roleName, roleIcon: info.roleIcon, players: info.players, mode: info.mode, asset: info.asset, note: info.note || '' });
+    st.recent = st.recent.slice(0, 10);
+    save(K_STATS, st);
+    // 回数の実績
+    add('plays'); add(game + '_plays');
+    collect('games', game); if ((ach().sets.games || []).length >= 2) unlock('all_both');
+    return true;
+  }
+
+  /* ════════════════ 👤 マイページの画面（TOPページで開く） ════════════════ */
+  const UI_CSS = `#mp-ov{position:fixed;inset:0;z-index:9500;background:rgba(3,4,14,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .25s}
+#mp-ov.on{opacity:1}
+#mp-ov *{box-sizing:border-box}
+#mp-ov .panel{width:min(880px,95vw);height:min(660px,92vh);border-radius:20px;background:linear-gradient(180deg,#151a3e,#0e1130);border:1px solid #3a3f8a;box-shadow:0 20px 60px rgba(0,0,0,.6);display:flex;flex-direction:column;overflow:hidden;color:#d8def8;font-family:'Segoe UI',system-ui,sans-serif}
+#mp-ov .hd{display:flex;align-items:center;justify-content:space-between;padding:16px 22px 0}
+#mp-ov .hd h2{font-size:20px;color:#fff;letter-spacing:.06em;margin:0}
+#mp-ov .x{width:34px;height:34px;border-radius:50%;border:1px solid #3a3f7a;background:none;color:#9aa3d8;font-size:16px;cursor:pointer}
+#mp-ov .tabs{display:flex;gap:6px;padding:14px 22px 0;border-bottom:1px solid #262b5e}
+#mp-ov .tab{padding:10px 20px;border-radius:12px 12px 0 0;color:#8a93c8;font-size:15px;position:relative;background:none;border:none;cursor:pointer;font-family:inherit}
+#mp-ov .tab.on{background:#1f2558;color:#fff;font-weight:700;box-shadow:inset 0 3px 0 #b06bff}
+#mp-ov .tab .new{position:absolute;top:1px;right:0;font-size:9px;background:#ff4b6b;color:#fff;border-radius:8px;padding:1px 5px;font-weight:800}
+#mp-ov .body{flex:1;overflow:auto;padding:18px 22px}
+#mp-ov .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:720px){#mp-ov .grid2{grid-template-columns:1fr}#mp-ov .ach{grid-template-columns:1fr!important}#mp-ov .kpis{grid-template-columns:1fr 1fr!important}#mp-ov .gcards{grid-template-columns:1fr!important}}
+#mp-ov .sec{margin-bottom:16px}
+#mp-ov .sec h3{font-size:13px;color:#9aa6e0;letter-spacing:.12em;margin:0 0 8px}
+#mp-ov .row{display:flex;align-items:center;gap:12px;background:#12163a;border:1px solid #232860;border-radius:12px;padding:10px 14px;margin-bottom:6px;flex-wrap:wrap}
+#mp-ov .lb{min-width:110px;font-size:14px;color:#cfd6f8}
+#mp-ov .row small.hint{font-size:11px;color:#6a74a8;flex-basis:100%;margin-top:-4px}
+#mp-ov input[type=range]{flex:1;accent-color:#b06bff;min-width:120px}
+#mp-ov .val{width:42px;text-align:right;font-size:13px;color:#9aa3d8}
+#mp-ov .seg{display:flex;gap:6px;flex-wrap:wrap}
+#mp-ov .seg button{padding:6px 14px;border-radius:16px;border:1px solid #2e3370;background:none;font-size:13px;color:#9aa3d8;cursor:pointer;font-family:inherit}
+#mp-ov .seg button.on{background:#3a2a8a;border-color:#8a6bff;color:#fff;font-weight:700}
+#mp-ov .sw{width:46px;height:26px;border-radius:13px;background:#2a2f60;position:relative;margin-left:auto;border:none;cursor:pointer;flex-shrink:0}
+#mp-ov .sw.on{background:#7a4bff}
+#mp-ov .sw::after{content:"";position:absolute;top:4px;left:4px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .2s}
+#mp-ov .sw.on::after{left:24px}
+#mp-ov .inp{flex:1;min-width:140px;padding:8px 12px;border-radius:9px;border:1px solid #2e3370;background:#0b0e28;color:#fff;font-size:14px;font-family:inherit}
+#mp-ov .btn{padding:8px 14px;border-radius:9px;border:1px solid #4a3fa0;background:#2a2470;color:#fff;font-size:13px;cursor:pointer;font-family:inherit}
+#mp-ov .danger{width:100%;justify-content:center;color:#ff8a9a;font-size:13px;cursor:pointer;border:1px solid #4a2333;background:#1a0f20}
+#mp-ov .chg{font-size:12px;color:#9aa3d8;line-height:1.8;margin:4px 0 0 0;padding-left:16px;flex-basis:100%}
+#mp-ov .prog{display:flex;align-items:center;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+#mp-ov .big{font-size:28px;font-weight:900;color:#fff}#mp-ov .big small{font-size:15px;color:#8a93c8}
+#mp-ov .bar{flex:1;min-width:120px;height:10px;border-radius:5px;background:#232860;overflow:hidden}#mp-ov .bar i{display:block;height:100%;background:linear-gradient(90deg,#ffb347,#ff6bb3,#9a6bff)}
+#mp-ov .med{font-size:13px;color:#9aa3d8;display:flex;gap:10px}
+#mp-ov .chips{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+#mp-ov .chips button{padding:5px 12px;border-radius:14px;border:1px solid #2e3370;background:none;font-size:12px;color:#9aa3d8;cursor:pointer;font-family:inherit}
+#mp-ov .chips button.on{background:#2a2f70;color:#fff;border-color:#6a6bff}
+#mp-ov .ach{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#mp-ov .a{display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;background:#141a44;border:1px solid #2a3070;position:relative;min-height:66px}
+#mp-ov .a .ic{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
+#mp-ov .a.g .ic{background:radial-gradient(#ffe48a,#c99a2e);box-shadow:0 0 12px rgba(255,210,90,.5)}
+#mp-ov .a.s .ic{background:radial-gradient(#f2f4ff,#9aa3c0);box-shadow:0 0 10px rgba(200,210,255,.4)}
+#mp-ov .a.b .ic{background:radial-gradient(#ffc69a,#b06a3a)}
+#mp-ov .a .t{font-size:13px;font-weight:700;color:#fff}#mp-ov .a .d{font-size:11px;color:#8a93c8;margin-top:2px;line-height:1.35}
+#mp-ov .a.lk{background:#0f1230;border-color:#1e2350}#mp-ov .a.lk .ic{background:#1e2350;box-shadow:none;filter:grayscale(1);opacity:.5}#mp-ov .a.lk .t{color:#6a72a0}
+#mp-ov .a .nw{position:absolute;top:-6px;right:-4px;font-size:9px;background:#ff4b6b;color:#fff;border-radius:8px;padding:1px 6px;font-weight:800}
+#mp-ov .a .pg{font-size:10px;color:#9a8bff;margin-top:3px}
+#mp-ov .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+#mp-ov .k{background:#141a44;border:1px solid #2a3070;border-radius:12px;padding:12px;text-align:center}
+#mp-ov .k small{display:block;font-size:11px;color:#8a93c8;margin-bottom:4px}#mp-ov .k b{font-size:24px;color:#fff}#mp-ov .k b em{font-style:normal;font-size:13px;color:#8a93c8}
+#mp-ov .gcards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#mp-ov .gc{background:#12163a;border:1px solid #232860;border-radius:12px;padding:12px 14px}
+#mp-ov .gc h4{font-size:14px;color:#fff;margin:0 0 8px}
+#mp-ov .rb{display:flex;align-items:center;gap:8px;font-size:12px;color:#cfd6f8;margin:5px 0}
+#mp-ov .rb .n{width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mp-ov .rb .bb{flex:1;height:8px;border-radius:4px;background:#232860;overflow:hidden}#mp-ov .rb .bb i{display:block;height:100%;background:linear-gradient(90deg,#6a5cff,#e64bd6)}
+#mp-ov .rb .p{width:70px;text-align:right;color:#9aa3d8}
+#mp-ov .rc{display:flex;gap:10px;align-items:center;font-size:12px;padding:7px 10px;border-radius:9px;background:#0f1332;margin-bottom:5px;flex-wrap:wrap}
+#mp-ov .rc .w{padding:2px 8px;border-radius:8px;font-weight:800;font-size:11px}#mp-ov .rc .w.win{background:#1f5a3a;color:#8affb8}#mp-ov .rc .w.lose{background:#5a1f2a;color:#ff9aa8}
+#mp-ov .rc .g{color:#8a93c8;margin-left:auto}
+#mp-ov .empty{color:#6a74a8;font-size:13px;text-align:center;padding:30px 0}`;
+  let ov = null, curTab = 'set', achFilter = 'all';
+  function ensureUiCss() { if (!document.getElementById('mp-ui-css')) { const s = document.createElement('style'); s.id = 'mp-ui-css'; s.textContent = UI_CSS; document.head.appendChild(s); } }
+
+  function renderSet() {
+    const p = prefs(), au = (window.LwAudio && LwAudio.settings) || { bgm: 0.35, sfx: 0.6, amb: 0.6, muted: false };
+    const pct = v => Math.round((v == null ? 0.6 : v) * 100);
+    const sl = (k, l, v) => `<div class="row"><span class="lb">${l}</span><input type="range" min="0" max="100" value="${pct(v)}" data-vol="${k}"><span class="val" data-val="${k}">${pct(v)}%</span></div>`;
+    const seg = (k, opts, cur) => `<div class="seg">${opts.map(([v, l]) => `<button data-pref="${k}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    const sw = (k, on) => `<button class="sw ${on ? 'on' : ''}" data-sw="${k}" aria-label="切り替え"></button>`;
+    return `<div class="grid2"><div>
+      <div class="sec"><h3>🔊 サウンド</h3>${sl('bgm', '🎵 BGM', au.bgm)}${sl('sfx', '🔔 効果音', au.sfx)}${sl('amb', '🌙 環境音', au.amb)}
+        <div class="row"><span class="lb">🔇 ミュート</span>${sw('muted', au.muted)}</div></div>
+      <div class="sec"><h3>👤 プレイヤー名</h3><div class="row"><input class="inp" id="mp-name" maxlength="12" placeholder="名前を入力" value="${esc(p.name)}"><button class="btn" id="mp-name-save">保存</button>
+        <small class="hint">登録すると、両方のゲームの名前欄に最初から入ります</small></div></div>
+    </div><div>
+      <div class="sec"><h3>🎬 演出</h3>
+        <div class="row"><span class="lb">TOPのはじまり</span>${seg('introOnce', [[false, '毎回'], [true, '初回だけ']], p.introOnce)}
+          <small class="hint">「BGMを再生しますか？」の確認とムービー。初回だけにすると、前回の答えを使います</small></div>
+        <div class="row"><span class="lb">演出を短めに</span>${sw('shortFx', p.shortFx)}<small class="hint">投票結果や夜明けなどの演出を短くして、テンポよく遊べます</small></div>
+        <div class="row"><span class="lb">揺れ・フラッシュを控えめに</span>${sw('calm', p.calm)}<small class="hint">画面の揺れと、まぶしい光を出しません</small></div></div>
+      <div class="sec"><h3>🔤 見やすさ</h3><div class="row"><span class="lb">文字の大きさ</span>${seg('textSize', [['s', '小'], ['m', '中'], ['l', '大']], p.textSize)}</div></div>
+      <div class="sec"><h3>ℹ️ その他</h3>
+        <div class="row"><span class="lb">バージョン</span><span style="font-size:13px;color:#9aa3d8">${VERSION}（${VERSION_DATE}）</span>
+          <ul class="chg">${CHANGES.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>
+        <button class="row danger" id="mp-reset">↺ 設定を初期値に戻す（実績・戦績は消えません）</button></div>
+    </div></div>`;
+  }
+  function renderAch() {
+    const a = ach(), n = Object.keys(a.unlocked).length;
+    const by = r => ACH.filter(x => x.rank === r && a.unlocked[x.id]).length;
+    const list = ACH.filter(x => achFilter === 'all' || (achFilter === 'done' ? a.unlocked[x.id] : achFilter === 'todo' ? !a.unlocked[x.id] : x.game === achFilter || x.game === 'all'));
+    const card = x => {
+      const got = !!a.unlocked[x.id], hide = x.secret && !got;
+      const prog = !got && x.count ? `<div class="pg">進み具合 ${Math.min(x.target, x.count === '_ach' ? n : (a.counts[x.count] || 0))} / ${x.target}</div>` : '';
+      return `<div class="a ${x.rank} ${got ? '' : 'lk'}"><div class="ic">${hide ? '❓' : x.icon}</div><div><div class="t">${hide ? '？？？' : esc(x.name)}</div>
+        <div class="d">${hide ? 'シークレット実績' : esc(x.desc)}</div>${prog}</div>${got && !a.seen[x.id] ? '<span class="nw">NEW</span>' : ''}</div>`;
+    };
+    const chips = [['all', 'すべて'], ['ww', '🐺 人狼ONLINE'], ['lw', '🎲 LIFE WOLF'], ['done', '✨ 解除済み'], ['todo', '🔒 未解除']];
+    return `<div class="prog"><div class="big">${n}<small> / ${ACH.length}</small></div><div class="bar"><i style="width:${Math.round(n / ACH.length * 100)}%"></i></div>
+      <div class="med"><span>🥇 ${by('g')}</span><span>🥈 ${by('s')}</span><span>🥉 ${by('b')}</span></div></div>
+      <div class="chips">${chips.map(([k, l]) => `<button data-af="${k}" class="${achFilter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="ach">${list.map(card).join('') || '<div class="empty">ありません</div>'}</div>`;
+  }
+  function renderRec() {
+    const s = stats(), plays = s.ww.plays + s.lw.plays, wins = s.ww.wins + s.lw.wins;
+    const rate = (w, p) => p ? Math.round(w / p * 100) : 0;
+    const roles = g => { const rs = Object.values(s[g].roles).sort((a, b) => b.plays - a.plays).slice(0, 6); const mx = Math.max(1, ...rs.map(r => r.plays));
+      return rs.map(r => `<div class="rb"><span class="n">${r.icon} ${esc(r.name)}</span><div class="bb"><i style="width:${Math.round(r.plays / mx * 100)}%"></i></div><span class="p">${r.plays}回 ${rate(r.wins, r.plays)}%</span></div>`).join('') || '<div class="empty" style="padding:10px 0">まだ遊んでいません</div>'; };
+    const dt = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    const rc = r => `<div class="rc"><span class="w ${r.won ? 'win' : 'lose'}">${r.won ? '勝ち' : '負け'}</span>${r.game === 'ww' ? `🐺 人狼ONLINE・${r.players || '?'}人` : `🎲 LIFE WOLF・${r.mode === 'survive' ? '脱落なし' : '脱落あり'}`}　${r.roleIcon || ''} ${esc(r.roleName || '')}${r.game === 'lw' && r.asset != null ? `　資産 ${fmtYen(r.asset)}` : ''}<span class="g">${dt(r.at)}</span></div>`;
+    return `<div class="kpis"><div class="k"><small>遊んだ回数</small><b>${plays}<em> 回</em></b></div><div class="k"><small>勝った回数</small><b>${wins}<em> 回</em></b></div>
+      <div class="k"><small>勝率</small><b>${rate(wins, plays)}<em> %</em></b></div><div class="k"><small>最高資産（LIFE WOLF）</small><b>${s.lw.maxAsset ? Math.round(s.lw.maxAsset / 10000).toLocaleString('ja-JP') : 0}<em> 万円</em></b></div></div>
+      <div class="gcards"><div class="gc"><h4>🐺 人狼ONLINE　${s.ww.plays}回・勝率 ${rate(s.ww.wins, s.ww.plays)}%</h4>${roles('ww')}</div>
+      <div class="gc"><h4>🎲 LIFE WOLF　${s.lw.plays}回・勝率 ${rate(s.lw.wins, s.lw.plays)}%</h4>${roles('lw')}
+        <div class="rb" style="margin-top:8px"><span class="n">モード</span><span style="color:#9aa3d8">脱落あり ${s.lw.elim}回 ／ 脱落なし ${s.lw.survive}回</span></div></div></div>
+      <div class="sec" style="margin-top:14px"><h3>🕘 最近のゲーム</h3>${s.recent.map(rc).join('') || '<div class="empty">まだ遊んでいません。ゲームを最後まで遊ぶと記録されます</div>'}</div>`;
+  }
+  function render() {
+    if (!ov) return;
+    const nw = hasNew();
+    ov.querySelector('.tabs').innerHTML = [['set', '⚙️ 設定'], ['ach', '🏆 実績'], ['rec', '📊 戦績']]
+      .map(([k, l]) => `<button class="tab ${curTab === k ? 'on' : ''}" data-tab="${k}">${l}${k === 'ach' && nw && curTab !== 'ach' ? '<span class="new">NEW</span>' : ''}</button>`).join('');
+    ov.querySelector('.body').innerHTML = curTab === 'set' ? renderSet() : curTab === 'ach' ? renderAch() : renderRec();
+    if (curTab === 'ach') { markSeen(); notifyBadge(); }
+  }
+  function onClick(e) {
+    const t = e.target.closest('button'); if (!t) { if (e.target === ov) close(); return; }
+    if (t.classList.contains('x')) return close();
+    if (t.dataset.tab) { curTab = t.dataset.tab; return render(); }
+    if (t.dataset.af) { achFilter = t.dataset.af; return render(); }
+    if (t.dataset.pref) { const v = t.dataset.v; setPref(t.dataset.pref, v === 'true' ? true : v === 'false' ? false : v); return render(); }
+    if (t.dataset.sw) {
+      const k = t.dataset.sw;
+      if (k === 'muted') { if (window.LwAudio) LwAudio.setMuted(!(LwAudio.settings || {}).muted); }
+      else setPref(k, !prefs()[k]);
+      return render();
+    }
+    if (t.id === 'mp-name-save') { const v = (ov.querySelector('#mp-name').value || '').trim().slice(0, 12); setPref('name', v); t.textContent = '保存しました'; setTimeout(() => { if (t.isConnected) t.textContent = '保存'; }, 1500); return; }
+    if (t.id === 'mp-reset') {
+      if (!confirm('設定を初期値に戻しますか？\n（実績・戦績は消えません）')) return;
+      save(K_PREFS, DEF_PREFS); applyPrefs();
+      if (window.LwAudio) { LwAudio.setVolume('bgm', 0.35); LwAudio.setVolume('sfx', 0.6); LwAudio.setVolume('amb', 0.6); LwAudio.setMuted(false); }
+      return render();
+    }
+  }
+  function onInput(e) {
+    const k = e.target.dataset && e.target.dataset.vol; if (!k) return;
+    const v = (+e.target.value) / 100;
+    if (window.LwAudio) LwAudio.setVolume(k, v);
+    const lab = ov.querySelector(`[data-val="${k}"]`); if (lab) lab.textContent = Math.round(v * 100) + '%';
+  }
+  function open(tab) {
+    ensureUiCss();
+    curTab = tab || (hasNew() ? 'ach' : 'set');
+    if (!ov) {
+      ov = document.createElement('div'); ov.id = 'mp-ov';
+      ov.innerHTML = '<div class="panel" role="dialog" aria-label="マイページ"><div class="hd"><h2>👤 マイページ</h2><button class="x" aria-label="閉じる">✕</button></div><div class="tabs"></div><div class="body"></div></div>';
+      ov.addEventListener('click', onClick); ov.addEventListener('input', onInput);
+      document.body.appendChild(ov);
+      document.addEventListener('keydown', escClose);
+    }
+    render();
+    requestAnimationFrame(() => ov && ov.classList.add('on'));
+  }
+  function escClose(e) { if (e.key === 'Escape') close(); }
+  function close() { if (!ov) return; const o = ov; ov = null; document.removeEventListener('keydown', escClose); o.classList.remove('on'); setTimeout(() => o.remove(), 260); notifyBadge(); }
+
+  /* TOPページの「👤 マイページ」ボタンの🔴（まだ見ていない実績がある時） */
+  const badgeFns = [];
+  function onBadge(fn) { badgeFns.push(fn); fn(hasNew()); }
+  function notifyBadge() { const n = hasNew(); badgeFns.forEach(f => { try { f(n); } catch (e) { /* 無視 */ } }); }
+  // ゲームの画面（TOPページの中で開いたもの）で実績が解除されたら、TOPページのボタンにも反映する
+  window.addEventListener('storage', e => { if (e.key === K_ACH) notifyBadge(); if (e.key === K_PREFS) applyPrefs(); });
+
+  window.MyPage = { VERSION, prefs, setPref, fxScale, unlock, add, collect, recordGame, open, close, hasNew, onBadge, notifyBadge, achievements: ACH };
+})();

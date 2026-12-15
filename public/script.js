@@ -656,7 +656,7 @@ socket.on("roleAckProgress",({done,total})=>{ const p=$("rr-prog"); if(p&&total>
    結果ウィンドウ・演出（処刑・襲撃・夜明け・勝敗）
 ══════════════════════════════════ */
 const wwReduceMotion=(()=>{ try{ return matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(e){ return false; } })();
-const wwWait=ms=>new Promise(r=>setTimeout(r,ms));
+const wwWait=ms=>new Promise(r=>setTimeout(r,ms*(window.MyPage?MyPage.fxScale():1)));   // マイページ「演出を短めに」で短くなる
 let wwDramaToken=0, _resTimer=null, _ackInfo=null;
 function wwLayer(){ let el=$("ww-drama"); if(!el){ el=document.createElement("div"); el.id="ww-drama"; document.body.appendChild(el); } return el; }
 function wwDramaClear(){ const el=$("ww-drama"); if(el){ el.innerHTML=""; el.className=""; } }
