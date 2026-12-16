@@ -23,16 +23,17 @@
 #mg-ov{position:fixed;inset:0;z-index:9600;background:radial-gradient(ellipse at 50% 0%,#1b1f4a,#07081a 70%);color:#eef;display:flex;align-items:center;justify-content:center;font-family:inherit;opacity:0;transition:opacity .25s}
 #mg-ov.on{opacity:1}
 #mg-ov .mg-x{position:absolute;top:14px;right:16px;width:40px;height:40px;border-radius:50%;border:1px solid #3a3f7a;background:#14173a;color:#cfd3ff;font-size:18px;cursor:pointer;z-index:3}
-#mg-ov .mg-menu{text-align:center;padding:20px;max-width:760px;width:100%}
+#mg-ov .mg-menu{text-align:center;padding:20px;max-width:860px;width:100%}
 #mg-ov h2{font-size:30px;margin:0 0 6px;letter-spacing:.06em}
 #mg-ov .mg-sub{color:#9aa3d8;font-size:13px;margin-bottom:22px}
-#mg-ov .mg-cards{display:flex;gap:18px;justify-content:center;flex-wrap:wrap}
-#mg-ov .mg-card{width:236px;padding:22px 18px;border-radius:18px;background:linear-gradient(180deg,#1a1e48,#11132e);border:1px solid #343a7c;cursor:pointer;transition:transform .15s,box-shadow .15s;color:inherit;font:inherit}
+#mg-ov .mg-cards{display:flex;gap:16px;justify-content:center;flex-wrap:nowrap}
+#mg-ov .mg-card{flex:1 1 0;min-width:0;max-width:260px;display:flex;flex-direction:column;align-items:center;padding:22px 18px;border-radius:18px;background:linear-gradient(180deg,#1a1e48,#11132e);border:1px solid #343a7c;cursor:pointer;transition:transform .15s,box-shadow .15s;color:inherit;font:inherit}
 #mg-ov .mg-card:hover{transform:translateY(-3px);box-shadow:0 10px 30px rgba(120,130,255,.25)}
 #mg-ov .mg-card .ic{font-size:52px;line-height:1.1}
 #mg-ov .mg-card b{display:block;font-size:20px;margin:8px 0 6px}
 #mg-ov .mg-card p{font-size:12.5px;color:#aab1e6;margin:0 0 12px;line-height:1.6}
-#mg-ov .mg-card .best{font-size:13px;color:#ffd56a}
+#mg-ov .mg-card .best{font-size:13px;color:#ffd56a;margin-top:auto}
+@media (max-width:640px){#mg-ov .mg-cards{gap:8px}#mg-ov .mg-card{padding:14px 6px;border-radius:14px}#mg-ov .mg-card .ic{font-size:30px}#mg-ov .mg-card b{font-size:14px;margin:6px 0 4px}#mg-ov .mg-card p{font-size:10.5px;line-height:1.5}#mg-ov .mg-card p br{display:none}#mg-ov .mg-card .best{font-size:11px}#mg-ov h2{font-size:24px}}
 #mg-ov .mg-hint{margin-top:18px;font-size:12px;color:#7d85bf}
 #mg-ov .mg-stage{position:relative;width:min(92vw,820px);display:flex;flex-direction:column;align-items:center}
 #mg-ov .mg-hud{width:100%;display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:18px;margin-bottom:10px;gap:12px}
@@ -86,9 +87,9 @@
     const a = rec('whack'), b = rec('run'), m = rec('merge');
     shell(`<div class="mg-menu"><h2>🎮 ミニゲーム</h2><div class="mg-sub">合言葉を見つけたあなたへ。ちょっとひと休み</div>
       <div class="mg-cards">
-        <button class="mg-card" data-g="whack"><div class="ic">🐺🏠</div><b>人狼をさがせ！</b><p>窓から顔を出す人狼だけをタップ！<br>村人をたたくと減点。制限時間は30秒</p><div class="best">🏆 自己ベスト ${a.best}点</div></button>
-        <button class="mg-card" data-g="run"><div class="ic">🏃🌕</div><b>人狼から逃げろ！</b><p>迫ってくる人狼をジャンプでよけろ！<br>長押しで高くとぶ。どんどん速く、手強くなる</p><div class="best">🏆 自己ベスト ${b.best}m</div></button>
-        <button class="mg-card" data-g="merge"><div class="ic">🔮🐺</div><b>役職がったい！</b><p>同じ役職どうしがくっつくと次の役職に！<br>村人から人狼を目指せ。あふれたら終わり</p><div class="best">🏆 自己ベスト ${m.best}点</div></button>
+        <button class="mg-card" data-g="whack"><div class="ic">🐺🏠</div><b>人狼をさがせ！</b><p>窓から出る人狼だけをタップ！<br>村人は減点。制限時間は30秒</p><div class="best">🏆 自己ベスト ${a.best}点</div></button>
+        <button class="mg-card" data-g="run"><div class="ic">🏃🌕</div><b>人狼から逃げろ！</b><p>迫る人狼をジャンプでよけろ！<br>長押しで高く。どんどん速くなる</p><div class="best">🏆 自己ベスト ${b.best}m</div></button>
+        <button class="mg-card" data-g="merge"><div class="ic">🔮🐺</div><b>役職がったい！</b><p>同じ役職がくっつくと進化！<br>人狼を目指せ。あふれたら終わり</p><div class="best">🏆 自己ベスト ${m.best}点</div></button>
       </div><div class="mg-hint">Esc または ✕ で閉じる</div></div>`);
     ov.querySelectorAll('.mg-card').forEach(c => c.onclick = () => { sfx('click'); ({ whack, run, merge })[c.dataset.g](); });
   }
