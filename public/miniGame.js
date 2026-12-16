@@ -314,7 +314,7 @@
           <div id="mg-chain" style="line-height:1.85"></div>
         </div>
       </div>
-      <div class="mg-help">マウス・タップで左右に動かして離すと落ちる（←→ と スペースでもOK）　人狼どうしがくっつくと…？</div></div>`);
+      <div class="mg-help">マウス・タップで左右に動かして離すと落ちる（←→ と スペース・エンターでもOK）　人狼どうしがくっつくと…？</div></div>`);
     const stage = ov.querySelector('.mg-stage'), cv = stage.querySelector('canvas'), scEl = ov.querySelector('#mg-sc');
     const nextEl = ov.querySelector('#mg-next');
     ov.querySelector('#mg-chain').innerHTML = CHAIN.map((c, i) => `<div><span style="display:inline-block;width:26px">${c[1]}</span>${c[0]}${i < CHAIN.length - 1 ? '' : ' 👑'}</div>`).join('');
@@ -338,7 +338,7 @@
     const pm = e => { aimX = toLocal(e); };
     const pd = e => { e.preventDefault(); down = true; aimX = toLocal(e); };
     const pu = () => { if (down) { down = false; drop(); } };
-    const kd = e => { if (e.key === 'ArrowLeft') { aimX -= 14; e.preventDefault(); } else if (e.key === 'ArrowRight') { aimX += 14; e.preventDefault(); } else if (e.code === 'Space' && !e.repeat) { e.preventDefault(); drop(); } };
+    const kd = e => { if (e.key === 'ArrowLeft') { aimX -= 14; e.preventDefault(); } else if (e.key === 'ArrowRight') { aimX += 14; e.preventDefault(); } else if ((e.code === 'Space' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); drop(); } };
     cv.addEventListener('pointermove', pm); cv.addEventListener('pointerdown', pd); window.addEventListener('pointerup', pu);
     document.addEventListener('keydown', kd);
     function addFx(x, y, txt, col, big) { fx.push({ x, y, txt, col, life: big ? 70 : 40, big }); }
