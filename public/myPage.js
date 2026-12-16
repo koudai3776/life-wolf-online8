@@ -14,9 +14,10 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v1.9.2';
+  const VERSION = 'v1.9.3';
   const VERSION_DATE = '2026/12/16';
   const CHANGES = [
+    '🎮 合言葉をひとつ追加（遊べるものかも？）',
     '🔑 秘密の合言葉を追加（何が起きるかはお楽しみ）',
     '🏆 実績を87個に（エンディングを見た系・役職ごと・マス・連勝など）',
     '👤 マイページ（設定・実績・戦績）を追加',
@@ -285,6 +286,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     '8ビット': 'chip8', '8びっと': 'chip8', '8bit': 'chip8',
     'エンディング': 'endings', 'えんでぃんぐ': 'endings',
     'オープニング': 'openings', 'おーぷにんぐ': 'openings',
+    'ミニゲーム': 'minigame', 'みにげーむ': 'minigame',
     '今日の運勢': 'fortune', 'きょうのうんせい': 'fortune', '運勢': 'fortune',
   };
   function runSecret(word) {
@@ -300,6 +302,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (key === 'endings') { close(); setTimeout(galleryEndings, 350); return true; }
     if (key === 'openings') { close(); setTimeout(galleryOpenings, 350); return true; }
     if (key === 'fortune') { showFortune(); return true; }
+    if (key === 'minigame' && window.MiniGame) { close(); setTimeout(() => MiniGame.open(), 300); return true; }
     return false;
   }
   /** 小さなお知らせ（画面の上） */
@@ -516,6 +519,14 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       <div class="chips">${chips.map(([k, l]) => `<button data-af="${k}" class="${achFilter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="ach">${list.map(card).join('') || '<div class="empty">ありません</div>'}</div>`;
   }
+  /** 🎮 ミニゲームの自己ベスト（合言葉で遊んだことがある時だけ表示） */
+  function mini() {
+    const m = window.MiniGame ? MiniGame.records() : null;
+    if (!m || (!m.whack.plays && !m.run.plays)) return '';
+    return `<div class="gc" style="margin-top:14px"><h4>🎮 ミニゲーム</h4>
+      <div style="display:flex;gap:14px;align-items:center;font-size:13px;padding:4px 0"><span style="flex:1">🐺 人狼をさがせ！</span><span style="color:#ffd56a;font-weight:800">🏆 自己ベスト ${m.whack.best}点</span><span style="color:#9aa3d8;min-width:60px;text-align:right">${m.whack.plays}回</span></div>
+      <div style="display:flex;gap:14px;align-items:center;font-size:13px;padding:4px 0"><span style="flex:1">🏃 人狼から逃げろ！</span><span style="color:#ffd56a;font-weight:800">🏆 自己ベスト ${m.run.best}m</span><span style="color:#9aa3d8;min-width:60px;text-align:right">${m.run.plays}回</span></div></div>`;
+  }
   function renderRec() {
     const s = stats(), plays = s.ww.plays + s.lw.plays, wins = s.ww.wins + s.lw.wins;
     const rate = (w, p) => p ? Math.round(w / p * 100) : 0;
@@ -528,6 +539,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       <div class="gcards"><div class="gc"><h4>🐺 人狼ONLINE　${s.ww.plays}回・勝率 ${rate(s.ww.wins, s.ww.plays)}%</h4>${roles('ww')}</div>
       <div class="gc"><h4>🎲 LIFE WOLF　${s.lw.plays}回・勝率 ${rate(s.lw.wins, s.lw.plays)}%</h4>${roles('lw')}
         <div class="rb" style="margin-top:8px"><span class="n">モード</span><span style="color:#9aa3d8">脱落あり ${s.lw.elim}回 ／ 脱落なし ${s.lw.survive}回</span></div></div></div>
+      ${mini()}
       <div class="sec" style="margin-top:14px"><h3>🕘 最近のゲーム</h3>${s.recent.map(rc).join('') || '<div class="empty">まだ遊んでいません。ゲームを最後まで遊ぶと記録されます</div>'}</div>`;
   }
   function render() {
@@ -569,7 +581,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       if (!confirm(`${what}をリセットしますか？\n元に戻せません。`)) return;
       const typed = prompt('最後の確認です。消してよければ「リセット」と入力してください');
       if ((typed || '').trim() !== 'リセット') { alert('入力が違うため、リセットしませんでした'); return; }
-      try { if (w !== 'stats') localStorage.removeItem(K_ACH); if (w !== 'ach') localStorage.removeItem(K_STATS); } catch (e) { /* 無視 */ }
+      try { if (w !== 'stats') localStorage.removeItem(K_ACH); if (w !== 'ach') { localStorage.removeItem(K_STATS); localStorage.removeItem('lwMini'); } } catch (e) { /* 無視 */ }
       resetChoosing = false; notifyBadge(); render(); alert(`${what}をリセットしました`);
       return;
     }
