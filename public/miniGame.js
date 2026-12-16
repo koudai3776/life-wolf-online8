@@ -86,7 +86,7 @@
     shell(`<div class="mg-menu"><h2>🎮 ミニゲーム</h2><div class="mg-sub">合言葉を見つけたあなたへ。ちょっとひと休み</div>
       <div class="mg-cards">
         <button class="mg-card" data-g="whack"><div class="ic">🐺🏠</div><b>人狼をさがせ！</b><p>窓から顔を出す人狼だけをタップ！<br>村人をたたくと減点。制限時間は30秒</p><div class="best">🏆 自己ベスト ${a.best}点</div></button>
-        <button class="mg-card" data-g="run"><div class="ic">🏃🌕</div><b>人狼から逃げろ！</b><p>迫ってくる人狼をジャンプでよけろ！<br>長押しで高くとぶ。だんだん速くなる</p><div class="best">🏆 自己ベスト ${b.best}m</div></button>
+        <button class="mg-card" data-g="run"><div class="ic">🏃🌕</div><b>人狼から逃げろ！</b><p>迫ってくる人狼をジャンプでよけろ！<br>長押しで高くとぶ。どんどん速く、手強くなる</p><div class="best">🏆 自己ベスト ${b.best}m</div></button>
       </div><div class="mg-hint">Esc または ✕ で閉じる</div></div>`);
     ov.querySelectorAll('.mg-card').forEach(c => c.onclick = () => { sfx('click'); c.dataset.g === 'whack' ? whack() : run(); });
   }
@@ -189,17 +189,31 @@
     const pd = e => { e.preventDefault(); press(); };
     cv.addEventListener('pointerdown', pd); window.addEventListener('pointerup', release); window.addEventListener('pointercancel', release);
     document.addEventListener('keydown', kd); document.addEventListener('keyup', ku);
+    /* 難しさ：距離でだんだん上がる（障害物の種類が増え、間隔もつまる）
+       〜150m 子オオカミ1匹 ／ 150m〜 大きい人狼・2匹 ／ 300m〜 🦇 ／ 500m〜 3匹の群れ
+       700m〜 突進する人狼（速い）／ 900m〜 跳ねる人狼 ／ 1200m〜 人狼＋🦇の組み合わせ ／ 1600m〜 4匹の群れ */
+    const STAGES = [[150, '⚠ 人狼が増えてきた！'], [300, '🦇 コウモリ出現！高くとびすぎ注意'], [500, '⚠ 群れが来る！長押しで高くとべ'],
+      [700, '💨 突進する人狼に注意！'], [900, '🐾 跳ねる人狼が出た！'], [1200, '🌕 満月の夜…組み合わせに注意'], [1600, '🔥 4匹の群れ！'], [2000, '💀 ここからが本番']];
+    let stageIx = 0, msg = '', msgT = 0;
+    const wolfAt = (x, sz, extra) => obs.push(Object.assign({ k: 'wolf', x, y: GROUND, s: sz, v: 1, hop: 0, ph: 0 }, extra || {}));
     function addObs() {
-      const r = Math.random(), lv = Math.min(1, dist / 1500);
-      if (dist > 250 && r < 0.18 + lv * 0.1) obs.push({ k: 'bat', x: W + 30, y: GROUND - 120 - Math.random() * 25, s: 34, ph: Math.random() * 6 });
-      else {
-        const big = Math.random() < 0.25 + lv * 0.2;
-        obs.push({ k: 'wolf', x: W + 30, y: GROUND, s: big ? 54 : 42 });
-        if (dist > 400 && Math.random() < 0.15 + lv * 0.2) obs.push({ k: 'wolf', x: W + 30 + (big ? 52 : 44), y: GROUND, s: 42 });
-      }
-      const gap = (70 - lv * 22) * (0.75 + Math.random() * 0.7);
-      nextObs = Math.max(34, gap);
+      const d = dist, lv = Math.min(1, d / 2500), X = W + 30;
+      const pick = [];   // [重み, 作る関数]
+      pick.push([d < 150 ? 6 : 2.5, () => wolfAt(X, 42)]);
+      if (d >= 150) pick.push([2.5, () => wolfAt(X, 56)], [2, () => { wolfAt(X, 42); wolfAt(X + 44, 42); }]);
+      if (d >= 300) pick.push([1.6, () => obs.push({ k: 'bat', x: X, y: GROUND - 118 - Math.random() * 22, s: 34, v: 1.15, ph: Math.random() * 6 })]);
+      if (d >= 500) pick.push([1.4 + lv, () => { wolfAt(X, 46); wolfAt(X + 42, 42); wolfAt(X + 84, 46); }]);
+      if (d >= 700) pick.push([1.3 + lv, () => wolfAt(X + 60, 50, { v: 1.45, dash: true })]);
+      if (d >= 900) pick.push([1.3 + lv, () => wolfAt(X, 46, { hop: 62, ph: Math.random() * 6 })]);
+      if (d >= 1200) pick.push([1.2 + lv, () => { wolfAt(X, 48); obs.push({ k: 'bat', x: X + 150 + speed * 6, y: GROUND - 122, s: 34, v: 1, ph: 0 }); }]);
+      if (d >= 1600) pick.push([0.9 + lv, () => { for (let n = 0; n < 4; n++) wolfAt(X + n * 40, n % 2 ? 42 : 46); }]);
+      let r = Math.random() * pick.reduce((a, q) => a + q[0], 0);
+      for (const [w, f] of pick) { r -= w; if (r <= 0) { f(); break; } }
+      // 次までの間隔（フレーム）：だんだんつまる。ただし必ず着地できる長さは残す
+      const gap = (68 - lv * 30) * (0.7 + Math.random() * 0.65);
+      nextObs = Math.max(30 + (obs.length && obs[obs.length - 1].k === 'wolf' && obs.length > 2 ? 8 : 0), gap);
     }
+    const wolfY = o => o.hop ? o.y - Math.abs(Math.sin(t * 0.09 + o.ph)) * o.hop : o.y;
     function emoji(ch, x, y, size, flip) {
       c.save(); c.translate(x, y); if (flip) c.scale(-1, 1);
       c.font = `${size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'bottom';
@@ -217,7 +231,13 @@
       c.fillStyle = '#16142b'; c.fillRect(0, GROUND, W, H - GROUND);
       c.strokeStyle = '#3b3566'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, GROUND + 1); c.lineTo(W, GROUND + 1); c.stroke();
       c.fillStyle = '#2b2650'; for (let i = 0; i < 14; i++) { const x = ((i * 70 - dist * 6) % W + W) % W; c.fillRect(x, GROUND + 18 + (i % 3) * 12, 18, 3); }
-      obs.forEach(o => { if (o.k === 'wolf') emoji('🐺', o.x, o.y + 4, o.s, false); else emoji('🦇', o.x, o.y + Math.sin(t * 0.25 + o.ph) * 6, o.s, false); });
+      obs.forEach(o => {
+        if (o.k === 'wolf') {
+          if (o.dash) { c.strokeStyle = 'rgba(255,120,120,.55)'; c.lineWidth = 2; for (let k = 0; k < 3; k++) { const yy = o.y - 12 - k * 11; c.beginPath(); c.moveTo(o.x + 22, yy); c.lineTo(o.x + 48 + k * 8, yy); c.stroke(); } }
+          emoji('🐺', o.x, wolfY(o) + 4, o.s, false);
+        } else emoji('🦇', o.x, o.y + Math.sin(t * 0.25 + o.ph) * 6, o.s, false);
+      });
+      if (msgT > 0) { c.globalAlpha = Math.min(1, msgT / 30); c.font = 'bold 22px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(W / 2 - 230, 36, 460, 40); c.fillStyle = '#ffd56a'; c.fillText(msg, W / 2, 57); c.globalAlpha = 1; }
       const bob = P.on ? Math.abs(Math.sin(t * 0.35)) * 3 : 0;
       emoji('🏃', P.x, P.y + 4 - bob, 46, true);
       c.restore();
@@ -225,7 +245,7 @@
     function hitTest() {
       const px = P.x, py = P.y - 22, pr = 14;
       for (const o of obs) {
-        const oy = o.k === 'wolf' ? o.y - o.s * 0.4 : o.y - o.s * 0.5 + Math.sin(t * 0.25 + o.ph) * 6;
+        const oy = o.k === 'wolf' ? wolfY(o) - o.s * 0.4 : o.y - o.s * 0.5 + Math.sin(t * 0.25 + o.ph) * 6;
         const orr = o.s * (o.k === 'wolf' ? 0.33 : 0.3);
         const dx = px - o.x, dy = py - oy;
         if (dx * dx + dy * dy < (pr + orr) * (pr + orr)) return true;
@@ -234,12 +254,14 @@
     }
     function step() {
       t++;
-      speed = 6 + Math.min(7, dist / 260);
+      speed = 6.5 + Math.min(11, dist / 170);   // 最初は6.5 → 約1900mで最高17.5
+      if (stageIx < STAGES.length && dist >= STAGES[stageIx][0]) { msg = STAGES[stageIx][1]; msgT = 130; stageIx++; sfx('extendVote'); }
+      if (msgT > 0) msgT--;
       dist += speed / 10;
       if (P.hold && !P.on && P.holdT < HOLD_MAX) { P.vy -= 0.55; P.holdT++; }
       P.vy += GRAV; P.y += P.vy;
       if (P.y >= GROUND) { P.y = GROUND; P.vy = 0; P.on = true; }
-      obs.forEach(o => { o.x -= speed * (o.k === 'bat' ? 1.15 : 1); }); obs = obs.filter(o => o.x > -60);
+      obs.forEach(o => { o.x -= speed * (o.v || 1); }); obs = obs.filter(o => o.x > -60);
       hills.forEach(h => { h.x -= speed * 0.15; if (h.x < -120) h.x += 8 * 140; });
       houses.forEach(o => { o.x -= speed * 0.35; if (o.x < -80) { o.x += 1000; o.lit = Math.random() < 0.6; } });
       if (--nextObs <= 0) addObs();
