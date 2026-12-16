@@ -522,10 +522,11 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   /** 🎮 ミニゲームの自己ベスト（合言葉で遊んだことがある時だけ表示） */
   function mini() {
     const m = window.MiniGame ? MiniGame.records() : null;
-    if (!m || (!m.whack.plays && !m.run.plays)) return '';
+    if (!m || (!m.whack.plays && !m.run.plays && !(m.merge && m.merge.plays))) return '';
     return `<div class="gc" style="margin-top:14px"><h4>🎮 ミニゲーム</h4>
       <div style="display:flex;gap:14px;align-items:center;font-size:13px;padding:4px 0"><span style="flex:1">🐺 人狼をさがせ！</span><span style="color:#ffd56a;font-weight:800">🏆 自己ベスト ${m.whack.best}点</span><span style="color:#9aa3d8;min-width:60px;text-align:right">${m.whack.plays}回</span></div>
-      <div style="display:flex;gap:14px;align-items:center;font-size:13px;padding:4px 0"><span style="flex:1">🏃 人狼から逃げろ！</span><span style="color:#ffd56a;font-weight:800">🏆 自己ベスト ${m.run.best}m</span><span style="color:#9aa3d8;min-width:60px;text-align:right">${m.run.plays}回</span></div></div>`;
+      <div style="display:flex;gap:14px;align-items:center;font-size:13px;padding:4px 0"><span style="flex:1">🏃 人狼から逃げろ！</span><span style="color:#ffd56a;font-weight:800">🏆 自己ベスト ${m.run.best}m</span><span style="color:#9aa3d8;min-width:60px;text-align:right">${m.run.plays}回</span></div>
+      ${m.merge ? `<div style="display:flex;gap:14px;align-items:center;font-size:13px;padding:4px 0"><span style="flex:1">🔮 役職がったい！</span><span style="color:#ffd56a;font-weight:800">🏆 自己ベスト ${m.merge.best}点</span><span style="color:#9aa3d8;min-width:60px;text-align:right">${m.merge.plays}回</span></div>` : ''}</div>`;
   }
   function renderRec() {
     const s = stats(), plays = s.ww.plays + s.lw.plays, wins = s.ww.wins + s.lw.wins;

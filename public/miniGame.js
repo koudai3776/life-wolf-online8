@@ -2,6 +2,7 @@
  *  🎮 ミニゲーム（合言葉「ミニゲーム」で開く隠し要素）
  *   ・🐺 人狼をさがせ！ … 窓から顔を出す人狼だけをタップ（30秒）
  *   ・🏃 人狼から逃げろ！ … 迫ってくる人狼をジャンプでよける（走った距離）
+ *   ・🔮 役職がったい！ … 同じ役職どうしがくっつくと次の役職に（落ち物パズル）
  *  自己ベストは localStorage 'lwMini' に保存（マイページの戦績に表示）
  *  使い方： MiniGame.open()
  * ============================================================ */
@@ -26,7 +27,7 @@
 #mg-ov h2{font-size:30px;margin:0 0 6px;letter-spacing:.06em}
 #mg-ov .mg-sub{color:#9aa3d8;font-size:13px;margin-bottom:22px}
 #mg-ov .mg-cards{display:flex;gap:18px;justify-content:center;flex-wrap:wrap}
-#mg-ov .mg-card{width:300px;padding:22px 18px;border-radius:18px;background:linear-gradient(180deg,#1a1e48,#11132e);border:1px solid #343a7c;cursor:pointer;transition:transform .15s,box-shadow .15s;color:inherit;font:inherit}
+#mg-ov .mg-card{width:236px;padding:22px 18px;border-radius:18px;background:linear-gradient(180deg,#1a1e48,#11132e);border:1px solid #343a7c;cursor:pointer;transition:transform .15s,box-shadow .15s;color:inherit;font:inherit}
 #mg-ov .mg-card:hover{transform:translateY(-3px);box-shadow:0 10px 30px rgba(120,130,255,.25)}
 #mg-ov .mg-card .ic{font-size:52px;line-height:1.1}
 #mg-ov .mg-card b{display:block;font-size:20px;margin:8px 0 6px}
@@ -82,13 +83,14 @@
   function shell(html) { ov.innerHTML = '<button class="mg-x" aria-label="閉じる">✕</button>' + html; ov.querySelector('.mg-x').onclick = () => { if (stop) { stop(); stop = null; menu(); } else close(); }; }
   function menu() {
     if (!ov) return;
-    const a = rec('whack'), b = rec('run');
+    const a = rec('whack'), b = rec('run'), m = rec('merge');
     shell(`<div class="mg-menu"><h2>🎮 ミニゲーム</h2><div class="mg-sub">合言葉を見つけたあなたへ。ちょっとひと休み</div>
       <div class="mg-cards">
         <button class="mg-card" data-g="whack"><div class="ic">🐺🏠</div><b>人狼をさがせ！</b><p>窓から顔を出す人狼だけをタップ！<br>村人をたたくと減点。制限時間は30秒</p><div class="best">🏆 自己ベスト ${a.best}点</div></button>
         <button class="mg-card" data-g="run"><div class="ic">🏃🌕</div><b>人狼から逃げろ！</b><p>迫ってくる人狼をジャンプでよけろ！<br>長押しで高くとぶ。どんどん速く、手強くなる</p><div class="best">🏆 自己ベスト ${b.best}m</div></button>
+        <button class="mg-card" data-g="merge"><div class="ic">🔮🐺</div><b>役職がったい！</b><p>同じ役職どうしがくっつくと次の役職に！<br>村人から人狼を目指せ。あふれたら終わり</p><div class="best">🏆 自己ベスト ${m.best}点</div></button>
       </div><div class="mg-hint">Esc または ✕ で閉じる</div></div>`);
-    ov.querySelectorAll('.mg-card').forEach(c => c.onclick = () => { sfx('click'); c.dataset.g === 'whack' ? whack() : run(); });
+    ov.querySelectorAll('.mg-card').forEach(c => c.onclick = () => { sfx('click'); ({ whack, run, merge })[c.dataset.g](); });
   }
   function countdown(stage, done) {
     const el = document.createElement('div'); el.className = 'mg-cd'; stage.appendChild(el);
@@ -105,7 +107,7 @@
     const isNew = saveScore(g, score), best = rec(g).best;
     sfx(isNew && score > 0 ? 'gain' : 'neutral');
     const el = document.createElement('div'); el.className = 'mg-res';
-    el.innerHTML = `<div style="font-size:16px;color:#aab1e6">${g === 'whack' ? '🐺 人狼をさがせ！' : '🏃 人狼から逃げろ！'}</div>
+    el.innerHTML = `<div style="font-size:16px;color:#aab1e6">${({ whack: '🐺 人狼をさがせ！', run: '🏃 人狼から逃げろ！', merge: '🔮 役職がったい！' })[g]}</div>
       <div class="sc">${score}<span style="font-size:24px">${unit}</span></div>
       ${isNew && score > 0 ? '<div class="nr">🎉 自己ベスト更新！</div>' : `<div style="color:#ffd56a">🏆 自己ベスト ${best}${unit}</div>`}
       <div class="mg-btns"><button class="mg-btn pri" data-a="again">もう一度</button><button class="mg-btn" data-a="menu">メニューへ</button></div>`;
@@ -292,5 +294,153 @@
     void over;
   }
 
-  window.MiniGame = { open, close, get isOpen() { return !!ov; }, records: () => ({ whack: rec('whack'), run: rec('run') }) };
+  /* ───────── 🔮 役職がったい！（同じ役職どうしがくっつくと次の役職に） ───────── */
+  const CHAIN = [
+    ['村人', '🏘️', '#6b7a99'], ['占い師', '🔮', '#7b5cff'], ['霊媒師', '👁️', '#4f8fd6'], ['狩人', '🛡️', '#3aa87a'],
+    ['騎士', '⚔️', '#c0a040'], ['猫又', '🐱', '#e08a3c'], ['呪い師', '🧿', '#2f6fd0'], ['妖狐', '🦊', '#e0662e'],
+    ['恋人', '💕', '#e0508a'], ['聖女', '👸', '#d9b84a'], ['人狼', '🐺', '#b8303c'],
+  ];
+  const RAD = [15, 20, 26, 32, 38, 46, 54, 62, 71, 81, 92];
+  const PTS = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 66];
+  function merge() {
+    const W = 420, H = 620, L = 20, R = 400, FLOOR = 600, LINE = 118, DROPY = 70;
+    shell(`<div class="mg-stage" style="width:min(94vw,700px)"><div class="mg-hud"><span>🔮 <b id="mg-sc">0</b>点</span><span style="color:#ffd56a">🏆 ${rec('merge').best}点</span></div>
+      <div style="display:flex;gap:16px;align-items:flex-start;justify-content:center;width:100%">
+        <canvas width="${W}" height="${H}" style="width:min(62vw,420px,calc((100vh - 170px) * ${W / H}));"></canvas>
+        <div style="min-width:120px;font-size:12.5px;color:#aab1e6">
+          <div style="margin-bottom:4px">つぎ</div><div id="mg-next" style="font-size:40px;height:56px;display:flex;align-items:center"></div>
+          <div style="margin:10px 0 4px">しんか</div>
+          <div id="mg-chain" style="line-height:1.85"></div>
+        </div>
+      </div>
+      <div class="mg-help">マウス・タップで左右に動かして離すと落ちる（←→ と スペースでもOK）　人狼どうしがくっつくと…？</div></div>`);
+    const stage = ov.querySelector('.mg-stage'), cv = stage.querySelector('canvas'), scEl = ov.querySelector('#mg-sc');
+    const nextEl = ov.querySelector('#mg-next');
+    ov.querySelector('#mg-chain').innerHTML = CHAIN.map((c, i) => `<div><span style="display:inline-block;width:26px">${c[1]}</span>${c[0]}${i < CHAIN.length - 1 ? '' : ' 👑'}</div>`).join('');
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext('2d'); c.scale(dpr, dpr);
+    let balls = [], score = 0, cur = rnd(), next = rnd(), aimX = W / 2, canDrop = true, running = true, raf = 0, last = 0, acc = 0, t = 0;
+    let overT = 0, fx = [], idSeq = 0;
+    function rnd() { return Math.floor(Math.random() * 5); }
+    const showNext = () => { nextEl.textContent = CHAIN[next][1]; nextEl.title = CHAIN[next][0]; };
+    showNext();
+    const clampX = (x, tier) => Math.max(L + RAD[tier], Math.min(R - RAD[tier], x));
+    function toLocal(e) { const r = cv.getBoundingClientRect(); return (e.clientX - r.left) * (W / r.width); }
+    function drop() {
+      if (!running || !canDrop) return;
+      const x = clampX(aimX, cur);
+      balls.push({ id: ++idSeq, x, y: DROPY, vx: 0, vy: 0, tier: cur, born: t, dead: false });
+      sfx('step'); canDrop = false; cur = next; next = rnd(); showNext();
+      setTimeout(() => { canDrop = true; }, 450);
+    }
+    let down = false;
+    const pm = e => { aimX = toLocal(e); };
+    const pd = e => { e.preventDefault(); down = true; aimX = toLocal(e); };
+    const pu = () => { if (down) { down = false; drop(); } };
+    const kd = e => { if (e.key === 'ArrowLeft') { aimX -= 14; e.preventDefault(); } else if (e.key === 'ArrowRight') { aimX += 14; e.preventDefault(); } else if (e.code === 'Space' && !e.repeat) { e.preventDefault(); drop(); } };
+    cv.addEventListener('pointermove', pm); cv.addEventListener('pointerdown', pd); window.addEventListener('pointerup', pu);
+    document.addEventListener('keydown', kd);
+    function addFx(x, y, txt, col, big) { fx.push({ x, y, txt, col, life: big ? 70 : 40, big }); }
+    function physics() {
+      t++;
+      const G = 0.32;
+      for (const b of balls) { b.vy += G; b.vx *= 0.995; b.vy *= 0.995; b.x += b.vx; b.y += b.vy; }
+      for (let it = 0; it < 4; it++) {
+        for (let i = 0; i < balls.length; i++) {
+          const a = balls[i]; if (a.dead) continue;
+          for (let j = i + 1; j < balls.length; j++) {
+            const b = balls[j]; if (b.dead) continue;
+            const dx = b.x - a.x, dy = b.y - a.y, rr = RAD[a.tier] + RAD[b.tier], d2 = dx * dx + dy * dy;
+            if (d2 >= rr * rr || d2 === 0) continue;
+            if (a.tier === b.tier) { doMerge(a, b); break; }
+            const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, ov2 = rr - d;
+            const ma = RAD[a.tier] ** 2, mb = RAD[b.tier] ** 2, s = ma + mb;
+            a.x -= nx * ov2 * (mb / s); a.y -= ny * ov2 * (mb / s); b.x += nx * ov2 * (ma / s); b.y += ny * ov2 * (ma / s);
+            const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+            if (rv < 0) { const imp = -(1.15) * rv / (1 / ma + 1 / mb); a.vx -= imp / ma * nx; a.vy -= imp / ma * ny; b.vx += imp / mb * nx; b.vy += imp / mb * ny; }
+            // 横すべりを少し抑える
+            const tx = -ny, ty = nx, tv = (b.vx - a.vx) * tx + (b.vy - a.vy) * ty, f = tv * 0.04;
+            a.vx += f * tx * (mb / s); a.vy += f * ty * (mb / s); b.vx -= f * tx * (ma / s); b.vy -= f * ty * (ma / s);
+          }
+        }
+        for (const b of balls) {
+          if (b.dead) continue; const r = RAD[b.tier];
+          if (b.x < L + r) { b.x = L + r; if (b.vx < 0) b.vx *= -0.2; }
+          if (b.x > R - r) { b.x = R - r; if (b.vx > 0) b.vx *= -0.2; }
+          if (b.y > FLOOR - r) { b.y = FLOOR - r; if (b.vy > 0) b.vy *= -0.15; b.vx *= 0.96; }
+        }
+        balls = balls.filter(b => !b.dead);
+      }
+      // ゲームオーバー判定：落ち着いた役職が線より上に2秒いたら
+      const danger = balls.some(b => t - b.born > 70 && b.y - RAD[b.tier] < LINE && Math.abs(b.vy) < 1.2);
+      overT = danger ? overT + 1 : Math.max(0, overT - 2);
+      fx.forEach(f => { f.life--; f.y -= 0.6; }); fx = fx.filter(f => f.life > 0);
+      if (overT > 120) gameOver();
+    }
+    function doMerge(a, b) {
+      a.dead = b.dead = true;
+      const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, tier = a.tier;
+      if (tier === CHAIN.length - 1) {
+        score += 200; addFx(x, y, '🌕 人狼どうしが遠吠え！ +200', '#ffd56a', true); sfx('howl'); shakeT = 20;
+      } else {
+        const nt = tier + 1; score += PTS[nt];
+        balls.push({ id: ++idSeq, x, y, vx: 0, vy: -1, tier: nt, born: t, dead: false, pop: 10 });
+        addFx(x, y - RAD[nt], `${CHAIN[nt][0]}！ +${PTS[nt]}`, '#fff', nt >= 8);
+        sfx(nt >= 9 ? 'extend' : nt >= 6 ? 'gain' : nt >= 3 ? 'coin' : 'pop');
+      }
+      scEl.textContent = score;
+    }
+    let shakeT = 0;
+    function drawBall(x, y, tier, alpha, pop) {
+      const r = RAD[tier] * (pop ? 1 + pop * 0.02 : 1), [name, ic, col] = CHAIN[tier];
+      c.globalAlpha = alpha;
+      const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+      g.addColorStop(0, '#ffffff55'); g.addColorStop(0.25, col); g.addColorStop(1, shade(col));
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+      c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.35)'; c.stroke();
+      c.font = `${Math.round(r * (tier >= 4 ? 0.95 : 1.1))}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ic, x, y - (tier >= 4 ? r * 0.12 : 0));
+      if (tier >= 4) { c.font = `bold ${Math.round(r * 0.28)}px sans-serif`; c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 3; c.strokeText(name, x, y + r * 0.55); c.fillText(name, x, y + r * 0.55); }
+      c.globalAlpha = 1;
+    }
+    function shade(hex) { const n = parseInt(hex.slice(1), 16); const f = v => Math.max(0, Math.round(v * 0.55)); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
+    function draw() {
+      c.save(); if (shakeT > 0) { c.translate((Math.random() - 0.5) * shakeT * 0.6, (Math.random() - 0.5) * shakeT * 0.6); shakeT--; }
+      c.fillStyle = '#0c0e28'; c.fillRect(-10, -10, W + 20, H + 20);
+      // 箱
+      const bg = c.createLinearGradient(0, LINE, 0, FLOOR); bg.addColorStop(0, '#1a1d44'); bg.addColorStop(1, '#262050');
+      c.fillStyle = bg; c.fillRect(L, 40, R - L, FLOOR - 40);
+      c.strokeStyle = '#5a3e28'; c.lineWidth = 8; c.beginPath(); c.moveTo(L - 4, 40); c.lineTo(L - 4, FLOOR + 4); c.lineTo(R + 4, FLOOR + 4); c.lineTo(R + 4, 40); c.stroke();
+      // 危険ライン
+      const blink = overT > 0 ? (Math.sin(t * 0.4) > 0 ? 1 : 0.35) : 0.35;
+      c.strokeStyle = `rgba(255,90,90,${blink})`; c.lineWidth = 2; c.setLineDash([8, 6]); c.beginPath(); c.moveTo(L, LINE); c.lineTo(R, LINE); c.stroke(); c.setLineDash([]);
+      if (overT > 20) { c.fillStyle = 'rgba(255,90,90,.9)'; c.font = 'bold 15px sans-serif'; c.textAlign = 'center'; c.fillText(`あふれそう！ ${Math.max(0, Math.ceil((120 - overT) / 60))}`, W / 2, LINE - 10); }
+      // 落とす位置
+      if (running) {
+        const x = clampX(aimX, cur);
+        c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, DROPY); c.lineTo(x, FLOOR); c.stroke();
+        drawBall(x, DROPY, cur, canDrop ? 1 : 0.35);
+      }
+      balls.forEach(b => { drawBall(b.x, b.y, b.tier, 1, b.pop); if (b.pop) b.pop--; });
+      fx.forEach(f => { c.globalAlpha = Math.min(1, f.life / 20); c.font = `bold ${f.big ? 22 : 15}px sans-serif`; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.6)'; c.strokeText(f.txt, f.x, f.y); c.fillStyle = f.col; c.fillText(f.txt, f.x, f.y); c.globalAlpha = 1; });
+      c.restore();
+    }
+    function frame(now) {
+      if (!running) return;
+      let dt = now - last; last = now; if (dt > 100) dt = 100; acc += dt;
+      while (acc >= 1000 / 60 && running) { physics(); acc -= 1000 / 60; }
+      draw(); raf = requestAnimationFrame(frame);
+    }
+    function cleanup() { cv.removeEventListener('pointermove', pm); cv.removeEventListener('pointerdown', pd); window.removeEventListener('pointerup', pu); document.removeEventListener('keydown', kd); document.removeEventListener('visibilitychange', onVis); }
+    function gameOver() {
+      running = false; cancelAnimationFrame(raf); draw(); cleanup(); sfx('loss'); stop = null;
+      setTimeout(() => { if (ov && stage.isConnected) result(stage, 'merge', score, '点', merge); }, 500);
+    }
+    function onVis() { if (!running) return; if (document.hidden) cancelAnimationFrame(raf); else { last = performance.now(); raf = requestAnimationFrame(frame); } }
+    document.addEventListener('visibilitychange', onVis);
+    stop = () => { running = false; cancelAnimationFrame(raf); cleanup(); };
+    last = performance.now(); raf = requestAnimationFrame(frame);
+  }
+
+  window.MiniGame = { open, close, get isOpen() { return !!ov; }, records: () => ({ whack: rec('whack'), run: rec('run'), merge: rec('merge') }) };
 })();
