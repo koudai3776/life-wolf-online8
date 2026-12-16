@@ -14,9 +14,10 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v1.9.3';
+  const VERSION = 'v1.9.4';
   const VERSION_DATE = '2026/12/16';
   const CHANGES = [
+    '🎰 合言葉をまたひとつ追加（ジャラジャラ…？）',
     '🎮 合言葉をひとつ追加（遊べるものかも？）',
     '🔑 秘密の合言葉を追加（何が起きるかはお楽しみ）',
     '🏆 実績を87個に（エンディングを見た系・役職ごと・マス・連勝など）',
@@ -286,6 +287,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     '8ビット': 'chip8', '8びっと': 'chip8', '8bit': 'chip8',
     'エンディング': 'endings', 'えんでぃんぐ': 'endings',
     'オープニング': 'openings', 'おーぷにんぐ': 'openings',
+    'パチンコ': 'pachinko', 'ぱちんこ': 'pachinko',
     'ミニゲーム': 'minigame', 'みにげーむ': 'minigame',
     '今日の運勢': 'fortune', 'きょうのうんせい': 'fortune', '運勢': 'fortune',
   };
@@ -302,6 +304,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (key === 'endings') { close(); setTimeout(galleryEndings, 350); return true; }
     if (key === 'openings') { close(); setTimeout(galleryOpenings, 350); return true; }
     if (key === 'fortune') { showFortune(); return true; }
+    if (key === 'pachinko' && window.Pachinko) { close(); setTimeout(() => Pachinko.open(), 300); return true; }
     if (key === 'minigame' && window.MiniGame) { close(); setTimeout(() => MiniGame.open(), 300); return true; }
     return false;
   }
