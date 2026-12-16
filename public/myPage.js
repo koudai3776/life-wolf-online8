@@ -98,7 +98,7 @@
     { id: 'lw_plays20', game: 'lw', rank: 's', icon: '📅', name: '人生のベテラン', desc: 'LIFE WOLF を20回遊ぶ', count: 'lw_plays', target: 20 },
     { id: 'lw_plays100', game: 'lw', rank: 'g', icon: '🧓', name: '人生の達人',    desc: 'LIFE WOLF を100回遊ぶ', count: 'lw_plays', target: 100 },
     { id: 'lw_squares', game: 'lw', rank: 'g', icon: '🗺️', name: 'マス・コンプリート', desc: '1ゲームで、仕事・ハプニング・社会・ラッキー・縁のマスすべてに止まる', secret: true },
-    { id: 'lw_broke',   game: 'lw', rank: 'b', icon: '🕳️', name: 'どん底',         desc: '資産が10万円を下回る', secret: true },
+    { id: 'lw_broke',   game: 'lw', rank: 'b', icon: '🕳️', name: 'どん底',         desc: 'ゲーム中に資産が10万円を下回る', secret: true },
     { id: 'lw_work5',   game: 'lw', rank: 's', icon: '💼', name: '働き者',         desc: '1ゲームで仕事マスに5回止まる' },
     { id: 'lw_happen5', game: 'lw', rank: 's', icon: '🌪️', name: '波乱万丈',       desc: '1ゲームでハプニングマスに5回止まる' },
     { id: 'lw_bond3',   game: 'lw', rank: 's', icon: '🤝', name: '縁結び',         desc: '1ゲームで縁マスに3回止まる' },

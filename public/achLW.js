@@ -4,10 +4,14 @@
   let T = null;   // 今のゲームの記録（次のゲームが始まるまで残す）
   const reset = () => { T = { key: 'lw_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), lucky: 0, squares: new Set(), work: 0, happen: 0, bond: 0, steals: 0, penalized: false }; };
   const ensure = () => { if (!T) reset(); return T; };
+  let playing = false;   // ゲームを遊んでいる最中か（結果画面では false）
   const money = a => { if (typeof a !== 'number') return;
-    if (a >= 2000000) MyPage.unlock('lw_rich2'); if (a >= 3000000) MyPage.unlock('lw_rich3'); if (a < 100000) MyPage.unlock('lw_broke'); };
+    if (a >= 2000000) MyPage.unlock('lw_rich2'); if (a >= 3000000) MyPage.unlock('lw_rich3');
+    if (playing && a < 100000) MyPage.unlock('lw_broke'); };   // どん底：遊んでいる最中に10万円を下回った時だけ
+  // 資産はいろいろな場面で変わるので、遊んでいる間は画面の自分の資産を1秒ごとに見る
+  setInterval(() => { try { if (playing && typeof G.myAsset === 'number' && G.myAsset < 100000) MyPage.unlock('lw_broke'); } catch (e) { /* 無視 */ } }, 1000);
 
-  socket.on('lw:gameStarted', () => reset());
+  socket.on('lw:gameStarted', () => { reset(); playing = true; });
   socket.on('lw:myAssetUpdate', d => money(d && d.asset));
   socket.on('lw:squareEvent', d => {
     if (!d || d.playerId !== G.myId) return;
@@ -39,9 +43,10 @@
   socket.on('lw:lockSaved', () => MyPage.unlock('lw_lock'));
   socket.on('lw:pickpocketed', d => { MyPage.unlock('lw_picked'); money(d && d.asset); });
   socket.on('lw:itemResult', r => { if (r && r.purchased && !r.error) MyPage.add('lw_buy'); });
-  socket.on('lw:turnStart', d => { if (d && d.jailSkip && d.player && d.player.id === G.myId) MyPage.unlock('lw_jail'); });
+  socket.on('lw:turnStart', d => { playing = true; if (d && d.jailSkip && d.player && d.player.id === G.myId) MyPage.unlock('lw_jail'); });
   socket.on('lw:voteResult', d => { if (d && d.executed && d.targetId === G.myId) ensure().penalized = true; });   // 処刑・罰則を受けた
   socket.on('lw:gameOver', d => {
+    playing = false;   // 結果画面の資産（脱落した人は0円になる）では「どん底」にしない
     if (!d) return;
     ensure();
     const res = d.results || [], tw = d.teamWinner;
