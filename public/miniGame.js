@@ -321,7 +321,7 @@
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext('2d'); c.scale(dpr, dpr);
     let balls = [], score = 0, cur = rnd(), next = rnd(), aimX = W / 2, canDrop = true, running = true, raf = 0, last = 0, acc = 0, t = 0;
-    let overT = 0, fx = [], idSeq = 0;
+    let overT = 0, fx = [], idSeq = 0, overBall = null;
     function rnd() { return Math.floor(Math.random() * 5); }
     const showNext = () => { nextEl.textContent = CHAIN[next][1]; nextEl.title = CHAIN[next][0]; };
     showNext();
@@ -329,7 +329,8 @@
     function toLocal(e) { const r = cv.getBoundingClientRect(); return (e.clientX - r.left) * (W / r.width); }
     function drop() {
       if (!running || !canDrop) return;
-      const x = clampX(aimX, cur);
+      // ほんの少しだけ左右にずらす（真上に積んでも塔のように立たないように）
+      const x = clampX(aimX + (Math.random() - 0.5) * 1.2, cur);
       balls.push({ id: ++idSeq, x, y: DROPY, vx: 0, vy: 0, tier: cur, born: t, dead: false });
       sfx('step'); canDrop = false; cur = next; next = rnd(); showNext();
       setTimeout(() => { canDrop = true; }, 450);
@@ -372,11 +373,13 @@
         }
         balls = balls.filter(b => !b.dead);
       }
-      // ゲームオーバー判定：落ち着いた役職が線より上に2秒いたら
-      const danger = balls.some(b => t - b.born > 70 && b.y - RAD[b.tier] < LINE && Math.abs(b.vy) < 1.2);
-      overT = danger ? overT + 1 : Math.max(0, overT - 2);
+      // ゲームオーバー判定：赤い線を越えた時点で終わり
+      //（落としたばかりの役職は線の上から落ちてくるので、0.6秒だけ見のがす）
+      const over = balls.find(b => t - b.born > 36 && b.y - RAD[b.tier] < LINE);
+      // 線に近づいたら警告（点滅）
+      overT = balls.some(b => t - b.born > 36 && b.y - RAD[b.tier] < LINE + 24) ? overT + 1 : 0;
       fx.forEach(f => { f.life--; f.y -= 0.6; }); fx = fx.filter(f => f.life > 0);
-      if (overT > 120) gameOver();
+      if (over) { overBall = over; gameOver(); }
     }
     function doMerge(a, b) {
       a.dead = b.dead = true;
@@ -415,7 +418,9 @@
       // 危険ライン
       const blink = overT > 0 ? (Math.sin(t * 0.4) > 0 ? 1 : 0.35) : 0.35;
       c.strokeStyle = `rgba(255,90,90,${blink})`; c.lineWidth = 2; c.setLineDash([8, 6]); c.beginPath(); c.moveTo(L, LINE); c.lineTo(R, LINE); c.stroke(); c.setLineDash([]);
-      if (overT > 20) { c.fillStyle = 'rgba(255,90,90,.9)'; c.font = 'bold 15px sans-serif'; c.textAlign = 'center'; c.fillText(`あふれそう！ ${Math.max(0, Math.ceil((120 - overT) / 60))}`, W / 2, LINE - 10); }
+      if (overT > 0 && running) { c.fillStyle = 'rgba(255,90,90,.9)'; c.font = 'bold 15px sans-serif'; c.textAlign = 'center'; c.fillText('あふれそう！', W / 2, LINE - 10); }
+      if (overBall) { c.strokeStyle = '#ff4a4a'; c.lineWidth = 5; c.beginPath(); c.arc(overBall.x, overBall.y, RAD[overBall.tier] + 4, 0, 7); c.stroke();
+        c.fillStyle = '#ff6a6a'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.7)'; c.strokeText('あふれた！', W / 2, LINE - 12); c.fillText('あふれた！', W / 2, LINE - 12); }
       // 落とす位置
       if (running) {
         const x = clampX(aimX, cur);
@@ -435,7 +440,7 @@
     function cleanup() { cv.removeEventListener('pointermove', pm); cv.removeEventListener('pointerdown', pd); window.removeEventListener('pointerup', pu); document.removeEventListener('keydown', kd); document.removeEventListener('visibilitychange', onVis); }
     function gameOver() {
       running = false; cancelAnimationFrame(raf); draw(); cleanup(); sfx('loss'); stop = null;
-      setTimeout(() => { if (ov && stage.isConnected) result(stage, 'merge', score, '点', merge); }, 500);
+      setTimeout(() => { if (ov && stage.isConnected) result(stage, 'merge', score, '点', merge); }, 1100);
     }
     function onVis() { if (!running) return; if (document.hidden) cancelAnimationFrame(raf); else { last = performance.now(); raf = requestAnimationFrame(frame); } }
     document.addEventListener('visibilitychange', onVis);
