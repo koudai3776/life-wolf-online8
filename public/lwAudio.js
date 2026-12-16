@@ -89,6 +89,9 @@
   /* 「BGMを再生しますか？」で「いいえ」を選んだタブでは、効果音も鳴らさない（🔊で効果音の音量を動かすと鳴るようになる） */
   function sfxOff() { try { return sessionStorage.getItem('lwSfxOff') === '1'; } catch (e) { return false; } }
   function setSfxOff(v) { try { if (v) sessionStorage.setItem('lwSfxOff', '1'); else sessionStorage.removeItem('lwSfxOff'); } catch (e) { /* 無視 */ } }
+  /** 🎮 合言葉「8ビット」がオンか（マイページの設定。読むのは1秒に1回まで） */
+  let _c8 = false, _c8At = 0;
+  function chip8() { const n = Date.now(); if (n - _c8At > 1000) { _c8At = n; try { _c8 = !!(JSON.parse(localStorage.getItem('lwPrefs') || '{}').chip8); } catch (e) { _c8 = false; } } return _c8; }
   function sfxGain() { return (settings.muted || sfxOff()) ? 0 : settings.sfx; }
   function ambGain() { return (settings.muted || sfxOff()) ? 0 : settings.amb; }   // 環境音の音量（マイページで調整）
 
@@ -103,6 +106,7 @@
     osc.frequency.setValueAtTime(freq, t0);
     if (to) osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), t0 + dur);
     const v = vol * (opts.amb ? ambGain() : sfxGain());   // amb：環境音の音量で鳴らす
+    if (!opts.amb && chip8()) osc.type = 'square';        // 🎮 合言葉「8ビット」：効果音をファミコン風の四角い波形に
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t0 + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);

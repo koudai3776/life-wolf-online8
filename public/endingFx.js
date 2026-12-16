@@ -158,7 +158,7 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
     c.timers.forEach(clearTimeout);
     if (c.onEnd) try { c.onEnd(); } catch (e) { /* 無視 */ }
     // 🏆 エンディングを最後まで見た（スキップ・中断では数えない）→ 実績
-    if (c.watched && c.scene && window.MyPage && MyPage.endingWatched) try { MyPage.endingWatched(c.scene); } catch (e) { /* 無視 */ }
+    if (c.watched && c.scene && !c.noAch && window.MyPage && MyPage.endingWatched) try { MyPage.endingWatched(c.scene); } catch (e) { /* 無視 */ }
     c.el.classList.add('out');
     setTimeout(() => c.el.remove(), 650);
     c.done(result);
@@ -180,7 +180,7 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
         <button class="ef-skip">スキップ ▶</button>`;
       document.body.appendChild(el);
       const timers = [];
-      cur = { el, done: resolve, timers, scene: opt.scene };
+      cur = { el, done: resolve, timers, scene: opt.scene, noAch: !!opt.noAch };   // noAch：観賞モード（実績は解除しない）
       el.querySelector('.ef-skip').addEventListener('click', e => { e.stopPropagation(); finish(true); });
       const at = (ms, fn) => timers.push(setTimeout(fn, ms));
       requestAnimationFrame(() => el.classList.add('on'));

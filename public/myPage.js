@@ -14,9 +14,10 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v1.9.1';
+  const VERSION = 'v1.9.2';
   const VERSION_DATE = '2026/12/16';
   const CHANGES = [
+    '🔑 秘密の合言葉を追加（何が起きるかはお楽しみ）',
     '🏆 実績を87個に（エンディングを見た系・役職ごと・マス・連勝など）',
     '👤 マイページ（設定・実績・戦績）を追加',
     '🎬 オープニング・エンディングのムービーを追加（OP はルームの最初のゲームだけ）',
@@ -25,7 +26,8 @@
     '👥 人狼ONLINE は最大15人まで遊べるように',
   ];
   const K_PREFS = 'lwPrefs', K_ACH = 'lwAch', K_STATS = 'lwStats';
-  const DEF_PREFS = { name: '', introOnce: false, shortFx: false, calm: false, textSize: 'm' };
+  // sakura・snow・blood・retro・chip8 は合言葉で切り替える見た目・音（初期値はすべてオフ）
+  const DEF_PREFS = { name: '', introOnce: false, shortFx: false, calm: false, textSize: 'm', sakura: false, snow: false, blood: false, retro: false, chip8: false };
   const load = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : def; } catch (e) { return def; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存できない環境では何もしない */ } };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -141,11 +143,42 @@
   const CALM_CSS = `html.lw-calm #lw-drama.exec.flash::after,html.lw-calm #ww-drama.exec.flash::after{display:none!important}
 html.lw-calm #lwop .flash.go{animation:none!important;opacity:0!important}
 html.lw-calm #lwop.shake,html.lw-calm #rfx .bk-stage.shake{animation:none!important}`;
+  /* 合言葉の見た目：🌸さくら・❄️ゆき（舞う粒）、🌕ブラッドムーン（赤い月夜の色）、👾レトロ（ドット風の文字と緑の画面） */
+  const SECRET_CSS = `.lw-fall{position:fixed;inset:0;pointer-events:none;z-index:9400;overflow:hidden}
+.lw-fall i{position:absolute;top:-6%;font-style:normal;animation:lwFall linear infinite;will-change:transform}
+.lw-fall.snow i{color:#fff;text-shadow:0 0 6px rgba(255,255,255,.8)}
+@keyframes lwFall{0%{transform:translate(0,0) rotate(0)}50%{transform:translate(40px,55vh) rotate(200deg)}100%{transform:translate(-20px,112vh) rotate(420deg)}}
+#lw-blood-tint{position:fixed;inset:0;pointer-events:none;z-index:9390;mix-blend-mode:multiply;background:radial-gradient(ellipse at 70% 10%,rgb(255,175,175),rgb(240,125,135) 45%,rgb(205,90,105) 100%)}
+html.lw-retro{filter:grayscale(1) sepia(1) hue-rotate(50deg) saturate(2.4) contrast(1.15) brightness(.95)}
+html.lw-retro body,html.lw-retro button,html.lw-retro input,html.lw-retro textarea{font-family:"DotGothic16","MS Gothic",monospace!important}
+html.lw-retro img{image-rendering:pixelated}`;
+  function fallLayer(id, on, kind) {
+    let el = document.getElementById(id);
+    if (!on) { if (el) el.remove(); return; }
+    if (el || !document.body) return;
+    el = document.createElement('div'); el.id = id; el.className = 'lw-fall ' + kind;
+    const n = kind === 'snow' ? 46 : 28;
+    el.innerHTML = Array.from({ length: n }, () => {
+      const size = kind === 'snow' ? 6 + Math.random() * 10 : 12 + Math.random() * 12;
+      return `<i style="left:${(Math.random() * 100).toFixed(1)}%;font-size:${size.toFixed(0)}px;opacity:${(0.55 + Math.random() * 0.45).toFixed(2)};animation-duration:${(kind === 'snow' ? 9 + Math.random() * 9 : 7 + Math.random() * 7).toFixed(1)}s;animation-delay:${(-Math.random() * 14).toFixed(1)}s">${kind === 'snow' ? '❄' : '🌸'}</i>`;
+    }).join('');
+    document.body.appendChild(el);
+  }
   function applyPrefs() {
     const p = prefs(), h = document.documentElement;
     h.style.zoom = p.textSize === 's' ? '0.9' : p.textSize === 'l' ? '1.12' : '';
     h.classList.toggle('lw-calm', !!p.calm);
-    if (!document.getElementById('lw-calm-css')) { const s = document.createElement('style'); s.id = 'lw-calm-css'; s.textContent = CALM_CSS; (document.head || h).appendChild(s); }
+    if (!document.getElementById('lw-calm-css')) { const s = document.createElement('style'); s.id = 'lw-calm-css'; s.textContent = CALM_CSS + '\n' + SECRET_CSS; (document.head || h).appendChild(s); }
+    if (!document.body) { document.addEventListener('DOMContentLoaded', applyPrefs, { once: true }); return; }
+    fallLayer('lw-sakura', !!p.sakura, 'sakura');
+    fallLayer('lw-snow', !!p.snow, 'snow');
+    let tint = document.getElementById('lw-blood-tint');
+    if (p.blood && !tint) { tint = document.createElement('div'); tint.id = 'lw-blood-tint'; document.body.appendChild(tint); }
+    if (!p.blood && tint) tint.remove();
+    h.classList.toggle('lw-retro', !!p.retro);
+    if (p.retro && !document.getElementById('lw-dotfont')) {   // ドット風の文字（読み込めない時は等幅の文字になる）
+      const l = document.createElement('link'); l.id = 'lw-dotfont'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=DotGothic16&display=swap'; document.head.appendChild(l);
+    }
   }
   applyPrefs();
   // プレイヤー名：登録してあれば、ゲームの名前欄に最初から入れる
@@ -239,6 +272,113 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     add('plays'); add(game + '_plays');
     collect('games', game); if ((ach().sets.games || []).length >= 2) unlock('all_both');
     return true;
+  }
+
+  /* ════════ 🔑 合言葉（プレイヤー名の欄に入れて保存すると起きる。名前は変わらない） ════════ */
+  const norm = w => String(w || '').trim().replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s+/g, '');
+  const TOGGLES = { sakura: ['🌸', 'さくら'], snow: ['❄️', 'ゆき'], blood: ['🌕', 'ブラッドムーン'], retro: ['👾', 'レトロ'], chip8: ['🎮', '8ビット'] };
+  const SECRETS = {
+    'さくら': 'sakura', '桜': 'sakura', 'サクラ': 'sakura',
+    'ゆき': 'snow', '雪': 'snow', 'ユキ': 'snow',
+    'ブラッドムーン': 'blood', 'ぶらっどむーん': 'blood',
+    'レトロ': 'retro', 'れとろ': 'retro',
+    '8ビット': 'chip8', '8びっと': 'chip8', '8bit': 'chip8',
+    'エンディング': 'endings', 'えんでぃんぐ': 'endings',
+    'オープニング': 'openings', 'おーぷにんぐ': 'openings',
+    '今日の運勢': 'fortune', 'きょうのうんせい': 'fortune', '運勢': 'fortune',
+  };
+  function runSecret(word) {
+    const key = SECRETS[norm(word)];
+    if (!key) return false;
+    if (TOGGLES[key]) {
+      const on = !prefs()[key]; setPref(key, on);
+      const [ic, nm] = TOGGLES[key];
+      notice(`✨ 合言葉「${nm}」 ${ic} ${on ? 'ON' : 'OFF'}`, on ? 'もう一度入れると元に戻ります' : '元に戻しました');
+      if (key === 'chip8' && on) try { window.LwAudio && LwAudio.sfx('win'); } catch (e) { /* 無視 */ }
+      return true;
+    }
+    if (key === 'endings') { close(); setTimeout(galleryEndings, 350); return true; }
+    if (key === 'openings') { close(); setTimeout(galleryOpenings, 350); return true; }
+    if (key === 'fortune') { showFortune(); return true; }
+    return false;
+  }
+  /** 小さなお知らせ（画面の上） */
+  function notice(title, sub) {
+    if (!document.getElementById('mp-toast-css')) { const s = document.createElement('style'); s.id = 'mp-toast-css'; s.textContent = TOAST_CSS; document.head.appendChild(s); }
+    const old = document.getElementById('mp-notice'); if (old) old.remove();
+    const el = document.createElement('div'); el.id = 'mp-toast'; el.setAttribute('data-n', '1'); el.id = 'mp-notice';
+    el.style.cssText = 'position:fixed;top:18px;left:50%;transform:translate(-50%,-140%);z-index:9950;display:flex;align-items:center;gap:10px;padding:10px 20px;border-radius:30px;background:linear-gradient(90deg,#1f2a5a,#3a1f5a);border:1px solid #8a6bff;box-shadow:0 8px 30px rgba(0,0,0,.5);transition:transform .45s cubic-bezier(.2,1.4,.4,1);pointer-events:none;color:#fff;font-family:inherit;max-width:92vw';
+    el.innerHTML = `<div><b style="display:block;font-size:15px">${esc(title)}</b>${sub ? `<span style="display:block;font-size:11px;color:#b8b0e0">${esc(sub)}</span>` : ''}</div>`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transform = 'translate(-50%,0)'; }));
+    setTimeout(() => { el.style.transform = 'translate(-50%,-140%)'; setTimeout(() => el.remove(), 500); }, 3000);
+  }
+  /** 🎬 エンディング観賞：11種類を続けて流す（スキップ＝次へ、Esc＝終了）。観賞では実績は解除されない */
+  const GALLERY_STATS = {
+    ww_village: [{ label: '生き残った村人', value: '5人' }, { label: '決着', value: '4日目' }], ww_wolf: [{ label: '生き残った人狼', value: '2人' }, { label: '決着', value: '3日目' }],
+    ww_fox: [{ label: '最後まで化かしきった妖狐', value: 'CPU4' }], ww_lover: [{ label: '最後まで生き残った二人', value: 'CPU1＆CPU2' }],
+    ww_joker: [{ label: 'ジョーカー', value: 'CPU3' }], ww_angel: [{ label: 'てるてる坊主', value: 'CPU5' }], ww_saint: [{ label: '処刑された聖女', value: 'CPU6' }],
+    lw_village_elim: [{ label: '生き残った村人陣営', value: '4人' }, { label: '決着', value: 'ラウンド 7' }],
+    lw_village_survive: [{ label: '村人陣営の平均資産', value: '1,284,000円' }, { vs: true }, { label: '人狼陣営の平均資産', value: '962,000円' }],
+    lw_wolf_elim: [{ label: '生き残った人狼陣営', value: '2人' }, { label: '決着', value: 'ラウンド 5' }],
+    lw_wolf_survive: [{ label: '人狼陣営の平均資産', value: '1,860,000円' }, { vs: true }, { label: '村人陣営の平均資産', value: '702,000円' }],
+  };
+  let galleryOn = false;
+  async function galleryEndings() {
+    if (!window.EndingFx || galleryOn) return;
+    galleryOn = true; notice('🎬 エンディング観賞', 'スキップで次へ ／ Esc で終わります');
+    const esc2 = e => { if (e.key === 'Escape') { galleryOn = false; EndingFx.stop(); } };
+    document.addEventListener('keydown', esc2);
+    for (const sc of EndingFx.scenes) { if (!galleryOn) break; const ok = await EndingFx.play({ scene: sc, stats: GALLERY_STATS[sc] || [], noAch: true }); if (!ok) break; await new Promise(r => setTimeout(r, 500)); }
+    document.removeEventListener('keydown', esc2); galleryOn = false;
+  }
+  /** 🎬 オープニング観賞：人狼ONLINE → LIFE WOLF（脱落あり）→ LIFE WOLF（脱落なし） */
+  async function galleryOpenings() {
+    if (!window.EndingFx || galleryOn) return;
+    galleryOn = true; notice('🎬 オープニング観賞', 'スキップで次へ ／ Esc で終わります');
+    const esc2 = e => { if (e.key === 'Escape') { galleryOn = false; EndingFx.stop(); } };
+    document.addEventListener('keydown', esc2);
+    for (const sc of ['ww', 'lw_elim', 'lw_survive']) {
+      if (!galleryOn) break;
+      const ok = await EndingFx.opening({ scene: sc });
+      await new Promise(r => setTimeout(r, 700)); EndingFx.stop();   // 暗くなったところで次へ
+      if (!ok) break; await new Promise(r => setTimeout(r, 900));
+    }
+    document.removeEventListener('keydown', esc2); galleryOn = false;
+  }
+  /** 🔮 今日の運勢：日付で決まる（同じ日なら何度見ても同じ）。何にも影響しないおまけ */
+  function showFortune() {
+    const d = new Date(), seedStr = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}|${prefs().name || ''}`;
+    let h = 2166136261; for (let i = 0; i < seedStr.length; i++) { h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0; h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+    const pick = arr => arr[Math.floor(rnd() * arr.length)];
+    const luckT = [['大吉', '#ffd75e', 12], ['中吉', '#ffb347', 20], ['小吉', '#9dff8a', 22], ['吉', '#7ad0ff', 24], ['末吉', '#c8a8ff', 16], ['凶', '#ff7a8a', 6]];
+    let r = rnd() * 100, luck = luckT[0]; for (const t of luckT) { if ((r -= t[2]) < 0) { luck = t; break; } }
+    const roles = ['🔮 占い師', '🛡️ 狩人', '👻 霊媒師', '🐺 人狼', '🤡 狂人', '🦊 妖狐', '⚔️ 騎士', '🃏 ジョーカー', '🏘️ 村人', '🎰 ギャンブラー', '⚖️ 弁護士', '🕵️ 探偵'];
+    const squares = ['💼 仕事マス', '🎲 ラッキーマス', '🤝 縁マス', '🏛️ 社会マス'];
+    const msgs = { '大吉': ['今日は何をやってもうまくいく日。強気の推理が当たるかも！', 'サイコロの目もあなたの味方。思い切って攻めましょう'],
+      '中吉': ['冷静な一言が、村を救うかもしれません', '仲間を信じると、いいことがありそう'],
+      '小吉': ['小さな違和感を大切に。それが人狼の手がかりです', 'こつこつ貯めた資産が、最後に効いてきます'],
+      '吉': ['いつも通りが一番。落ち着いて遊びましょう', '話し合いで、意外な味方が見つかるかも'],
+      '末吉': ['今日は慎重に。疑いすぎず、信じすぎず', '後半に運が向いてきます。あきらめないで'],
+      '凶': ['今日はちょっと疑われやすいかも……。笑顔を忘れずに', '大きな賭けは明日にしておきましょう'] };
+    const role = pick(roles), sq = pick(squares), msg = pick(msgs[luck[0]]), num = 1 + Math.floor(rnd() * 6);
+    const old = document.getElementById('mp-fortune'); if (old) old.remove();
+    const el = document.createElement('div'); el.id = 'mp-fortune';
+    el.style.cssText = 'position:fixed;inset:0;z-index:9900;display:flex;align-items:center;justify-content:center;background:rgba(3,4,14,.6);backdrop-filter:blur(2px)';
+    el.innerHTML = `<div style="width:min(360px,90vw);padding:22px 24px;border-radius:20px;text-align:center;background:linear-gradient(160deg,#241a4a,#14102e);border:2px solid ${luck[1]};box-shadow:0 0 40px ${luck[1]}55;color:#e8e4ff;font-family:inherit">
+      <div style="font-size:13px;letter-spacing:.3em;color:#b8b0e0">🔮 今日の運勢</div>
+      <div style="font-size:12px;color:#8a83b8;margin-top:4px">${d.getMonth() + 1}月${d.getDate()}日</div>
+      <div style="font-size:54px;font-weight:900;color:${luck[1]};text-shadow:0 0 24px ${luck[1]};margin:8px 0">${luck[0]}</div>
+      <div style="font-size:14px;line-height:1.7;margin-bottom:12px">${esc(msg)}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;font-size:12px">
+        <div style="background:#1a1640;border-radius:10px;padding:8px"><div style="color:#8a83b8">おすすめ役職</div><b style="font-size:13px">${role}</b></div>
+        <div style="background:#1a1640;border-radius:10px;padding:8px"><div style="color:#8a83b8">ラッキーマス</div><b style="font-size:13px">${sq}</b></div>
+        <div style="background:#1a1640;border-radius:10px;padding:8px"><div style="color:#8a83b8">ラッキーな目</div><b style="font-size:18px">🎲 ${num}</b></div></div>
+      <button style="margin-top:16px;padding:9px 26px;border-radius:20px;border:1px solid #6a5cff;background:#2a2470;color:#fff;font-size:14px;cursor:pointer;font-family:inherit">閉じる</button></div>`;
+    el.addEventListener('click', e => { if (e.target === el || e.target.tagName === 'BUTTON') el.remove(); });
+    document.body.appendChild(el);
+    try { if (window.LwAudio) LwAudio.sfx(luck[0] === '凶' ? 'neutral' : 'reveal'); } catch (e) { /* 無視 */ }
   }
 
   /** 🔓 全実績解除（合言葉の隠しボタン）：実績だけを全部解除する。戦績はそのまま。知らせは1回だけ */
@@ -414,6 +554,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       const v = (ov.querySelector('#mp-name').value || '').trim().slice(0, 12);
       // 🔓 合言葉：名前は前のままにして、隠しボタンを出す
       if (v === SECRET_WORD) { secretOpen = true; render(); const b = ov && ov.querySelector('#mp-unlockall'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      if (runSecret(v)) { const inp = ov && ov.querySelector('#mp-name'); if (inp) inp.value = prefs().name; return; }   // ほかの合言葉：名前は前のまま
       setPref('name', v); t.textContent = '保存しました'; setTimeout(() => { if (t.isConnected) t.textContent = '保存'; }, 1500); return;
     }
     if (t.id === 'mp-unlockall') {
