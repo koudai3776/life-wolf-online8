@@ -49,8 +49,6 @@
     { id: 'idol', name: 'アイドル' },
     { id: 'kidboy', name: '小さい男の子' },
     { id: 'kidgirl', name: '小さい女の子' },
-    { id: 'genki', name: '元気な女の子' },
-    { id: 'cool', name: 'クールな女の子' },
   ];
   const AV_BY = Object.fromEntries(AVATARS.map(a => [a.id, a]));
   const AV_ID = /^[a-z0-9_-]{1,24}$/;
