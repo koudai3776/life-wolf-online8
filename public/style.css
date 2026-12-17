@@ -543,7 +543,7 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 
 /* ══ スマホ：画面下の丸ボタン（☰・📝・🔊）に文字が隠れないように ══ */
 @media (max-width:768px){
-  #log-area{padding-left:96px;padding-right:56px;box-sizing:border-box}
+  #log-area{padding-left:96px;padding-right:106px;box-sizing:border-box}
   #s-login .card,#s-lobby .card,#s-gameover .card{margin-bottom:76px}
 }
 #btn-send{white-space:nowrap;flex-shrink:0}

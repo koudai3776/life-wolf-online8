@@ -588,6 +588,14 @@
 .lw-sound-ui{ position:fixed; right:20px; bottom:14px; z-index:9000; display:flex; flex-direction:column; align-items:flex-end; gap:8px; font-family:inherit; }
 .lw-sound-btn{ width:42px; height:42px; border-radius:50%; background:#14172e; border:1px solid #2a3060; color:#c0d0f0; font-size:19px; cursor:pointer; padding:0; line-height:1; box-shadow:0 2px 10px rgba(0,0,0,.45); }
 .lw-sound-btn:hover{ background:#1e2240; }
+.lw-sound-btns{ display:flex; gap:8px; align-items:center; }
+.lw-fs-btn{ font-size:17px; }
+.lw-fs-guide{ position:fixed; inset:0; z-index:9900; background:rgba(4,5,20,.78); display:flex; align-items:center; justify-content:center; padding:14px; font-family:inherit; }
+.lw-fs-guide .bx{ width:min(420px,94vw); max-height:92vh; overflow:auto; box-sizing:border-box; background:linear-gradient(180deg,#1f2558,#12153a); border:1px solid #4a51a0; border-radius:16px; padding:18px 20px; color:#eef; line-height:1.65; font-size:13.5px; }
+.lw-fs-guide h3{ margin:0 0 8px; font-size:18px; color:#7af0b8; }
+.lw-fs-guide ol{ margin:6px 0 10px; padding-left:22px; }
+.lw-fs-guide small{ color:#9aa3d8; display:block; font-size:12px; }
+.lw-fs-guide button{ width:100%; margin-top:12px; padding:10px; border-radius:999px; border:1px solid #4a51a0; background:#14173a; color:#cfd3ff; font:inherit; font-weight:800; cursor:pointer; }
 .lw-sound-panel{ background:#0a0d1e; border:1px solid #2a3060; border-radius:12px; padding:12px 14px; min-width:210px; box-shadow:0 4px 18px rgba(0,0,0,.55); }
 .lw-sound-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12px; color:#a0b0e0; margin-bottom:10px; }
 .lw-sound-row input[type=range]{ width:110px; }
@@ -602,7 +610,7 @@
     <label class="lw-sound-row">🔔 効果音 <input type="range" id="lw-vol-sfx" min="0" max="100"></label>
     <label class="lw-sound-mute"><input type="checkbox" id="lw-mute"> すべてミュート</label>
   </div>
-  <button id="lw-sound-btn" class="lw-sound-btn" title="サウンド設定">🔊</button>`;
+  <div class="lw-sound-btns"><button id="lw-fs-btn" class="lw-sound-btn lw-fs-btn" title="全画面" style="display:none">⛶</button><button id="lw-sound-btn" class="lw-sound-btn" title="サウンド設定">🔊</button></div>`;
     document.body.appendChild(uiEl);
     const $ = id => uiEl.querySelector('#' + id);
     const render = () => {
@@ -621,6 +629,43 @@
     $('lw-mute').addEventListener('change', e => { setMuted(e.target.checked); render(); });
     render();
     renderUI = render;
+    setupFullscreen($('lw-fs-btn'));
+  }
+
+  /* ---------- 📱 スマホ：全画面ボタン ----------
+     Android など：押すとブラウザの上のバーが消えて全画面に（もう一度押すと戻る）
+     iPhone：ページからは全画面にできないので、「ホーム画面に追加」して開く方法を案内する */
+  function setupFullscreen(btn) {
+    if (!btn) return;
+    const mm = q => { try { return window.matchMedia(q).matches; } catch (e) { return false; } };
+    const touch = mm('(pointer:coarse)') || ('ontouchstart' in window);
+    const standalone = mm('(display-mode: fullscreen)') || mm('(display-mode: standalone)') || navigator.standalone === true;
+    if (!touch || standalone) return;   // パソコン、またはホーム画面から開いた時は出さない
+    const de = document.documentElement;
+    const canFs = !!((de.requestFullscreen || de.webkitRequestFullscreen) && (document.fullscreenEnabled || document.webkitFullscreenEnabled));
+    const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const upd = () => { btn.textContent = isFs() ? '🗗' : '⛶'; btn.title = isFs() ? '全画面をやめる' : '全画面'; };
+    btn.style.display = '';
+    btn.addEventListener('click', () => {
+      if (canFs) {
+        try {
+          if (isFs()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+          else { const r = (de.requestFullscreen || de.webkitRequestFullscreen).call(de, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => guide()); }
+        } catch (e) { guide(); }
+      } else guide();
+    });
+    document.addEventListener('fullscreenchange', upd); document.addEventListener('webkitfullscreenchange', upd); upd();
+  }
+  function guide() {
+    if (document.querySelector('.lw-fs-guide')) return;
+    const g = document.createElement('div'); g.className = 'lw-fs-guide';
+    g.innerHTML = `<div class="bx"><h3>📲 全画面で遊ぶには</h3>
+      このブラウザでは、ページから全画面にできません。<b>ホーム画面に追加</b>すると、アプリのように上のバーなしで遊べます。
+      <ol><li>画面の下（または上）の <b>共有ボタン</b>（□に↑のマーク）を押す</li><li>「<b>ホーム画面に追加</b>」を選んで「追加」</li><li>ホーム画面にできた <b>LIFE WOLF</b> のアイコンから開く</li></ol>
+      <small>※ ホーム画面から開いた時の実績・戦績は、ブラウザで開いた時とは別に保存されます。「マイページ → 🔁 記録の引き継ぎ」でまとめられます。</small>
+      <button type="button">閉じる</button></div>`;
+    g.addEventListener('click', e => { if (e.target === g || e.target.tagName === 'BUTTON') g.remove(); });
+    document.body.appendChild(g);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', buildUI);
   else buildUI();

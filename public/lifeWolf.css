@@ -1294,7 +1294,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
   .sp-card { border-right: none; border-bottom: 1px solid #10132a; min-width: 0; }
   .sp-log { max-height: 220px; overflow-y: auto; padding-bottom: 64px; }
   .gp-name { white-space: normal; }
-  .lwp-log { padding-left: 96px; padding-right: 56px; box-sizing: border-box; }
+  .lwp-log { padding-left: 96px; padding-right: 106px; box-sizing: border-box; }
 }
 
 /* ══ スマホ：会議・投票などのフェーズ画面は、画面の高さぴったりに収める（チャット欄と送信ボタンが下に隠れないように） ══ */
