@@ -14,9 +14,10 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v1.9.7';
+  const VERSION = 'v1.9.8';
   const VERSION_DATE = '2026/12/17';
   const CHANGES = [
+    '🧑 アバターを6体追加（こいぬ・少年・おじいさん・アイドル・小さい男の子・小さい女の子）／チャットにもアバター',
     '🧑 アバターを追加（マイページで選ぶと、ゲームの名前の横やすごろくのコマがアバターに）',
     '🔁 記録の引き継ぎを追加（コードで実績・戦績を別のアドレスや端末へ移せる）',
     '🔑 秘密の合言葉を追加（何が起きるかはお楽しみ）',
@@ -42,6 +43,12 @@
     { id: 'obasann', name: 'おばあさん' },
     { id: 'neko', name: 'はちわれねこ', scale: 1.4, foot: 75 },
     { id: 'neko2', name: 'グレーねこ', scale: 1.55, foot: 72 },
+    { id: 'dog', name: 'こいぬ' },
+    { id: 'youth', name: '少年' },
+    { id: 'grandpa', name: 'おじいさん' },
+    { id: 'idol', name: 'アイドル' },
+    { id: 'kidboy', name: '小さい男の子' },
+    { id: 'kidgirl', name: '小さい女の子' },
   ];
   const AV_BY = Object.fromEntries(AVATARS.map(a => [a.id, a]));
   const AV_ID = /^[a-z0-9_-]{1,24}$/;
@@ -817,7 +824,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       .map(([k, l]) => `<button class="tab ${curTab === k ? 'on' : ''}" data-tab="${k}">${l}${k === 'ach' && nw && curTab !== 'ach' ? '<span class="new">NEW</span>' : ''}</button>`).join('');
     ov.querySelector('.body').innerHTML = curTab === 'set' ? renderSet() : curTab === 'ach' ? renderAch() : renderRec();
     if (curTab === 'ach') { markSeen(); notifyBadge(); }
-    if (curTab === 'set') { const t = ov.querySelector('#mp-av-track'); if (t) { t.addEventListener('scroll', avNavUpdate, { passive: true }); requestAnimationFrame(avNavUpdate); } }
+    if (curTab === 'set') { const t = ov.querySelector('#mp-av-track'); if (t) { t.addEventListener('scroll', avNavUpdate, { passive: true }); const on = t.querySelector('.av-card.on'); if (on) t.scrollLeft = Math.max(0, on.offsetLeft - t.offsetLeft - (t.clientWidth - on.offsetWidth) / 2); requestAnimationFrame(avNavUpdate); setTimeout(avNavUpdate, 350); } }   // 選んでいるアバターが見えるところまで送っておく
   }
   function onClick(e) {
     const t = e.target.closest('button'); if (!t) { if (e.target === ov) close(); return; }
