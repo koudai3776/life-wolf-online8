@@ -50,7 +50,7 @@
   const LCD = { x: 158, y: 120, w: 248, h: 168 };                       // 液晶
   const STAGE = [[136, 314], [170, 328], [226, 339], [262, 343], [298, 343], [334, 339], [390, 328], [424, 314]];   // ステージ
   const WARP = { x: 114, y: 236, r: 6 };                                // ワープ入口（左の枠の段）
-  const START = { x: CX, y: 488, w: 12 };                               // ヘソ（START）
+  const START = { x: CX, y: 488, w: 12, post: 13 };                     // ヘソ（START）。両はしに柱（post）があり、柱の間に来た玉は必ず入る
   const MILL = { x: 82, y: 330, r: 9 };                                 // 風車
   const POCKETS = [{ x: 74, y: 430, w: 13 }, { x: 108, y: 474, w: 13 }, { x: 204, y: 548, w: 13 }];   // 普通の入賞口（+2）
   const GATE = { x1: 440, x2: 548, y: 330 };                            // ゲート（通ると普図が回る）
@@ -86,7 +86,8 @@
     // ⑤ 道の下：こぼれた玉がハカマ（入賞口）へ
     line(56, 404, 150, 430, 6, [2]); line(70, 450, 170, 470, 6, [3]);
     // ⑥ ヘソまわり：命釘・寄り釘・ジャンプ釘
-    add(CX - 12, START.y - 20); add(CX + 12, START.y - 20);
+    add(CX - START.post, START.y); add(CX + START.post, START.y);   // ヘソの柱（ここに当たった玉ははじかれる）
+    add(CX - 10.5, START.y - 20); add(CX + 10.5, START.y - 20);
     add(CX - 30, START.y - 30); add(CX + 30, START.y - 30); add(CX - 44, START.y - 40); add(CX + 44, START.y - 42);
     add(CX - 22, START.y - 52); add(CX + 22, START.y - 54);
     // ⑦ ステージの下：前に落ちた玉を少し散らす
@@ -210,7 +211,7 @@
       // ゲート（上から下へ通ったら）
       if (py < GATE.y && b.y >= GATE.y && b.x > GATE.x1 && b.x < GATE.x2) events.push(['gate', b]);
       // 入賞口
-      if (b.vy > 0 && Math.abs(b.y - START.y) < 6 && Math.abs(b.x - START.x) < START.w / 2) { b.dead = 'start'; events.push(['start', b]); continue; }
+      if (b.vy > 0 && py < START.y + 2 && b.y >= START.y - 4 && Math.abs(b.x - START.x) < START.post - PR - BR + 1.2) { b.dead = 'start'; events.push(['start', b]); continue; }
       if (world.tulip && Math.hypot(b.x - TULIP.x, b.y - TULIP.y) < TULIP.r) { b.dead = 'tulip'; events.push(['tulip', b]); continue; }
       for (const p of POCKETS) if (b.vy > 0 && Math.abs(b.y - p.y) < 6 && Math.abs(b.x - p.x) < p.w / 2) { b.dead = 'pocket'; events.push(['pocket', b]); break; }
       if (b.dead) continue;
@@ -560,12 +561,12 @@
       }
       if (!fz.until && fz.queue > 0 && !st.world.tulip) { fz.queue--; fz.until = st.t + (st.kaku ? 30 : 120); }
       if (st.world.tulip && (st.t >= st.tulipUntil || st.tulipCount >= 4)) st.world.tulip = false;
-      if (st.warpFx > 0) st.warpFx--; if (st.fzFx > 0) st.fzFx--;
+      if (st.warpFx > 0) st.warpFx--; if (st.fzFx > 0) st.fzFx--; if (st.startFx > 0) st.startFx--;
       const ev = [];
       stepWorld(st.world, ev);
       for (const [k, b] of ev) {
         if (k === 'pin') { if (st.t - st.pinSnd > 3) { st.pinSnd = st.t; SND.pin(); } }
-        else if (k === 'start') { st.balls += 3; ui(); SND.start(); addFx(b.x, START.y - 14, '+3', '#ffd56a'); addHold(); }
+        else if (k === 'start') { st.balls += 3; st.startFx = 20; ui(); SND.start(); addFx(b.x, START.y - 14, '+3', '#ffd56a'); addHold(); }
         else if (k === 'pocket') { st.balls += 2; ui(); SND.pocket(); addFx(b.x, b.y - 14, '+2', '#9fe8ff'); }
         else if (k === 'att') attIn();
         else if (k === 'tulip') { st.balls += 1; st.tulipCount++; ui(); SND.start(); addFx(b.x, b.y - 14, '+1', '#ffb0c8'); addHold(); }
@@ -661,9 +662,12 @@
         if (h) { c.fillStyle = HC[h.hold]; c.shadowColor = HC[h.hold]; c.shadowBlur = h.hold === 'white' ? 2 : 12 + (h.hold === 'gold' ? Math.sin(now / 90) * 6 : 0); c.fill(); c.shadowBlur = 0; }
         else { c.fillStyle = 'rgba(0,0,0,.45)'; c.fill(); }
       }
-      // ヘソ（START）
-      c.fillStyle = '#ffd56a'; c.shadowColor = '#ffd56a'; c.shadowBlur = 10;
-      c.beginPath(); c.moveTo(START.x - 16, START.y - 4); c.quadraticCurveTo(START.x, START.y + 18, START.x + 16, START.y - 4); c.lineTo(START.x + 11, START.y - 4); c.quadraticCurveTo(START.x, START.y + 10, START.x - 11, START.y - 4); c.closePath(); c.fill(); c.shadowBlur = 0;
+      // ヘソ（START）：柱の間がそのまま入口
+      { const P = START.post; c.fillStyle = '#ffd56a'; c.shadowColor = '#ffd56a'; c.shadowBlur = 10;
+        c.beginPath(); c.moveTo(START.x - P - 3, START.y - 1); c.lineTo(START.x - P - 3, START.y + 6); c.quadraticCurveTo(START.x, START.y + 20, START.x + P + 3, START.y + 6); c.lineTo(START.x + P + 3, START.y - 1);
+        c.lineTo(START.x + P - 1, START.y - 1); c.lineTo(START.x + P - 1, START.y + 4); c.quadraticCurveTo(START.x, START.y + 14, START.x - P + 1, START.y + 4); c.lineTo(START.x - P + 1, START.y - 1); c.closePath(); c.fill();
+        c.fillStyle = 'rgba(0,0,0,.55)'; c.beginPath(); c.ellipse(START.x, START.y + 3, P - 2, 4, 0, 0, 7); c.fill(); c.shadowBlur = 0;
+        if (st.startFx > 0) { c.strokeStyle = `rgba(255,240,160,${st.startFx / 20})`; c.lineWidth = 3; c.beginPath(); c.arc(START.x, START.y + 2, P + 8 - st.startFx * 0.3, 0, 7); c.stroke(); } }
       txt('START', START.x, START.y + 20, 9, '#ffd56a');
       // 入賞口
       POCKETS.forEach(p => { c.fillStyle = '#7ad0ff'; c.beginPath(); c.moveTo(p.x - p.w / 2 - 4, p.y - 3); c.quadraticCurveTo(p.x, p.y + 10, p.x + p.w / 2 + 4, p.y - 3); c.lineTo(p.x + p.w / 2, p.y - 3); c.quadraticCurveTo(p.x, p.y + 5, p.x - p.w / 2, p.y - 3); c.closePath(); c.fill(); });
