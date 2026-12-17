@@ -1152,7 +1152,7 @@ function showGameOver(data){
     const row=p.role==="lover"?"row-lover":
               isWolfRole(p.role)?"row-wolf":["fox","heretic"].includes(p.role)?"row-fox":
               ["joker","angel"].includes(p.role)?"row-other":"row-village";
-    h+=`<tr class="${row}"><td>${p.cpu?"🤖 ":""}${escHtml(p.name)}</td>
+    h+=`<tr class="${row}"><td>${p.cpu?"🤖 ":(p.avatar?`<span class="res-av">${wwAv(p,32,"")}</span>`:"")}${escHtml(p.name)}</td>
         <td>${p.roleIcon||""} ${p.roleName}</td><td>${p.team}</td>
         <td>${p.alive?"✅ 生存":"💀 死亡"}</td></tr>`;
   });

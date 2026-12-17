@@ -120,6 +120,7 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 .pc-av.dead img{filter:grayscale(1) brightness(.6)}
 .pc-av-skull{position:absolute;right:-4px;bottom:-3px;font-size:12px;font-style:normal}
 .lobby-player .lw-avatar{margin:-6px 0}
+.res-av{display:inline-flex;vertical-align:middle;margin:-8px 6px -8px 0}
 .pc-name{flex:1;font-size:13px;font-weight:600}.pc-name.dn{text-decoration:line-through}
 .pc-tag{font-size:10px;color:#7080a0;display:block}
 .pb{padding:4px 9px;border:none;border-radius:6px;font-size:11px;font-weight:600;background:#22274a;color:#b0c0f0;white-space:nowrap}
