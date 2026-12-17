@@ -49,7 +49,7 @@
   function avatarImg(id, px, opt) {
     opt = opt || {};
     if (!id || !AV_ID.test(id)) return opt.fallback || '';
-    const d = AV_BY[id], tf = d && d.scale ? `transform:scale(${d.scale});transform-origin:50% ${d.foot || 100}%;` : '';
+    const d = AV_BY[id], tf = d && d.scale ? `transform:translateY(${100 - (d.foot || 100)}%) scale(${d.scale});transform-origin:50% ${d.foot || 100}%;` : '';   // 足もとを枠の下にそろえてから拡大
     const fb = String(opt.fallback || '').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
     return `<img class="lw-avatar${opt.cls ? ' ' + opt.cls : ''}" src="avatars/${id}.gif" alt="" width="${px}" height="${px}" draggable="false" style="width:${px}px;height:${px}px;image-rendering:pixelated;image-rendering:crisp-edges;vertical-align:middle;flex:none;${tf}${opt.style || ''}" onerror="this.outerHTML='${fb}'">`;
   }
