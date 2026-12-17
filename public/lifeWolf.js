@@ -846,6 +846,7 @@ function lwPenaltyBadges(p) {
 }
 
 function renderPlayerList() {
+  $('g-player-list').classList.toggle('many', G.players.length > 8);   // ♾️ 大人数：一覧だけスクロールさせて、サイコロ・イベント・ログを押し出さない
   $('g-player-list').innerHTML = G.players.map((p, i) => {
     const isCur     = i === G.currentTurn;
     const isMe      = p.id === G.myId;
@@ -859,6 +860,7 @@ function renderPlayerList() {
       ${isMe && isBankrupt ? `<span class="gp-asset bankrupt-text">💸 破産</span>` : ''}
     </div>`;
   }).join('');
+  { const L = $('g-player-list'), cur = L.classList.contains('many') && L.querySelector('.gp-row.current'); if (cur) L.scrollTop = Math.max(0, cur.offsetTop - L.offsetTop - (L.clientHeight - cur.offsetHeight) / 2); }   // 手番の人が見えるように
 }
 
 function renderAction() {

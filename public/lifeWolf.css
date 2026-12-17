@@ -1339,3 +1339,10 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .sq-pieces:has(.piece:nth-child(5)) .piece.av { width:26px; height:26px; }
 .sq-pieces:has(.piece:nth-child(12)) .piece { width:9px; height:9px; font-size:0; }
 .sq-pieces:has(.piece:nth-child(12)) .piece.av { width:20px; height:20px; }
+
+/* ♾️ 大人数（9人以上）：右の欄のプレイヤー一覧だけをスクロールさせ、サイコロ・イベント・ログが押し出されないように */
+#g-player-list.many { max-height: 30vh; overflow-y: auto; scrollbar-width: thin; padding-right: 2px; }
+#g-player-list.many .gp-row { padding-top: 3px; padding-bottom: 3px; }
+#g-player-list.many .gp-av { width: 24px; height: 24px; margin: -4px -2px -4px -4px; }
+#g-player-list.many .gp-av img { width: 24px !important; height: 24px !important; }
+@media (orientation: landscape) and (max-height: 500px) { #g-player-list.many { max-height: 34vh; } }
