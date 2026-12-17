@@ -973,7 +973,7 @@ function renderPhasePlayerList() {
       if (tally[p.id]) cnt = `<span class="wolf-count" title="この人を狙っている仲間の数">🎯${tally[p.id]}</span>`;
     }
     return `<div class="lwp-pc${!p.alive ? ' dead' : ''}${isMe ? ' me' : ''}${mk}${!p.alive && lwHasMark(p) ? ' res' : ''}">
-      <div class="lwp-pc-dot" style="background:${p.color}"></div>
+      ${!p.cpu && p.avatar ? `<span class="gp-av lwp-av" style="--pc:${p.color}">${lwAv(p, 32, '')}</span>` : `<div class="lwp-pc-dot" style="background:${p.color}"></div>`}
       <div style="flex:1;min-width:0">
         <div class="lwp-pc-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}${cnt}${lwResultMark(p)}${lwPenaltyBadges(p)}</div>
         <div class="lwp-pc-tag">${p.alive ? lwPosLabel(p.position) : '脱落'}</div>
@@ -1707,7 +1707,7 @@ function showGameOver(results, info = {}) {
     return `
     <div class="gameover-row${isWinnerRow ? ' winner' : ''} no-rank">
       <div class="gor-icon">${p.roleIcon}</div>
-      <div class="gor-name" style="color:${p.color}">${p.name}${statusTag}</div>
+      <div class="gor-name" style="color:${p.color}">${!p.cpu && p.avatar ? lwAv(p, 32, '').replace('class="lw-avatar"', 'class="lw-avatar gor-av"') : ''}${p.name}${statusTag}</div>
       <div class="gor-role">${p.roleName}</div>
       <div class="gor-asset">${fmt(p.asset)}円</div>
     </div>`;

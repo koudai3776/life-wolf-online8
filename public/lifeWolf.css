@@ -831,6 +831,9 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .lwp-pc.dead { opacity:.35; background:#0d0f1a; }
 .lwp-pc.me   { border-color:#5577ee; }
 .lwp-pc-dot  { width:11px; height:11px; border-radius:50%; flex-shrink:0; }
+.lwp-av { margin:-6px 0 -6px -6px; }
+.lwp-pc.dead .gp-av img { filter:grayscale(1) brightness(.6); }
+.gor-av { margin:-8px 4px -8px -4px; }
 .lwp-pc-name { flex:1; font-size:13px; font-weight:600; }
 .lwp-pc-tag  { font-size:10px; color:#5060a0; }
 .lwp-vote-btn {

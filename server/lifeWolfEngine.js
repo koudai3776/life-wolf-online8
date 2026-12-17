@@ -1076,7 +1076,7 @@ class LifeWolfRoom {
       const def        = this.roles[p.role] || this.roles.villager;
       const eliminated = this.elimination === 'elim' && !p.alive;
       return {
-        id: p.id, name: p.name, color: p.color,
+        id: p.id, name: p.name, color: p.color, avatar: p.avatar || '', cpu: !!p.cpu,
         asset: eliminated ? 0 : p.asset,
         alive: p.alive, active: this.isActive(p),
         role: p.role, roleName: def.name, roleIcon: def.icon, team: def.team,
