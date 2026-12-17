@@ -14,9 +14,10 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v1.9.4';
+  const VERSION = 'v1.9.5';
   const VERSION_DATE = '2026/12/16';
   const CHANGES = [
+    '🎰 合言葉をもうひとつ追加（ペカッ…？）',
     '🎰 合言葉をまたひとつ追加（ジャラジャラ…？）',
     '🎮 合言葉をひとつ追加（遊べるものかも？）',
     '🔑 秘密の合言葉を追加（何が起きるかはお楽しみ）',
@@ -288,6 +289,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     'エンディング': 'endings', 'えんでぃんぐ': 'endings',
     'オープニング': 'openings', 'おーぷにんぐ': 'openings',
     'パチンコ': 'pachinko', 'ぱちんこ': 'pachinko',
+    'スロット': 'slot', 'すろっと': 'slot',
     'ミニゲーム': 'minigame', 'みにげーむ': 'minigame',
     '今日の運勢': 'fortune', 'きょうのうんせい': 'fortune', '運勢': 'fortune',
   };
@@ -304,6 +306,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (key === 'endings') { close(); setTimeout(galleryEndings, 350); return true; }
     if (key === 'openings') { close(); setTimeout(galleryOpenings, 350); return true; }
     if (key === 'fortune') { showFortune(); return true; }
+    if (key === 'slot' && window.Slot) { close(); setTimeout(() => Slot.open(), 300); return true; }
     if (key === 'pachinko' && window.Pachinko) { close(); setTimeout(() => Pachinko.open(), 300); return true; }
     if (key === 'minigame' && window.MiniGame) { close(); setTimeout(() => MiniGame.open(), 300); return true; }
     return false;
