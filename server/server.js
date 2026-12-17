@@ -14,6 +14,20 @@ const io     = new Server(server, { cors: { origin: '*', methods: ['GET', 'POST'
 app.use(cors());
 app.use(express.static(path.join(__dirname, '../public')));
 
+/* 📡 友達を招待：このパソコンの、同じWi-Fiの中で使えるアドレス（IPv4）を返す */
+app.get('/api/lan', (req, res) => {
+  const nets = require('os').networkInterfaces(), ips = [];
+  for (const [name, list] of Object.entries(nets)) for (const n of list || []) {
+    const v4 = n.family === 'IPv4' || n.family === 4;
+    if (!v4 || n.internal || n.address.startsWith('169.254.')) continue;   // 自分専用・自動割り当ての失敗は除く
+    const home = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(n.address);
+    const virt = /vethernet|virtualbox|vmware|hyper-v|wsl|docker|loopback|vpn|tailscale|zerotier/i.test(name);
+    ips.push({ address: n.address, name, score: (home ? 2 : 0) + (virt ? -3 : 0) + (/wi-?fi|wlan|wireless|en0/i.test(name) ? 1 : 0) });
+  }
+  ips.sort((x, y) => y.score - x.score);
+  res.json({ ips: ips.map(x => ({ address: x.address, name: x.name })) });
+});
+
 
 
 
