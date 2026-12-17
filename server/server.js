@@ -42,7 +42,9 @@ const rooms      = {};
 const roomTimers = {};
 
 /* ── ユーティリティ ── */
-function genId()          { return Math.random().toString(36).substring(2, 8).toUpperCase(); }
+// ルームID：見まちがえやすい文字（0とO、1とIとL）は使わない
+const ROOM_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function genId()          { let id = ''; for (let i = 0; i < 6; i++) id += ROOM_CH[Math.floor(Math.random() * ROOM_CH.length)]; return (typeof rooms !== 'undefined' && rooms[id]) ? genId() : id; }
 function ri(id)           { return ROLES.find(r => r.id === id) || { id, name: id, team: 'village', icon: '❓' }; }
 function isWolfRole(role) { return ['wolf', 'alpha', 'pup'].includes(role); }
 
@@ -1053,7 +1055,7 @@ const { LifeWolfRoom, ROLES: LW_ROLES, ITEMS: LW_ITEMS, CT_ROLES } = require('./
 const lwRooms = {};
 
 function lwGenId() {
-    const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const ch = ROOM_CH;   // 見まちがえやすい文字は使わない
     let id = '';
     for (let i = 0; i < 6; i++) id += ch[Math.floor(Math.random() * ch.length)];
     return lwRooms[id] ? lwGenId() : id;
