@@ -1280,3 +1280,45 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 #lw-cpu-level .cl-cancel { display:block; margin:6px auto 0; padding:6px 16px; border:none; background:none; color:#7c86b8; cursor:pointer; font-size:12.5px; }
 .rs-player-cpu.lv-easy { color:#7fe0a2; border-color:rgba(95,211,138,.45); }
 .rs-player-cpu.lv-hard { color:#ff9aa4; border-color:rgba(255,111,125,.5); }
+
+/* ══ スマホ（幅640px以下）：ゲーム画面のヘッダーと下の3列を、つぶれないように並べ直す ══ */
+@media (max-width: 640px) {
+  .game-header { flex-wrap: wrap; gap: 6px 10px; padding: 6px 10px; }
+  .gh-left { min-width: 0; }
+  .gh-round-phase, .gh-turn, .gh-myasset, .gh-rule-chip { white-space: nowrap; }
+  .gh-center { min-width: 0; }
+  .gh-right { margin-left: 0; width: 100%; flex-wrap: wrap; gap: 6px; }
+  .gh-right-top { flex-wrap: wrap; gap: 6px; }
+  .gh-timer { order: 5; }
+  .side-panel { height: auto; flex-direction: column; overflow: visible; }
+  .sp-card { border-right: none; border-bottom: 1px solid #10132a; min-width: 0; }
+  .sp-log { max-height: 220px; overflow-y: auto; padding-bottom: 64px; }
+  .gp-name { white-space: normal; }
+  .lwp-log { padding-left: 96px; padding-right: 56px; box-sizing: border-box; }
+}
+
+/* ══ スマホ：会議・投票などのフェーズ画面は、画面の高さぴったりに収める（チャット欄と送信ボタンが下に隠れないように） ══ */
+@media (max-width: 900px) {
+  #lw-view-phase.game-main { height: calc(100vh - var(--lw-hh, 64px)); height: calc(100dvh - var(--lw-hh, 64px)); min-height: 0; }
+  .lwp-chat-area { min-height: 0; }
+}
+@media (max-width: 900px) and (max-height: 500px) {
+  .lwp-players { max-height: none; }
+  .lwp-log { height: 56px; }
+}
+
+/* ══ スマホの横画面（高さ500px以下）：盤面と右の欄を横に並べ、フェーズ画面も左右2列に ══ */
+@media (orientation: landscape) and (max-height: 500px) {
+  .game-header { padding: 4px 10px; gap: 4px 10px; }
+  .gh-right { width: auto; margin-left: auto; }
+  .game-main { flex-direction: row; height: calc(100vh - var(--lw-hh, 44px)); height: calc(100dvh - var(--lw-hh, 44px)); min-height: 0; }
+  .board-area { height: auto; padding: 4px; flex: 1; }
+  .lw-board { width: auto; height: 100%; max-width: 100%; max-height: 100%; }
+  .side-panel { width: 230px; height: auto; flex-direction: column; overflow-y: auto; border-left: 1px solid #10132a; border-top: none; padding-bottom: 60px; }
+  .sp-card { border-right: none; min-width: 0; }
+  .sp-log { max-height: none; flex: 1; padding-bottom: 64px; }
+  .lwp-main { flex-direction: row; }
+  .lwp-players { width: 32%; min-width: 0; max-height: none; border-right: 1px solid #1c2040; border-bottom: none; padding: 8px 8px 60px; }
+  .lwp-action { padding: 6px 12px; }
+  .lwp-log { height: 48px; }
+}

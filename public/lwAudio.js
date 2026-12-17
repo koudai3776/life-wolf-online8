@@ -366,64 +366,89 @@
 
   /* ---------- BGM ---------- */
   const SCENES = ['lobby', 'day', 'shop', 'vote', 'night', 'result', 'werewolf'];
-  const tracks = {};          // scene -> { el, missing }
+  /* スマホ（特にiPhone）対策：
+     ・iPhoneでは <audio> の volume が効かない → 音量は Web Audio の GainNode で変える
+     ・最初にタップした時に再生を許された <audio> しか、あとから自由に再生できない
+       → BGMは「1つの <audio>」を使い回し、場面が変わったら曲（src）だけ入れかえる
+       （場面ごとに新しい <audio> を作ると、ゲーム開始など操作のない時に再生を止められて、TOPの曲が流れ続けていた） */
+  const player = new Audio();
+  player.loop = true;
+  player.preload = 'auto';
+  player.setAttribute('playsinline', '');
+  let pScene = null;          // いま <audio> に入っている曲の場面
+  let pVol = 0;               // いまの音量（0〜1）
+  let extIdx = 0;
+  const missing = {};         // 曲ファイルが無い場面
+  let gainNode = null;        // 音量用（Web Audio）。使えない時は false
   let currentScene = null;    // 流したい場面
   let unlocked = false;       // 最初の操作が済んだか
   let fadeTimer = null;
 
-  function trackFor(scene) {
-    if (tracks[scene]) return tracks[scene];
-    const el = new Audio();
-    el.loop = true;
-    el.preload = 'auto';
-    el.volume = 0;
-    const t = { el, missing: false, extIdx: 0 };
+  function hookGain() {
+    if (gainNode !== null || !ctx || ctx.state !== 'running') return;
+    try {
+      const src = ctx.createMediaElementSource(player);
+      gainNode = ctx.createGain();
+      gainNode.gain.value = pVol;
+      src.connect(gainNode); gainNode.connect(ctx.destination);
+      player.volume = 1;
+    } catch (e) { gainNode = false; }
+  }
+  function setPVol(v) {
+    pVol = Math.min(1, Math.max(0, v));
+    hookGain();
+    if (gainNode) gainNode.gain.value = pVol; else { try { player.volume = pVol; } catch (e) { /* 無視 */ } }
+  }
+  function loadScene(scene) {
+    pScene = scene; extIdx = 0;
     // 別ページから移動してきた直後は、保存しておいた再生位置から続きを流す
     const saved = loadPos();
     if (saved && saved.scene === scene && Date.now() - saved.at < 20000) {
       const resumeAt = saved.t + (Date.now() - saved.at) / 1000;
-      el.addEventListener('loadedmetadata', () => {
-        if (isFinite(el.duration) && el.duration > 0) {
-          try { el.currentTime = resumeAt % el.duration; } catch (e) { /* 無視 */ }
-        }
+      player.addEventListener('loadedmetadata', () => {
+        if (pScene === scene && isFinite(player.duration) && player.duration > 0) { try { player.currentTime = resumeAt % player.duration; } catch (e) { /* 無視 */ } }
       }, { once: true });
     }
-    el.addEventListener('error', () => {
-      t.extIdx++;
-      if (t.extIdx < BGM_EXTS.length) {
-        el.src = BGM_DIR + scene + '.' + BGM_EXTS[t.extIdx];
-        el.load();
-      } else {
-        t.missing = true; // ファイルが無い場面は無音
-      }
-    });
-    el.src = BGM_DIR + scene + '.' + BGM_EXTS[0];
-    tracks[scene] = t;
-    return t;
+    player.src = BGM_DIR + scene + '.' + BGM_EXTS[0];
+    try { player.load(); } catch (e) { /* 無視 */ }
   }
+  player.addEventListener('error', () => {
+    if (!pScene) return;
+    extIdx++;
+    if (extIdx < BGM_EXTS.length) {
+      player.src = BGM_DIR + pScene + '.' + BGM_EXTS[extIdx];
+      try { player.load(); } catch (e) { /* 無視 */ }
+      if (currentScene === pScene && unlocked) player.play().catch(() => {});
+    } else { missing[pScene] = true; pScene = null; }   // ファイルが無い場面は無音
+  });
 
   // 「BGMを再生しますか？」で「いいえ」を選んだ間は、BGMだけを止める（効果音はそのまま）
   function getChoice() { try { return sessionStorage.getItem('lwBgmChoice'); } catch (e) { return null; } }
   function setChoice(v) { try { sessionStorage.setItem('lwBgmChoice', v); localStorage.setItem('lwLastBgmChoice', v); } catch (e) { /* 無視 */ } }   // 前回の答えも覚える（マイページ「TOPのはじまり：初回だけ」で使う）
   function targetVolume() { return (settings.muted || getChoice() === 'off') ? 0 : settings.bgm; }
 
-  /** 全トラックの音量を、場面に応じた目標へなめらかに近づける（クロスフェード） */
+  /** 場面が変わったら、今の曲を小さくしてから次の曲に入れかえ、だんだん大きくする */
   function startFade() {
     if (fadeTimer) return;
     fadeTimer = setInterval(() => {
       let busy = false;
-      Object.keys(tracks).forEach(scene => {
-        const t = tracks[scene];
-        const goal = (scene === currentScene && unlocked && !t.missing) ? targetVolume() : 0;
-        const cur = t.el.volume;
-        const step = 0.04;
-        let next = cur;
-        if (cur < goal) next = Math.min(goal, cur + step);
-        else if (cur > goal) next = Math.max(goal, cur - step);
-        if (next !== cur) { t.el.volume = next; busy = true; }
-        if (goal > 0 && t.el.paused && !t.missing) { t.el.play().catch(() => {}); busy = true; }
-        if (goal === 0 && next === 0 && !t.el.paused) t.el.pause();
-      });
+      const want = (currentScene && unlocked && !missing[currentScene]) ? currentScene : null;
+      const step = 0.04;
+      if (pScene !== want) {
+        if (pVol > 0 && !player.paused) { setPVol(pVol - step * 1.5); busy = true; }
+        else {
+          try { player.pause(); } catch (e) { /* 無視 */ }
+          setPVol(0);
+          if (want) { loadScene(want); player.play().catch(() => {}); busy = true; }
+          else pScene = null;
+        }
+      } else if (want) {
+        const goal = targetVolume();
+        if (pVol < goal) { setPVol(Math.min(goal, pVol + step)); busy = true; }
+        else if (pVol > goal) { setPVol(Math.max(goal, pVol - step)); busy = true; }
+        if (goal > 0 && player.paused) { player.play().catch(() => {}); busy = true; }
+        if (goal === 0 && pVol === 0 && !player.paused) player.pause();
+      }
       if (!busy) { clearInterval(fadeTimer); fadeTimer = null; }
     }, 60);
   }
@@ -434,14 +459,15 @@
     if (scene !== null && !SCENES.includes(scene)) return;
     currentScene = scene;
     if (scene === null) { startFade(); return; }
-    const t = trackFor(scene);
-    if (restart && !t.missing) {
-      try { t.el.currentTime = 0; t.el.volume = 0; } catch (e) { /* 無視 */ }  // 無音から立ち上げて頭出し
+    if (restart && pScene === scene) {
+      try { player.currentTime = 0; } catch (e) { /* 無視 */ }
+      setPVol(0);   // 無音から立ち上げて頭出し
     }
     if (!unlocked) {
       // ページ移動直後など、操作なしで再生が許される場合もあるので、まず試す（ダメなら最初の操作を待つ）
+      if (pScene !== scene && !missing[scene]) loadScene(scene);
       try {
-        const pr = t.el.play();
+        const pr = player.play();
         if (pr && pr.then) pr.then(() => { unlocked = true; ready(); startFade(); }).catch(() => {});
       } catch (e) { /* 最初の操作を待つ */ }
     }
@@ -454,9 +480,8 @@
   }
   function savePos() {
     try {
-      const t = currentScene && tracks[currentScene];
-      if (t && !t.missing && !t.el.paused && t.el.currentTime > 0) {
-        sessionStorage.setItem('lwAudioPos', JSON.stringify({ scene: currentScene, t: t.el.currentTime, at: Date.now() }));
+      if (pScene && pScene === currentScene && !player.paused && player.currentTime > 0) {
+        sessionStorage.setItem('lwAudioPos', JSON.stringify({ scene: pScene, t: player.currentTime, at: Date.now() }));
       }
     } catch (e) { /* 無視 */ }
   }
@@ -465,12 +490,23 @@
 
   /* ---------- 最初の操作で音を解禁 ---------- */
   function unlock() {
-    if (unlocked) return;
     ready();
+    if (unlocked) return;
     unlocked = true;
     hideHint();
+    // 操作の中で一度 play() しておくと、この <audio> はあとから（ゲーム開始など操作のない時も）再生できる
+    if (currentScene && !missing[currentScene]) {
+      if (pScene !== currentScene) loadScene(currentScene);
+      player.play().catch(() => {});
+    }
     if (currentScene) startFade();
   }
+  // スマホで画面を消して戻った時など、止められた音をもう一度動かす
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (unlocked && currentScene) startFade();
+  });
 
   /* ---------- 「BGMを再生しますか？」確認（TOPページ用） ---------- */
   /** 確認を出したら true。onReveal は暗い画面が明るくなり始める瞬間に呼ばれる */
@@ -703,7 +739,8 @@
     setVolume, setMuted,
     get settings() { return { ...settings }; },
     get sceneName() { return currentScene; },
+    get playing() { return { scene: pScene, paused: player.paused, vol: Math.round(pVol * 100) / 100, gain: !!gainNode }; },   // 確認用
     get names() { return Object.keys(SFX); },
-    isMissing(scene) { return tracks[scene] ? tracks[scene].missing : null; },
+    isMissing(scene) { return missing[scene] ? true : (pScene === scene ? false : null); },
   };
 })();

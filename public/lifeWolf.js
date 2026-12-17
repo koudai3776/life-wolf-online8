@@ -3505,3 +3505,11 @@ try{ (new Image()).src='image/moon_red.webp'; }catch(e){}
 
 /* ログ欄の拡大（↗）ボタン */
 if (window.LogMax) LogMax.init({ panel: 'lwp-right', wrap: 'lwp-log-wrap', log: 'lwp-log', chats: ['lwp-chat-messages'] });
+
+/* スマホ：ヘッダーの高さ（折り返して2段になることがある）を CSS に渡す → フェーズ画面を画面ぴったりに収めるため */
+(function () {
+  const hd = document.getElementById('lw-game-header'); if (!hd) return;
+  const set = () => document.documentElement.style.setProperty('--lw-hh', (hd.offsetHeight || 64) + 'px');
+  try { new ResizeObserver(set).observe(hd); } catch (e) { window.addEventListener('resize', set); }
+  set();
+})();

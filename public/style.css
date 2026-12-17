@@ -540,3 +540,24 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 .lobby-cpu-lv{margin-left:auto;font-size:11px;padding:2px 8px;border-radius:10px;border:1px solid #2a2f5a;color:#9aa6d8;background:#0d1022}
 .lobby-cpu-lv.lv-easy{color:#7fe0a3;border-color:#2c5a3c}
 .lobby-cpu-lv.lv-hard{color:#ff8f9a;border-color:#6a2a33}
+
+/* ══ スマホ：画面下の丸ボタン（☰・📝・🔊）に文字が隠れないように ══ */
+@media (max-width:768px){
+  #log-area{padding-left:96px;padding-right:56px;box-sizing:border-box}
+  #s-login .card,#s-lobby .card,#s-gameover .card{margin-bottom:76px}
+}
+#btn-send{white-space:nowrap;flex-shrink:0}
+
+/* ══ スマホの横画面（高さ500px以下）：プレイヤー一覧を左、チャットを右に並べる（縦に積むとチャット欄が見えなくなるため） ══ */
+@media (orientation:landscape) and (max-height:500px){
+  #game-header{padding:4px 10px;gap:6px;min-height:auto}
+  #host-btns{width:auto;margin-left:auto;order:0}
+  .hbtn{padding:5px 12px;font-size:12px}
+  #game-main{flex-direction:row;min-height:0}
+  #players-panel{width:34%;min-width:0;max-height:none;border-right:1px solid #1c2040;border-bottom:none;padding:7px 7px 60px}
+  #action-panel{padding:6px 12px;min-height:auto}
+  #log-area{height:42px}
+  .rxn-btn{padding:3px 0;font-size:16px}
+  #chat-input{padding:7px 10px}
+  #btn-send{padding:7px 12px}
+}

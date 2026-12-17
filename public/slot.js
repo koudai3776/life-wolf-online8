@@ -130,6 +130,8 @@
 @media (min-height:1300px) and (min-width:2000px){#sl-ov .side{zoom:1.5}}
 @media (max-height:660px){#sl-ov .side{gap:6px}#sl-ov .card{padding:6px 10px}#sl-ov .big{font-size:21px}}
 @media (max-width:820px){#sl-ov{align-items:flex-start;overflow-y:auto}#sl-ov .wrap{flex-direction:column;gap:8px;margin:60px 0 20px}#sl-ov .side{max-height:none;overflow:visible}#sl-ov canvas.main{height:min(60vh,540px)}#sl-ov .side{width:min(92vw,560px);flex-direction:row;flex-wrap:wrap}#sl-ov .side>*{flex:1 1 40%}#sl-ov .help{display:none}}
+
+@media (orientation:landscape) and (max-height:500px){#sl-ov{align-items:center;overflow:hidden}#sl-ov .ttl{font-size:14px;top:6px}#sl-ov .wrap{flex-direction:row;gap:12px;margin:22px 0 0}#sl-ov canvas.main{height:min(calc(100vh - 34px),calc((100vw - 250px) * ${H} / ${W}))}#sl-ov .side{width:220px;max-height:calc(100vh - 34px);overflow-y:auto;flex-direction:column;flex-wrap:nowrap;gap:6px}#sl-ov .side>*{flex:0 0 auto}#sl-ov .help{display:none}}
 `;
   let ov = null, S = null;
   const calm = () => document.documentElement.classList.contains('lw-calm');

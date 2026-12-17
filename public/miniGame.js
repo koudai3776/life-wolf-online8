@@ -34,6 +34,7 @@
 #mg-ov .mg-card p{font-size:12.5px;color:#aab1e6;margin:0 0 12px;line-height:1.6}
 #mg-ov .mg-card .best{font-size:13px;color:#ffd56a;margin-top:auto}
 @media (max-width:640px){#mg-ov .mg-cards{gap:8px}#mg-ov .mg-card{padding:14px 6px;border-radius:14px}#mg-ov .mg-card .ic{font-size:30px}#mg-ov .mg-card b{font-size:14px;margin:6px 0 4px}#mg-ov .mg-card p{font-size:10.5px;line-height:1.5}#mg-ov .mg-card p br{display:none}#mg-ov .mg-card .best{font-size:11px}#mg-ov h2{font-size:24px}}
+@media (max-width:420px){#mg-ov .mg-card b{font-size:12.5px;white-space:nowrap;letter-spacing:-.03em}}
 #mg-ov .mg-hint{margin-top:18px;font-size:12px;color:#7d85bf}
 #mg-ov .mg-stage{position:relative;width:min(92vw,820px);display:flex;flex-direction:column;align-items:center}
 #mg-ov .mg-hud{width:100%;display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:18px;margin-bottom:10px;gap:12px}

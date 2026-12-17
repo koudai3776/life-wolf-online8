@@ -524,6 +524,8 @@
 @media (min-height:1300px) and (min-width:2000px){#pc-ov .side{zoom:1.5}}
 @media (max-height:660px){#pc-ov .side{gap:6px}#pc-ov .card{padding:6px 10px}#pc-ov #pc-hint,#pc-ov #pc-sub,#pc-ov .prob small{display:none}#pc-ov .big{font-size:22px}#pc-ov .prob .pv b{font-size:19px}#pc-ov .fire{padding:8px;font-size:14px}#pc-ov .man{padding:6px}#pc-ov .kaku br+span+br+span{display:none}}
 @media (max-width:820px){#pc-ov{align-items:flex-start;overflow-y:auto}#pc-ov .wrap{flex-direction:column;gap:8px;margin:60px 0 20px}#pc-ov .side{max-height:none;overflow:visible}#pc-ov canvas{height:min(62vh,560px)}#pc-ov .side{width:min(92vw,560px);flex-direction:row;flex-wrap:wrap}#pc-ov .side>*{flex:1 1 40%}#pc-ov .help{display:none}}
+
+@media (orientation:landscape) and (max-height:500px){#pc-ov{align-items:center;overflow:hidden}#pc-ov .ttl{font-size:14px;top:6px}#pc-ov .wrap{flex-direction:row;gap:12px;margin:22px 0 0}#pc-ov canvas{height:min(calc(100vh - 34px),calc((100vw - 250px) * ${BH} / ${BW}))}#pc-ov .side{width:220px;max-height:calc(100vh - 34px);overflow-y:auto;flex-direction:column;flex-wrap:nowrap;gap:6px}#pc-ov .side>*{flex:0 0 auto}#pc-ov .help{display:none}}
 `;
   let ov = null, S = null;   // S：遊んでいる間の状態
   const calm = () => document.documentElement.classList.contains('lw-calm');
