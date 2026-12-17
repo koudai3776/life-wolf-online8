@@ -3,7 +3,7 @@
  *   ・ハンドルの強さで玉を打つ（弱い＝左、強い＝上を越えて右）
  *   ・命釘の間を抜けて START に入ると抽選 → 保留（最大4・色で期待度）
  *   ・予告（遠吠え・ガラス割れ・鼓動）→ リーチ（ノーマル・妖狐・聖女・人狼・全回転）
- *   ・大当たり：右下のアタッカーが開く（右打ち）。🐺 でそろうと ST「ブラッドムーンラッシュ」（50回転・継続率約75%）
+ *   ・大当たり：右下のアタッカーが開く（右打ち）。🐺 でそろうと ST「ブラッドムーンラッシュ」（50回転・継続率約80%）
  *  お金は使わない（ゲームの中の玉だけ）。記録は残さない。
  *  使い方： Pachinko.open()
  * ============================================================ */
@@ -237,10 +237,10 @@
   const SYM = [['村人', '🏘️'], ['占い師', '🔮'], ['騎士', '⚔️'], ['猫又', '🐱'], ['妖狐', '🦊'], ['聖女', '👸'], ['人狼', '🐺']];
   const WOLF = 6;
   // ラッシュは「ST（回数切り確変）」：ST_SPINS 回転のあいだ P_HIT_KAKU で当たれば、もう一度 ST。
-  // 継続率 ＝ 1 −（1 − P_HIT_KAKU）^ST_SPINS ＝ 約75%
+  // 継続率 ＝ 1 −（1 − P_HIT_KAKU）^ST_SPINS ＝ 約80%
   const ST_SPINS = 50;
-  const P_HIT = 1 / 120, P_HIT_KAKU = 1 / 37;
-  const P_TEXT = '1/120', P_TEXT_KAKU = '1/37';
+  const P_HIT = 1 / 120, P_HIT_KAKU = 1 / 32;
+  const P_TEXT = '1/120', P_TEXT_KAKU = '1/32';
   const ST_CONT = 1 - Math.pow(1 - P_HIT_KAKU, ST_SPINS);
   const pickW = list => { let r = Math.random() * list.reduce((a, q) => a + q[1], 0); for (const [v, w] of list) { r -= w; if (r <= 0) return v; } return list[0][0]; };
   // 抽選の表（説明書の数字もここから計算するので、変えると説明書も自動で変わる）
@@ -254,6 +254,8 @@
   const HOLD_REACH = [['white', 80565], ['blue', 12411], ['green', 4654], ['red', 1939], ['gold', 431]];
   const HOLD_MISS = [['white', 97740], ['blue', 1893], ['green', 367]];
   const YK_HIT = { howl: 0.5, glass: 0.4, heart: 0.45 }, YK_REACH = { howl: 0.12, glass: 0.07, heart: 0.12 }, YK_MISS = { howl: 0.02, glass: 0.01, heart: 0.02 };
+  const RUSH_TITLES = [[20, '🐺 伝説の人狼'], [10, '🌕 満月の覇者'], [5, '⚔️ 騎士の守り'], [3, '🔮 占い師の予言'], [2, '🏘️ 村人の意地']];
+  const rushTitle = n => { const t = RUSH_TITLES.find(q => n >= q[0]); return t ? `${t[1]}（${t[0]}連〜）` : ''; };
   const ROUNDS_WOLF = 8, ROUNDS_OTHER = 4, ATT_BALLS = 8, ATT_PAY = 15, START_PAY = 3, TULIP_PAY = 1, POCKET_PAY = 2;
   function draw(kaku) {
     const f = window.Pachinko && window.Pachinko._force;   // テスト用：次の結果を決める
@@ -387,6 +389,22 @@
 #pc-ov .fire{padding:14px;border-radius:999px;border:0;background:linear-gradient(90deg,#5b6cff,#a35bff);color:#fff;font:inherit;font-weight:900;font-size:16px;cursor:pointer;box-shadow:0 4px 0 #3a2a8a}
 #pc-ov .fire.on{transform:translateY(2px);box-shadow:0 2px 0 #3a2a8a;filter:brightness(1.2)}
 #pc-ov .prob{text-align:center;padding:8px 14px}
+#pc-ov .rec{display:none;text-align:center;background:linear-gradient(180deg,#2a1e08,#120c02);border-color:#c8962f;box-shadow:0 0 14px rgba(255,190,80,.3)}
+#pc-ov .rec.on{display:block}
+#pc-ov .rec small{color:#e8c46a}#pc-ov .rec div{font-size:13px;margin-top:2px}#pc-ov .rec b{font-size:18px;color:#ffd56a}
+#pc-ov .rres{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(5,4,15,.5);cursor:pointer}
+#pc-ov .rres .bx{position:relative;width:min(500px,90vw);padding:20px 24px 22px;border-radius:20px;background:linear-gradient(180deg,#2a0c18,#10040a);border:3px solid #d8b04a;box-shadow:0 0 40px rgba(255,190,80,.5);text-align:center;color:#fff;animation:pcPop .35s ease-out}
+@keyframes pcPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+#pc-ov .rres .rt{font-size:15px;letter-spacing:.35em;color:#e8c46a;font-weight:900}
+#pc-ov .rres .rttl{font-size:21px;font-weight:900;color:#ffe48a;margin:2px 0 8px}
+#pc-ov .rres .ren{font-size:86px;font-weight:900;line-height:1;color:#fff;-webkit-text-stroke:3px #a8000a;text-shadow:0 0 20px #ff4a00,0 5px 0 #4a0000}
+#pc-ov .rres .ren span{font-size:40px}
+#pc-ov .rres .tot{font-size:30px;font-weight:900;color:#ffd56a;margin:8px 0 6px}
+#pc-ov .rres .br{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;font-size:14px;color:#ffe0c0;margin-bottom:10px}
+#pc-ov .rres .name{display:inline-block;padding:6px 18px;border-radius:999px;background:linear-gradient(90deg,#5a1a8a,#a83a5a);font-weight:900;font-size:16px}
+#pc-ov .rres .best{position:absolute;right:-16px;top:-18px;transform:rotate(10deg);background:linear-gradient(135deg,#ff3a4a,#ffb800);font-weight:900;font-size:16px;padding:8px 14px;border-radius:12px;border:2px solid #fff;animation:pcBlink .6s infinite alternate}
+@keyframes pcBlink{from{filter:brightness(.9)}to{filter:brightness(1.3)}}
+#pc-ov .rres .hint{font-size:11px;color:#a89ab8;margin-top:10px}
 #pc-ov .prob .pv b{font-size:28px;font-weight:900;color:#ffd56a;letter-spacing:.04em}
 #pc-ov .prob .pv span{display:block;font-size:11.5px;color:#ffb0b8;font-weight:700}
 #pc-ov .prob.k{background:linear-gradient(180deg,#5a0a18,#2a0410);border-color:#ff5a6a}
@@ -422,6 +440,7 @@
         <div class="card prob" id="pc-prob"><small>大当たり確率</small><div class="pv"><b id="pc-pv">${P_TEXT}</b><span id="pc-pk"></span></div></div>
         <div class="card"><small>持ち玉</small><div class="big"><span id="pc-balls">1,000</span><span style="font-size:15px"> 発</span></div><small id="pc-sub">大当たり 0回 ／ 0回転</small></div>
         <div class="card kaku" id="pc-kaku">🌕 ST・ブラッドムーンラッシュ<br><span style="font-size:22px;font-weight:900" id="pc-stleft"></span><br><span style="font-size:11.5px;font-weight:600">この回数のうちに当たれば継続！ 電サポで右打ち</span></div>
+        <div class="card rec" id="pc-rec"><small>🏆 この台での最高記録</small><div>最高 <b id="pc-bren">0</b>連 ／ 最高TOTAL <b id="pc-btot">+0</b>発</div></div>
         <div class="card"><small>ハンドル（打ち出しの強さ）</small><div style="display:flex;align-items:center;gap:8px;margin-top:4px"><input type="range" id="pc-pow" min="0" max="100" value="55"><b id="pc-powv" style="min-width:42px;text-align:right">55%</b></div>
           <small id="pc-hint">40～70%＝左（START）・100%＝右打ち</small></div>
         <button class="fire" id="pc-fire">押している間 打つ</button>
@@ -447,7 +466,7 @@
     const $ = id => ov.querySelector('#' + id);
     const st = {
       world: { balls: [], seq: 0, tulip: false, att: false },
-      fz: { until: 0, queue: 0, lastHit: false }, stLeft: 0, tulipUntil: 0, tulipCount: 0, warpFx: 0, fzFx: 0, basePow: null,
+      fz: { until: 0, queue: 0, lastHit: false }, stLeft: 0, rush: null, bestRen: 0, bestTot: 0, tulipUntil: 0, tulipCount: 0, warpFx: 0, fzFx: 0, basePow: null,
       balls: 1000, best: 1000, hits: 0, spins: 0, kaku: false,
       holds: [], spin: null, bonus: null, last: [0, 3, 5], firing: false, fireT: 0, pow: 0.55,
       t: 0, raf: 0, lastT: performance.now(), acc: 0, over: false, pinSnd: 0, flash: 0, shake: 0, fx: [], confetti: [],
@@ -531,7 +550,7 @@
         <h4>🌕 ST「ブラッドムーンラッシュ」</h4>
         <div>普段の大当たりのうち 🐺（${pct(WOLF_RATE)}）なら、${ROUNDS_WOLF}ラウンドのあと <b>ST ${ST_SPINS}回転</b>へ。ほかの役職なら ${ROUNDS_OTHER}ラウンドで普段にもどる。<br>
         ST中は ${P_TEXT_KAKU} で当たり、電サポで右打ち。リールも速く回る。残りの回転数は画面右に出る（ラスト10回転で合図）。<br>
-        ${ST_SPINS}回転のうちに当たれば（約${pct(ST_CONT)}）、どの役職でも <b>もう一度 ST ${ST_SPINS}回転</b>。🐺なら${ROUNDS_WOLF}ラウンド、ほかは${ROUNDS_OTHER}ラウンド。当たらずに${ST_SPINS}回転が終わると ST終了。</div>
+        ${ST_SPINS}回転のうちに当たれば（約${pct(ST_CONT)}）、どの役職でも <b>もう一度 ST ${ST_SPINS}回転</b>。🐺なら${ROUNDS_WOLF}ラウンド、ほかは${ROUNDS_OTHER}ラウンド。当たらずに${ST_SPINS}回転が終わると ST終了。<br>ST中は液晶の上に「RUSH ○連目」と TOTAL（ラッシュで増えた玉）。終わると RUSH RESULT と称号：${RUSH_TITLES.slice().reverse().map(t => `${t[0]}連〜 ${t[1]}（約${pct(Math.pow(ST_CONT, t[0] - 1))}）`).join('／')}。</div>
         <div class="note" style="margin-top:14px">お金は使いません（ゲームの中の玉だけ）。Esc または ✕ で閉じる。</div></div>`;
       ov.appendChild(el);
       el.querySelector('.cl').onclick = () => el.remove();
@@ -547,7 +566,7 @@
     }
     function startSpin() {
       const r = st.holds.shift(); st.spins++; ui();
-      if (st.kaku) { st.stLeft = Math.max(0, st.stLeft - 1); if (st.stLeft === 10) { addFx(CX, LCD.y + LCD.h + 30, 'ラスト10回転!!', '#ff5a6a', true); LW('heartbeat'); } }
+      if (st.kaku) { if (st.rush) st.rush.spins++; st.stLeft = Math.max(0, st.stLeft - 1); if (st.stLeft === 10) { addFx(CX, LCD.y + LCD.h + 30, 'ラスト10回転!!', '#ff5a6a', true); LW('heartbeat'); } }
       const quick = st.kaku && !r.reach ? 0.32 : (!r.reach && st.holds.length >= 2 ? 0.55 : 1);   // ST中は速く回る
       const sp = { r, t0: performance.now(), stops: [null, null, null], quick, pushWait: false, pushed: false, phase: 'spin' };
       // 止まる絵柄
@@ -610,6 +629,9 @@
       st.hits++; ui();
       st.bonus = { wolf, fromST: st.kaku, rounds: wolf ? ROUNDS_WOLF : ROUNDS_OTHER, round: 0, inRound: 0, gained: 0, phase: 'open', t0: performance.now() };
       st.bonus.toST = wolf || st.kaku;   // 普段は🐺だけ、ST中はどの当たりでもSTへ
+      // ラッシュの記録：普段の🐺で始まり、ST中の当たりで「○連目」が増える
+      if (!st.bonus.fromST && wolf) st.rush = { count: 1, total: 0, wolf: 1, other: 0, spins: 0 };
+      else if (st.bonus.fromST && st.rush) { st.rush.count++; st.rush[wolf ? 'wolf' : 'other']++; rushBurst(st.rush.count); }
       st.kaku = false; ui();
       SND.hit(); st.flash = 1.2; st.shake = 22; burst(90);
       music('bonus');
@@ -631,7 +653,30 @@
       ui();
       setTimeout(() => { if (st.bonus === b) st.bonus = null; }, 3000);
     }
+    function rushBurst(n) {
+      // 連チャン数で豪華さが変わる：〜4連 金／5連〜 炎＋遠吠え／10連〜 虹＋紙吹雪
+      if (n >= 10) { burst(120); setTimeout(() => LW('howl'), 400); st.flash = 1.2; }
+      else if (n >= 5) { setTimeout(() => LW('howl'), 400); st.flash = 0.9; burst(40); }
+      st.shake = 14 + Math.min(16, n);
+    }
+    function showRushResult(r) {
+      const isBest = r.count > st.bestRen || (r.count === st.bestRen && r.total > st.bestTot);
+      st.bestRen = Math.max(st.bestRen, r.count); st.bestTot = Math.max(st.bestTot, r.total);
+      $('pc-bren').textContent = st.bestRen; $('pc-btot').textContent = '+' + fmt(st.bestTot); $('pc-rec').classList.add('on');
+      const el = document.createElement('div'); el.className = 'rres';
+      el.innerHTML = `<div class="bx">${isBest && r.count >= 2 ? '<div class="best">最高記録 更新!!</div>' : ''}
+        <div class="rt">RUSH RESULT</div><div class="rttl">🌕 ブラッドムーンラッシュ 終了</div>
+        <div class="ren">${r.count}<span>連</span></div><div class="tot">TOTAL +${fmt(r.total)}発</div>
+        <div class="br"><span>🐺 人狼BONUS × ${r.wolf}</span><span>🎉 BONUS × ${r.other}</span><span>⏱ ST ${r.spins}回転</span></div>
+        ${rushTitle(r.count) ? `<div class="name">称号：${rushTitle(r.count)}</div>` : ''}
+        <div class="hint">クリックで閉じる</div></div>`;
+      ov.appendChild(el);
+      if (isBest && r.count >= 2) { burst(80); SND.rainbow(); } else SND.round();
+      const t = setTimeout(() => el.remove(), 7000);
+      el.addEventListener('pointerdown', () => { clearTimeout(t); el.remove(); });
+    }
     function endST() {
+      if (st.rush) { const r = st.rush; st.rush = null; setTimeout(() => showRushResult(r), 900); }
       st.kaku = false; music(null); SND.lose();
       addFx(CX, LCD.y + LCD.h + 30, 'ST終了…', '#ccd', true);
       if (st.basePow != null) setPow(st.basePow); st.basePow = null; $('pc-hint').textContent = '40～70%＝左（START）・100%＝右打ち';
@@ -639,7 +684,7 @@
     }
     function attIn() {
       const b = st.bonus; if (!b || b.phase !== 'round') return;
-      st.balls += ATT_PAY; b.gained += ATT_PAY; b.inRound++; SND.attIn(); SND.jara(6); ui();
+      st.balls += ATT_PAY; b.gained += ATT_PAY; b.inRound++; if (st.rush) st.rush.total += ATT_PAY; SND.attIn(); SND.jara(6); ui();
       if (b.inRound >= ATT_BALLS) { st.world.att = false; b.phase = 'gap'; setTimeout(nextRound, 900); }
     }
 
@@ -818,6 +863,21 @@
       else if (mode === 'all') { const g = c.createConicGradient ? c.createConicGradient(now / 400, cx, cy) : null; if (g) { ['#ff3a3a', '#ffb800', '#fff23a', '#3aff6a', '#3ad0ff', '#8a3aff', '#ff3ad0', '#ff3a3a'].forEach((col, i) => g.addColorStop(i / 7, col)); c.fillStyle = g; } else c.fillStyle = '#ff3ad0'; c.fillRect(L.x, L.y, L.w, L.h); }
       else if (mode === 'bonus') { const g = c.createConicGradient ? c.createConicGradient(now / 300, cx, cy) : null; if (g) { ['#ff3a3a', '#ffb800', '#fff23a', '#3aff6a', '#3ad0ff', '#8a3aff', '#ff3ad0', '#ff3a3a'].forEach((col, i) => g.addColorStop(i / 7, col)); c.fillStyle = g; } else c.fillStyle = '#ffb800'; c.fillRect(L.x, L.y, L.w, L.h); const w = c.createRadialGradient(cx, cy, 0, cx, cy, 200); w.addColorStop(0, 'rgba(255,255,255,.9)'); w.addColorStop(0.5, 'rgba(255,255,255,.2)'); w.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = w; c.fillRect(L.x, L.y, L.w, L.h); }
 
+      if (bn && bn.fromST && bn.phase === 'open' && st.rush) {
+        // ST継続の瞬間：「○連!!」
+        const n = st.rush.count, tier = n >= 10 ? 2 : n >= 5 ? 1 : 0, el = now - bn.t0;
+        if (tier === 2) { const g = c.createConicGradient ? c.createConicGradient(now / 250, cx, cy) : null; if (g) { ['#ff3a3a', '#ffb800', '#fff23a', '#3aff6a', '#3ad0ff', '#8a3aff', '#ff3ad0', '#ff3a3a'].forEach((col, i) => g.addColorStop(i / 7, col)); c.fillStyle = g; } else c.fillStyle = '#ff3ad0'; c.fillRect(L.x, L.y, L.w, L.h); }
+        else if (tier === 1) { const g = c.createRadialGradient(cx, L.y + L.h + 20, 10, cx, cy, L.w * 0.8); g.addColorStop(0, '#fff3a0'); g.addColorStop(0.25, '#ff9a1a'); g.addColorStop(0.55, '#e0281a'); g.addColorStop(1, '#2a0004'); c.fillStyle = g; c.fillRect(L.x, L.y, L.w, L.h);
+          for (let i = 0; i < 7; i++) { const x = L.x + 20 + i * 36, h = 70 + Math.sin(now / 90 + i * 1.7) * 30; const f = c.createRadialGradient(x, L.y + L.h, 2, x, L.y + L.h - h * 0.4, h); f.addColorStop(0, 'rgba(255,240,150,.85)'); f.addColorStop(0.5, 'rgba(255,120,20,.45)'); f.addColorStop(1, 'rgba(255,40,0,0)'); c.fillStyle = f; c.fillRect(x - 40, L.y, 80, L.h); } }
+        else { const g = c.createRadialGradient(cx, cy, 10, cx, cy, L.w * 0.7); g.addColorStop(0, '#fff6d0'); g.addColorStop(0.4, '#ffc84a'); g.addColorStop(1, '#7a4a08'); c.fillStyle = g; c.fillRect(L.x, L.y, L.w, L.h); }
+        txt(`${bn.wolf ? '🐺 ST継続!! 人狼BONUS' : '🎉 ST継続!! BONUS'}`, cx, L.y + 20, 15, '#fff', 'rgba(80,0,0,.8)');
+        const sc = Math.min(1, el / 220) * (1 + Math.max(0, 1 - el / 500) * 0.4);
+        c.save(); c.translate(cx, cy + 6); c.rotate(-0.07); c.scale(sc, sc);
+        txt(`${n}連!!`, 0, 0, 72, tier === 2 ? '#fff' : '#fff', tier === 0 ? '#8a4a00' : '#a00000', tier === 0 ? '#ffe48a' : '#ffcc00');
+        c.restore();
+        txt(`TOTAL +${fmt(st.rush.total)}発`, cx, L.y + L.h - 16, 17, '#fff', 'rgba(0,0,0,.7)');
+        c.restore(); return;
+      }
       if (bn) {
         const sym = bn.wolf ? '🐺' : '🎉';
         emoji(`${sym}${sym}${sym}`, cx, L.y + 46, 44);
@@ -885,7 +945,14 @@
       const sh = calm() ? st.shake * 0.25 : st.shake;
       if (sh > 0.5) c.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
       drawBoard(now); drawLCD(now);
-      if (st.kaku && !st.bonus) { const last = st.stLeft <= 10, pul = last ? 1 + Math.sin(now / 100) * 0.08 : 1; txt(`ST 残り ${st.stLeft}`, LCD.x + 56, LCD.y + 16, 15 * pul, last ? '#ff6a7a' : '#ffd56a', 'rgba(0,0,0,.75)', last ? '#ff2a3a' : null); }
+      if (st.rush && !(st.bonus && st.bonus.phase === 'open' && st.bonus.fromST)) {
+        const L = LCD; c.save(); c.beginPath(); c.roundRect ? c.roundRect(L.x, L.y, L.w, 24, [12, 12, 0, 0]) : c.rect(L.x, L.y, L.w, 24); c.clip();
+        const g = c.createLinearGradient(L.x, 0, L.x + L.w, 0); g.addColorStop(0, 'rgba(80,0,10,.92)'); g.addColorStop(1, 'rgba(150,10,30,.92)'); c.fillStyle = g; c.fillRect(L.x, L.y, L.w, 24); c.restore();
+        const n = st.rush.count, col = n >= 10 ? `hsl(${(now / 5) % 360},100%,65%)` : n >= 5 ? '#ff9a3a' : '#ffd56a';
+        c.font = '900 13px sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillStyle = '#fff'; c.fillText('🔥 RUSH', L.x + 8, L.y + 12); c.fillStyle = col; c.font = '900 15px sans-serif'; c.fillText(`${n}`, L.x + 72, L.y + 12); c.fillStyle = '#fff'; c.font = '900 12px sans-serif'; c.fillText('連目', L.x + 72 + c.measureText(`${n}`).width * 1.25 + 2, L.y + 12);
+        c.textAlign = 'right'; c.fillStyle = '#ffd56a'; c.font = '900 13px sans-serif'; c.fillText(`TOTAL +${fmt(st.rush.total)}発`, L.x + L.w - 8, L.y + 12);
+      }
+      if (st.kaku && !st.bonus) { const last = st.stLeft <= 10, pul = last ? 1 + Math.sin(now / 100) * 0.08 : 1; txt(`ST 残り ${st.stLeft}`, LCD.x + 52, LCD.y + 38, 14 * pul, last ? '#ff6a7a' : '#ffd56a', 'rgba(0,0,0,.75)', last ? '#ff2a3a' : null); }
       // 紙吹雪と玉が飛び散る
       for (const p of st.confetti) {
         if (p.ball) { c.fillStyle = '#d8dbe6'; c.beginPath(); c.arc(p.x, p.y, 5, 0, 7); c.fill(); }
