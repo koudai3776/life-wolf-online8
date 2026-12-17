@@ -52,7 +52,7 @@
   const WARP = { x: 114, y: 236, r: 6 };                                // ワープ入口（左の枠の段）
   const START = { x: CX, y: 488, w: 12, post: 13 };                     // ヘソ（START）。両はしに柱（post）があり、柱の間に来た玉は必ず入る
   const MILL = { x: 82, y: 330, r: 9 };                                 // 風車
-  const POCKETS = [{ x: 74, y: 430, w: 13 }, { x: 108, y: 474, w: 13 }, { x: 204, y: 548, w: 13 }];   // 普通の入賞口（+2）
+  const POCKETS = [{ x: 92, y: 426, w: 13 }, { x: 128, y: 472, w: 13 }, { x: 204, y: 548, w: 13 }];   // 普通の入賞口（+2）
   const GATE = { x1: 440, x2: 548, y: 330 };                            // ゲート（通ると普図が回る）
   const TULIP = { x: 498, y: 462, r: 13 };                              // 電チュー（開いている時だけ入る）
   const ATT = { x: 392, y: 522, w: 80 };                                // アタッカー（大当たり中だけ開く）
@@ -74,7 +74,7 @@
   const ATT_LID = [392, 527, 472, 515];   // 閉じている時のふた（左へ下がっていて、玉は左へころがり落ちる）
 
   function makePins() {
-    const pins = [];
+    let pins = [];
     const add = (x, y) => pins.push({ x, y });
     const line = (x1, y1, x2, y2, n, skip) => { for (let i = 0; i < n; i++) { if (skip && skip.includes(i)) continue; const t = n === 1 ? 0 : i / (n - 1); add(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t); } };
     // ① 役物の左ぞい：段々の枠にそって2列（玉が左の通り道を落ちながら、ワープや風車へ散る）
@@ -98,7 +98,7 @@
       for (let i = 0; i < n; i++) {
         const x = 150 + r * 12 + i * ((260 - r * 24) / (n - 1));
         if (Math.abs(x - CX) < 16 && r < 2) continue;
-        if (POCKETS.some(p => Math.abs(x - p.x) < 28 && Math.abs(y - p.y) < 22)) continue;
+        if (POCKETS.some(p => Math.abs(x - p.x) < 42 && y > p.y - 44 && y < p.y + 16)) continue;   // 入賞口と寄せ釘のまわりは空ける
         if (x > ATT.x - 12) continue;
         add(x, y + (i % 2 ? 4 : 0));
       }
@@ -108,7 +108,11 @@
     // ⑩ 右ルート：役物の右ぞいを階段状に下る釘
     for (let r = 0; r < 7; r++) { const y = 150 + r * 24; const x0 = 458 + (r % 2 ? 10 : 0); add(x0, y); if (r % 3 !== 1) add(x0 + 24, y + 6); }
     // 入賞口のまわり
-    POCKETS.forEach(p => { add(p.x - 13, p.y - 11); add(p.x + 13, p.y - 11); });
+    // 入賞口の寄せ釘（ハの字）：近くを通った玉を入口へ導く。下が開いているので玉ははまらない
+    POCKETS.forEach(p => { add(p.x - 13, p.y - 12); add(p.x + 13, p.y - 12); add(p.x - 23, p.y - 24); add(p.x + 23, p.y - 24); add(p.x - 32, p.y - 37); add(p.x + 32, p.y - 37); });
+    // 入賞口の寄せ釘とぶつかる釘（近すぎる釘・入口の下の釘）は消す
+    const guide = new Set(); POCKETS.forEach(pk => pins.forEach(q => { if (Math.abs(q.x - pk.x) <= 33 && q.y >= pk.y - 38 && q.y <= pk.y - 11 && [13, 23, 32].some(d => Math.abs(Math.abs(q.x - pk.x) - d) < 0.5)) guide.add(q); }));
+    pins = pins.filter(q => guide.has(q) || !POCKETS.some(pk => (Math.abs(q.x - pk.x) < 40 && q.y > pk.y - 42 && q.y < pk.y + 14)));
     // 外枠の外・外枠ぎりぎりの釘は置かない（玉の通り道をふさがない）
     return pins.filter(p => {
       const d = Math.hypot(p.x - CX, p.y - CY), a = angOf(p.x, p.y);
@@ -185,9 +189,9 @@
       // レール（道釘・右ルート・閉じたアタッカー）
       for (const s of SEGS_BASE) collideSeg(b, s, 1.25, events);
       if (!world.att) collideSeg(b, ATT_LID, 1.2, events);
-      // 釘
+      // 釘（長く引っかかっている玉は、釘をすり抜けて下へ落とす）
       const k = Math.floor(b.y / 20);
-      for (let rk = k - 1; rk <= k + 1; rk++) {
+      for (let rk = k - 1; rk <= k + 1 && !b.ghost; rk++) {
         const row = PIN_ROWS[rk]; if (!row) continue;
         for (const p of row) {
           const dx = b.x - p.x, dy = b.y - p.y, d2 = dx * dx + dy * dy, rr = BR + PR;
@@ -219,7 +223,7 @@
       // アウト口（いちばん下の真ん中）
       if ((b.y > OUT.y && Math.abs(b.x - OUT.x) < OUT.w / 2) || b.y > 586 || ++b.age > 2400) { b.dead = 'out'; events.push(['out', b]); continue; }
       // 釘の間に引っかかって止まった玉は、少しゆらして落とす
-      if (Math.abs(b.vx) + Math.abs(b.vy) < 0.5) { if (++b.slow > 30) { b.vx += (Math.random() - 0.5) * 2.4; b.vy -= 0.8; b.slow = 0; } } else b.slow = 0;
+      if (Math.abs(b.vx) + Math.abs(b.vy) < 0.5) { if (b.age > 420) b.ghost = true; if (++b.slow > 30) { b.vx += (Math.random() - 0.5) * 2.4; b.vy -= 0.8; b.slow = 0; } } else b.slow = 0;
     }
     // 玉どうし（かるく押し合う）
     const bs = world.balls;
