@@ -14,9 +14,10 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v1.9.6';
+  const VERSION = 'v1.9.7';
   const VERSION_DATE = '2026/12/17';
   const CHANGES = [
+    '🧑 アバターを追加（マイページで選ぶと、ゲームの名前の横やすごろくのコマがアバターに）',
     '🔁 記録の引き継ぎを追加（コードで実績・戦績を別のアドレスや端末へ移せる）',
     '🔑 秘密の合言葉を追加（何が起きるかはお楽しみ）',
     '🏆 実績を87個に（エンディングを見た系・役職ごと・マス・連勝など）',
@@ -28,10 +29,30 @@
   ];
   const K_PREFS = 'lwPrefs', K_ACH = 'lwAch', K_STATS = 'lwStats';
   // sakura・snow・blood・retro・chip8 は合言葉で切り替える見た目・音（初期値はすべてオフ）
-  const DEF_PREFS = { name: '', introOnce: false, shortFx: false, calm: false, textSize: 'm', sakura: false, snow: false, blood: false, retro: false, chip8: false };
+  const DEF_PREFS = { name: '', avatar: '', introOnce: false, shortFx: false, calm: false, textSize: 'm', sakura: false, snow: false, blood: false, retro: false, chip8: false };
   const load = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : def; } catch (e) { return def; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存できない環境では何もしない */ } };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /* ───────── 🧑 アバター ─────────
+     増やすとき：public/avatars/<id>.gif（32×32のドット絵）を置いて、下の一覧に1行足すだけ */
+  const AVATARS = [
+    { id: 'blugirl', name: '青髪の少女' },
+    { id: 'obasann', name: 'おばあさん' },
+    { id: 'neko', name: 'はちわれねこ' },
+    { id: 'neko2', name: 'グレーねこ' },
+  ];
+  const AV_BY = Object.fromEntries(AVATARS.map(a => [a.id, a]));
+  const AV_ID = /^[a-z0-9_-]{1,24}$/;
+  /** アバターの <img>（ない・読めない時は fallback を出す）。px は 32 の倍数だとくっきり */
+  function avatarImg(id, px, opt) {
+    opt = opt || {};
+    if (!id || !AV_ID.test(id)) return opt.fallback || '';
+    const fb = String(opt.fallback || '').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+    return `<img class="lw-avatar${opt.cls ? ' ' + opt.cls : ''}" src="avatars/${id}.gif" alt="" width="${px}" height="${px}" draggable="false" style="width:${px}px;height:${px}px;image-rendering:pixelated;image-rendering:crisp-edges;vertical-align:middle;flex:none;${opt.style || ''}" onerror="this.outerHTML='${fb}'">`;
+  }
+  const myAvatar = () => { const a = prefs().avatar; return a && AV_ID.test(a) ? a : ''; };
+  let avPick = null;   // マイページで選んでいる途中のアバター（保存するまで反映しない）
   const fmtYen = n => Math.round(n || 0).toLocaleString('ja-JP') + '円';
 
   /* ───────── 実績の一覧 ─────────
@@ -428,6 +449,20 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-ov .sec h3{font-size:13px;color:#9aa6e0;letter-spacing:.12em;margin:0 0 8px}
 #mp-ov .row{display:flex;align-items:center;gap:12px;background:#12163a;border:1px solid #232860;border-radius:12px;padding:10px 14px;margin-bottom:6px;flex-wrap:wrap}
 #mp-ov .lb{min-width:110px;font-size:14px;color:#cfd6f8}
+#mp-ov .av-big{width:76px;height:76px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;background:#0c0f2a;border:1px solid #3a4190}
+#mp-ov .grid2>div{min-width:0}
+#mp-ov .av-car{display:flex;align-items:center;gap:6px;min-width:0}
+#mp-ov .av-track{flex:1;min-width:0;display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:4px 2px;-webkit-overflow-scrolling:touch}
+#mp-ov .av-track::-webkit-scrollbar{display:none}
+#mp-ov .av-card{flex:0 0 calc((100% - 32px) / 5);min-width:70px;scroll-snap-align:start;position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px 6px;border-radius:14px;cursor:pointer;font:inherit;color:#dfe3ff;background:#12163a;border:2px solid #232860;box-sizing:border-box}
+#mp-ov .av-card:hover{border-color:#4a51a0}
+#mp-ov .av-card.on{background:linear-gradient(180deg,#3a2f7a,#241c58);border-color:#b06bff;box-shadow:0 0 12px rgba(176,107,255,.45)}
+#mp-ov .av-card i{position:absolute;top:2px;right:6px;font-style:normal;font-size:11px;color:#ffd56a}
+#mp-ov .av-pic{width:64px;height:64px;display:flex;align-items:center;justify-content:center}
+#mp-ov .av-nm{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;letter-spacing:-.02em}
+#mp-ov .av-nav{flex:none;width:28px;height:52px;border-radius:10px;border:1px solid #3a4190;background:#14173a;color:#cfd3ff;cursor:pointer;font-size:13px}
+#mp-ov .av-nav:disabled{opacity:.3;cursor:default}#mp-ov .av-nav.hide{display:none}
+#mp-ov .av-save:disabled{opacity:.45;cursor:default}
 #mp-ov .tkbig{flex:1;justify-content:center;font-weight:800;cursor:pointer;color:#fff;font-family:inherit;font-size:14px}
 #mp-ov .tkbig:hover{filter:brightness(1.12)}
 #mp-tk{position:absolute;inset:0;z-index:20;background:rgba(4,5,20,.78);display:flex;align-items:center;justify-content:center;padding:12px}
@@ -495,6 +530,30 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   const SECRET_WORD = '全実績解除';
   function ensureUiCss() { if (!document.getElementById('mp-ui-css')) { const s = document.createElement('style'); s.id = 'mp-ui-css'; s.textContent = UI_CSS; document.head.appendChild(s); } }
 
+  function renderAvatar(p) {
+    const saved = myAvatar(), cur = avPick == null ? saved : avPick, def = AV_BY[cur];
+    const big = cur ? avatarImg(cur, 64, { fallback: '<span style="font-size:40px">😊</span>' }) : '<span style="font-size:40px">😊</span>';
+    const card = (id, name) => `<button class="av-card${id === cur ? ' on' : ''}" data-av="${id}" title="${esc(name)}">${id === cur ? '<i>✔</i>' : ''}<span class="av-pic">${id ? avatarImg(id, 64) : '<span style="font-size:30px">😊</span>'}</span><span class="av-nm">${esc(name)}</span></button>`;
+    return `<div class="row" style="gap:14px;align-items:center;flex-wrap:nowrap"><span class="av-big">${big}</span>
+        <div style="flex:1;min-width:0"><div style="font-weight:800;font-size:15px">${esc(def ? def.name : 'アバターなし')}${cur !== saved ? ' <span style="font-size:11px;color:#ffd56a;font-weight:700">（まだ保存していません）</span>' : ''}</div>
+        <small class="hint" style="margin:0">${cur ? 'ゲームで遊ぶとき、名前の横やすごろくのコマがこのアバターになります' : 'これまでどおりの表示です（人狼ONLINEは😊、LIFE WOLFは名前の1文字目）'}</small></div></div>
+      <div class="av-car"><button class="av-nav" data-avnav="-1" aria-label="前へ">◀</button>
+        <div class="av-track" id="mp-av-track">${card('', 'アバターなし')}${AVATARS.map(a => card(a.id, a.name)).join('')}</div>
+        <button class="av-nav" data-avnav="1" aria-label="次へ">▶</button></div>
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:6px"><span id="mp-av-msg" style="font-size:12px;color:#7af0b8"></span><button class="btn av-save" id="mp-av-save"${cur === saved ? ' disabled' : ''}>保存</button></div>`;
+  }
+  function avNavUpdate() {
+    const t = ov && ov.querySelector('#mp-av-track'); if (!t) return;
+    const max = t.scrollWidth - t.clientWidth - 2;
+    ov.querySelectorAll('.av-nav').forEach(b => { const d = +b.dataset.avnav; b.disabled = max <= 0 || (d < 0 ? t.scrollLeft <= 2 : t.scrollLeft >= max); b.classList.toggle('hide', max <= 0); });
+  }
+  function avRerender() {
+    const sec = ov && ov.querySelector('#mp-av-sec'); if (!sec) return;
+    const t = sec.querySelector('#mp-av-track'), sl = t ? t.scrollLeft : 0;
+    sec.innerHTML = '<h3>🧑 アバター</h3>' + renderAvatar(prefs());
+    const t2 = sec.querySelector('#mp-av-track'); if (t2) { t2.scrollLeft = sl; t2.addEventListener('scroll', avNavUpdate, { passive: true }); }
+    avNavUpdate();
+  }
   function renderSet() {
     const p = prefs(), au = (window.LwAudio && LwAudio.settings) || { bgm: 0.35, sfx: 0.6, amb: 0.6, muted: false };
     const pct = v => Math.round((v == null ? 0.6 : v) * 100);
@@ -506,6 +565,11 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
         <div class="row"><span class="lb">🔇 ミュート</span>${sw('muted', au.muted)}</div></div>
       <div class="sec"><h3>👤 プレイヤー名</h3><div class="row"><input class="inp" id="mp-name" maxlength="12" placeholder="名前を入力" value="${esc(p.name)}"><button class="btn" id="mp-name-save">保存</button>
         <small class="hint">登録すると、両方のゲームの名前欄に最初から入ります</small></div></div>
+      <div class="sec" id="mp-av-sec"><h3>🧑 アバター</h3>${renderAvatar(p)}</div>
+      <div class="sec"><h3>🔁 記録の引き継ぎ</h3>
+        <div class="row"><span class="lb">別のアドレス・別の端末へ記録を移す</span><small class="hint">ローカル通信で遊んだ記録を、ふだんのマイページにまとめられます（実績・戦績・ミニゲームの記録）</small></div>
+        <div style="display:flex;gap:10px"><button class="row tkbig" id="mp-tk-out" style="background:linear-gradient(90deg,#3a4bd8,#7a4bff);border-color:#6a6aff">📤 記録を書き出す</button><button class="row tkbig" id="mp-tk-imp" style="background:linear-gradient(90deg,#1f8a6a,#2fbf8a);border-color:#3adca0">📥 記録を読み込む</button></div>
+        <small class="hint" style="display:block;margin:2px 2px 0">いま開いているアドレス：<b style="color:#ffd56a">${esc(location.host || 'このファイル')}</b>（アドレスごとに記録は別々に保存されます）</small></div>
     </div><div>
       <div class="sec"><h3>🎬 演出</h3>
         <div class="row"><span class="lb">TOPのはじまり</span>${seg('introOnce', [[false, '毎回'], [true, '初回だけ']], p.introOnce)}
@@ -513,10 +577,6 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
         <div class="row"><span class="lb">演出を短めに</span>${sw('shortFx', p.shortFx)}<small class="hint">投票結果や夜明けなどの演出を短くして、テンポよく遊べます</small></div>
         <div class="row"><span class="lb">揺れ・フラッシュを控えめに</span>${sw('calm', p.calm)}<small class="hint">画面の揺れと、まぶしい光を出しません</small></div></div>
       <div class="sec"><h3>🔤 見やすさ</h3><div class="row"><span class="lb">文字の大きさ</span>${seg('textSize', [['s', '小'], ['m', '中'], ['l', '大']], p.textSize)}</div></div>
-      <div class="sec"><h3>🔁 記録の引き継ぎ</h3>
-        <div class="row"><span class="lb">別のアドレス・別の端末へ記録を移す</span><small class="hint">ローカル通信で遊んだ記録を、ふだんのマイページにまとめられます（実績・戦績・ミニゲームの記録）</small></div>
-        <div style="display:flex;gap:10px"><button class="row tkbig" id="mp-tk-out" style="background:linear-gradient(90deg,#3a4bd8,#7a4bff);border-color:#6a6aff">📤 記録を書き出す</button><button class="row tkbig" id="mp-tk-imp" style="background:linear-gradient(90deg,#1f8a6a,#2fbf8a);border-color:#3adca0">📥 記録を読み込む</button></div>
-        <small class="hint" style="display:block;margin:2px 2px 0">いま開いているアドレス：<b style="color:#ffd56a">${esc(location.host || 'このファイル')}</b>（アドレスごとに記録は別々に保存されます）</small></div>
       <div class="sec"><h3>ℹ️ その他</h3>
         <div class="row"><span class="lb">バージョン</span><span style="font-size:13px;color:#9aa3d8">${VERSION}（${VERSION_DATE}）</span>
           <ul class="chg">${CHANGES.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>
@@ -755,11 +815,15 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       .map(([k, l]) => `<button class="tab ${curTab === k ? 'on' : ''}" data-tab="${k}">${l}${k === 'ach' && nw && curTab !== 'ach' ? '<span class="new">NEW</span>' : ''}</button>`).join('');
     ov.querySelector('.body').innerHTML = curTab === 'set' ? renderSet() : curTab === 'ach' ? renderAch() : renderRec();
     if (curTab === 'ach') { markSeen(); notifyBadge(); }
+    if (curTab === 'set') { const t = ov.querySelector('#mp-av-track'); if (t) { t.addEventListener('scroll', avNavUpdate, { passive: true }); requestAnimationFrame(avNavUpdate); } }
   }
   function onClick(e) {
     const t = e.target.closest('button'); if (!t) { if (e.target === ov) close(); return; }
     if (t.classList.contains('x')) return close();
     if (tkClick(t)) return;
+    if (t.dataset.av != null) { avPick = t.dataset.av; return avRerender(); }
+    if (t.dataset.avnav) { const tr = ov.querySelector('#mp-av-track'); if (tr) tr.scrollBy({ left: +t.dataset.avnav * tr.clientWidth * 0.8, behavior: 'smooth' }); return; }
+    if (t.id === 'mp-av-save') { setPref('avatar', avPick == null ? myAvatar() : avPick); avPick = null; avRerender(); const m = ov.querySelector('#mp-av-msg'); if (m) { m.textContent = '✅ 保存しました（次に部屋に入った時から反映されます）'; setTimeout(() => { if (m.isConnected) m.textContent = ''; }, 2600); } return; }
     if (t.dataset.tab) { curTab = t.dataset.tab; return render(); }
     if (t.dataset.af) { achFilter = t.dataset.af; return render(); }
     if (t.dataset.pref) { const v = t.dataset.v; setPref(t.dataset.pref, v === 'true' ? true : v === 'false' ? false : v); return render(); }
@@ -809,7 +873,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   }
   function open(tab) {
     ensureUiCss();
-    if (!ov) { secretOpen = false; resetChoosing = false; }
+    if (!ov) { secretOpen = false; resetChoosing = false; avPick = null; }
     curTab = tab || (hasNew() ? 'ach' : 'set');
     if (!ov) {
       ov = document.createElement('div'); ov.id = 'mp-ov';
@@ -831,5 +895,5 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   // ゲームの画面（TOPページの中で開いたもの）で実績が解除されたら、TOPページのボタンにも反映する
   window.addEventListener('storage', e => { if (e.key === K_ACH) notifyBadge(); if (e.key === K_PREFS) applyPrefs(); });
 
-  window.MyPage = { VERSION, prefs, setPref, fxScale, unlock, add, collect, recordGame, endingWatched, open, close, hasNew, onBadge, notifyBadge, achievements: ACH };
+  window.MyPage = { VERSION, prefs, setPref, AVATARS, avatarImg, myAvatar, fxScale, unlock, add, collect, recordGame, endingWatched, open, close, hasNew, onBadge, notifyBadge, achievements: ACH };
 })();

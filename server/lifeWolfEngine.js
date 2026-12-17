@@ -472,7 +472,7 @@ class LifeWolfRoom {
    *  ゲーム中のデータ（資産・位置・役職・各種タイマーや途中状態）を初期化してロビーの状態に戻す */
   resetForNewGame() {
     this.players = this.players.filter(p => !p.quit)   // ゲームを抜けた人は部屋からも外す
-      .map(p => Object.assign(this._newPlayer(p.id, p.name, p.cpu, p.color, p.token), { connected: p.connected !== false, cpuLevel: p.cpuLevel }));
+      .map(p => Object.assign(this._newPlayer(p.id, p.name, p.cpu, p.color, p.token), { connected: p.connected !== false, cpuLevel: p.cpuLevel, avatar: p.avatar || '' }));
     const gen = (this._gen || 0) + 1;   // 進行中だった遅延処理を無効にするための世代番号
     Object.keys(this).forEach(k => { if (k.startsWith('_') && k !== '_lastStart') delete this[k]; });
     this._gen = gen;
@@ -1150,6 +1150,7 @@ class LifeWolfRoom {
       players     : this.players.map(p => ({
         id       : p.id,
         name     : p.name,
+        avatar   : p.avatar || '',
         cpu      : p.cpu,
         cpuLevel : p.cpu ? (p.cpuLevel || 'normal') : undefined,   // CPUの強さ：'easy' | 'normal' | 'hard'
         color    : p.color,
