@@ -34,7 +34,9 @@ class GameEngine {
             14: { wolf:2, madman:1, seer:1, guard:1, medium:1, shared:2 },
             15: { wolf:2, madman:1, seer:1, guard:1, medium:1, shared:2 },
         };
-        const t = T[Math.min(15, Math.max(3, n))];
+        // 16人以上（♾️ 人数制限解除の部屋）：15人の構成を人数に合わせて増やす
+        const k = n / 15;
+        const t = n > 15 ? { wolf: Math.round(2 * k), madman: Math.round(k), seer: Math.round(k), guard: Math.round(k), medium: Math.round(k), shared: 2 } : T[Math.max(3, n)];
         const b = Object.entries(t).flatMap(([id, c]) => Array(c).fill(id));
         while (b.length < n) b.push("villager");
         return b.slice(0, n);

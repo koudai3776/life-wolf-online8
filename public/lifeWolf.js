@@ -403,7 +403,7 @@ function createRoom() {
   const name = $('lw-name').value.trim();
   if (!name) { showErr('名前を入力してください'); return; }
   G.myName = name;
-  socket.emit('lw:createRoom', { name, avatar: (window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'') });
+  socket.emit('lw:createRoom', { name, unlimited: !!(window.MyPage&&MyPage.prefs&&MyPage.prefs().unlimited), avatar: (window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'') });
 }
 
 function joinRoom() {
@@ -469,8 +469,21 @@ function changeRole(role, delta) {
 
 /* 人数に合わせた役職のデフォルト構成（市民は必ず入り、合計は必ず人数ぴったり）
  *   3人: 人狼1 / 4人: +占い師 / 5人: +探偵 / 6人: 人狼2 / 7人: +警備員 / 8人: +弁護士。残りは市民 */
+/** ♾️ 人数制限解除の部屋の印（待合室） */
+function lwUnlBadge(players) {
+  let el = $('lw-unl-badge'); const u = G.lwUnl;
+  if (!u || !u.unlimited) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'lw-unl-badge'; el.className = 'lw-unl-badge'; const b = document.querySelector('.rs-id-bar'); if (b) b.insertAdjacentElement('afterend', el); }
+  el.innerHTML = `<span class="lw-unl-pill">♾️ 制限解除ルーム <small>（上限 ${u.maxPlayers}人）</small></span><span class="lw-unl-n">👥 ${players.length}人</span>`;
+}
 function defaultRolePool(n) {
   const pool = { werewolf:1, seer:0, detective:0, lawyer:0, guard:0, priest:0, scammer:0, gambler:0, spy:0, villager:0 };
+  if (n > 8) {   // 9人以上（♾️ 人数制限解除の部屋）：8人の構成を人数に合わせて増やす
+    pool.werewolf = Math.round(n / 4); pool.seer = Math.ceil(n / 10); pool.detective = Math.ceil(n / 12); pool.guard = Math.ceil(n / 12); pool.lawyer = Math.ceil(n / 16);
+    const sp = Object.keys(pool).filter(r => r !== 'villager').reduce((a, r) => a + pool[r], 0);
+    pool.villager = Math.max(0, n - sp);
+    return pool;
+  }
   if (n >= 4) pool.seer = 1;
   if (n >= 5) pool.detective = 1;
   if (n >= 6) pool.werewolf = 2;
@@ -577,9 +590,12 @@ function backToRoomSetup() {
 }
 
 /* ===== ルームプレイヤーリスト描画 ===== */
-function renderRoomPlayers(players) {
+function renderRoomPlayers(players, room) {
+  if (room) G.lwUnl = { unlimited: !!room.unlimited, maxPlayers: room.maxPlayers || 8 };
+  lwUnlBadge(players);
   // 人数が変わったら、手動調整前ならデフォルト構成を人数に合わせて入れ直す（ホストのみ）
   if (G.isHost && !G.rolesCustom) { G.rolePool = defaultRolePool(players.length); renderRoleCounters(); }
+  $('room-players').classList.toggle('many', players.length > 8);
   $('room-players').innerHTML = players.map(p => `
     <div class="rs-player-row">
       ${!p.cpu && p.avatar ? `<div class="rs-player-avatar lw-has-av">${lwAv(p, 32, p.name.slice(0,1).toUpperCase())}</div>` : `<div class="rs-player-avatar" style="background:${p.color}">
@@ -1681,7 +1697,7 @@ socket.on('lw:returnedToRoom', ({ room, aborted }) => {
   if (window.LwAudio) LwAudio.scene('lobby', true);   // ゲーム後にルームへ戻ったら、ロビー曲を最初から
   lwApplyHostChange(room);
   if (!G.isHost) { renderLwModeView(); renderLwTimerView(); renderLwRoundsView(); }
-  renderRoomPlayers(room.players);
+  renderRoomPlayers(room.players, room);
 });
 
 function showGameOver(results, info = {}) {
@@ -1961,7 +1977,7 @@ socket.on('lw:roomCreated', ({ roomId, room, myToken, myId }) => {
   renderLwTimerButtons();
   renderLwRoundsVal();
   setRoleDefault();
-  renderRoomPlayers(room.players);
+  renderRoomPlayers(room.players, room);
   showScreen('s-room');
 });
 
@@ -1990,7 +2006,7 @@ socket.on('lw:roomJoined', ({ roomId, room, myToken, myId }) => {
   $('rs-time-view').style.display    = '';
   renderLwTimerView();
 
-  renderRoomPlayers(room.players);
+  renderRoomPlayers(room.players, room);
   showScreen('s-room');
 });
 
@@ -2009,7 +2025,7 @@ socket.on('lw:roomUpdate', ({ room }) => {
     renderLwTimerView();
     renderLwRoundsView();
   }
-  renderRoomPlayers(room.players);
+  renderRoomPlayers(room.players, room);
 });
 
 /* エラー */

@@ -128,7 +128,7 @@ function showErr(id,msg){const e=$(id);if(e){e.textContent=msg;setTimeout(()=>e.
 function createRoom(){
   const n=$("inp-name").value.trim();
   if(!n){showErr("login-err","名前を入力してください");return;}
-  G.myName=n; socket.emit("createRoom",{name:n,avatar:(window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'')});
+  G.myName=n; socket.emit("createRoom",{name:n,unlimited:!!(window.MyPage&&MyPage.prefs&&MyPage.prefs().unlimited),avatar:(window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'')});
 }
 function joinRoom(){
   const n=$("inp-name").value.trim(),r=$("inp-room").value.trim().toUpperCase();
@@ -147,8 +147,9 @@ const WW_CPU_LEVELS={
   hard:  {label:"つよい",  icon:"🧠",desc:"発表と結果の食い違いまで全部使って推理します。人狼ならなりすましや仲間かばいも"},
 };
 const WW_MAX_PLAYERS=15;
+const wwMaxPlayers=()=>(G.room&&G.room.maxPlayers)||WW_MAX_PLAYERS;
 function addCPU(){
-  if((G.players||[]).length>=WW_MAX_PLAYERS){if(window.LwDialog) LwDialog.alert(`これ以上は追加できません\n最大${WW_MAX_PLAYERS}人までです`); else alert(`これ以上は追加できません（最大${WW_MAX_PLAYERS}人）`);return;}
+  if((G.players||[]).length>=wwMaxPlayers()){if(window.LwDialog) LwDialog.alert(`これ以上は追加できません\n最大${wwMaxPlayers()}人までです`); else alert(`これ以上は追加できません（最大${wwMaxPlayers()}人）`);return;}
   let ov=document.getElementById("ww-cpu-level");
   if(!ov){
     ov=document.createElement("div");
@@ -169,15 +170,25 @@ function wwAddCpuWithLevel(level){wwCloseCpuLevel();socket.emit("addCPU",{roomId
 function removeCPU(){socket.emit("removeCPU",G.roomId);}
 /* 🧑 アバター（マイページで選んだもの。なしなら fb を出す） */
 function wwAv(p,px,fb){return (p&&p.avatar&&window.MyPage&&MyPage.avatarImg)?MyPage.avatarImg(p.avatar,px,{fallback:fb}):fb;}
+/* ♾️ 合言葉「人数制限解除」で作った部屋の印（待合室） */
+function wwUnlBadge(room){
+  let el=$("ww-unl-badge");
+  if(!room.unlimited){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement("div"); el.id="ww-unl-badge"; el.className="ww-unl-badge"; const b=$("lobby-room-banner"); if(b) b.insertAdjacentElement("afterend",el); }
+  el.innerHTML=`<span class="ww-unl-pill">♾️ 制限解除ルーム <small>（上限 ${room.maxPlayers||200}人）</small></span><div class="ww-unl-n">👥 ${room.players.length}人</div>`;
+}
 function startGame(){socket.emit("startGame",G.roomId);}
 
 function renderLobby(room){
   $("lobby-rid").textContent=G.roomId;
+  G.room={unlimited:!!room.unlimited,maxPlayers:room.maxPlayers||WW_MAX_PLAYERS};
+  wwUnlBadge(room);
   let h="";
   room.players.forEach(p=>{
     const lv=p.cpu?(WW_CPU_LEVELS[p.cpuLevel||"normal"]||WW_CPU_LEVELS.normal):null;
     h+=`<div class="lobby-player">${p.cpu?"🤖":wwAv(p,32,"😊")} <b>${escHtml(p.name)}</b>${lv?` <span class="lobby-cpu-lv lv-${p.cpuLevel||"normal"}" title="${lv.desc}">${lv.icon} ${lv.label}</span>`:""}</div>`;});
   $("lobby-players").innerHTML=h;
+  $("lobby-players").classList.toggle("many",room.players.length>WW_MAX_PLAYERS);
   $("lobby-host-area").style.display=G.isHost?"block":"none";
   $("rc-players").textContent=room.players.length;
   if(G.isHost) updateRoleSummary();
@@ -251,7 +262,8 @@ const WW_DEFAULT_ROLES={
 };
 function setDefaultRoles(){
   const n=G.players.length;
-  G.rolePool={...WW_DEFAULT_ROLES[Math.min(15,Math.max(3,n))]};
+  const k=n/15;   // 16人以上（♾️ 人数制限解除の部屋）は15人の構成を人数に合わせて増やす（サーバーと同じ式）
+  G.rolePool=n>15?{wolf:Math.round(2*k),madman:Math.round(k),seer:Math.round(k),guard:Math.round(k),medium:Math.round(k),shared:2}:{...WW_DEFAULT_ROLES[Math.max(3,n)]};
   const used=Object.values(G.rolePool).reduce((a,b)=>a+b,0);
   G.rolePool.villager=Math.max(0,n-used);
   socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool});
@@ -459,6 +471,8 @@ function renderPlayers(){
       ${btn}</div>`;
   });
   $("players-list").innerHTML=h;
+  { const many=G.players.length>WW_MAX_PLAYERS, h3=document.querySelector("#players-panel h3"); $("players-list").classList.toggle("many",many);
+    if(h3) h3.innerHTML=many?`👥 プレイヤー <span class="ww-unl-cnt">♾️ ${G.players.length}人（生存 ${G.players.filter(p=>p.alive).length}）</span>`:"👥 プレイヤー"; }
   G._wolfMarked=nowMarked;
 }
 

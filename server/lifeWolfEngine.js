@@ -407,6 +407,18 @@ const EVENTS = {
   ],
 };
 
+/** 9人目からの色（♾️ 人数制限解除の部屋）：使われていない色を、黄金角で色相をずらして作る */
+function lwColorFor(i, used) {
+  if (i < PLAYER_COLORS.length && !used.includes(PLAYER_COLORS[i])) return PLAYER_COLORS[i];
+  const free = PLAYER_COLORS.find(c => !used.includes(c)); if (free) return free;
+  for (let k = i; k < i + 400; k++) {
+    const h = (k * 137.508 + 20) % 360, s = 0.68, l = k % 2 ? 0.62 : 0.55;
+    const f = n => { const a = s * Math.min(l, 1 - l), kk = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(kk - 3, 9 - kk, 1)))).toString(16).padStart(2, '0'); };
+    const c = '#' + f(0) + f(8) + f(4);
+    if (!used.includes(c)) return c;
+  }
+  return '#888888';
+}
 const PLAYER_COLORS = [
   '#ee5555','#55aaff','#55ee88','#ffcc33',
   '#cc55ee','#ff8833','#55dddd','#ff66aa',
@@ -462,8 +474,8 @@ class LifeWolfRoom {
   }
 
   addPlayer(id, name, cpu = false) {
-    if (this.players.length >= 8) return false;
-    const color = PLAYER_COLORS[this.players.length % PLAYER_COLORS.length];
+    if (this.players.length >= (this.maxPlayers || 8)) return false;
+    const color = lwColorFor(this.players.length, this.players.map(p => p.color));
     this.players.push(this._newPlayer(id, name, cpu, color));
     return true;
   }
@@ -1147,6 +1159,7 @@ class LifeWolfRoom {
       voteMode    : this.voteMode || 'open',
       ending      : this.ending !== false,
       timeConfig  : this.lwTimeConfig || { ability:60, council:90, vote:60, wolf:60 },
+      unlimited   : !!this.unlimited, maxPlayers: this.maxPlayers || 8,   // ♾️ 人数制限解除の部屋
       players     : this.players.map(p => ({
         id       : p.id,
         name     : p.name,

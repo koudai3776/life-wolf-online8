@@ -45,6 +45,7 @@ const roomTimers = {};
 // ルームID：見まちがえやすい文字（0とO、1とIとL）は使わない
 // アバター：public/avatars/<id>.gif の id（決まった文字だけ）
 const cleanAvatar = a => (typeof a === 'string' && /^[a-z0-9_-]{1,24}$/.test(a)) ? a : '';
+const LW_MAX_UNLIMITED = 30;   // ♾️ 人数制限解除の LIFE WOLF の上限（1人約10秒の手番なので、30人で1周5分ほど）
 const ROOM_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function genId()          { let id = ''; for (let i = 0; i < 6; i++) id += ROOM_CH[Math.floor(Math.random() * ROOM_CH.length)]; return (typeof rooms !== 'undefined' && rooms[id]) ? genId() : id; }
 function ri(id)           { return ROLES.find(r => r.id === id) || { id, name: id, team: 'village', icon: '❓' }; }
@@ -58,6 +59,7 @@ function sanitize(room) {
         round:      room.engine.round,
         players:    room.players.map(p => ({ id: p.id, name: p.name, avatar: p.avatar || '', cpu: p.cpu, cpuLevel: p.cpu ? wwLv(p) : undefined, alive: p.alive, offline: p.connected === false })),
         rolePool:   room.rolePool   || {},
+        unlimited:  !!room.unlimited, maxPlayers: wwMax(room),
         timeConfig: room.timeConfig || { night: 60, discuss: 90, vote: 30 },
         voteMode:   room.voteMode   || 'open',   // 投票の公開：'open'（記名）| 'count'（票数のみ）
         ending:     room.ending !== false,        // OP・ED（オープニング・エンディングのムービー）あり／なし
@@ -153,6 +155,8 @@ const WW_KNIGHT_FX_WAIT_MS = 4000; // 断罪の演出（約3.6秒）が終わる
 const WW_MYDEATH_FX_MS    = 3800; // 自分が死んだ時の演出（約4秒）
 const WW_EXTEND_SEC = 60;
 const WW_MAX_PLAYERS = 15;   // 1部屋の上限（人間＋CPU）
+const WW_MAX_UNLIMITED = 200;   // ♾️ 合言葉「人数制限解除」の部屋の上限（300人でもサーバーは軽いが、一覧を見て投票できるのはこのくらいまで）
+const wwMax = room => room && room.unlimited ? WW_MAX_UNLIMITED : WW_MAX_PLAYERS;
 /** 時間延長の投票権：生きていて接続中の人間 */
 function wwExtendVoters(room) { return room.players.filter(p => !p.cpu && p.alive && p.connected !== false); }
 
@@ -1165,7 +1169,7 @@ function lwProcessTurn(room, roomId, playerId) {
         if (lwCheckWinner(room, roomId)) return;
         
         // CPUは5秒、人間は12秒で自動ターン終了（人間は ackEvent で早期終了可）
-        const autoMs = cur.cpu ? 5000 : 12000;
+        const autoMs = cur.cpu ? (room.players.length > 8 ? 2200 : 5000) : 12000;   // 大人数（♾️）の部屋はCPUの番を速く
         room._eventTimer = setTimeout(() => lwAdvanceTurn(room, roomId), autoMs);
     }, animMs);
 }
@@ -2688,7 +2692,7 @@ io.on('connection', socket => {
         const room = {
             host: wwSid(socket), started: false, subphase: 'waiting', lastExecuted: null,
             players: [{ id: wwSid(socket), name, avatar, cpu: false, alive: true, role: null, token: wwToken(), connected: true }],
-            engine: null, rolePool: {},
+            engine: null, rolePool: {}, unlimited: !!(arg && typeof arg === 'object' && arg.unlimited),
             timeConfig: { night: 60, discuss: 90, vote: 30 },
         };
         room.engine  = new GameEngine(room);
@@ -2712,7 +2716,7 @@ io.on('connection', socket => {
         if (room.players.find(p => p.name === name)) {
             socket.emit('errorMessage', 'その名前はすでに使われています'); return;
         }
-        if (room.players.length >= WW_MAX_PLAYERS) { socket.emit('errorMessage', `このルームは満員です（最大${WW_MAX_PLAYERS}人）`); return; }
+        if (room.players.length >= wwMax(room)) { socket.emit('errorMessage', `このルームは満員です（最大${wwMax(room)}人）`); return; }
         const me = { id: wwSid(socket), name, avatar: cleanAvatar(avatar), cpu: false, alive: true, role: null, token: wwToken(), connected: true };
         room.players.push(me);
         socket.join(roomId);
@@ -2727,7 +2731,7 @@ io.on('connection', socket => {
         const level = typeof arg === 'object' && arg && WW_CPU_LEVELS.includes(arg.level) ? arg.level : 'normal';
         const room = rooms[rid];
         if (!room || room.host !== wwSid(socket) || room.started) return;
-        if (room.players.length >= WW_MAX_PLAYERS) { socket.emit('errorMessage', `これ以上は追加できません（最大${WW_MAX_PLAYERS}人）`); return; }
+        if (room.players.length >= wwMax(room)) { socket.emit('errorMessage', `これ以上は追加できません（最大${wwMax(room)}人）`); return; }
         const used = new Set(room.players.map(p => p.name));
         let n = room.players.filter(p => p.cpu).length + 1;
         while (used.has('CPU' + n)) n++;
@@ -2999,9 +3003,10 @@ io.on('connection', socket => {
     ---------------------------------------------------------------- */
 
     /* ルーム作成 */
-    socket.on('lw:createRoom', ({ name, avatar }) => {
+    socket.on('lw:createRoom', ({ name, avatar, unlimited }) => {
         const roomId = lwGenId();
         const room   = new LifeWolfRoom(roomId, lwSid(socket));
+        if (unlimited) { room.unlimited = true; room.maxPlayers = LW_MAX_UNLIMITED; }   // ♾️ 合言葉「人数制限解除」
         room.elimination = 'elim';
         room.addPlayer(lwSid(socket), name);
         room.players[0].avatar = cleanAvatar(avatar);
@@ -3020,7 +3025,7 @@ io.on('connection', socket => {
             if (back) { if (avatar !== undefined) back.avatar = cleanAvatar(avatar); lwAttach(socket, room, roomId, back); return; }
             socket.emit('lw:error', { message: 'すでに開始されています（切断したプレイヤーは同じ名前で入ると復帰できます）' }); return;
         }
-        if (room.players.length >= 8) { socket.emit('lw:error', { message: '満員です（最大8人）' }); return; }
+        if (room.players.length >= (room.maxPlayers || 8)) { socket.emit('lw:error', { message: `満員です（最大${room.maxPlayers || 8}人）` }); return; }
         const trimmedName = (name || '').trim();
         if (room.players.find(p => p.name === trimmedName)) {
             socket.emit('lw:error', { message: 'その名前はすでに使われています' }); return;
@@ -3036,7 +3041,7 @@ io.on('connection', socket => {
     socket.on('lw:addCpu', ({ roomId, level }) => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || room.started) return;
-        if (room.players.length >= 8) { socket.emit('lw:error', { message: '満員です（最大8人）' }); return; }
+        if (room.players.length >= (room.maxPlayers || 8)) { socket.emit('lw:error', { message: `満員です（最大${room.maxPlayers || 8}人）` }); return; }
         const cpuCount = room.players.filter(p => p.cpu).length;
         const cpuNames = ['CPU1', 'CPU2', 'CPU3', 'CPU4', 'CPU5', 'CPU6', 'CPU7'];
         const cid = 'cpu_' + uuidv4();

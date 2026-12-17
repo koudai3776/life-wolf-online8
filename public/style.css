@@ -561,3 +561,19 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
   #chat-input{padding:7px 10px}
   #btn-send{padding:7px 12px}
 }
+
+/* ══ ♾️ 人数制限解除の部屋：印と、大人数のときの小さい一覧 ══ */
+.ww-unl-badge{text-align:center;margin:-4px 0 10px}
+.ww-unl-pill{display:inline-block;padding:4px 14px;border-radius:999px;background:linear-gradient(90deg,#5a1a8a,#c0306a);color:#fff;font-weight:900;font-size:13px;box-shadow:0 0 14px rgba(220,60,160,.45)}
+.ww-unl-pill small{font-weight:600;font-size:11.5px;opacity:.85}
+.ww-unl-n{font-size:12px;color:#9aa3d8;margin-top:5px}
+.ww-unl-cnt{color:#ff9ad0;font-weight:800;margin-left:4px}
+#lobby-players.many{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;max-height:320px;overflow:auto}
+#lobby-players.many .lobby-player{margin:0;padding:5px 8px;font-size:12px;min-width:0;overflow:hidden;white-space:nowrap}
+#lobby-players.many .lobby-player .lw-avatar{width:24px!important;height:24px!important}
+#players-list.many{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+#players-list.many .pc{margin:0;padding:4px 6px;font-size:11px;gap:5px;min-width:0}
+#players-list.many .pc-name{font-size:11.5px}
+#players-list.many .pc-icon{font-size:13px}
+#players-list.many .pc-av,#players-list.many .pc-av img{width:24px!important;height:24px!important}
+@media (max-width:480px){#lobby-players.many{grid-template-columns:repeat(2,minmax(0,1fr))}}

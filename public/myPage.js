@@ -30,7 +30,7 @@
   ];
   const K_PREFS = 'lwPrefs', K_ACH = 'lwAch', K_STATS = 'lwStats';
   // sakura・snow・blood・retro・chip8 は合言葉で切り替える見た目・音（初期値はすべてオフ）
-  const DEF_PREFS = { name: '', avatar: '', introOnce: false, shortFx: false, calm: false, textSize: 'm', sakura: false, snow: false, blood: false, retro: false, chip8: false };
+  const DEF_PREFS = { name: '', avatar: '', introOnce: false, shortFx: false, calm: false, textSize: 'm', sakura: false, snow: false, blood: false, retro: false, chip8: false, unlimited: false };
   const load = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : def; } catch (e) { return def; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存できない環境では何もしない */ } };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -307,7 +307,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 
   /* ════════ 🔑 合言葉（プレイヤー名の欄に入れて保存すると起きる。名前は変わらない） ════════ */
   const norm = w => String(w || '').trim().replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s+/g, '');
-  const TOGGLES = { sakura: ['🌸', 'さくら'], snow: ['❄️', 'ゆき'], blood: ['🌕', 'ブラッドムーン'], retro: ['👾', 'レトロ'], chip8: ['🎮', '8ビット'] };
+  const TOGGLES = { sakura: ['🌸', 'さくら'], snow: ['❄️', 'ゆき'], blood: ['🌕', 'ブラッドムーン'], retro: ['👾', 'レトロ'], chip8: ['🎮', '8ビット'], unlimited: ['♾️', '人数制限解除'] };
   const SECRETS = {
     'さくら': 'sakura', '桜': 'sakura', 'サクラ': 'sakura',
     'ゆき': 'snow', '雪': 'snow', 'ユキ': 'snow',
@@ -319,6 +319,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     'パチンコ': 'pachinko', 'ぱちんこ': 'pachinko',
     'スロット': 'slot', 'すろっと': 'slot',
     'ミニゲーム': 'minigame', 'みにげーむ': 'minigame',
+    '人数制限解除': 'unlimited', 'にんずうせいげんかいじょ': 'unlimited', 'ニンズウセイゲンカイジョ': 'unlimited',
     '今日の運勢': 'fortune', 'きょうのうんせい': 'fortune', '運勢': 'fortune',
   };
   function runSecret(word) {
@@ -327,7 +328,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (TOGGLES[key]) {
       const on = !prefs()[key]; setPref(key, on);
       const [ic, nm] = TOGGLES[key];
-      notice(`✨ 合言葉「${nm}」 ${ic} ${on ? 'ON' : 'OFF'}`, on ? 'もう一度入れると元に戻ります' : '元に戻しました');
+      notice(`✨ 合言葉「${nm}」 ${ic} ${on ? 'ON' : 'OFF'}`, key === 'unlimited' ? (on ? 'あなたが作る部屋は、人数の上限がなくなります（人狼ONLINE 200人・LIFE WOLF 30人まで）。もう一度入れると元に戻ります' : '部屋の人数の上限を元に戻しました（次に作る部屋から）') : (on ? 'もう一度入れると元に戻ります' : '元に戻しました'));
       if (key === 'chip8' && on) try { window.LwAudio && LwAudio.sfx('win'); } catch (e) { /* 無視 */ }
       return true;
     }

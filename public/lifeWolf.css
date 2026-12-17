@@ -1322,3 +1322,20 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
   .lwp-action { padding: 6px 12px; }
   .lwp-log { height: 48px; }
 }
+
+/* ══ ♾️ 人数制限解除の部屋：印・大人数の一覧・同じマスに大勢いる時のコマ ══ */
+.lw-unl-badge { text-align:center; margin:-2px 0 10px; display:flex; flex-direction:column; align-items:center; gap:4px; }
+.lw-unl-pill { display:inline-block; padding:4px 14px; border-radius:999px; background:linear-gradient(90deg,#5a1a8a,#c0306a); color:#fff; font-weight:900; font-size:13px; box-shadow:0 0 14px rgba(220,60,160,.45); }
+.lw-unl-pill small { font-weight:600; font-size:11.5px; opacity:.85; }
+.lw-unl-n { font-size:12px; color:#9aa3d8; }
+#room-players.many { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; max-height:340px; overflow:auto; }
+#room-players.many .rs-player-row { padding:4px 0; min-width:0; }
+#room-players.many .rs-player-avatar { width:28px; height:28px; font-size:11px; }
+#room-players.many .rs-player-name { font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#room-players.many .rs-player-cpu { display:none; }
+@media (max-width:480px) { #room-players.many { grid-template-columns:1fr; } }
+.sq-pieces:has(.piece:nth-child(5)) { gap:1px; }
+.sq-pieces:has(.piece:nth-child(5)) .piece { width:12px; height:12px; font-size:6px; border-width:1px; }
+.sq-pieces:has(.piece:nth-child(5)) .piece.av { width:26px; height:26px; }
+.sq-pieces:has(.piece:nth-child(12)) .piece { width:9px; height:9px; font-size:0; }
+.sq-pieces:has(.piece:nth-child(12)) .piece.av { width:20px; height:20px; }
