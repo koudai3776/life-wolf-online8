@@ -1047,19 +1047,27 @@ function addLog(text,cls=""){
   wwAppend($("log-area"),$("game-logs"),el);
 }
 const REACTION_EMOJIS=["😀","👍","❗","🤔","😂"];
+/* チャットの左に出すアイコン：アバター／CPUは🤖／アバターなしは😊 */
+function wwChatIcon(name){
+  const p=(G.players||[]).find(q=>q.name===name), e=s=>`<span class="cm-ic-e">${s}</span>`;
+  if(p&&p.cpu) return e("🤖");
+  return p&&p.avatar?wwAv(p,24,e("😊")):e("😊");
+}
 function addChat(name,msg,isWolf){
   const el=document.createElement("div");
-  el.className="cm "+(isWolf?"wolf-chat":"");
+  el.className="cm cm-av "+(isWolf?"wolf-chat":"");
+  const ic=document.createElement("span"); ic.className="cm-ic"; ic.innerHTML=wwChatIcon(name); el.appendChild(ic);
+  const body=document.createElement("span"); body.className="cm-body"; el.appendChild(body);
+  const nm=document.createElement("b"); nm.textContent=(name||"")+"："; body.appendChild(nm);
   if(REACTION_EMOJIS.includes((msg||"").trim())){
     // リアクション絵文字のみの場合は少し大きく・ポップアニメーション付きで表示
-    el.appendChild(document.createTextNode((name||"")+"："));
     const span=document.createElement("span");
     span.className="rxn-pop";
     span.style.fontSize="19px";
     span.textContent=msg;
-    el.appendChild(span);
+    body.appendChild(span);
   }else{
-    el.textContent=(name||"")+"："+(msg||"");
+    body.appendChild(document.createTextNode(msg||""));
   }
   wwAppend($("chat-messages"),$("chat-messages"),el);
 }

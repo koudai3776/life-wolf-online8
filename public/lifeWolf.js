@@ -1459,8 +1459,12 @@ function addPhaseChatMsg(msg) {
   const box = $('lwp-chat-messages');
   if (!box) return;
   const el = document.createElement('div');
-  el.className = 'lwp-cm' + (msg.isWolfChat ? ' lwp-cm-wolf' : '') + (msg.ghost ? ' lwp-cm-ghost' : '');
-  el.innerHTML = `${msg.ghost ? '<span class="lwp-cm-tag">👻霊界</span>' : ''}<span class="lwp-cm-name" style="color:${msg.color}">${escapeHtml(msg.name)}：</span>${escapeHtml(msg.message)}`;
+  el.className = 'lwp-cm lwp-cm-av' + (msg.isWolfChat ? ' lwp-cm-wolf' : '') + (msg.ghost ? ' lwp-cm-ghost' : '');
+  // 左のアイコン：アバター／CPUは🤖／アバターなしはその人の色の丸
+  const p = (G.players || []).find(q => q.name === msg.name);
+  const dot = `<span class="lwp-cm-dot" style="background:${(p && p.color) || msg.color || '#888'}"></span>`;
+  const icon = p && p.cpu ? '<span class="lwp-cm-ic-e">🤖</span>' : (p && p.avatar ? lwAv(p, 24, dot) : dot);
+  el.innerHTML = `<span class="lwp-cm-ic">${icon}</span><span class="lwp-cm-body">${msg.ghost ? '<span class="lwp-cm-tag">👻霊界</span>' : ''}<span class="lwp-cm-name" style="color:${msg.color}">${escapeHtml(msg.name)}：</span>${escapeHtml(msg.message)}</span>`;
   box.appendChild(el);
   box.scrollTop = box.scrollHeight;
 }

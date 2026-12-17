@@ -159,6 +159,11 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 .rsb-info{font-size:11px;opacity:.45;flex-shrink:0}
 .cm.wolf-chat{color:#ff8888}
 .cm.sys{color:#4477aa;font-style:italic}
+.cm.cm-av{display:flex;gap:7px;align-items:flex-start}
+.cm-ic{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;overflow:visible}
+.cm-ic-e{font-size:15px;line-height:1}
+.cm-body{flex:1;min-width:0;padding-top:2px;word-break:break-word}
+.cm-body b{font-weight:700}
 #reaction-bar{display:flex;gap:6px;padding:6px 9px 0;background:#10132a;flex-shrink:0}
 .rxn-btn{
   flex:1;padding:6px 0;border:none;border-radius:8px;
