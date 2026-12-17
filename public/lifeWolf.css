@@ -305,9 +305,10 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
   transition: all .4s cubic-bezier(.34,1.56,.64,1);
   flex-shrink: 0;
 }
-.piece.av{width:32px;height:32px;border:none;border-radius:0;box-shadow:none;background:transparent;position:relative;filter:drop-shadow(0 2px 2px rgba(0,0,0,.8))}
-.piece.av::after{content:'';position:absolute;left:5px;right:5px;bottom:-3px;height:4px;border-radius:50%;background:var(--pc);box-shadow:0 0 4px var(--pc)}
-.piece.av.current-turn{box-shadow:none;transform:scale(1.25);filter:drop-shadow(0 0 4px #fff) drop-shadow(0 2px 2px rgba(0,0,0,.8))}
+.piece.av{width:clamp(40px,2.9vw,60px);height:clamp(40px,2.9vw,60px);border:none;border-radius:0;box-shadow:none;background:transparent;position:relative;filter:drop-shadow(0 2px 2px rgba(0,0,0,.8))}
+.piece.av img{width:100%!important;height:100%!important}
+.piece.av::after{content:'';position:absolute;left:18%;right:18%;bottom:-3px;height:5px;border-radius:50%;background:var(--pc);box-shadow:0 0 4px var(--pc)}
+.piece.av.current-turn{box-shadow:none;transform:scale(1.12);filter:drop-shadow(0 0 4px #fff) drop-shadow(0 2px 2px rgba(0,0,0,.8))}
 .piece.moving       { animation: pieceMove .35s cubic-bezier(.34,1.56,.64,1); }
 .piece.current-turn { box-shadow: 0 0 0 2.5px #fff, 0 0 10px rgba(255,255,255,.6); transform: scale(1.25); }
 
