@@ -279,6 +279,8 @@
   const P_HIT = 1 / 120, P_HIT_KAKU = 1 / 32;
   const P_TEXT = '1/120', P_TEXT_KAKU = '1/32';
   const ST_CONT = 1 - Math.pow(1 - P_HIT_KAKU, ST_SPINS);
+  const JITAN_BACK = 1 - Math.pow(1 - 1 / 120, 50);   // 時短50回転での引き戻し率（ふだんの確率で）
+  const TOTAL_CONT = ST_CONT + (1 - ST_CONT) * JITAN_BACK;   // ST＋時短のトータル継続率
   const pickW = list => { let r = Math.random() * list.reduce((a, q) => a + q[1], 0); for (const [v, w] of list) { r -= w; if (r <= 0) return v; } return list[0][0]; };
   // 抽選の表（説明書の数字もここから計算するので、変えると説明書も自動で変わる）
   const WOLF_RATE = 0.5, WOLF_RATE_KAKU = 0.5;     // 当たりのうち 🐺 の割合（普段：🐺ならSTへ／ST中：🐺なら8R、ほかは4R。ST中の当たりはどれもSTへ）
@@ -301,13 +303,24 @@
     cutin: { hit: [['green', 20], ['red', 40], ['gold', 40]], miss: [['green', 80], ['red', 18], ['gold', 2]] },
     step: { hit: [[2, 10], [3, 40], [4, 50]], miss: [[2, 70], [3, 27], [4, 3]] },
   };
+  // 擬似連（NEXTで回り直す回数：1＝×2、2＝×3、3＝×4）
+  const GIZI_HIT = [[0, 30], [1, 25], [2, 25], [3, 20]], GIZI_REACH = [[0, 70], [1, 20], [2, 8], [3, 2]], GIZI_MISS = [[0, 97], [1, 2.6], [2, 0.4]];
+  // 人狼リーチのボタン：色で熱さ、種類（押す・長押し・連打）は演出
+  const BTN_HIT = [['yellow', 25], ['red', 35], ['gold', 30], ['rainbow', 10]], BTN_MISS = [['yellow', 75], ['red', 21], ['gold', 4]];
+  const BTN_TYPES = [['push', 50], ['long', 25], ['mash', 25]];
+  // 先読み（何回転か前から背景がざわつく）と、保留変化（あとから色が変わる）
+  const SAKI = { hit: 0.3, reach: 0.05, miss: 0.003 }, HOLD_CHANGE = 0.45;
+  // 役物ギミック（枠の満月が落ちてくる）が SPリーチで動く割合
+  const GIM = { hit: 0.6, miss: 0.12 };
+  // 時短：STが終わったあと、電サポだけ続く。ここで当たれば「引き戻し」
+  const JITAN_SPINS = 50;
   const SERIFS = { white: ['今夜は静かだな…', '誰か見てるのか…？'], red: ['今夜は…荒れるぞ', '月が…赤い…！'], gold: ['来るぞ…人狼が来るぞ！！', '満月だ…逃げろ！！'] };
   const RUSH_TITLES = [[20, '🐺 伝説の人狼'], [10, '🌕 満月の覇者'], [5, '⚔️ 騎士の守り'], [3, '🔮 占い師の予言'], [2, '🏘️ 村人の意地']];
   const rushTitle = n => { const t = RUSH_TITLES.find(q => n >= q[0]); return t ? `${t[1]}（${t[0]}連〜）` : ''; };
   const ROUNDS_WOLF = 8, ROUNDS_OTHER = 4, ATT_BALLS = 8, ATT_PAY = 15, START_PAY = 3, TULIP_PAY = 1, POCKET_PAY = 2;
   function draw(kaku) {
     const f = window.Pachinko && window.Pachinko._force;   // テスト用：次の結果を決める
-    if (f) { window.Pachinko._force = null; return Object.assign({ hit: false, sym: 0, reach: null, hold: 'white', yokoku: [], yc: {} }, f); }
+    if (f) { window.Pachinko._force = null; const r = Object.assign({ hit: false, sym: 0, reach: null, hold: 'white', yokoku: [], yc: {}, gizi: 0, btn: null, saki: false, gimmick: false }, f); if (!r.shown) r.shown = r.hold; if (r.reach === 'wolf' && !r.btn) r.btn = { col: 'yellow', type: 'push' }; return r; }
     const hit = Math.random() < (kaku ? P_HIT_KAKU : P_HIT);
     let sym = Math.floor(Math.random() * SYM.length), reach = null;
     if (hit) {
@@ -321,7 +334,13 @@
     let yokoku = Object.keys(yk).filter(k => Math.random() < yk[k]);
     while (yokoku.length > 3) yokoku.splice(Math.floor(Math.random() * yokoku.length), 1);
     const yc = {}; yokoku.forEach(k => { if (YK_COL[k]) yc[k] = pickW(YK_COL[k][hit ? 'hit' : 'miss']); });
-    return { hit, sym, reach, hold, yokoku, yc };
+    const gizi = pickW(hit ? GIZI_HIT : reach ? GIZI_REACH : GIZI_MISS);
+    const btn = reach === 'wolf' ? { col: pickW(hit ? BTN_HIT : BTN_MISS), type: pickW(BTN_TYPES) } : null;
+    const saki = Math.random() < (hit ? SAKI.hit : reach ? SAKI.reach : SAKI.miss);
+    const order = ['white', 'blue', 'green', 'red', 'gold', 'rainbow'], hi = order.indexOf(hold);
+    const shown = hi > 0 && Math.random() < HOLD_CHANGE ? order[Math.floor(Math.random() * hi)] : hold;   // 最初は低い色で見せて、あとで変わる
+    const gimmick = ['wolf', 'saint', 'knight', 'seer', 'fox'].includes(reach) && Math.random() < (hit ? GIM.hit : GIM.miss);
+    return { hit, sym, reach, hold, yokoku, yc, gizi, btn, saki, shown, gimmick };
   }
   /** 説明書用：普段の状態で、それぞれの演出が出た時に大当たりする割合（期待度）と出やすさ */
   function odds() {
@@ -331,7 +350,11 @@
     const hold = {}; ['white', 'blue', 'green', 'red', 'gold', 'rainbow'].forEach(k => { const h = ph * share(HOLD_HIT, k), m = pr * share(HOLD_REACH, k) + pn * share(HOLD_MISS, k); hold[k] = { exp: h / (h + m), freq: h + m }; });
     const yk = {}; Object.keys(YK_HIT).forEach(k => { const h = ph * YK_HIT[k], m = pr * YK_REACH[k] + pn * YK_MISS[k]; yk[k] = { exp: h / (h + m), freq: h + m };
       if (YK_COL[k]) { yk[k].col = {}; YK_COL[k].hit.forEach(([c2]) => { const hc = h * share(YK_COL[k].hit, c2), mc = m * share(YK_COL[k].miss, c2); yk[k].col[c2] = hc / (hc + mc); }); } });
-    return { reach, hold, yk, reachAll: ph + pr };
+    const gizi = {}; [1, 2, 3].forEach(k => { const h = ph * share(GIZI_HIT, k), m = pr * share(GIZI_REACH, k) + pn * share(GIZI_MISS, k); gizi[k] = { exp: h / (h + m), freq: h + m }; });
+    const hW = ph * share(REACH_HIT, 'wolf'), mW = pr * share(REACH_MISS, 'wolf'), btn = {};
+    ['yellow', 'red', 'gold', 'rainbow'].forEach(k => { const h = hW * share(BTN_HIT, k), m = mW * share(BTN_MISS, k); btn[k] = h / (h + m); });
+    const saki = ph * SAKI.hit / (ph * SAKI.hit + pr * SAKI.reach + pn * SAKI.miss);
+    return { reach, hold, yk, reachAll: ph + pr, gizi, btn, saki };
   }
 
   /* ───────── 効果音（その場で作る。音量は設定に合わせる） ───────── */
@@ -393,6 +416,10 @@
     attIn() { tone({ freq: N(88), type: 'square', dur: 0.07, vol: 0.06 }); tone({ freq: N(95), type: 'square', start: 0.05, dur: 0.09, vol: 0.06 }); },
     round() { [N(79), N(84), N(88), N(91)].forEach((f, i) => tone({ freq: f, type: 'square', start: i * 0.06, dur: 0.12, vol: 0.07 })); },
     kaku() { [N(60), N(67), N(72), N(75), N(79), N(84)].forEach((f, i) => tone({ freq: f, type: 'sawtooth', start: i * 0.08, dur: 0.5, vol: 0.08 })); tone({ freq: 55, to: 40, type: 'sine', dur: 1.5, vol: 0.4 }); },
+    gizi(n) { [N(76), N(81), N(86)].slice(0, Math.min(3, n)).forEach((f, i) => tone({ freq: f, type: 'square', start: i * 0.05, dur: 0.25, vol: 0.09 })); noise({ dur: 0.3, vol: 0.18, filter: 'bandpass', freq: 1200, to: 5000, q: 2 }); if (n >= 4) tone({ freq: 80, to: 40, type: 'sine', dur: 0.8, vol: 0.4 }); },
+    holdChange() { [N(84), N(88), N(91), N(96)].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.04, dur: 0.18, vol: 0.09 })); },
+    btnAppear(col) { tone({ freq: col === 'gold' ? 1200 : 700, to: col === 'gold' ? 3200 : 2000, type: 'sawtooth', dur: 0.3, vol: 0.1 }); if (col === 'rainbow') SND.rainbow(); },
+    gimmick() { tone({ freq: 140, to: 60, type: 'square', dur: 0.15, vol: 0.18 }); noise({ dur: 0.12, vol: 0.25, filter: 'lowpass', freq: 900 }); tone({ freq: 300, to: 1500, type: 'sawtooth', start: 0.18, dur: 0.6, vol: 0.08 }); },
     bats() { for (let i = 0; i < 14; i++) noise({ start: i * 0.06, dur: 0.05, vol: 0.12, filter: 'bandpass', freq: 900 + Math.random() * 900, q: 3 }); },
     step(i) { tone({ freq: N(72 + i * 4), type: 'square', dur: 0.14, vol: 0.09 }); tone({ freq: N(84 + i * 4), type: 'triangle', dur: 0.2, vol: 0.06 }); if (i >= 3) { tone({ freq: 90, to: 40, type: 'sine', dur: 0.6, vol: 0.4 }); } },
     serif(col) { const b = col === 'gold' ? 84 : col === 'red' ? 79 : 72; [b, b + 4, b + 7].forEach((n, i) => tone({ freq: N(n), type: 'sine', start: i * 0.07, dur: 0.35, vol: col === 'white' ? 0.05 : 0.1 })); },
@@ -447,6 +474,12 @@
 #pc-ov .fire{padding:14px;border-radius:999px;border:0;background:linear-gradient(90deg,#5b6cff,#a35bff);color:#fff;font:inherit;font-weight:900;font-size:16px;cursor:pointer;box-shadow:0 4px 0 #3a2a8a}
 #pc-ov .fire.on{transform:translateY(2px);box-shadow:0 2px 0 #3a2a8a;filter:brightness(1.2)}
 #pc-ov .prob{text-align:center;padding:8px 14px}
+#pc-ov .data{text-align:center;padding:8px 10px}#pc-ov .data small{color:#9aa3d8}#pc-ov .data div{font-size:13px}#pc-ov .data b{font-size:17px;color:#9fe8ff}
+#pc-ov .data button{margin-left:6px;padding:3px 9px;border-radius:999px;border:1px solid #4a51a0;background:#14173a;color:#cfd3ff;font:inherit;font-size:11.5px;cursor:pointer}
+#pc-ov .dc .big2{display:flex;gap:10px;justify-content:space-between;margin:8px 0 12px}#pc-ov .dc .big2 div{flex:1;background:#0c0f2a;border:1px solid #2c3170;border-radius:12px;padding:8px;text-align:center}
+#pc-ov .dc .big2 b{display:block;font-size:24px;color:#ffd56a}#pc-ov .dc .big2 small{color:#9aa3d8;font-size:11.5px}
+#pc-ov .dc .hist{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}#pc-ov .dc .hist span{padding:4px 8px;border-radius:8px;font-size:12px;font-weight:800;background:#1c2052}
+#pc-ov .dc .hist span.w{background:linear-gradient(180deg,#8a1020,#4a0410)}#pc-ov .dc .hist span.s{outline:2px solid #ffd56a}
 #pc-ov .rec{display:none;text-align:center;background:linear-gradient(180deg,#2a1e08,#120c02);border-color:#c8962f;box-shadow:0 0 14px rgba(255,190,80,.3)}
 #pc-ov .rec.on{display:block}
 #pc-ov .rec small{color:#e8c46a}#pc-ov .rec div{font-size:13px;margin-top:2px}#pc-ov .rec b{font-size:18px;color:#ffd56a}
@@ -498,9 +531,10 @@
         <div class="card prob" id="pc-prob"><small>大当たり確率</small><div class="pv"><b id="pc-pv">${P_TEXT}</b><span id="pc-pk"></span></div></div>
         <div class="card"><small>持ち玉</small><div class="big"><span id="pc-balls">1,000</span><span style="font-size:15px"> 発</span></div><small id="pc-sub">大当たり 0回 ／ 0回転</small></div>
         <div class="card kaku" id="pc-kaku">🌕 ST・ブラッドムーンラッシュ<br><span style="font-size:22px;font-weight:900" id="pc-stleft"></span><br><span style="font-size:11.5px;font-weight:600">この回数のうちに当たれば継続！ 電サポで右打ち</span></div>
+        <div class="card data" id="pc-data"><small>📊 データ</small><div><b id="pc-dnow">0</b>回転 ／ 大当たり <b id="pc-dhit">0</b>回 <button id="pc-dbtn">くわしく</button></div></div>
         <div class="card rec" id="pc-rec"><small>🏆 この台での最高記録</small><div>最高 <b id="pc-bren">0</b>連 ／ 最高TOTAL <b id="pc-btot">+0</b>発</div></div>
         <div class="card"><small>ハンドル（打ち出しの強さ）</small><div style="display:flex;align-items:center;gap:8px;margin-top:4px"><input type="range" id="pc-pow" min="0" max="100" value="55"><b id="pc-powv" style="min-width:42px;text-align:right">55%</b></div>
-          <small id="pc-hint">40～70%＝左（START）・100%＝右打ち</small></div>
+          <small id="pc-hint">40～70%＝左（START）・90%〜＝右打ち</small></div>
         <button class="fire" id="pc-fire">押している間 打つ</button>
         <button class="man" id="pc-man">📖 説明書（スペック・期待度）</button>
         <div class="help">スペース・エンター長押しで打つ ／ ↑↓ でハンドル<br>真ん中の START・右の電チューで抽選<br>WARP に入るとステージへ<br>保留の色：白→青→緑→赤→金→虹（確定）<br>🐺 がそろうと ST！ 大当たり・ST中は右打ち<br>Esc または ✕ で閉じる</div>
@@ -525,7 +559,7 @@
     const $ = id => ov.querySelector('#' + id);
     const st = {
       world: { balls: [], seq: 0, tulip: false, att: false },
-      fz: { until: 0, queue: 0, lastHit: false }, stLeft: 0, rush: null, bestRen: 0, bestTot: 0, tulipUntil: 0, tulipCount: 0, warpFx: 0, fzFx: 0, basePow: null,
+      fz: { until: 0, queue: 0, lastHit: false }, stLeft: 0, jitan: 0, rush: null, bestRen: 0, bestTot: 0, gim: null, hist: [], slump: [], sinceHit: 0, tulipUntil: 0, tulipCount: 0, warpFx: 0, fzFx: 0, basePow: null,
       balls: 1000, best: 1000, hits: 0, spins: 0, kaku: false, refills: 0,
       holds: [], spin: null, bonus: null, last: [0, 3, 5], firing: false, fireT: 0, pow: 0.55,
       t: 0, raf: 0, lastT: performance.now(), acc: 0, over: false, pinSnd: 0, flash: 0, shake: 0, fx: [], confetti: [],
@@ -533,10 +567,14 @@
     S = st;
     if (carry) Object.assign(st, carry);
     const fmt = n => n.toLocaleString('ja-JP');
-    const ui = () => { $('pc-pv').textContent = st.kaku ? P_TEXT_KAKU : P_TEXT; $('pc-pk').textContent = st.kaku ? 'ST中（ふだんは ' + P_TEXT + '）' : ''; $('pc-stleft').textContent = st.kaku ? `残り ${st.stLeft} 回転` : ''; $('pc-prob').classList.toggle('k', st.kaku); $('pc-balls').textContent = fmt(st.balls); $('pc-sub').textContent = `大当たり ${st.hits}回 ／ ${st.spins}回転${st.refills ? ` ／ 補充${st.refills}回` : ''}`; $('pc-kaku').classList.toggle('on', st.kaku); };
+    const ui = () => { $('pc-dnow').textContent = st.sinceHit; $('pc-dhit').textContent = st.hits;
+      const jt = st.jitan > 0 && !st.kaku; $('pc-kaku').classList.toggle('on', st.kaku || jt);
+      $('pc-kaku').firstChild.textContent = jt ? '⏱ 時短・引き戻しチャンス' : '🌕 ST・ブラッドムーンラッシュ';
+      $('pc-pv').textContent = st.kaku ? P_TEXT_KAKU : P_TEXT; $('pc-pk').textContent = st.kaku ? 'ST中（ふだんは ' + P_TEXT + '）' : ''; $('pc-stleft').textContent = st.kaku ? `残り ${st.stLeft} 回転` : (st.jitan > 0 ? `残り ${st.jitan} 回転` : ''); $('pc-prob').classList.toggle('k', st.kaku); if (st.jitan > 0 && !st.kaku) $('pc-pk').textContent = '時短中（電サポで右打ち）'; $('pc-balls').textContent = fmt(st.balls); $('pc-sub').textContent = `大当たり ${st.hits}回 ／ ${st.spins}回転${st.refills ? ` ／ 補充${st.refills}回` : ''}`; };
     const setPow = v => { st.pow = Math.max(0, Math.min(1, v)); $('pc-pow').value = Math.round(st.pow * 100); $('pc-powv').textContent = Math.round(st.pow * 100) + '%'; };
     $('pc-pow').oninput = e => setPow(e.target.value / 100);
     $('pc-man').onclick = () => openManual();
+    $('pc-dbtn').onclick = () => openData();
     const fireBtn = $('pc-fire');
     const fireOn = () => { if (!st.firing) st.tapShot = true; st.firing = true; fireBtn.classList.add('on'); audio(); };
     const fireOff = () => { st.firing = false; fireBtn.classList.remove('on'); };
@@ -547,18 +585,19 @@
       if (!ov) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const m = ov.querySelector('.manual'); if (m) m.remove(); else close(); return; }
       if (ov.querySelector('.manual')) return;   // 説明書を読んでいる間は打たない
-      if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); if (st.spin && st.spin.pushWait) { if (!e.repeat) pressPush(); return; } fireOn(); }
+      if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); if (st.spin && st.spin.pushWait) { if (!e.repeat) btnDown(); return; } fireOn(); }
       else if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); setPow(st.pow + 0.02); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); setPow(st.pow - 0.02); }
     };
-    const ku = e => { if (e.code === 'Space' || e.key === 'Enter') fireOff(); };
+    const ku = e => { if (e.code === 'Space' || e.key === 'Enter') { fireOff(); btnUp(); } };
     document.addEventListener('keydown', kd, true); document.addEventListener('keyup', ku, true);
     // 液晶の PUSH ボタンをクリック
     const cvDown = e => {
       if (!(st.spin && st.spin.pushWait)) return;
       const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * BW / r.width, y = (e.clientY - r.top) * BH / r.height;
-      if (Math.hypot(x - CX, y - (LCD.y + LCD.h - 52)) < 60) pressPush();
+      if (Math.hypot(x - CX, y - (LCD.y + LCD.h - 52)) < 60) btnDown();
     };
+    window.addEventListener('pointerup', () => btnUp());
     cv.addEventListener('pointerdown', cvDown);
     const onVis = () => { if (document.hidden) fireOff(); };
     document.addEventListener('visibilitychange', onVis);
@@ -571,6 +610,26 @@
       clearTimeout(st.pushTimer); music(null);
     };
 
+    /* ── データカウンター ── */
+    function openData() {
+      fireOff();
+      const el = document.createElement('div'); el.className = 'manual dc';
+      const hist = st.hist.slice(0, 12).map(h => `<span class="${h.wolf ? 'w' : ''} ${h.st ? 's' : ''}">${h.back ? '⏱' : h.st ? '🔁' : '🎯'} ${h.n}回転 ${h.wolf ? '🐺' : '🎉'}</span>`).join('') || '<span>まだ大当たりはありません</span>';
+      el.innerHTML = `<div class="bx"><button class="cl" aria-label="閉じる">✕</button><h3>📊 データカウンター</h3>
+        <div class="big2"><div><b>${st.sinceHit}</b><small>今の回転数</small></div><div><b>${st.spins}</b><small>総回転数</small></div><div><b>${st.hits}</b><small>大当たり回数</small></div><div><b>${fmt(st.best)}</b><small>最高持ち玉</small></div></div>
+        <h4>🕘 大当たり履歴（新しい順）</h4><div class="hist">${hist}</div><div class="note">🎯 普段の当たり ／ 🔁 ST中 ／ ⏱ 時短中（引き戻し）。🐺＝人狼BONUS、🎉＝BONUS。金のふちはラッシュ中の当たり。数字は当たるまでの回転数。</div>
+        <h4>📈 スランプグラフ（持ち玉の増え減り）</h4><canvas width="680" height="220" style="width:100%;height:auto;aspect-ratio:680/220;background:#0a0c22;border-radius:10px;border:1px solid #2c3170"></canvas>
+        <div class="note">横＝回転数、縦＝持ち玉。点線は最初の1,000発。</div></div>`;
+      ov.appendChild(el);
+      el.querySelector('.cl').onclick = () => el.remove();
+      el.addEventListener('pointerdown', e => { if (e.target === el) el.remove(); });
+      const g = el.querySelector('canvas').getContext('2d'), W2 = 680, H2 = 220, d = st.slump.concat([st.balls]);
+      const mx = Math.max(1200, ...d), mn = Math.min(0, ...d), X = i => 30 + i / Math.max(1, d.length - 1) * (W2 - 40), Y = v => H2 - 20 - (v - mn) / (mx - mn) * (H2 - 40);
+      g.strokeStyle = '#2c3170'; g.lineWidth = 1; for (let k = 0; k <= 4; k++) { const v = mn + (mx - mn) * k / 4; g.beginPath(); g.moveTo(30, Y(v)); g.lineTo(W2 - 10, Y(v)); g.stroke(); g.fillStyle = '#7d85bf'; g.font = '11px sans-serif'; g.fillText(Math.round(v), 2, Y(v) + 4); }
+      g.setLineDash([5, 4]); g.strokeStyle = '#9aa3d8'; g.beginPath(); g.moveTo(30, Y(1000)); g.lineTo(W2 - 10, Y(1000)); g.stroke(); g.setLineDash([]);
+      g.strokeStyle = '#ffd56a'; g.lineWidth = 2.5; g.beginPath(); d.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v))); g.stroke();
+    }
+
     /* ── 説明書 ── */
     function openManual() {
       fireOff();
@@ -582,22 +641,22 @@
       const CN = { white: '白', red: '赤', gold: '金', green: '緑' };
       const colNote = k => o.yk[k].col ? '<br><span class="note">' + Object.entries(o.yk[k].col).map(([c2, v]) => (k === 'step' ? 'STEP' + c2 : CN[c2]) + ' ' + pct(v)).join('・') + '</span>' : '';
       const payWolf = ROUNDS_WOLF * ATT_BALLS * ATT_PAY, payOther = ROUNDS_OTHER * ATT_BALLS * ATT_PAY;
-      const stPay = WOLF_RATE_KAKU * payWolf + (1 - WOLF_RATE_KAKU) * payOther, rushHits = 1 / (1 - ST_CONT), rushPay = Math.round(ST_CONT / (1 - ST_CONT) * stPay);
+      const stPay = WOLF_RATE_KAKU * payWolf + (1 - WOLF_RATE_KAKU) * payOther, rushHits = 1 / (1 - TOTAL_CONT), rushPay = Math.round(TOTAL_CONT / (1 - TOTAL_CONT) * stPay);
       const row = (a, b, c) => `<tr><td>${a}</td><td class="n">${b}</td>${c != null ? `<td class="n">${c}</td>` : ''}</tr>`;
       const el = document.createElement('div'); el.className = 'manual';
       el.innerHTML = `<div class="bx"><button class="cl" aria-label="閉じる">✕</button>
         <h3>📖 人狼パチンコ 説明書</h3><div class="note">数字はゲームの中の抽選の表から計算した値です。期待度＝その演出が出たときに大当たりする割合（普段の状態の値）。</div>
         <h4>🎰 台のスペック</h4><table>
           ${row('大当たり確率（普段）', P_TEXT)}${row('大当たり確率（ST中）', P_TEXT_KAKU)}
-          ${row('ST（ラッシュ）に入る率', pct(WOLF_RATE))}${row('ST回数', ST_SPINS + '回転')}${row('ST継続率（' + ST_SPINS + '回転のうちに当たる率）', '約' + pct(ST_CONT))}
+          ${row('ST（ラッシュ）に入る率', pct(WOLF_RATE))}${row('ST回数', ST_SPINS + '回転')}${row('ST継続率（' + ST_SPINS + '回転のうちに当たる率）', '約' + pct(ST_CONT))}${row('時短（STのあと）', JITAN_SPINS + '回転・引き戻し率 約' + pct(JITAN_BACK))}${row('トータル継続率（ST＋時短）', '約' + pct(TOTAL_CONT))}
           ${row('🐺 人狼BONUS', `${ROUNDS_WOLF}ラウンド × ${ATT_BALLS}球 × ${ATT_PAY}発 ＝ 約${fmt(payWolf)}発`)}
           ${row('🎉 BONUS', `${ROUNDS_OTHER}ラウンド × ${ATT_BALLS}球 × ${ATT_PAY}発 ＝ 約${fmt(payOther)}発`)}
-          ${row('ST1回の当たり回数（平均・最初の当たりを入れて）', `約${rushHits.toFixed(1)}回`)}${row('ST中に増える玉（平均）', `約${fmt(rushPay)}発`)}
+          ${row('ラッシュ1回の当たり回数（平均・ST＋時短・最初の当たりを入れて）', `約${rushHits.toFixed(1)}回`)}${row('ラッシュ中に増える玉（平均）', `約${fmt(rushPay)}発`)}
           ${row('最初の持ち玉', '1,000発')}</table>
         <h4>🕹️ 遊び方</h4>
         <div>・スペース／エンター長押し（またはボタン）で打つ（1秒に約3発）。↑↓ でハンドル。<br>
         ・<b>左打ち（ハンドル40〜70%）</b>：風車・道釘・WARP を通って真ん中の <b>START（ヘソ）</b>へ。入ると <b>+${START_PAY}発</b>・抽選1回。<br>
-        ・<b>右打ち（80〜100%）</b>：GATE を通ると普図が回り、当たると <b>電チュー</b>が開く（入ると +${TULIP_PAY}発・抽選1回）。その下が <b>アタッカー</b>（大当たり中だけ開く。1球 +${ATT_PAY}発）。<br>
+        ・<b>右打ち（90〜100%）</b>：GATE を通ると普図が回り、当たると <b>電チュー</b>が開く（入ると +${TULIP_PAY}発・抽選1回）。その下が <b>アタッカー</b>（大当たり中だけ開く。1球 +${ATT_PAY}発）。<br>
         ・青い入賞口は +${POCKET_PAY}発（抽選はなし）。WARP に入るとステージへ出て、真ん中から落ちるとヘソのチャンス。<br>
         ・抽選は入った瞬間に決まり、<b>保留</b>として最大4つまでたまる。<br>
         ・大当たり中とST中は自動で右打ち（100%）になる。ST中は電サポで電チューがよく開く。</div>
@@ -606,13 +665,20 @@
         <h4>⚡ 予告演出</h4><table><tr><th>予告</th><th class="n">期待度</th><th class="n">出やすさ</th></tr>
           ${Object.keys(YK_HIT).map(k => row(YN[k] + colNote(k), pct(o.yk[k].exp), per(o.yk[k].freq) + '回転')).join('')}</table>
         <div class="note">予告は1回転で最大3つまで。いくつも重なると期待度はさらにアップ。セリフ・カットインは色、ステップアップは段階で熱さが変わる（下の小さい数字）。</div>
+        <h4>🔁 擬似連（NEXTで回り直す）</h4><table><tr><th>回数</th><th class="n">期待度</th><th class="n">出やすさ</th></tr>
+          ${[1, 2, 3].map(k => row('NEXT ×' + (k + 1), pct(o.gizi[k].exp), per(o.gizi[k].freq) + '回転')).join('')}</table>
+        <h4>🟡 先読み・保留変化</h4><div>保留の色は、あとから本当の色へ変わることがある（保留変化）。液晶が紫にざわつく「先読み」は、保留の中に熱いものがあるサイン（期待度 約${pct(o.saki)}）。</div>
+        <h4>🌕 役物ギミック</h4><div>枠の上の満月が光りながら落ちてくると、熱い合図。SPリーチで動けば期待度アップ（当たりなら約${Math.round(GIM.hit * 100)}%、ハズレは約${Math.round(GIM.miss * 100)}%で動く）。大当たり・虹保留では必ず動く。</div>
+        <h4>🔘 人狼リーチのボタン</h4><table><tr><th>色</th><th class="n">人狼リーチでの期待度</th></tr>
+          ${[['yellow', '🟡 黄'], ['red', '🔴 赤'], ['gold', '🥇 金'], ['rainbow', '🌈 虹（確定）']].map(([k, n2]) => row(n2, k === 'rainbow' ? '100%' : pct(o.btn[k]))).join('')}</table>
+        <div class="note">ボタンの種類は「押せ」「長押し」「連打」の3つ（種類で熱さは変わらない）。</div>
         <h4>🔥 リーチ</h4><table><tr><th>リーチ</th><th class="n">期待度</th><th class="n">出やすさ</th></tr>
           ${REACH_KEYS.map(k => row(RN[k], k === 'all' ? '100%（出たら当たり）' : pct(o.reach[k].exp), per(o.reach[k].freq) + '回転')).join('')}</table>
         <div class="note">リーチはぜんぶで ${per(o.reachAll)}回転に1回くらい。ST中は大当たり確率が上がるので、どの演出も期待度がぐっと高くなります。</div>
         <h4>🌕 ST「ブラッドムーンラッシュ」</h4>
         <div>普段の大当たりのうち 🐺（${pct(WOLF_RATE)}）なら、${ROUNDS_WOLF}ラウンドのあと <b>ST ${ST_SPINS}回転</b>へ。ほかの役職なら ${ROUNDS_OTHER}ラウンドで普段にもどる。<br>
         ST中は ${P_TEXT_KAKU} で当たり、電サポで右打ち。リールも速く回る。残りの回転数は画面右に出る（ラスト10回転で合図）。<br>
-        ${ST_SPINS}回転のうちに当たれば（約${pct(ST_CONT)}）、どの役職でも <b>もう一度 ST ${ST_SPINS}回転</b>。🐺なら${ROUNDS_WOLF}ラウンド、ほかは${ROUNDS_OTHER}ラウンド。当たらずに${ST_SPINS}回転が終わると ST終了。<br>ST中は液晶の上に「RUSH ○連目」と TOTAL（ラッシュで増えた玉）。終わると RUSH RESULT と称号：${RUSH_TITLES.slice().reverse().map(t => `${t[0]}連〜 ${t[1]}（約${pct(Math.pow(ST_CONT, t[0] - 1))}）`).join('／')}。</div>
+        ${ST_SPINS}回転のうちに当たれば（約${pct(ST_CONT)}）、どの役職でも <b>もう一度 ST ${ST_SPINS}回転</b>。🐺なら${ROUNDS_WOLF}ラウンド、ほかは${ROUNDS_OTHER}ラウンド。当たらずに${ST_SPINS}回転が終わると、時短${JITAN_SPINS}回転へ（電サポで右打ち・${P_TEXT}）。時短中に当たれば「引き戻し」でラッシュ継続、当たらなければラッシュ終了。<br>ST中は液晶の上に「RUSH ○連目」と TOTAL（ラッシュで増えた玉）。終わると RUSH RESULT と称号：${RUSH_TITLES.slice().reverse().map(t => `${t[0]}連〜 ${t[1]}（約${pct(Math.pow(TOTAL_CONT, t[0] - 1))}）`).join('／')}。</div>
         <div class="note" style="margin-top:14px">お金は使いません（ゲームの中の玉だけ）。Esc または ✕ で閉じる。</div></div>`;
       ov.appendChild(el);
       el.querySelector('.cl').onclick = () => el.remove();
@@ -622,14 +688,22 @@
     /* ── 抽選まわり ── */
     function addHold() {
       if (st.holds.length >= 4) return;
-      const r = draw(st.kaku); st.holds.push(r); SND.hold(r.hold);
-      if (r.hold === 'rainbow') { addFx(CX, START.y - 34, '🌈 虹保留!!! 確定!!', '#ffffff', true); st.flash = 0.9; st.shake = 10; burst(40); }
-      else if (r.hold === 'gold' || r.hold === 'red') addFx(CX, START.y - 30, r.hold === 'gold' ? '金保留!!' : '赤保留!', r.hold === 'gold' ? '#ffd56a' : '#ff5a6a', true);
+      const r = draw(st.kaku); st.holds.push(r); SND.hold(r.shown);
+      holdFx(r.shown);
+    }
+    function holdFx(col) {
+      if (col === 'rainbow') { addFx(CX, START.y - 34, '🌈 虹保留!!! 確定!!', '#ffffff', true); st.flash = 0.9; st.shake = 10; burst(40); startGim(); }
+      else if (col === 'gold' || col === 'red') addFx(CX, START.y - 30, col === 'gold' ? '金保留!!' : '赤保留!', col === 'gold' ? '#ffd56a' : '#ff5a6a', true);
     }
     function startSpin() {
-      const r = st.holds.shift(); st.spins++; ui();
+      const r = st.holds.shift(); st.spins++; st.sinceHit++;
+      st.slump.push(st.balls); if (st.slump.length > 800) st.slump.splice(0, st.slump.length - 800);
+      // 保留変化：残っている保留の色が、あとから本当の色へ変わる
+      st.holds.forEach(h => { if (h.shown !== h.hold && Math.random() < 0.5) { h.shown = h.hold; SND.holdChange(); addFx(CX, FR.y + FR.h + 10, '保留変化!!', '#ffd56a', true); holdFx(h.hold); SND.hold(h.hold); } });
+      if (st.jitan > 0 && !st.kaku) { st.jitan--; if (st.rush) st.rush.spins++; }
+      ui();
       if (st.kaku) { if (st.rush) st.rush.spins++; st.stLeft = Math.max(0, st.stLeft - 1); if (st.stLeft === 10) { addFx(CX, LCD.y + LCD.h + 30, 'ラスト10回転!!', '#ff5a6a', true); LW('heartbeat'); } }
-      const quick = st.kaku && !r.reach ? 0.32 : (!r.reach && st.holds.length >= 2 ? 0.55 : 1);   // ST中は速く回る
+      const quick = (st.kaku || st.jitan > 0) && !r.reach ? 0.32 : (!r.reach && st.holds.length >= 2 ? 0.55 : 1);   // ST中は速く回る
       const sp = { r, t0: performance.now(), stops: [null, null, null], quick, pushWait: false, pushed: false, phase: 'spin' };
       // 止まる絵柄
       if (r.hit) sp.final = [r.sym, r.sym, r.sym];
@@ -639,6 +713,8 @@
       const tl = [];
       let t = 0;
       if (r.yokoku.length) { let tt = 200; r.yokoku.forEach(y => { tl.push([tt, 'yk_' + y]); tt += y === 'step' ? 1500 : 950; }); t = tt; }
+      // 擬似連：止まりかけて「NEXT」→ また回る（×2・×3・×4）
+      for (let k = 1; k <= (r.gizi || 0); k++) { tl.push([t + 1100, 'giziStop']); tl.push([t + 1350, 'gizi' + k]); t += 1500; }
       if (r.reach === 'all') { tl.push([t + 200, 'allStart']); tl.push([t + 4200, 'stopAll']); tl.push([t + 4300, 'result']); }
       else {
         tl.push([t + 1400 * quick, 'stop0']); tl.push([t + 2000 * quick, 'stop2']);
@@ -656,9 +732,18 @@
       sp.tl = tl.sort((a, b) => a[0] - b[0]); sp.base = 0;
       st.spin = sp;
     }
+    function btnDown() {
+      const sp = st.spin; if (!sp || !sp.pushWait) return;
+      const ty = sp.r.btn ? sp.r.btn.type : 'push';
+      if (ty === 'long') { sp.holding = true; SND.tick(); }
+      else if (ty === 'mash') { sp.mash++; SND.pocket(); st.shake = 4; if (sp.mash >= 6) pressPush(); }
+      else pressPush();
+    }
+    function btnUp() { const sp = st.spin; if (sp) sp.holding = false; }
     function pressPush() {
       const sp = st.spin; if (!sp || !sp.pushWait) return;
-      sp.pushWait = false; sp.pushed = true; clearTimeout(st.pushTimer); SND.pushed(); st.flash = 1; st.shake = 14;
+      sp.pushWait = false; sp.pushed = true; sp.holding = false; clearTimeout(st.pushTimer); SND.pushed(); st.flash = 1; st.shake = 14;
+      if (sp.r.btn && sp.r.btn.col === 'rainbow') { burst(80); SND.rainbow(); st.flash = 1.3; }
       const now = performance.now() - sp.t0;
       sp.tl.push([now + 700, 'stop1'], [now + 800, 'result']); sp.tl.sort((a, b) => a[0] - b[0]);
     }
@@ -674,18 +759,20 @@
         else if (ev === 'yk_step') { sp.ykShow = 'step'; sp.ykT = now; const lv = (sp.r.yc && sp.r.yc.step) || 2; for (let i = 0; i < lv; i++) setTimeout(() => SND.step(i), i * 320); }
         else if (ev === 'yk_serif') { sp.ykShow = 'serif'; sp.ykT = now; const col = (sp.r.yc && sp.r.yc.serif) || 'white'; sp.serifText = SERIFS[col][Math.floor(Math.random() * SERIFS[col].length)]; SND.serif(col); }
         else if (ev === 'yk_cutin') { sp.ykShow = 'cutin'; sp.ykT = now; SND.cutin((sp.r.yc && sp.r.yc.cutin) || 'green'); st.shake = 8; }
+        else if (ev === 'giziStop') { sp.giziStop = [Math.floor(Math.random() * SYM.length), Math.floor(Math.random() * SYM.length)]; SND.stop(); }
+        else if (ev.startsWith('gizi')) { sp.giziN = +ev.slice(4) + 1; sp.giziT = now; sp.giziStop = null; SND.gizi(sp.giziN); st.flash = 0.35 + sp.giziN * 0.1; if (sp.giziN >= 4) st.shake = 10; }
         else if (ev === 'stop0') { sp.stops[0] = sp.final[0]; SND.stop(); }
         else if (ev === 'stop2') { sp.stops[2] = sp.final[2]; SND.stop(); }
         else if (ev === 'stop1') { sp.stops[1] = sp.final[1]; SND.stop(); if (sp.r.reach) { st.shake = 6; } }
         else if (ev === 'reach') { sp.phase = 'reach'; SND.reach(); setTimeout(() => SND.reachVoice(), 500); }
-        else if (ev === 'sp') { sp.phase = 'sp'; SND.sp(); st.flash = 0.5; if (sp.r.reach === 'wolf') LW('howl'); if (sp.r.reach === 'seer') SND.mystic(); if (sp.r.reach === 'knight') { SND.clash(); setTimeout(() => SND.clash(), 1400); setTimeout(() => SND.clash(), 2800); } }
-        else if (ev === 'push') { sp.pushWait = true; sp.pushT = now; SND.push(); st.pushTimer = setTimeout(() => { if (st.spin === sp && sp.pushWait) pressPush(); }, 4000); }
+        else if (ev === 'sp') { sp.phase = 'sp'; if (sp.r.gimmick) startGim(); SND.sp(); st.flash = 0.5; if (sp.r.reach === 'wolf') LW('howl'); if (sp.r.reach === 'seer') SND.mystic(); if (sp.r.reach === 'knight') { SND.clash(); setTimeout(() => SND.clash(), 1400); setTimeout(() => SND.clash(), 2800); } }
+        else if (ev === 'push') { sp.pushWait = true; sp.pushT = now; sp.longP = 0; sp.mash = 0; SND.push(); if (sp.r.btn && sp.r.btn.col !== 'yellow') SND.btnAppear(sp.r.btn.col); st.pushTimer = setTimeout(() => { if (st.spin === sp && sp.pushWait) pressPush(); }, sp.r.btn && sp.r.btn.type !== 'push' ? 5500 : 4000); }
         else if (ev === 'allStart') { sp.phase = 'all'; SND.sp(); SND.reach(); st.flash = 0.8; }
         else if (ev === 'stopAll') { sp.stops = sp.final.slice(); SND.stop(); }
         else if (ev === 'result') {
           st.last = sp.final.slice();
           if (sp.r.hit) { st.spin = null; startBonus(sp.r.sym === WOLF); }
-          else { if (sp.r.reach) SND.lose(); sp.phase = 'done'; sp.doneT = now; if (st.kaku && st.stLeft <= 0) endST(); }
+          else { if (sp.r.reach) SND.lose(); sp.phase = 'done'; sp.doneT = now; if (st.kaku && st.stLeft <= 0) endST(); else if (!st.kaku && st.rush && st.jitan <= 0 && st.jitanOn) endRush(); }
         }
       }
       if (sp.phase === 'done' && now - sp.doneT > (sp.r.reach ? 600 : 250)) st.spin = null;
@@ -693,8 +780,11 @@
     /* ── 大当たり ── */
     function startBonus(wolf) {
       st.hits++; ui();
-      st.bonus = { wolf, fromST: st.kaku, rounds: wolf ? ROUNDS_WOLF : ROUNDS_OTHER, round: 0, inRound: 0, gained: 0, phase: 'open', t0: performance.now() };
-      st.bonus.toST = wolf || st.kaku;   // 普段は🐺だけ、ST中はどの当たりでもSTへ
+      const back = st.jitan > 0 && !st.kaku;   // 時短中の当たり＝引き戻し
+      st.bonus = { wolf, back, fromST: st.kaku || back, rounds: wolf ? ROUNDS_WOLF : ROUNDS_OTHER, round: 0, inRound: 0, gained: 0, phase: 'open', t0: performance.now() };
+      st.bonus.toST = wolf || st.kaku || back;   // 普段は🐺だけ、ST中・時短中はどの当たりでもSTへ
+      st.jitan = 0; st.jitanOn = false; startGim();
+      st.hist.unshift({ n: st.sinceHit, wolf, st: st.bonus.fromST, back }); if (st.hist.length > 20) st.hist.pop(); st.sinceHit = 0;
       // ラッシュの記録：普段の🐺で始まり、ST中の当たりで「○連目」が増える
       if (!st.bonus.fromST && wolf) st.rush = { count: 1, total: 0, wolf: 1, other: 0, spins: 0 };
       else if (st.bonus.fromST && st.rush) { st.rush.count++; st.rush[wolf ? 'wolf' : 'other']++; rushBurst(st.rush.count); }
@@ -715,10 +805,11 @@
       const b = st.bonus; st.world.att = false;
       b.phase = 'end'; b.endT = performance.now();
       if (b.toST) { $('pc-hint').textContent = 'ST中：電サポで右打ち（100%）'; st.kaku = true; st.stLeft = ST_SPINS; SND.kaku(); music('kaku'); st.flash = 0.8; }
-      else { if (st.basePow != null) setPow(st.basePow); st.basePow = null; $('pc-hint').textContent = '40～70%＝左（START）・100%＝右打ち'; music(null); }
+      else { if (st.basePow != null) setPow(st.basePow); st.basePow = null; $('pc-hint').textContent = '40～70%＝左（START）・90%〜＝右打ち'; music(null); }
       ui();
       setTimeout(() => { if (st.bonus === b) st.bonus = null; }, 3000);
     }
+    function startGim() { st.gim = { t0: performance.now() }; SND.gimmick(); }
     function rushBurst(n) {
       // 連チャン数で豪華さが変わる：〜4連 金／5連〜 炎＋遠吠え／10連〜 虹＋紙吹雪
       if (n >= 10) { burst(120); setTimeout(() => LW('howl'), 400); st.flash = 1.2; }
@@ -742,10 +833,17 @@
       el.addEventListener('pointerdown', () => { clearTimeout(t); el.remove(); });
     }
     function endST() {
+      // STが終わったら時短へ（ここで当たれば引き戻し）。ラッシュの記録は時短が終わるまで続く
+      st.kaku = false; st.jitan = JITAN_SPINS; st.jitanOn = true; SND.lose();
+      addFx(CX, LCD.y + LCD.h + 30, `ST終了… 時短${JITAN_SPINS}回転へ`, '#9fe8ff', true);
+      $('pc-hint').textContent = '時短中：電サポで右打ち（100%）'; music('kaku');
+      ui();
+    }
+    function endRush() {
+      st.jitanOn = false; st.jitan = 0;
       if (st.rush) { const r = st.rush; st.rush = null; setTimeout(() => showRushResult(r), 900); }
-      st.kaku = false; music(null); SND.lose();
-      addFx(CX, LCD.y + LCD.h + 30, 'ST終了…', '#ccd', true);
-      if (st.basePow != null) setPow(st.basePow); st.basePow = null; $('pc-hint').textContent = '40～70%＝左（START）・100%＝右打ち';
+      music(null); addFx(CX, LCD.y + LCD.h + 30, '時短終了…', '#ccd', true);
+      if (st.basePow != null) setPow(st.basePow); st.basePow = null; $('pc-hint').textContent = '40～70%＝左（START）・90%〜＝右打ち';
       ui();
     }
     function attIn() {
@@ -767,11 +865,11 @@
       // 普図（ゲートを通ると回る）→ 当たると電チューが開く。ST中は電サポで当たりやすく、長く開く
       const fz = st.fz;
       if (fz.until && st.t >= fz.until) {
-        fz.until = 0; fz.lastHit = Math.random() < (st.kaku ? 0.92 : 0.1);
-        if (fz.lastHit) { st.world.tulip = true; st.tulipUntil = st.t + (st.kaku ? 200 : 30); st.tulipCount = 0; SND.tulip(); }
+        fz.until = 0; fz.lastHit = Math.random() < (st.kaku || st.jitan > 0 ? 0.92 : 0.1);
+        if (fz.lastHit) { st.world.tulip = true; st.tulipUntil = st.t + (st.kaku || st.jitan > 0 ? 200 : 30); st.tulipCount = 0; SND.tulip(); }
       }
-      if (!fz.until && fz.queue > 0 && !st.world.tulip) { fz.queue--; fz.until = st.t + (st.kaku ? 30 : 120); }
-      if (st.world.tulip && (st.t >= st.tulipUntil || st.tulipCount >= (st.kaku ? 6 : 4))) st.world.tulip = false;
+      if (!fz.until && fz.queue > 0 && !st.world.tulip) { fz.queue--; fz.until = st.t + (st.kaku || st.jitan > 0 ? 30 : 120); }
+      if (st.world.tulip && (st.t >= st.tulipUntil || st.tulipCount >= (st.kaku || st.jitan > 0 ? 6 : 4))) st.world.tulip = false;
       if (st.warpFx > 0) st.warpFx--; if (st.fzFx > 0) st.fzFx--; if (st.startFx > 0) st.startFx--;
       const ev = [];
       stepWorld(st.world, ev);
@@ -860,8 +958,12 @@
       c.strokeStyle = 'rgba(255,240,190,.6)'; c.lineWidth = 1.5; c.stroke();
       [[FRAME[0][0] + 26, 1, FRAME[0][1] - 4], [FRAME[4][0] - 26, -1, FRAME[4][1] - 4]].forEach(([x, d, y]) => { c.fillStyle = fg; c.beginPath(); c.moveTo(x - 20 * d, y + 4); c.lineTo(x + 4 * d, y - 14); c.lineTo(x + 16 * d, y + 2); c.closePath(); c.fill(); c.fillStyle = '#5a1020'; c.beginPath(); c.moveTo(x - 9 * d, y + 2); c.lineTo(x + 3 * d, y - 7); c.lineTo(x + 9 * d, y + 2); c.closePath(); c.fill(); });
       // 上の真ん中のエンブレム
-      c.fillStyle = '#2a0a14'; c.beginPath(); c.arc(CX, FR.y + 2, 15, 0, 7); c.fill(); c.strokeStyle = '#ffd56a'; c.lineWidth = 2; c.stroke();
-      emoji(K ? '🔴' : '🌕', CX, FR.y + 2, 16);
+      // 役物ギミック：満月のエンブレムが光りながら落ちてきて、もどる
+      { let gy = 0, glow = 0; if (st.gim) { const e2 = now - st.gim.t0; if (e2 > 2200) st.gim = null; else { const down = Math.min(1, e2 / 260), up = Math.max(0, (e2 - 1600) / 600); const bounce = e2 < 260 ? down * down : 1 - Math.abs(Math.sin((e2 - 260) / 90)) * Math.max(0, 1 - (e2 - 260) / 500) * 0.12; gy = 120 * bounce * (1 - up); glow = 1 - up; } }
+        if (glow > 0) { c.save(); c.translate(CX, FR.y + 2 + gy); for (let i = 0; i < 12; i++) { c.rotate(Math.PI / 6 + now / 2000); c.fillStyle = `rgba(255,230,140,${0.35 * glow})`; c.beginPath(); c.moveTo(0, 0); c.lineTo(-10, 140); c.lineTo(10, 140); c.closePath(); c.fill(); } c.restore(); }
+        const er = 15 + glow * 13;
+        c.fillStyle = '#2a0a14'; c.beginPath(); c.arc(CX, FR.y + 2 + gy, er, 0, 7); c.fill(); c.strokeStyle = '#ffd56a'; c.lineWidth = 2 + glow * 2; c.shadowColor = '#ffd56a'; c.shadowBlur = glow * 30; c.stroke(); c.shadowBlur = 0;
+        emoji(K ? '🔴' : '🌕', CX, FR.y + 2 + gy, 16 + glow * 14); }
       c.restore();
       // ワープ入口
       const wg = c.createRadialGradient(WARP.x, WARP.y, 1, WARP.x, WARP.y, 12); wg.addColorStop(0, '#fff'); wg.addColorStop(0.4, st.warpFx > 0 ? '#ff5aff' : '#9a6aff'); wg.addColorStop(1, 'rgba(120,80,255,0)');
@@ -870,7 +972,7 @@
       // 保留ランプ（枠の下）
       const HC = { white: '#ffffff', blue: '#3a8cff', green: '#3adc7a', red: '#ff3a4a', gold: '#ffc400' };
       for (let i = 0; i < 4; i++) {
-        const h = st.holds[i], x = CX - 30 + i * 20, y = FR.y + FR.h - 8;
+        const h0 = st.holds[i], h = h0 ? { hold: h0.shown || h0.hold } : null, x = CX - 30 + i * 20, y = FR.y + FR.h - 8;
         c.beginPath(); c.arc(x, y, 5.5, 0, 7);
         if (h && h.hold === 'rainbow') { const g = c.createLinearGradient(x - 6, y - 6, x + 6, y + 6); ['#ff3a3a', '#ffb800', '#fff23a', '#3aff6a', '#3ad0ff', '#8a3aff'].forEach((col, k) => g.addColorStop(((k / 5) + now / 900) % 1, col)); c.fillStyle = g; c.shadowColor = `hsl(${(now / 4) % 360},100%,60%)`; c.shadowBlur = 16; c.fill(); c.shadowBlur = 0; }
         else if (h) { c.fillStyle = HC[h.hold]; c.shadowColor = HC[h.hold]; c.shadowBlur = h.hold === 'white' ? 2 : 12 + (h.hold === 'gold' ? Math.sin(now / 90) * 6 : 0); c.fill(); c.shadowBlur = 0; }
@@ -903,7 +1005,7 @@
       if (open) c.fillRect(ATT.x, ATT.y - 8, ATT.w, 12); else { c.beginPath(); c.moveTo(ATT_LID[0], ATT_LID[1] - 2); c.lineTo(ATT_LID[2], ATT_LID[3] - 2); c.lineTo(ATT_LID[2], ATT_LID[3] + 5); c.lineTo(ATT_LID[0], ATT_LID[1] + 5); c.closePath(); c.fill(); }
       c.shadowBlur = 0;
       txt(open ? 'OPEN!' : 'ATTACKER', ATT.x + ATT.w / 2, ATT.y + 18, 9, open ? '#ffd56a' : '#b88a8a');
-      const rightTime = (st.bonus && (st.bonus.phase === 'round' || st.bonus.phase === 'gap')) || (st.kaku && !st.bonus);
+      const rightTime = (st.bonus && (st.bonus.phase === 'round' || st.bonus.phase === 'gap')) || ((st.kaku || st.jitan > 0) && !st.bonus);
       if (rightTime && Math.floor(now / 350) % 2) txt('右打ち →', 470, 86, 20, '#ffd56a', '#5a2000', '#ffb800');
       // 玉
       for (const b of st.world.balls) {
@@ -924,7 +1026,9 @@
       if (sp && sp.phase === 'all') mode = 'all';
       if (bn) mode = 'bonus';
       const cx = L.x + L.w / 2, cy = L.y + L.h / 2;
-      if (mode === 'night') { const g = c.createLinearGradient(0, L.y, 0, L.y + L.h); g.addColorStop(0, '#141a4a'); g.addColorStop(1, '#2a1a4a'); c.fillStyle = g; c.fillRect(L.x, L.y, L.w, L.h); moon(L.x + L.w - 50, L.y + 46, 26, '#fff3c4', '#ffe9a0'); }
+      if (mode === 'night' && st.holds.some(h => h.saki)) mode = 'saki';
+      if (mode === 'saki') { const g = c.createLinearGradient(0, L.y, 0, L.y + L.h); g.addColorStop(0, '#2a0a3a'); g.addColorStop(1, '#4a0a1a'); c.fillStyle = g; c.fillRect(L.x, L.y, L.w, L.h); for (let i = 0; i < 6; i++) { c.fillStyle = `rgba(160,60,200,${0.12 + 0.08 * Math.sin(now / 300 + i)})`; c.beginPath(); c.ellipse(L.x + ((i * 70 + now / 20) % (L.w + 80)) - 40, L.y + L.h - 20 - (i % 3) * 18, 60, 16, 0, 0, 7); c.fill(); } txt('…何かが近づいている', cx, L.y + L.h - 14, 13, 'rgba(230,200,255,.9)', 'rgba(0,0,0,.6)'); moon(L.x + L.w - 50, L.y + 46, 26, '#ffb3a0', '#a02040'); }
+      else if (mode === 'night') { const g = c.createLinearGradient(0, L.y, 0, L.y + L.h); g.addColorStop(0, '#141a4a'); g.addColorStop(1, '#2a1a4a'); c.fillStyle = g; c.fillRect(L.x, L.y, L.w, L.h); moon(L.x + L.w - 50, L.y + 46, 26, '#fff3c4', '#ffe9a0'); }
       else if (mode === 'blood' || mode === 'wolf') { const g = c.createRadialGradient(cx, L.y + 30, 10, cx, cy, L.w * 0.7); g.addColorStop(0, '#ff8a7a'); g.addColorStop(0.3, '#c8283a'); g.addColorStop(1, '#22040a'); c.fillStyle = g; c.fillRect(L.x, L.y, L.w, L.h); moon(mode === 'wolf' ? cx : L.x + L.w - 50, mode === 'wolf' ? L.y + 70 : L.y + 46, mode === 'wolf' ? 70 : 26, '#ffb3a0', '#d2303a'); }
       else if (mode === 'fox') { c.fillStyle = '#1a0a04'; c.fillRect(L.x, L.y, L.w, L.h); for (let i = 0; i < 9; i++) { const a = now / 600 + i * 0.7, x = cx + Math.cos(a) * (120 + i * 6), y = cy + Math.sin(a * 1.3) * 70; const g = c.createRadialGradient(x, y, 1, x, y, 26); g.addColorStop(0, 'rgba(160,230,255,.95)'); g.addColorStop(0.4, 'rgba(60,140,255,.5)'); g.addColorStop(1, 'rgba(60,140,255,0)'); c.fillStyle = g; c.fillRect(x - 30, y - 30, 60, 60); } }
       else if (mode === 'seer') { const g = c.createRadialGradient(cx, cy, 10, cx, cy, L.w * 0.7); g.addColorStop(0, '#6a3aff'); g.addColorStop(1, '#0a0420'); c.fillStyle = g; c.fillRect(L.x, L.y, L.w, L.h);
@@ -944,7 +1048,7 @@
         else if (tier === 1) { const g = c.createRadialGradient(cx, L.y + L.h + 20, 10, cx, cy, L.w * 0.8); g.addColorStop(0, '#fff3a0'); g.addColorStop(0.25, '#ff9a1a'); g.addColorStop(0.55, '#e0281a'); g.addColorStop(1, '#2a0004'); c.fillStyle = g; c.fillRect(L.x, L.y, L.w, L.h);
           for (let i = 0; i < 7; i++) { const x = L.x + 20 + i * 36, h = 70 + Math.sin(now / 90 + i * 1.7) * 30; const f = c.createRadialGradient(x, L.y + L.h, 2, x, L.y + L.h - h * 0.4, h); f.addColorStop(0, 'rgba(255,240,150,.85)'); f.addColorStop(0.5, 'rgba(255,120,20,.45)'); f.addColorStop(1, 'rgba(255,40,0,0)'); c.fillStyle = f; c.fillRect(x - 40, L.y, 80, L.h); } }
         else { const g = c.createRadialGradient(cx, cy, 10, cx, cy, L.w * 0.7); g.addColorStop(0, '#fff6d0'); g.addColorStop(0.4, '#ffc84a'); g.addColorStop(1, '#7a4a08'); c.fillStyle = g; c.fillRect(L.x, L.y, L.w, L.h); }
-        txt(`${bn.wolf ? '🐺 ST継続!! 人狼BONUS' : '🎉 ST継続!! BONUS'}`, cx, L.y + 20, 15, '#fff', 'rgba(80,0,0,.8)');
+        txt(`${bn.back ? '⏱ 引き戻し!! ' : '🐺 ST継続!! '}${bn.wolf ? '人狼BONUS' : 'BONUS'}`, cx, L.y + 20, 15, '#fff', 'rgba(80,0,0,.8)');
         const sc = Math.min(1, el / 220) * (1 + Math.max(0, 1 - el / 500) * 0.4);
         c.save(); c.translate(cx, cy + 6); c.rotate(-0.07); c.scale(sc, sc);
         txt(`${n}連!!`, 0, 0, 72, tier === 2 ? '#fff' : '#fff', tier === 0 ? '#8a4a00' : '#a00000', tier === 0 ? '#ffe48a' : '#ffcc00');
@@ -971,7 +1075,7 @@
         const sym = bn.wolf ? '🐺' : '🎉';
         emoji(`${sym}${sym}${sym}`, cx, L.y + 46, 44);
         txt(bn.wolf ? '人狼BONUS!!' : 'BONUS!!', cx, L.y + 106 + Math.sin(now / 120) * 3, 33, '#fff', '#b8000a', '#ffff00');
-        if (bn.phase === 'open') txt(bn.fromST ? 'ST継続!!' : (bn.wolf ? 'ST 突入!!' : '大当たり!'), cx, L.y + 148, 22, '#7a1000', 'rgba(255,255,255,.8)');
+        if (bn.phase === 'open') txt(bn.back ? '引き戻し!!' : bn.fromST ? 'ST継続!!' : (bn.wolf ? 'ST 突入!!' : '大当たり!'), cx, L.y + 148, 22, '#7a1000', 'rgba(255,255,255,.8)');
         else if (bn.phase === 'end') txt(`獲得 ${fmt(bn.gained)}発  ${bn.toST ? `→ ST ${ST_SPINS}回転へ!` : ''}`, cx, L.y + 148, 19, '#7a1000', 'rgba(255,255,255,.85)');
         else txt(`ROUND ${Math.min(bn.round, bn.rounds)} / ${bn.rounds}   +${fmt(bn.gained)}発`, cx, L.y + 148, 18, '#7a1000', 'rgba(255,255,255,.85)');
         c.restore(); return;
@@ -981,6 +1085,7 @@
       const syms = [0, 1, 2].map(i => {
         if (!sp) return st.last[i];
         if (sp.phase === 'all') return sp.stops[i] != null ? sp.stops[i] : reelSym(0, now);
+        if (sp.giziStop && i !== 1) return sp.giziStop[i ? 1 : 0];
         return sp.stops[i] != null ? sp.stops[i] : reelSym(i, now);
       });
       if (big && sp.r.reach === 'wolf') {
@@ -1001,7 +1106,7 @@
       const order = [0, 2, 1];
       order.forEach((ri, k) => {
         const [bx, by, sz] = boxes[k];
-        const stopped = sp ? sp.stops[ri] != null : true;
+        const stopped = sp ? (sp.stops[ri] != null || (sp.giziStop && ri !== 1)) : true;
         if (big && sp.r.reach === 'wolf' && ri === 1) return;   // 人狼リーチの真ん中は、大きな人狼が代わり
         c.fillStyle = 'rgba(0,0,0,.45)'; c.strokeStyle = 'rgba(255,220,150,.6)'; c.lineWidth = 2;
         c.beginPath(); c.roundRect ? c.roundRect(bx - sz / 2, by - sz / 2 - 6, sz, sz + 12, 10) : c.rect(bx - sz / 2, by - sz / 2 - 6, sz, sz + 12); c.fill(); c.stroke();
@@ -1009,10 +1114,14 @@
         else emoji(SYM[syms[ri]][1], bx, by - 6, sz * 0.66);
         if (stopped && sz >= 66) txt(SYM[syms[ri]][0], bx, by + sz / 2 - 10, 12, '#fff', 'rgba(0,0,0,.7)');
       });
+      // 擬似連の表示
+      if (sp && sp.giziN && now - sp.giziT < 900) { const e2 = now - sp.giziT, sc = 1 + Math.max(0, 1 - e2 / 250) * 0.6, col = ['#fff', '#fff', '#3ad0ff', '#ff5a6a', '#ffd56a'][sp.giziN];
+        c.fillStyle = `rgba(0,0,0,${0.35 * (1 - e2 / 900)})`; c.fillRect(L.x, L.y, L.w, L.h); c.save(); c.translate(cx, cy); c.scale(sc, sc); txt(`NEXT ×${sp.giziN}`, 0, 0, 44, col, 'rgba(0,0,0,.8)', col); c.restore(); }
+      else if (sp && sp.giziN) txt(`×${sp.giziN}`, L.x + L.w - 26, L.y + 40, 18, ['#fff', '#fff', '#3ad0ff', '#ff5a6a', '#ffd56a'][sp.giziN], 'rgba(0,0,0,.7)');
       // 予告の絵
       if (sp && sp.ykShow && now - sp.ykT < (sp.ykShow === 'step' ? 1500 : 1400)) {
         const ykEl = now - sp.ykT, a = ykEl < 900 ? 1 : Math.max(0, 1 - (ykEl - 900) / 500);   // しっかり見せてから消える
-        if (sp.ykShow === 'howl') { c.fillStyle = `rgba(0,0,10,${0.75 * a})`; c.fillRect(L.x, L.y, L.w, L.h); moon(cx, L.y + 80, 50, '#fff6d0', '#ffd56a'); c.save(); c.filter = 'brightness(0)'; emoji('🐺', cx, L.y + 92, 90, a); c.restore(); txt('アオーーン…', cx, L.y + 170, 30, `rgba(255,255,255,${a})`, null, '#69f'); }
+        if (sp.ykShow === 'howl') { c.fillStyle = `rgba(0,0,10,${0.75 * a})`; c.fillRect(L.x, L.y, L.w, L.h); moon(cx, L.y + 66, 44, '#fff6d0', '#ffd56a'); c.save(); c.filter = 'brightness(0)'; emoji('🐺', cx, L.y + 76, 78, a); c.restore(); c.globalAlpha = a; txt('アオーーン…', cx, L.y + L.h - 26, 30, '#ffffff', 'rgba(0,20,70,.85)', '#69f'); c.globalAlpha = 1; }
         else if (sp.ykShow === 'glass') { c.fillStyle = `rgba(180,220,255,${0.25 * a})`; c.fillRect(L.x, L.y, L.w, L.h); c.shadowColor = '#9cf'; c.shadowBlur = 8; c.strokeStyle = `rgba(240,250,255,${a})`; c.lineWidth = 3.2; c.beginPath(); const ox = cx + 20, oy = cy - 10; for (let i = 0; i < 10; i++) { const ang = i * 0.63 + 0.2; c.moveTo(ox, oy); c.lineTo(ox + Math.cos(ang) * 260, oy + Math.sin(ang) * 260); } c.stroke(); c.lineWidth = 1.2; c.beginPath(); for (let i = 0; i < 10; i++) { const r1 = 40 + (i % 3) * 30, a1 = i * 0.63 + 0.2; c.moveTo(ox + Math.cos(a1) * r1, oy + Math.sin(a1) * r1); c.lineTo(ox + Math.cos(a1 + 0.63) * r1, oy + Math.sin(a1 + 0.63) * r1); } c.stroke(); c.shadowBlur = 0; txt('バリーン!!', cx, L.y + L.h - 34, 30, `rgba(255,255,255,${a})`, 'rgba(0,40,90,.8)', '#9cf'); }
         else if (sp.ykShow === 'bats') { const el = now - sp.ykT; c.fillStyle = `rgba(10,0,20,${0.55 * a})`; c.fillRect(L.x, L.y, L.w, L.h); for (let i = 0; i < 16; i++) { const x = L.x + L.w + 40 - (el / 1400) * (L.w + 120) - (i % 5) * 26 + Math.sin(i * 7) * 20, y = L.y + 30 + (i * 37) % (L.h - 50) + Math.sin(el / 80 + i) * 6; emoji('🦇', x, y, 22 + (i % 3) * 6, a); } txt('ザワ…ザワ…', cx, L.y + L.h - 22, 18, `rgba(220,200,255,${a})`); }
         else if (sp.ykShow === 'step') { const lv = (sp.r.yc && sp.r.yc.step) || 2, el = now - sp.ykT, shown = Math.min(lv, 1 + Math.floor(el / 320)); c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(L.x, L.y, L.w, L.h);
@@ -1028,11 +1137,15 @@
       }
       // PUSH ボタン
       if (sp && sp.pushWait) {
-        const pulse = 1 + Math.sin(now / 80) * 0.06, x = cx, y = L.y + L.h - 52;
-        const g = c.createRadialGradient(x - 10, y - 12, 4, x, y, 44 * pulse); g.addColorStop(0, '#fff6c0'); g.addColorStop(0.45, '#ffb800'); g.addColorStop(1, '#b85a00');
-        c.shadowColor = '#ffb800'; c.shadowBlur = calm() ? 8 : 30; c.fillStyle = g; c.beginPath(); c.arc(x, y, 40 * pulse, 0, 7); c.fill(); c.shadowBlur = 0;
-        txt('PUSH', x, y, 18, '#5a2000');
-        c.save(); c.translate(cx, L.y + 92); c.rotate(-0.1); txt('押せ!!', 0, 0, 44, '#fff', '#7a3a00', '#ff9a00'); c.restore();
+        const b2 = sp.r.btn || { col: 'yellow', type: 'push' }, pulse = 1 + Math.sin(now / 80) * 0.06, x = cx, y = L.y + L.h - 52;
+        const CC = { yellow: ['#fff6c0', '#ffb800', '#b85a00'], red: ['#ffd0d0', '#ff3a4a', '#7a0010'], gold: ['#fffbe0', '#ffd700', '#a07000'] }[b2.col];
+        let g; if (b2.col === 'rainbow') { g = c.createConicGradient ? c.createConicGradient(now / 200, x, y) : null; if (g) ['#ff3a3a', '#ffb800', '#fff23a', '#3aff6a', '#3ad0ff', '#8a3aff', '#ff3a3a'].forEach((cc2, i) => g.addColorStop(i / 6, cc2)); else g = '#ff3ad0'; }
+        else { g = c.createRadialGradient(x - 10, y - 12, 4, x, y, 44 * pulse); g.addColorStop(0, CC[0]); g.addColorStop(0.45, CC[1]); g.addColorStop(1, CC[2]); }
+        c.shadowColor = b2.col === 'rainbow' ? `hsl(${(now / 3) % 360},100%,60%)` : CC[1]; c.shadowBlur = calm() ? 8 : 30; c.fillStyle = g; c.beginPath(); c.arc(x, y, 40 * pulse, 0, 7); c.fill(); c.shadowBlur = 0;
+        if (b2.type === 'long') { c.strokeStyle = '#fff'; c.lineWidth = 6; c.beginPath(); c.arc(x, y, 46, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, (sp.longP || 0) / 1.2)); c.stroke(); txt('長押し', x, y, 15, '#3a1000'); }
+        else if (b2.type === 'mash') { txt(`連打 ${sp.mash || 0}/6`, x, y, 14, '#3a1000'); for (let i = 0; i < 6; i++) { c.fillStyle = i < (sp.mash || 0) ? '#fff' : 'rgba(255,255,255,.25)'; c.fillRect(x - 33 + i * 11, y + 26, 9, 6); } }
+        else txt('PUSH', x, y, 18, b2.col === 'red' ? '#fff' : '#5a2000');
+        c.save(); c.translate(cx, L.y + 92); c.rotate(-0.1); txt(b2.type === 'long' ? '長押しせよ!!' : b2.type === 'mash' ? '連打せよ!!' : '押せ!!', 0, 0, 40, '#fff', '#7a3a00', b2.col === 'red' ? '#ff3a4a' : b2.col === 'gold' ? '#ffd700' : b2.col === 'rainbow' ? '#fff' : '#ff9a00'); c.restore();
       }
       if (sp && sp.phase === 'done' && sp.r.reach) txt('ハズレ…', cx, L.y + L.h - 22, 18, '#ccd', 'rgba(0,0,0,.7)');
       c.restore();
@@ -1053,6 +1166,7 @@
         c.font = '900 13px sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillStyle = '#fff'; c.fillText('🔥 RUSH', L.x + 8, L.y + 12); c.fillStyle = col; c.font = '900 15px sans-serif'; c.fillText(`${n}`, L.x + 72, L.y + 12); c.fillStyle = '#fff'; c.font = '900 12px sans-serif'; c.fillText('連目', L.x + 72 + c.measureText(`${n}`).width * 1.25 + 2, L.y + 12);
         c.textAlign = 'right'; c.fillStyle = '#ffd56a'; c.font = '900 13px sans-serif'; c.fillText(`TOTAL +${fmt(st.rush.total)}発`, L.x + L.w - 8, L.y + 12);
       }
+      if (st.jitan > 0 && !st.kaku && !st.bonus) txt(`時短 残り ${st.jitan}`, LCD.x + 56, LCD.y + 38, 14, '#9fe8ff', 'rgba(0,0,0,.75)');
       if (st.kaku && !st.bonus) { const last = st.stLeft <= 10, pul = last ? 1 + Math.sin(now / 100) * 0.08 : 1; txt(`ST 残り ${st.stLeft}`, LCD.x + 52, LCD.y + 38, 14 * pul, last ? '#ff6a7a' : '#ffd56a', 'rgba(0,0,0,.75)', last ? '#ff2a3a' : null); }
       // 紙吹雪と玉が飛び散る
       for (const p of st.confetti) {
@@ -1071,6 +1185,7 @@
       let dt = now - st.lastT; st.lastT = now; if (dt > 100) dt = 100; st.acc += dt;
       while (st.acc >= 1000 / 60) { step(); st.acc -= 1000 / 60; }
       runTimeline(now);
+      { const sp = st.spin; if (sp && sp.pushWait && sp.holding) { sp.longP += dt / 1000; if (sp.longP >= 1.2) pressPush(); } }
       render(now);
       st.raf = requestAnimationFrame(frame);
     }
