@@ -53,7 +53,7 @@
   const START = { x: CX, y: 488, w: 12, post: 13 };                     // ヘソ（START）。両はしに柱（post）があり、柱の間に来た玉は必ず入る
   const MILL = { x: 82, y: 330, r: 9 };                                 // 風車
   // 普通の入賞口（+2）。左の2つは道の「こぼれ」（穴）の真下
-  const POCKETS = [{ x: 122, y: 406, w: 10, hole: true }, { x: 180, y: 426, w: 10, hole: true }, { x: 204, y: 548, w: 13 }];
+  const POCKETS = [{ x: 124, y: 434, w: 10, hole: true }, { x: 182, y: 454, w: 10, hole: true }, { x: 204, y: 548, w: 13 }];
   const GATE = { x1: 440, x2: 548, y: 330 };                            // ゲート（通ると普図が回る）
   const TULIP = { x: 498, y: 462, r: 13 };                              // 電チュー（開いている時だけ入る）
   const ATT = { x: 392, y: 522, w: 80 };                                // アタッカー（大当たり中だけ開く）
@@ -116,9 +116,9 @@
     // ⑩ 右ルート：役物の右ぞいを階段状に下る釘
     for (let r = 0; r < 7; r++) { const y = 150 + r * 24; const x0 = 458 + (r % 2 ? 10 : 0); add(x0, y); if (r % 3 !== 1) add(x0 + 24, y + 6); }
     // 入賞口のまわり
-    POCKETS.forEach(p => { if (!p.hole) { add(p.x - 13, p.y - 11); add(p.x + 13, p.y - 11); } });
-    // 穴の下の入賞口のまわりは釘を置かない（落ちてきた玉がそのまま入るように）
-    for (let i = pins.length - 1; i >= 0; i--) { const q = pins[i]; if (POCKETS.some(pk => pk.hole && Math.abs(q.x - pk.x) < 26 && q.y > pk.y - 30 && q.y < pk.y + 14)) pins.splice(i, 1); }
+    // 穴の下は、落ちてきた玉の通り道を空けてから、入賞口の両わきに「肩釘」を置く
+    for (let i = pins.length - 1; i >= 0; i--) { const q = pins[i]; if (POCKETS.some(pk => pk.hole && Math.abs(q.x - pk.x) < 30 && q.y > pk.y - 52 && q.y < pk.y + 14)) pins.splice(i, 1); }
+    POCKETS.forEach(p => { add(p.x - 13, p.y - 11); add(p.x + 13, p.y - 11); if (p.hole) { add(p.x - 24, p.y - 2); add(p.x + 24, p.y - 2); } });
     // 外枠の外・外枠ぎりぎりの釘は置かない（玉の通り道をふさがない）
     return pins.filter(p => {
       const d = Math.hypot(p.x - CX, p.y - CY), a = angOf(p.x, p.y);
