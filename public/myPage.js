@@ -35,12 +35,13 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* ───────── 🧑 アバター ─────────
-     増やすとき：public/avatars/<id>.gif（32×32のドット絵）を置いて、下の一覧に1行足すだけ */
+     増やすとき：public/avatars/<id>.gif（32×32のドット絵）を置いて、下の一覧に1行足すだけ
+     絵が枠の中で小さい時は scale（何倍に見せるか）と foot（足もとの高さ：上から何％）で大きく見せられる */
   const AVATARS = [
     { id: 'blugirl', name: '青髪の少女' },
     { id: 'obasann', name: 'おばあさん' },
-    { id: 'neko', name: 'はちわれねこ' },
-    { id: 'neko2', name: 'グレーねこ' },
+    { id: 'neko', name: 'はちわれねこ', scale: 1.4, foot: 75 },
+    { id: 'neko2', name: 'グレーねこ', scale: 1.55, foot: 72 },
   ];
   const AV_BY = Object.fromEntries(AVATARS.map(a => [a.id, a]));
   const AV_ID = /^[a-z0-9_-]{1,24}$/;
@@ -48,8 +49,9 @@
   function avatarImg(id, px, opt) {
     opt = opt || {};
     if (!id || !AV_ID.test(id)) return opt.fallback || '';
+    const d = AV_BY[id], tf = d && d.scale ? `transform:scale(${d.scale});transform-origin:50% ${d.foot || 100}%;` : '';
     const fb = String(opt.fallback || '').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
-    return `<img class="lw-avatar${opt.cls ? ' ' + opt.cls : ''}" src="avatars/${id}.gif" alt="" width="${px}" height="${px}" draggable="false" style="width:${px}px;height:${px}px;image-rendering:pixelated;image-rendering:crisp-edges;vertical-align:middle;flex:none;${opt.style || ''}" onerror="this.outerHTML='${fb}'">`;
+    return `<img class="lw-avatar${opt.cls ? ' ' + opt.cls : ''}" src="avatars/${id}.gif" alt="" width="${px}" height="${px}" draggable="false" style="width:${px}px;height:${px}px;image-rendering:pixelated;image-rendering:crisp-edges;vertical-align:middle;flex:none;${tf}${opt.style || ''}" onerror="this.outerHTML='${fb}'">`;
   }
   const myAvatar = () => { const a = prefs().avatar; return a && AV_ID.test(a) ? a : ''; };
   let avPick = null;   // マイページで選んでいる途中のアバター（保存するまで反映しない）
