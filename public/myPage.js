@@ -14,9 +14,10 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v1.9.5';
-  const VERSION_DATE = '2026/12/16';
+  const VERSION = 'v1.9.6';
+  const VERSION_DATE = '2026/12/17';
   const CHANGES = [
+    '🔁 記録の引き継ぎを追加（コードで実績・戦績を別のアドレスや端末へ移せる）',
     '🔑 秘密の合言葉を追加（何が起きるかはお楽しみ）',
     '🏆 実績を87個に（エンディングを見た系・役職ごと・マス・連勝など）',
     '👤 マイページ（設定・実績・戦績）を追加',
@@ -427,6 +428,23 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-ov .sec h3{font-size:13px;color:#9aa6e0;letter-spacing:.12em;margin:0 0 8px}
 #mp-ov .row{display:flex;align-items:center;gap:12px;background:#12163a;border:1px solid #232860;border-radius:12px;padding:10px 14px;margin-bottom:6px;flex-wrap:wrap}
 #mp-ov .lb{min-width:110px;font-size:14px;color:#cfd6f8}
+#mp-ov .tkbig{flex:1;justify-content:center;font-weight:800;cursor:pointer;color:#fff;font-family:inherit;font-size:14px}
+#mp-ov .tkbig:hover{filter:brightness(1.12)}
+#mp-tk{position:absolute;inset:0;z-index:20;background:rgba(4,5,20,.78);display:flex;align-items:center;justify-content:center;padding:12px}
+#mp-tk .tkb{width:min(580px,94vw);max-height:92vh;overflow:auto;background:linear-gradient(180deg,#1f2558,#12153a);border:1px solid #4a51a0;border-radius:18px;padding:20px 24px;color:#eef;box-shadow:0 0 40px rgba(120,100,255,.35);line-height:1.6;box-sizing:border-box}
+#mp-tk .tkh{font-size:20px;font-weight:900}#mp-tk .tkd{font-size:13px;color:#b8c0f0;margin:2px 0 10px}
+#mp-tk .tkcs{display:flex;gap:8px;margin-bottom:10px}#mp-tk .tkc{flex:1;background:#0c0f2a;border:1px solid #2c3170;border-radius:12px;padding:7px;text-align:center}#mp-tk .tkc small{color:#9aa3d8;font-size:12px}#mp-tk .tkc b{display:block;font-size:13px}
+#mp-tk textarea{width:100%;height:92px;box-sizing:border-box;background:#090b22;color:#9fe8ff;border:1px solid #3a4190;border-radius:10px;padding:10px;font-family:monospace;font-size:12px;resize:vertical;word-break:break-all}
+#mp-tk #mp-tk-in{height:72px;border-color:#3adca0}
+#mp-tk .tkbtns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}#mp-tk .tkbtns button{flex:1;padding:11px;border-radius:999px;font:inherit;font-weight:800;cursor:pointer;min-width:90px}
+#mp-tk .tkp{flex:2!important;border:0;background:linear-gradient(90deg,#5b6cff,#a35bff);color:#fff;font-size:15px!important}
+#mp-tk .tkg{flex:2!important;border:0;background:linear-gradient(90deg,#1f8a6a,#2fbf8a);color:#fff;font-size:15px!important}#mp-tk .tkg:disabled{opacity:.45;cursor:default}
+#mp-tk .tkr{border:1px solid #8a3a4a;background:#2a1020;color:#ffb0c0;font-size:13px!important}
+#mp-tk .tkn{border:1px solid #4a51a0;background:#14173a;color:#cfd3ff}
+#mp-tk .tkf{font-size:11.5px;color:#8a93c8;margin-top:10px}#mp-tk .tke{font-size:13px;color:#ffb0a0;margin-top:10px}
+#mp-tk .tkok{margin:12px 0 0;font-weight:800}#mp-tk .tkfrom{font-size:11.5px;color:#8a93c8;margin-bottom:4px}
+#mp-tk .tkt{width:100%;border-collapse:collapse;font-size:13.5px}#mp-tk .tkt th{color:#9aa3d8;font-weight:700;padding:4px 6px;border-bottom:1px solid #2c3170}#mp-tk .tkt td{padding:6px;border-bottom:1px solid #22275a;text-align:center}
+#mp-tk .tkt td:first-child{text-align:left}#mp-tk .tkt td div{font-size:10.5px;color:#8a93c8}#mp-tk .af{color:#7af0b8;font-weight:900}
 #mp-ov .row small.hint{font-size:11px;color:#6a74a8;flex-basis:100%;margin-top:-4px}
 #mp-ov input[type=range]{flex:1;accent-color:#b06bff;min-width:120px}
 #mp-ov .val{width:42px;text-align:right;font-size:13px;color:#9aa3d8}
@@ -495,6 +513,10 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
         <div class="row"><span class="lb">演出を短めに</span>${sw('shortFx', p.shortFx)}<small class="hint">投票結果や夜明けなどの演出を短くして、テンポよく遊べます</small></div>
         <div class="row"><span class="lb">揺れ・フラッシュを控えめに</span>${sw('calm', p.calm)}<small class="hint">画面の揺れと、まぶしい光を出しません</small></div></div>
       <div class="sec"><h3>🔤 見やすさ</h3><div class="row"><span class="lb">文字の大きさ</span>${seg('textSize', [['s', '小'], ['m', '中'], ['l', '大']], p.textSize)}</div></div>
+      <div class="sec"><h3>🔁 記録の引き継ぎ</h3>
+        <div class="row"><span class="lb">別のアドレス・別の端末へ記録を移す</span><small class="hint">ローカル通信で遊んだ記録を、ふだんのマイページにまとめられます（実績・戦績・ミニゲームの記録）</small></div>
+        <div style="display:flex;gap:10px"><button class="row tkbig" id="mp-tk-out" style="background:linear-gradient(90deg,#3a4bd8,#7a4bff);border-color:#6a6aff">📤 記録を書き出す</button><button class="row tkbig" id="mp-tk-imp" style="background:linear-gradient(90deg,#1f8a6a,#2fbf8a);border-color:#3adca0">📥 記録を読み込む</button></div>
+        <small class="hint" style="display:block;margin:2px 2px 0">いま開いているアドレス：<b style="color:#ffd56a">${esc(location.host || 'このファイル')}</b>（アドレスごとに記録は別々に保存されます）</small></div>
       <div class="sec"><h3>ℹ️ その他</h3>
         <div class="row"><span class="lb">バージョン</span><span style="font-size:13px;color:#9aa3d8">${VERSION}（${VERSION_DATE}）</span>
           <ul class="chg">${CHANGES.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>
@@ -505,6 +527,186 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
           : '<button class="row danger" id="mp-wipe">🗑️ 実績・戦績をリセット</button>'}
         ${secretOpen ? '<button class="row" id="mp-unlockall" style="width:100%;justify-content:center;font-weight:800;color:#3a2000;background:linear-gradient(90deg,#ffe48a,#ffb347);border-color:#c99a2e;cursor:pointer;box-shadow:0 0 18px rgba(255,200,90,.45)">🔓 全実績解除</button>' : ''}</div>
     </div></div>`;
+  }
+  /* ════════ 🔁 記録の引き継ぎ（アドレスや端末が違うと記録が別々になるので、コードで移す） ════════
+     ・それぞれの保存場所に「場所ID」をつける（lwSync.id）
+     ・足し算する数（戦績の回数など）は「どの場所で増えた分か」を覚えておき、前回から増えた分だけ足す
+       → 同じコードを2回読み込んでも、A→B→A と行き来しても、二重に増えない
+     ・実績・集めたもの・最高記録は「どちらか」「高い方」を残す */
+  const K_SYNC = 'lwSync', K_MINI = 'lwMini';
+  const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  const sync = () => { const s = load(K_SYNC, {}); if (!s.id) { s.id = newId(); s.contrib = {}; save(K_SYNC, s); } s.contrib = s.contrib || {}; return s; };
+  const miniData = () => load(K_MINI, {});
+  const clone = o => JSON.parse(JSON.stringify(o));
+  function vecOf(st, a, m) {
+    const v = {}, put = (k, n) => { if (n > 0) v[k] = n; }, sk = new Set(Object.keys(a.sets || {}));
+    ['ww', 'lw'].forEach(g => { const G = st[g] || {}; put(`s.${g}.p`, G.plays); put(`s.${g}.w`, G.wins); if (g === 'lw') { put('s.lw.e', G.elim); put('s.lw.s', G.survive); }
+      Object.entries(G.roles || {}).forEach(([r, o]) => { put(`s.${g}.r.${r}.p`, o.plays); put(`s.${g}.r.${r}.w`, o.wins); }); });
+    Object.entries(a.counts || {}).forEach(([k, n]) => { if (!sk.has(k)) put('a.' + k, n); });
+    Object.entries(m || {}).forEach(([g, o]) => put('m.' + g, o && o.plays));
+    return v;
+  }
+  const vsub = (a, b) => { const r = {}; for (const k in a) { const d = a[k] - ((b || {})[k] || 0); if (d > 0) r[k] = d; } return r; };
+  const vmax = (a, b) => { const r = Object.assign({}, a); for (const k in b) r[k] = Math.max(r[k] || 0, b[k]); return r; };
+  function ownVec() { const s = sync(); let v = vecOf(stats(), ach(), miniData()); for (const src in s.contrib) if (src !== s.id) v = vsub(v, s.contrib[src]); return v; }
+  function addVec(st, a, m, d, meta) {
+    for (const k in d) {
+      const n = d[k], p = k.split('.');
+      if (p[0] === 's') {
+        const G = st[p[1]]; if (!G) continue;
+        if (p[2] === 'p') G.plays = (G.plays || 0) + n; else if (p[2] === 'w') G.wins = (G.wins || 0) + n;
+        else if (p[2] === 'e') G.elim = (G.elim || 0) + n; else if (p[2] === 's') G.survive = (G.survive || 0) + n;
+        else if (p[2] === 'r') { const role = p.slice(3, -1).join('.'), f = p[p.length - 1], src = (((meta || {})[p[1]] || {}).roles || {})[role] || {};
+          const R = G.roles[role] = G.roles[role] || { name: src.name || role, icon: src.icon || '', plays: 0, wins: 0 }; R[f === 'p' ? 'plays' : 'wins'] += n; }
+      } else if (p[0] === 'a') { const key = p.slice(1).join('.'); a.counts[key] = (a.counts[key] || 0) + n; }
+      else if (p[0] === 'm') { const g = p.slice(1).join('.'), o = m[g] = m[g] || { best: 0, plays: 0 }; o.plays = (o.plays || 0) + n; }
+    }
+  }
+  function unionFrom(st, a, m, T) {
+    const ta = T.a || {}, ts = T.s || {}, tm = T.m || {};
+    for (const id in (ta.unlocked || {})) if (ACH_BY[id]) a.unlocked[id] = Math.min(a.unlocked[id] || Infinity, ta.unlocked[id] || Date.now());
+    for (const k in (ta.sets || {})) { const S = a.sets[k] = a.sets[k] || []; (ta.sets[k] || []).forEach(x => { if (!S.includes(x)) S.push(x); }); a.counts[k] = S.length; }
+    st.lw.maxAsset = Math.max(st.lw.maxAsset || 0, (ts.lw || {}).maxAsset || 0);
+    const seen = new Set(st.recent.map(r => r.game + r.at)); (ts.recent || []).forEach(r => { if (r && !seen.has(r.game + r.at)) st.recent.push(r); });
+    st.recent.sort((x, y) => (y.at || 0) - (x.at || 0)); st.recent = st.recent.slice(0, 10);
+    for (const g in tm) { const o = m[g] = m[g] || { best: 0, plays: 0 }; o.best = Math.max(o.best || 0, (tm[g] || {}).best || 0); }
+  }
+  function recheckAch(a) {
+    const now = Date.now();
+    ACH.forEach(x => { if (!a.unlocked[x.id] && x.count && x.count !== '_ach' && (a.counts[x.count] || 0) >= x.target) a.unlocked[x.id] = now; });
+    if ((a.sets.games || []).length >= 2 && ACH_BY.all_both && !a.unlocked.all_both) a.unlocked.all_both = now;
+    const n = Object.keys(a.unlocked).length; ACH.forEach(x => { if (!a.unlocked[x.id] && x.count === '_ach' && n >= x.target) a.unlocked[x.id] = now; });
+  }
+  // コードの形：LW1z-（確認用4文字）-（中身）   z＝圧縮あり／j＝圧縮なし
+  const b64u = u8 => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const ub64u = t => { t = t.replace(/-/g, '+').replace(/_/g, '/'); while (t.length % 4) t += '='; const b = atob(t), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+  const chk = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36).padStart(7, '0').slice(-4); };
+  async function pipeStream(u8, Kind) { const cs = new Kind('deflate-raw'), w = cs.writable.getWriter(); w.write(u8); w.close(); return new Uint8Array(await new Response(cs.readable).arrayBuffer()); }
+  async function makeCode() {
+    const sy = sync(), a = ach(), parts = Object.assign({}, sy.contrib); parts[sy.id] = ownVec();
+    const raw = new TextEncoder().encode(JSON.stringify({ v: 1, id: sy.id, at: Date.now(), host: location.host, t: { s: stats(), a: { unlocked: a.unlocked, counts: a.counts, sets: a.sets }, m: miniData() }, p: parts }));
+    let tag = 'j', body = raw;
+    if (window.CompressionStream) { try { body = await pipeStream(raw, CompressionStream); tag = 'z'; } catch (e) { body = raw; tag = 'j'; } }
+    const t = b64u(body); return `LW1${tag}-${chk(t)}-${t}`;
+  }
+  async function readCode(code) {
+    const m = String(code || '').replace(/\s+/g, '').match(/^LW1([zj])-([0-9a-z]{4})-([A-Za-z0-9_-]+)$/);
+    if (!m) throw new Error('form');
+    if (chk(m[3]) !== m[2]) throw new Error('broken');
+    let u = ub64u(m[3]);
+    if (m[1] === 'z') { if (!window.DecompressionStream) throw new Error('old'); u = await pipeStream(u, DecompressionStream); }
+    const o = JSON.parse(new TextDecoder().decode(u));
+    if (o.v !== 1 || !o.t || !o.p || !o.id) throw new Error('form');
+    o.t.s = o.t.s || {}; o.t.s.ww = o.t.s.ww || { plays: 0, wins: 0, roles: {} }; o.t.s.lw = o.t.s.lw || { plays: 0, wins: 0, roles: {} }; o.t.s.recent = o.t.s.recent || [];
+    o.t.a = o.t.a || {}; o.t.a.unlocked = o.t.a.unlocked || {}; o.t.a.counts = o.t.a.counts || {}; o.t.a.sets = o.t.a.sets || {}; o.t.m = o.t.m || {};
+    return o;
+  }
+  /** まとめる（dry=true なら保存しないで結果だけ返す） */
+  function mergeCode(P, dry) {
+    const sy = sync(), st = stats(), a = ach(), m = miniData(), contrib = clone(sy.contrib);
+    for (const src in P.p) { if (src === sy.id) continue; addVec(st, a, m, vsub(P.p[src], contrib[src]), P.t.s); contrib[src] = vmax(contrib[src] || {}, P.p[src]); }
+    unionFrom(st, a, m, P.t); recheckAch(a);
+    if (!dry) { save(K_STATS, st); save(K_ACH, a); save(K_MINI, m); sy.contrib = contrib; save(K_SYNC, sy); }
+    return { st, a, m };
+  }
+  /** 上書き：コードの記録と同じにする */
+  function overwriteCode(P) {
+    const sy = sync(), a0 = ach(), st = clone(P.t.s), a = { unlocked: clone(P.t.a.unlocked), counts: clone(P.t.a.counts), sets: clone(P.t.a.sets), seen: {}, lastGameKey: a0.lastGameKey || null };
+    Object.keys(a.unlocked).forEach(id => { if (a0.seen[id]) a.seen[id] = true; });
+    save(K_STATS, st); save(K_ACH, a); save(K_MINI, clone(P.t.m));
+    const c = {}; for (const src in P.p) if (src !== sy.id) c[src] = P.p[src]; sy.contrib = c; save(K_SYNC, sy);   // この場所で増えた分は 0 からやり直し
+  }
+  /** リセットしたら場所IDを新しくする（ほかの場所に、古い数がまた足されないように） */
+  function rotateSync(what) {
+    const sy = sync(), keep = k => what === 'ach' ? !k.startsWith('a.') : what === 'stats' ? k.startsWith('a.') : false;
+    const c = {}; for (const src in sy.contrib) { const v = {}; for (const k in sy.contrib[src]) if (keep(k)) v[k] = sy.contrib[src][k]; if (Object.keys(v).length) c[src] = v; }
+    save(K_SYNC, { id: newId(), contrib: c });
+  }
+  const MINI_NAMES = { whack: ['🐺 人狼をさがせ！', '点'], run: ['🏃 人狼から逃げろ！', 'm'], merge: ['🔮 役職がったい！', '点'] };
+  const fmtN = n => Number(n || 0).toLocaleString('ja-JP');
+  let tkState = null;   // { mode:'out'|'in', code, P, msg }
+  function tkSummary(st, a, m) {
+    const mi = Object.keys(MINI_NAMES).filter(g => m[g] && (m[g].plays || m[g].best)).length;
+    return [['🏆 実績', `${Object.keys(a.unlocked).filter(id => ACH_BY[id]).length} / ${ACH.length}`], ['🎮 戦績', `人狼ONLINE ${fmtN(st.ww.plays)}戦 ・ LIFE WOLF ${fmtN(st.lw.plays)}戦`], ['🕹️ ミニゲーム', mi ? `記録 ${mi}件` : 'なし']];
+  }
+  function tkHtml() {
+    if (!tkState) return '';
+    const S = tkState, box = inner => `<div id="mp-tk"><div class="tkb">${inner}</div></div>`;
+    if (S.mode === 'out') {
+      const cards = tkSummary(stats(), ach(), miniData()).map(([h, b]) => `<div class="tkc"><small>${h}</small><b>${b}</b></div>`).join('');
+      return box(`<div class="tkh" style="color:#ffd56a">📤 記録を書き出す</div>
+        <div class="tkd">このコードを、移したい先のマイページの「📥 記録を読み込む」に貼りつけてください。</div>
+        <div class="tkcs">${cards}</div>
+        <textarea id="mp-tk-code" readonly>${S.code ? esc(S.code) : 'コードを作っています…'}</textarea>
+        <div class="tkbtns"><button class="tkp" id="mp-tk-copy">📋 コードをコピー</button><button class="tkn" id="mp-tk-close">閉じる</button></div>
+        <div class="tkf">※ コードには設定（音量・名前など）は入りません。パスワードのような大事な情報も入っていません。<br>※ LINEやメールで自分に送れば、別の端末にも移せます。</div>`);
+    }
+    let prev = '';
+    if (S.P) {
+      if (S.P.id === sync().id) prev = '<div class="tke">これは、いま開いているこの場所で書き出したコードです。ほかの場所（アドレス・端末）のマイページで読み込んでください。</div><div class="tkbtns"><button class="tkn" id="mp-tk-close">閉じる</button></div>';
+      else {
+        const cur = { st: stats(), a: ach(), m: miniData() }, aft = mergeCode(S.P, true), T = S.P.t;
+        const nA = a => Object.keys(a.unlocked || {}).filter(id => ACH_BY[id]).length, wl = g => `${fmtN(g.plays)}戦 ${fmtN(g.wins)}勝`;
+        const rows = [['🏆 実績', '両方で取った実績を全部', `${nA(cur.a)}個`, `${nA(T.a)}個`, `${nA(aft.a)}個`],
+          ['🐺 人狼ONLINE', '回数を足し算', wl(cur.st.ww), wl(T.s.ww), wl(aft.st.ww)],
+          ['🌕 LIFE WOLF', '回数を足し算', wl(cur.st.lw), wl(T.s.lw), wl(aft.st.lw)]];
+        Object.entries(MINI_NAMES).forEach(([g, [nm, u]]) => { const b = o => ((o || {})[g] || {}).best || 0; if (b(cur.m) || b(T.m)) rows.push([nm, '自己ベストは高い方', `${fmtN(b(cur.m))}${u}`, `${fmtN(b(T.m))}${u}`, `${fmtN(b(aft.m))}${u}`]); });
+        const same = JSON.stringify([cur.st.ww, cur.st.lw, Object.keys(cur.a.unlocked).length, cur.m]) === JSON.stringify([aft.st.ww, aft.st.lw, Object.keys(aft.a.unlocked).length, aft.m]);
+        prev = `<div class="tkok">✅ コードを確認しました。${same ? 'このコードの記録は、もう全部入っています。' : 'こうなります：'}</div>
+          <div class="tkfrom">書き出した場所：${esc(S.P.host || '?')}（${new Date(S.P.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}）</div>
+          <table class="tkt"><tr><th></th><th>いま</th><th>コード</th><th class="af">まとめた後</th></tr>
+          ${rows.map(r => `<tr><td>${r[0]}<div>${r[1]}</div></td><td>${r[2]}</td><td>${r[3]}</td><td class="af">${r[4]}</td></tr>`).join('')}</table>
+          <div class="tkbtns"><button class="tkg" id="mp-tk-merge"${same ? ' disabled' : ''}>🔁 まとめる（おすすめ）</button><button class="tkr" id="mp-tk-over">上書きする</button><button class="tkn" id="mp-tk-close">やめる</button></div>
+          <div class="tkf">※ 同じコードを2回読み込んでも、戦績が二重に増えることはありません。<br>※「上書きする」は、いまの記録をコードの記録に入れ替えます（いまの記録は消えます）。</div>`;
+      }
+    }
+    return box(`<div class="tkh" style="color:#7af0b8">📥 記録を読み込む</div>
+      <div class="tkd">書き出したコードを貼りつけてください。</div>
+      <textarea id="mp-tk-in" placeholder="LW1z-…">${S.code ? esc(S.code) : ''}</textarea>
+      ${S.msg ? `<div class="tke">${S.msg}</div>` : ''}${prev}
+      ${S.P ? '' : '<div class="tkbtns"><button class="tkn" id="mp-tk-close">やめる</button></div>'}`);
+  }
+  function tkRender() { if (!ov) return; const old = ov.querySelector('#mp-tk'); const h = tkHtml(); if (old) old.remove(); if (h) ov.insertAdjacentHTML('beforeend', h); }
+  async function tkOpen(mode) {
+    tkState = { mode, code: '', P: null, msg: '' }; tkRender();
+    if (mode === 'out') { try { tkState.code = await makeCode(); } catch (e) { tkState.code = 'コードを作れませんでした'; } if (tkState && tkState.mode === 'out') tkRender(); }
+    else { const t = ov && ov.querySelector('#mp-tk-in'); if (t) t.focus(); }
+  }
+  let tkTimer = 0;
+  function tkInput(v) {
+    clearTimeout(tkTimer);
+    tkTimer = setTimeout(async () => {
+      if (!tkState || tkState.mode !== 'in') return;
+      tkState.code = v; tkState.P = null; tkState.msg = '';
+      if (v.trim()) {
+        try { tkState.P = await readCode(v); }
+        catch (e) { tkState.msg = e.message === 'broken' ? '⚠️ コードが途中で切れているか、まちがっています。最後までコピーできているか確かめてください。' : e.message === 'old' ? '⚠️ このブラウザでは読み込めません。新しいブラウザ（Chrome・Edge・Safari など）で開いてください。' : '⚠️ 記録のコードではないようです。「📤 記録を書き出す」で出たコードを貼りつけてください。'; }
+      }
+      tkRender(); const t = ov && ov.querySelector('#mp-tk-in'); if (t && !tkState.P) { t.focus(); t.selectionStart = t.selectionEnd = t.value.length; }
+    }, 250);
+  }
+  function tkCopy(btn) {
+    const ta = ov && ov.querySelector('#mp-tk-code'); if (!ta || !tkState.code) return;
+    const done = ok => { btn.textContent = ok ? '✅ コピーしました！' : '⚠️ コピーできませんでした（コードを長押し・選択してコピーしてください）'; setTimeout(() => { if (btn.isConnected) btn.textContent = '📋 コードをコピー'; }, 2200); };
+    const legacy = () => { try { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); done(document.execCommand('copy')); } catch (e) { done(false); } };
+    // http://192.168… のような「保護されていない接続」では navigator.clipboard が使えないので、昔ながらの方法も用意
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(tkState.code).then(() => done(true), legacy); else legacy();
+  }
+  function tkClick(t) {
+    if (t.id === 'mp-tk-out') { tkOpen('out'); return true; }
+    if (t.id === 'mp-tk-imp') { tkOpen('in'); return true; }
+    if (t.id === 'mp-tk-close') { tkState = null; tkRender(); return true; }
+    if (t.id === 'mp-tk-copy') { tkCopy(t); return true; }
+    if (t.id === 'mp-tk-merge' && tkState && tkState.P) {
+      mergeCode(tkState.P, false); tkState = null; tkRender(); render(); notifyBadge();
+      notice('🔁 記録をまとめました', '実績・戦績・ミニゲームの記録が入りました'); return true;
+    }
+    if (t.id === 'mp-tk-over' && tkState && tkState.P) {
+      if (!confirm('いまの記録を、コードの記録に入れ替えますか？\nいまの記録は消えて、元に戻せません。\n（ふつうは「まとめる」がおすすめです）')) return true;
+      overwriteCode(tkState.P); tkState = null; tkRender(); render(); notifyBadge();
+      notice('🔁 記録を上書きしました', 'コードの記録に入れ替えました'); return true;
+    }
+    return false;
   }
   function renderAch() {
     const a = ach(), n = Object.keys(a.unlocked).length;
@@ -557,6 +759,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   function onClick(e) {
     const t = e.target.closest('button'); if (!t) { if (e.target === ov) close(); return; }
     if (t.classList.contains('x')) return close();
+    if (tkClick(t)) return;
     if (t.dataset.tab) { curTab = t.dataset.tab; return render(); }
     if (t.dataset.af) { achFilter = t.dataset.af; return render(); }
     if (t.dataset.pref) { const v = t.dataset.v; setPref(t.dataset.pref, v === 'true' ? true : v === 'false' ? false : v); return render(); }
@@ -586,6 +789,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       const typed = prompt('最後の確認です。消してよければ「リセット」と入力してください');
       if ((typed || '').trim() !== 'リセット') { alert('入力が違うため、リセットしませんでした'); return; }
       try { if (w !== 'stats') localStorage.removeItem(K_ACH); if (w !== 'ach') { localStorage.removeItem(K_STATS); localStorage.removeItem('lwMini'); } } catch (e) { /* 無視 */ }
+      rotateSync(w);
       resetChoosing = false; notifyBadge(); render(); alert(`${what}をリセットしました`);
       return;
     }
@@ -597,6 +801,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     }
   }
   function onInput(e) {
+    if (e.target && e.target.id === 'mp-tk-in') return tkInput(e.target.value);
     const k = e.target.dataset && e.target.dataset.vol; if (!k) return;
     const v = (+e.target.value) / 100;
     if (window.LwAudio) LwAudio.setVolume(k, v);
@@ -616,8 +821,8 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     render();
     requestAnimationFrame(() => ov && ov.classList.add('on'));
   }
-  function escClose(e) { if (e.key === 'Escape') close(); }
-  function close() { if (!ov) return; secretOpen = false; resetChoosing = false; const o = ov; ov = null; document.removeEventListener('keydown', escClose); o.classList.remove('on'); setTimeout(() => o.remove(), 260); notifyBadge(); }
+  function escClose(e) { if (e.key !== 'Escape') return; if (tkState) { tkState = null; tkRender(); return; } close(); }
+  function close() { if (!ov) return; tkState = null; secretOpen = false; resetChoosing = false; const o = ov; ov = null; document.removeEventListener('keydown', escClose); o.classList.remove('on'); setTimeout(() => o.remove(), 260); notifyBadge(); }
 
   /* TOPページの「👤 マイページ」ボタンの🔴（まだ見ていない実績がある時） */
   const badgeFns = [];
