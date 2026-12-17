@@ -459,7 +459,8 @@
     const o = ov; ov = null; o.classList.remove('on'); setTimeout(() => o.remove(), 260);
   }
 
-  function start() {
+  /** carry があれば「続きから」：記録（最高連チャン・最高TOTAL・大当たり回数・回転数）を引き継いで持ち玉1,000発から */
+  function start(carry) {
     if (S) S.stop();
     const cv = ov.querySelector('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = BW * dpr; cv.height = BH * dpr; const c = cv.getContext('2d'); c.scale(dpr, dpr);
@@ -467,13 +468,14 @@
     const st = {
       world: { balls: [], seq: 0, tulip: false, att: false },
       fz: { until: 0, queue: 0, lastHit: false }, stLeft: 0, rush: null, bestRen: 0, bestTot: 0, tulipUntil: 0, tulipCount: 0, warpFx: 0, fzFx: 0, basePow: null,
-      balls: 1000, best: 1000, hits: 0, spins: 0, kaku: false,
+      balls: 1000, best: 1000, hits: 0, spins: 0, kaku: false, refills: 0,
       holds: [], spin: null, bonus: null, last: [0, 3, 5], firing: false, fireT: 0, pow: 0.55,
       t: 0, raf: 0, lastT: performance.now(), acc: 0, over: false, pinSnd: 0, flash: 0, shake: 0, fx: [], confetti: [],
     };
     S = st;
+    if (carry) Object.assign(st, carry);
     const fmt = n => n.toLocaleString('ja-JP');
-    const ui = () => { $('pc-pv').textContent = st.kaku ? P_TEXT_KAKU : P_TEXT; $('pc-pk').textContent = st.kaku ? 'ST中（ふだんは ' + P_TEXT + '）' : ''; $('pc-stleft').textContent = st.kaku ? `残り ${st.stLeft} 回転` : ''; $('pc-prob').classList.toggle('k', st.kaku); $('pc-balls').textContent = fmt(st.balls); $('pc-sub').textContent = `大当たり ${st.hits}回 ／ ${st.spins}回転`; $('pc-kaku').classList.toggle('on', st.kaku); };
+    const ui = () => { $('pc-pv').textContent = st.kaku ? P_TEXT_KAKU : P_TEXT; $('pc-pk').textContent = st.kaku ? 'ST中（ふだんは ' + P_TEXT + '）' : ''; $('pc-stleft').textContent = st.kaku ? `残り ${st.stLeft} 回転` : ''; $('pc-prob').classList.toggle('k', st.kaku); $('pc-balls').textContent = fmt(st.balls); $('pc-sub').textContent = `大当たり ${st.hits}回 ／ ${st.spins}回転${st.refills ? ` ／ 補充${st.refills}回` : ''}`; $('pc-kaku').classList.toggle('on', st.kaku); };
     const setPow = v => { st.pow = Math.max(0, Math.min(1, v)); $('pc-pow').value = Math.round(st.pow * 100); $('pc-powv').textContent = Math.round(st.pow * 100) + '%'; };
     $('pc-pow').oninput = e => setPow(e.target.value / 100);
     $('pc-man').onclick = () => openManual();
@@ -737,9 +739,11 @@
       const el = document.createElement('div'); el.className = 'res';
       el.innerHTML = `<div class="bx"><div style="font-size:15px;color:#aab1e6">🎰 人狼パチンコ</div><div style="font-size:30px;font-weight:900;margin:8px 0">持ち玉がなくなった…</div>
         <div style="color:#ffd56a">最高持ち玉 ${fmt(st.best)}発 ／ 大当たり ${st.hits}回 ／ ${st.spins}回転</div>
-        <div><button class="pri" data-a="again">もう一度（1,000発から）</button><button data-a="close">やめる</button></div></div>`;
+        ${st.bestRen ? `<div style="color:#e8c46a;margin-top:4px">🏆 最高 ${st.bestRen}連 ／ 最高TOTAL +${fmt(st.bestTot)}発</div>` : ''}
+        <div><button class="pri" data-a="cont">続きから（記録はそのまま・1,000発補充）</button><button data-a="again">最初から</button><button data-a="close">やめる</button></div></div>`;
       ov.appendChild(el);
       el.querySelector('[data-a=again]').onclick = () => { el.remove(); start(); };
+      el.querySelector('[data-a=cont]').onclick = () => { el.remove(); start({ hits: st.hits, spins: st.spins, best: st.best, bestRen: st.bestRen, bestTot: st.bestTot, refills: st.refills + 1 }); };
       el.querySelector('[data-a=close]').onclick = () => close();
     }
 
@@ -973,6 +977,7 @@
       render(now);
       st.raf = requestAnimationFrame(frame);
     }
+    if (st.bestRen) { $('pc-bren').textContent = st.bestRen; $('pc-btot').textContent = '+' + fmt(st.bestTot); $('pc-rec').classList.add('on'); } else $('pc-rec').classList.remove('on');
     ui(); setPow(0.55);
     st.raf = requestAnimationFrame(frame);
   }
