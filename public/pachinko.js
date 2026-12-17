@@ -244,14 +244,16 @@
   const REACH_MISS_RATE = 0.13;                    // ハズレのときにリーチになる割合
   const REACH_HIT = [['wolf', 46], ['saint', 20], ['fox', 16], ['normal', 12], ['all', 6]];
   const REACH_MISS = [['normal', 62], ['fox', 21], ['saint', 11], ['wolf', 6]];
-  const HOLD_HIT = [['white', 8], ['blue', 14], ['green', 20], ['red', 30], ['gold', 28]];
-  const HOLD_REACH = [['white', 52], ['blue', 25], ['green', 14], ['red', 8], ['gold', 1]];
-  const HOLD_MISS = [['white', 93], ['blue', 5], ['green', 2]];
+  // 保留の色：本物の感覚に近づけて「色が付くのは珍しく、付いたら熱い」。虹は当たり確定
+  //   期待度のねらい（普段）：青 約3%／緑 約12%／赤 約40%／金 約75%／虹 100%
+  const HOLD_HIT = [['white', 28], ['blue', 12], ['green', 15], ['red', 20], ['gold', 20], ['rainbow', 5]];
+  const HOLD_REACH = [['white', 80565], ['blue', 12411], ['green', 4654], ['red', 1939], ['gold', 431]];
+  const HOLD_MISS = [['white', 97740], ['blue', 1893], ['green', 367]];
   const YK_HIT = { howl: 0.5, glass: 0.4, heart: 0.45 }, YK_REACH = { howl: 0.12, glass: 0.07, heart: 0.12 }, YK_MISS = { howl: 0.02, glass: 0.01, heart: 0.02 };
   const ROUNDS_WOLF = 8, ROUNDS_OTHER = 4, ATT_BALLS = 8, ATT_PAY = 15, START_PAY = 3, TULIP_PAY = 1, POCKET_PAY = 2;
   function draw(kaku) {
-    const f = window.Pachinko && Pachinko._force;   // テスト用：次の結果を決める
-    if (f) { Pachinko._force = null; return Object.assign({ hit: false, sym: 0, reach: null, hold: 'white', yokoku: [] }, f); }
+    const f = window.Pachinko && window.Pachinko._force;   // テスト用：次の結果を決める
+    if (f) { window.Pachinko._force = null; return Object.assign({ hit: false, sym: 0, reach: null, hold: 'white', yokoku: [] }, f); }
     const hit = Math.random() < (kaku ? P_HIT_KAKU : P_HIT);
     let sym = Math.floor(Math.random() * SYM.length), reach = null;
     if (hit) {
@@ -270,7 +272,7 @@
     const ph = P_HIT, pr = (1 - P_HIT) * REACH_MISS_RATE, pn = (1 - P_HIT) * (1 - REACH_MISS_RATE);
     const share = (list, key) => { const t = list.reduce((a, q) => a + q[1], 0), e = list.find(q => q[0] === key); return e ? e[1] / t : 0; };
     const reach = {}; ['normal', 'fox', 'saint', 'wolf', 'all'].forEach(k => { const h = ph * share(REACH_HIT, k), m = pr * share(REACH_MISS, k); reach[k] = { exp: h / (h + m), freq: h + m }; });
-    const hold = {}; ['white', 'blue', 'green', 'red', 'gold'].forEach(k => { const h = ph * share(HOLD_HIT, k), m = pr * share(HOLD_REACH, k) + pn * share(HOLD_MISS, k); hold[k] = { exp: h / (h + m), freq: h + m }; });
+    const hold = {}; ['white', 'blue', 'green', 'red', 'gold', 'rainbow'].forEach(k => { const h = ph * share(HOLD_HIT, k), m = pr * share(HOLD_REACH, k) + pn * share(HOLD_MISS, k); hold[k] = { exp: h / (h + m), freq: h + m }; });
     const yk = {}; ['howl', 'glass', 'heart'].forEach(k => { const h = ph * YK_HIT[k], m = pr * YK_REACH[k] + pn * YK_MISS[k]; yk[k] = { exp: h / (h + m), freq: h + m }; });
     return { reach, hold, yk, reachAll: ph + pr };
   }
@@ -338,7 +340,8 @@
     gate() { tone({ freq: 2400, type: 'triangle', dur: 0.05, vol: 0.05 }); },
     warp() { tone({ freq: 300, to: 1800, type: 'sine', dur: 0.35, vol: 0.12 }); tone({ freq: 600, to: 2600, type: 'triangle', start: 0.05, dur: 0.3, vol: 0.06 }); },
     drop() { tone({ freq: 1400, to: 700, type: 'triangle', dur: 0.18, vol: 0.08 }); },
-    hold(c) { const f = { white: 1200, blue: 1500, green: 1800, red: 2200, gold: 2800 }[c] || 1200; tone({ freq: f, to: f * 1.5, type: 'triangle', dur: 0.12, vol: c === 'white' ? 0.05 : 0.12 }); if (c === 'gold') setTimeout(() => { try { LwAudio.sfx('howl'); } catch (e) { /* 無視 */ } }, 100); },
+    rainbow() { [N(72), N(76), N(79), N(84), N(88), N(91), N(96)].forEach((f, i) => { tone({ freq: f, type: 'triangle', start: i * 0.06, dur: 0.5, vol: 0.12 }); tone({ freq: f * 2, type: 'sine', start: i * 0.06, dur: 0.4, vol: 0.05 }); }); noise({ start: 0.4, dur: 0.8, vol: 0.12, filter: 'highpass', freq: 6000 }); },
+    hold(c) { if (c === 'rainbow') { SND.rainbow(); setTimeout(() => { try { LwAudio.sfx('howl'); } catch (e) { /* 無視 */ } }, 300); return; } const f = { white: 1200, blue: 1500, green: 1800, red: 2200, gold: 2800 }[c] || 1200; tone({ freq: f, to: f * 1.5, type: 'triangle', dur: 0.12, vol: c === 'white' ? 0.05 : 0.12 }); if (c === 'gold') setTimeout(() => { try { LwAudio.sfx('howl'); } catch (e) { /* 無視 */ } }, 100); },
   };
   const LW = n => { try { window.LwAudio && LwAudio.sfx(n); } catch (e) { /* 無視 */ } };
 
@@ -419,7 +422,7 @@
           <small id="pc-hint">40～70%＝左（START）・100%＝右打ち</small></div>
         <button class="fire" id="pc-fire">押している間 打つ</button>
         <button class="man" id="pc-man">📖 説明書（スペック・期待度）</button>
-        <div class="help">スペース・エンター長押しで打つ ／ ↑↓ でハンドル<br>真ん中の START・右の電チューで抽選<br>WARP に入るとステージへ<br>保留の色：白→青→緑→赤→金<br>🐺 がそろうと確変！ 大当たり・確変中は右打ち<br>Esc または ✕ で閉じる</div>
+        <div class="help">スペース・エンター長押しで打つ ／ ↑↓ でハンドル<br>真ん中の START・右の電チューで抽選<br>WARP に入るとステージへ<br>保留の色：白→青→緑→赤→金→虹（確定）<br>🐺 がそろうと確変！ 大当たり・確変中は右打ち<br>Esc または ✕ で閉じる</div>
       </div></div>`;
     document.body.appendChild(ov); requestAnimationFrame(() => ov && ov.classList.add('on'));
     ov.querySelector('.x').onclick = close;
@@ -490,7 +493,7 @@
       fireOff();
       const o = odds(), pct = v => (v * 100 >= 10 ? Math.round(v * 100) : (v * 100).toFixed(1)) + '%';
       const per = v => '約1/' + Math.max(1, Math.round(1 / v));
-      const HN = { white: '⚪ 白', blue: '🔵 青', green: '🟢 緑', red: '🔴 赤', gold: '🟡 金（遠吠え付き）' };
+      const HN = { white: '⚪ 白', blue: '🔵 青', green: '🟢 緑', red: '🔴 赤', gold: '🟡 金（遠吠え付き）', rainbow: '🌈 虹（当たり確定！）' };
       const RN = { normal: 'ノーマルリーチ', fox: '🦊 妖狐リーチ', saint: '👸 聖女リーチ', wolf: '🐺 人狼リーチ（PUSHボタン）', all: '🌈 全回転リーチ' };
       const YN = { howl: '🌕 遠吠え予告', glass: '💥 ガラス割れ予告', heart: '❤️ 心臓の鼓動予告' };
       const payWolf = ROUNDS_WOLF * ATT_BALLS * ATT_PAY, payOther = ROUNDS_OTHER * ATT_BALLS * ATT_PAY;
@@ -513,8 +516,8 @@
         ・青い入賞口は +${POCKET_PAY}発（抽選はなし）。WARP に入るとステージへ出て、真ん中から落ちるとヘソのチャンス。<br>
         ・抽選は入った瞬間に決まり、<b>保留</b>として最大4つまでたまる。<br>
         ・大当たり中と確変中は自動で右打ち（100%）になる。確変中は電サポで電チューがよく開く。</div>
-        <h4>🟡 保留の色</h4><table><tr><th>色</th><th class="n">期待度</th></tr>
-          ${['white', 'blue', 'green', 'red', 'gold'].map(k => row(HN[k], pct(o.hold[k].exp))).join('')}</table>
+        <h4>🟡 保留の色</h4><table><tr><th>色</th><th class="n">期待度</th><th class="n">出やすさ</th></tr>
+          ${['white', 'blue', 'green', 'red', 'gold', 'rainbow'].map(k => row(HN[k], k === 'rainbow' ? '100%' : pct(o.hold[k].exp), k === 'white' ? 'ほとんどの保留' : per(o.hold[k].freq) + '個')).join('')}</table>
         <h4>⚡ 予告演出</h4><table><tr><th>予告</th><th class="n">期待度</th><th class="n">出やすさ</th></tr>
           ${['howl', 'glass', 'heart'].map(k => row(YN[k], pct(o.yk[k].exp), per(o.yk[k].freq) + '回転')).join('')}</table>
         <div class="note">予告がいくつも重なると、期待度はさらにアップ。</div>
@@ -533,7 +536,8 @@
     function addHold() {
       if (st.holds.length >= 4) return;
       const r = draw(st.kaku); st.holds.push(r); SND.hold(r.hold);
-      if (r.hold === 'gold' || r.hold === 'red') addFx(CX, START.y - 30, r.hold === 'gold' ? '金保留!!' : '赤保留!', r.hold === 'gold' ? '#ffd56a' : '#ff5a6a', true);
+      if (r.hold === 'rainbow') { addFx(CX, START.y - 34, '🌈 虹保留!!! 確定!!', '#ffffff', true); st.flash = 0.9; st.shake = 10; burst(40); }
+      else if (r.hold === 'gold' || r.hold === 'red') addFx(CX, START.y - 30, r.hold === 'gold' ? '金保留!!' : '赤保留!', r.hold === 'gold' ? '#ffd56a' : '#ff5a6a', true);
     }
     function startSpin() {
       const r = st.holds.shift(); st.spins++; ui();
@@ -742,7 +746,8 @@
       for (let i = 0; i < 4; i++) {
         const h = st.holds[i], x = CX - 30 + i * 20, y = FR.y + FR.h - 8;
         c.beginPath(); c.arc(x, y, 5.5, 0, 7);
-        if (h) { c.fillStyle = HC[h.hold]; c.shadowColor = HC[h.hold]; c.shadowBlur = h.hold === 'white' ? 2 : 12 + (h.hold === 'gold' ? Math.sin(now / 90) * 6 : 0); c.fill(); c.shadowBlur = 0; }
+        if (h && h.hold === 'rainbow') { const g = c.createLinearGradient(x - 6, y - 6, x + 6, y + 6); ['#ff3a3a', '#ffb800', '#fff23a', '#3aff6a', '#3ad0ff', '#8a3aff'].forEach((col, k) => g.addColorStop(((k / 5) + now / 900) % 1, col)); c.fillStyle = g; c.shadowColor = `hsl(${(now / 4) % 360},100%,60%)`; c.shadowBlur = 16; c.fill(); c.shadowBlur = 0; }
+        else if (h) { c.fillStyle = HC[h.hold]; c.shadowColor = HC[h.hold]; c.shadowBlur = h.hold === 'white' ? 2 : 12 + (h.hold === 'gold' ? Math.sin(now / 90) * 6 : 0); c.fill(); c.shadowBlur = 0; }
         else { c.fillStyle = 'rgba(0,0,0,.45)'; c.fill(); }
       }
       // ヘソ（START）：柱の間がそのまま入口
@@ -891,5 +896,5 @@
     st.raf = requestAnimationFrame(frame);
   }
 
-  window.Pachinko = { open, close, get isOpen() { return !!ov; }, _st: () => S, _test: { WALLS, FRAME, SEGS_BASE, STAGE_SEGS, ATT_LID, PINS, RAIL_PINS, FR, LCD, START, POCKETS, ATT, WARP, MILL, GATE, TULIP, OUT, CX, CY, R, R_IN, RAIL_R, RAIL_A0, RAIL_A1, makeWorld: () => ({ balls: [], seq: 0, tulip: false, att: false }), launch, stepWorld, draw, P_HIT, P_HIT_KAKU } };
+  window.Pachinko = { open, close, get isOpen() { return !!ov; }, _st: () => S, _test: { odds, WALLS, FRAME, SEGS_BASE, STAGE_SEGS, ATT_LID, PINS, RAIL_PINS, FR, LCD, START, POCKETS, ATT, WARP, MILL, GATE, TULIP, OUT, CX, CY, R, R_IN, RAIL_R, RAIL_A0, RAIL_A1, makeWorld: () => ({ balls: [], seq: 0, tulip: false, att: false }), launch, stepWorld, draw, P_HIT, P_HIT_KAKU } };
 })();
