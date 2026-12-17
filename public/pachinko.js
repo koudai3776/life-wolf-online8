@@ -19,6 +19,7 @@
   const POCKETS = [{ x: 196, y: 508, w: 15 }, { x: 410, y: 486, w: 15 }];   // 普通の入賞口（+2）
   const ATT = { x: 352, y: 588, w: 160 };                     // アタッカー（右下・大当たり中だけ開く）
   const G = 0.22;
+  const FIRE_EVERY = 20;   // 何コマごとに1発打つか（60コマ＝1秒 → 1秒に3発）
 
   const RAMP_X0 = 50;
   const rampY = x => 352 + (x - RAMP_X0) * 0.16;
@@ -287,7 +288,7 @@
         <div class="card"><small>ハンドル（打ち出しの強さ）</small><div style="display:flex;align-items:center;gap:8px;margin-top:4px"><input type="range" id="pc-pow" min="0" max="100" value="38"><b id="pc-powv" style="min-width:42px;text-align:right">38%</b></div>
           <small id="pc-hint">弱め＝左（START）・100%＝右打ち</small></div>
         <button class="fire" id="pc-fire">押している間 打つ</button>
-        <div class="help">スペース長押しで打つ ／ ↑↓ でハンドル<br>真ん中の START に入ると抽選<br>保留の色：白→青→緑→赤→金<br>🐺 がそろうと確変！ 大当たり中は右打ち<br>Esc または ✕ で閉じる</div>
+        <div class="help">スペース・エンター長押しで打つ ／ ↑↓ でハンドル<br>真ん中の START に入ると抽選<br>保留の色：白→青→緑→赤→金<br>🐺 がそろうと確変！ 大当たり中は右打ち<br>Esc または ✕ で閉じる</div>
       </div></div>`;
     document.body.appendChild(ov); requestAnimationFrame(() => ov && ov.classList.add('on'));
     ov.querySelector('.x').onclick = close;
@@ -318,7 +319,7 @@
     const setPow = v => { st.pow = Math.max(0, Math.min(1, v)); $('pc-pow').value = Math.round(st.pow * 100); $('pc-powv').textContent = Math.round(st.pow * 100) + '%'; };
     $('pc-pow').oninput = e => setPow(e.target.value / 100);
     const fireBtn = $('pc-fire');
-    const fireOn = () => { st.firing = true; fireBtn.classList.add('on'); audio(); };
+    const fireOn = () => { if (!st.firing) st.tapShot = true; st.firing = true; fireBtn.classList.add('on'); audio(); };
     const fireOff = () => { st.firing = false; fireBtn.classList.remove('on'); };
     fireBtn.onpointerdown = e => { e.preventDefault(); fireOn(); };
     const onUp = () => fireOff();
@@ -326,12 +327,11 @@
     const kd = e => {
       if (!ov) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
-      if (e.code === 'Space') { e.preventDefault(); if (st.spin && st.spin.pushWait) { pressPush(); return; } fireOn(); }
+      if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); if (st.spin && st.spin.pushWait) { if (!e.repeat) pressPush(); return; } fireOn(); }
       else if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); setPow(st.pow + 0.02); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); setPow(st.pow - 0.02); }
-      else if (e.key === 'Enter' && st.spin && st.spin.pushWait) { e.preventDefault(); pressPush(); }
     };
-    const ku = e => { if (e.code === 'Space') fireOff(); };
+    const ku = e => { if (e.code === 'Space' || e.key === 'Enter') fireOff(); };
     document.addEventListener('keydown', kd, true); document.addEventListener('keyup', ku, true);
     // 液晶の PUSH ボタンをクリック
     const cvDown = e => {
@@ -453,9 +453,9 @@
     /* ── 1コマ ── */
     function step() {
       st.t++;
-      // 打つ（1秒に約5発）
-      if (st.firing && st.balls > 0 && ++st.fireT >= 12) { st.fireT = 0; st.balls--; launch(st.world, st.pow); SND.shoot(); ui(); }
-      if (!st.firing) st.fireT = 11;
+      // 打つ（1秒に約3発）
+      if ((st.firing || st.tapShot) && st.balls > 0 && ++st.fireT >= FIRE_EVERY) { st.fireT = 0; st.tapShot = false; st.balls--; launch(st.world, st.pow); SND.shoot(); ui(); }
+      if (!st.firing) st.fireT = FIRE_EVERY - 1;   // 押した瞬間に1発目が出る
       st.world.chu = st.kaku;
       const ev = [];
       stepWorld(st.world, ev);
