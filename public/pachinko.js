@@ -465,7 +465,8 @@
 #pc-ov canvas{height:min(84vh,1200px,calc((100vw - 310px) * ${BH} / ${BW}));aspect-ratio:${BW}/${BH};display:block;touch-action:none}
 #pc-ov .side{width:240px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 70px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding-right:2px}
 #pc-ov .side>*{flex-shrink:0}
-@media (max-height:860px){#pc-ov .side{gap:8px}#pc-ov .card{padding:8px 12px}#pc-ov .big{font-size:26px}#pc-ov .prob .pv b{font-size:22px}#pc-ov .fire{padding:10px}#pc-ov .help{display:none}}
+@media (max-height:860px){#pc-ov .side{gap:8px}#pc-ov .card{padding:8px 12px}#pc-ov .big{font-size:26px}#pc-ov .prob .pv b{font-size:22px}#pc-ov .fire{padding:10px}}
+#pc-ov.rush .help{display:none}
 #pc-ov .card{background:linear-gradient(180deg,#1a1e48,#11132e);border:1px solid #343a7c;border-radius:14px;padding:12px 14px}
 #pc-ov .card small{color:#9aa3d8;font-size:12px}
 #pc-ov .big{font-size:32px;font-weight:900;line-height:1.15}
@@ -573,7 +574,7 @@
     if (carry) Object.assign(st, carry);
     const fmt = n => n.toLocaleString('ja-JP');
     const ui = () => { $('pc-dnow').textContent = st.sinceHit; $('pc-dhit').textContent = st.hits;
-      const jt = st.jitan > 0 && !st.kaku; $('pc-kaku').classList.toggle('on', st.kaku || jt);
+      const jt = st.jitan > 0 && !st.kaku; $('pc-kaku').classList.toggle('on', st.kaku || jt); if (ov) ov.classList.toggle('rush', !!(st.kaku || jt));   // ブラッドムーン（ST・時短）中は下の説明文を隠す
       $('pc-kaku').firstChild.textContent = jt ? '⏱ 時短・引き戻しチャンス' : '🌕 ST・ブラッドムーンラッシュ';
       $('pc-pv').textContent = st.kaku ? P_TEXT_KAKU : P_TEXT; $('pc-pk').textContent = st.kaku ? 'ST中（ふだんは ' + P_TEXT + '）' : ''; $('pc-stleft').textContent = st.kaku ? `ST 残り ${st.stLeft} 回転` : (st.jitan > 0 ? `時短 残り ${st.jitan} 回転` : ''); $('pc-prob').classList.toggle('k', st.kaku); if (st.jitan > 0 && !st.kaku) $('pc-pk').textContent = '時短中（電サポで右打ち）'; $('pc-balls').textContent = fmt(st.balls); $('pc-sub').textContent = `大当たり ${st.hits}回 ／ ${st.spins}回転${st.refills ? ` ／ 補充${st.refills}回` : ''}`; };
     const setPow = v => { st.pow = Math.max(0, Math.min(1, v)); $('pc-pow').value = Math.round(st.pow * 100); $('pc-powv').textContent = Math.round(st.pow * 100) + '%'; };
