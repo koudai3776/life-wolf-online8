@@ -60,8 +60,8 @@
     // メモを書いている間の Enter などのキー操作が、ゲーム側の操作（サイコロ等）にならないようにする
     ta.addEventListener('keydown', (e) => e.stopPropagation());
     panel.querySelector('.lw-memo-close').onclick = () => toggle(false);
-    panel.querySelector('.lw-memo-clear').onclick = () => {
-      if (ta.value && !confirm('メモを全部消しますか？')) return;
+    panel.querySelector('.lw-memo-clear').onclick = async () => {
+      if (ta.value && !(await (window.LwDialog ? LwDialog.confirm('メモを全部消しますか？',{ danger: true, ok: '消す', cancel: 'やめる', icon: '📝' }) : Promise.resolve(confirm('メモを全部消しますか？'))))) return;
       ta.value = ''; save(''); mark();
     };
     place();

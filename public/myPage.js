@@ -771,9 +771,12 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       notice('🔁 記録をまとめました', '実績・戦績・ミニゲームの記録が入りました'); return true;
     }
     if (t.id === 'mp-tk-over' && tkState && tkState.P) {
-      if (!confirm('いまの記録を、コードの記録に入れ替えますか？\nいまの記録は消えて、元に戻せません。\n（ふつうは「まとめる」がおすすめです）')) return true;
-      overwriteCode(tkState.P); tkState = null; tkRender(); render(); notifyBadge();
-      notice('🔁 記録を上書きしました', 'コードの記録に入れ替えました'); return true;
+      const P = tkState.P;
+      const go = () => { overwriteCode(P); tkState = null; tkRender(); render(); notifyBadge(); notice('🔁 記録を上書きしました', 'コードの記録に入れ替えました'); };
+      const msg = 'いまの記録を、コードの記録に入れ替えますか？\nいまの記録は消えて、元に戻せません。（ふつうは「まとめる」がおすすめです）';
+      if (window.LwDialog) LwDialog.confirm(msg, { danger: true, ok: '上書きする', cancel: 'やめる', icon: '⚠️' }).then(ok => { if (ok && tkState && tkState.P === P) go(); });
+      else if (confirm(msg)) go();
+      return true;
     }
     return false;
   }
@@ -826,7 +829,11 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (curTab === 'ach') { markSeen(); notifyBadge(); }
     if (curTab === 'set') { const t = ov.querySelector('#mp-av-track'); if (t) { t.addEventListener('scroll', avNavUpdate, { passive: true }); const on = t.querySelector('.av-card.on'); if (on) t.scrollLeft = Math.max(0, on.offsetLeft - t.offsetLeft - (t.clientWidth - on.offsetWidth) / 2); requestAnimationFrame(avNavUpdate); setTimeout(avNavUpdate, 350); } }   // 選んでいるアバターが見えるところまで送っておく
   }
-  function onClick(e) {
+  /* 確認・お知らせ（ゲームの雰囲気に合わせたダイアログ。読み込まれていない時はブラウザ標準） */
+  const dConfirm = (m, o) => window.LwDialog ? LwDialog.confirm(m, o) : Promise.resolve(confirm(m));
+  const dAlert = (m, o) => window.LwDialog ? LwDialog.alert(m, o) : Promise.resolve(alert(m));
+  const dPrompt = (m, o) => window.LwDialog ? LwDialog.prompt(m, o) : Promise.resolve(prompt(m));
+  async function onClick(e) {
     const t = e.target.closest('button'); if (!t) { if (e.target === ov) close(); return; }
     if (t.classList.contains('x')) return close();
     if (tkClick(t)) return;
@@ -850,7 +857,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       setPref('name', v); t.textContent = '保存しました'; setTimeout(() => { if (t.isConnected) t.textContent = '保存'; }, 1500); return;
     }
     if (t.id === 'mp-unlockall') {
-      if (!confirm(`実績を${ACH.length}個すべて解除しますか？\n（戦績はそのままです。「実績・戦績をリセット」で元に戻せます）`)) return;
+      if (!(await dConfirm(`実績を${ACH.length}個すべて解除しますか？\n戦績はそのままです。「実績・戦績をリセット」で元に戻せます。`, { ok: '解除する', cancel: 'やめる', icon: '🔓' }))) return;
       unlockAll(); return render();
     }
     if (t.id === 'mp-wipe') { resetChoosing = true; return render(); }
@@ -858,16 +865,17 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       const w = t.dataset.wipe;
       if (w === 'cancel') { resetChoosing = false; return render(); }
       const what = w === 'ach' ? '実績' : w === 'stats' ? '戦績' : '実績と戦績';
-      if (!confirm(`${what}をリセットしますか？\n元に戻せません。`)) return;
-      const typed = prompt('最後の確認です。消してよければ「リセット」と入力してください');
-      if ((typed || '').trim() !== 'リセット') { alert('入力が違うため、リセットしませんでした'); return; }
+      if (!(await dConfirm(`${what}をリセットしますか？\n元に戻せません。`, { danger: true, ok: 'リセットする', cancel: 'やめる', icon: '🗑️' }))) return;
+      const typed = await dPrompt('最後の確認です\n消してよければ「リセット」と入力してください。', { danger: true, ok: '消す', cancel: 'やめる', placeholder: 'リセット', icon: '⚠️' });
+      if (typed === null) return;
+      if ((typed || '').trim() !== 'リセット') { await dAlert('入力が違うため、リセットしませんでした', { icon: '🙅' }); return; }
       try { if (w !== 'stats') localStorage.removeItem(K_ACH); if (w !== 'ach') { localStorage.removeItem(K_STATS); localStorage.removeItem('lwMini'); } } catch (e) { /* 無視 */ }
       rotateSync(w);
-      resetChoosing = false; notifyBadge(); render(); alert(`${what}をリセットしました`);
+      resetChoosing = false; notifyBadge(); render(); dAlert(`${what}をリセットしました`, { icon: '✅' });
       return;
     }
     if (t.id === 'mp-reset') {
-      if (!confirm('設定を初期値に戻しますか？\n（実績・戦績は消えません）')) return;
+      if (!(await dConfirm('設定を初期値に戻しますか？\n実績・戦績は消えません。', { ok: '戻す', cancel: 'やめる', icon: '↺' }))) return;
       save(K_PREFS, DEF_PREFS); applyPrefs();
       if (window.LwAudio) { LwAudio.setVolume('bgm', 0.35); LwAudio.setVolume('sfx', 0.6); LwAudio.setVolume('amb', 0.6); LwAudio.setMuted(false); }
       return render();

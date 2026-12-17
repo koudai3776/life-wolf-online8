@@ -139,7 +139,7 @@ function joinRoom(){
 /* ══════════════════════════════════
    ロビー
 ══════════════════════════════════ */
-function copyRoomId(){navigator.clipboard.writeText(G.roomId).catch(()=>{});alert("コピー: "+G.roomId);}
+function copyRoomId(){try{navigator.clipboard.writeText(G.roomId).catch(()=>{});}catch(e){} if(window.LwDialog) LwDialog.toast("📋 ルームID「"+G.roomId+"」をコピーしました"); else alert("コピー: "+G.roomId);}
 /* CPU追加：強さを選んでから追加する（かんたん／ふつう／つよい） */
 const WW_CPU_LEVELS={
   easy:  {label:"かんたん",icon:"🌱",desc:"あまり考えずに行動します。投票はみんなに合わせるかランダム。初めての人向け"},
@@ -148,7 +148,7 @@ const WW_CPU_LEVELS={
 };
 const WW_MAX_PLAYERS=15;
 function addCPU(){
-  if((G.players||[]).length>=WW_MAX_PLAYERS){alert(`これ以上は追加できません（最大${WW_MAX_PLAYERS}人）`);return;}
+  if((G.players||[]).length>=WW_MAX_PLAYERS){if(window.LwDialog) LwDialog.alert(`これ以上は追加できません\n最大${WW_MAX_PLAYERS}人までです`); else alert(`これ以上は追加できません（最大${WW_MAX_PLAYERS}人）`);return;}
   let ov=document.getElementById("ww-cpu-level");
   if(!ov){
     ov=document.createElement("div");
@@ -572,11 +572,11 @@ function doVote(targetId){
   socket.emit("vote",{roomId:G.roomId,targetId:targetId||null});
   G.myVote=targetId||"SKIP"; sfx("pop"); renderPlayers(); renderAction();
 }
-function knightAccuse(targetId){
+async function knightAccuse(targetId){
   if(!isAlive()||G.knightUsed)return;
   const t=G.players.find(p=>p.id===targetId);
   if(wwFxClosed())return; // 残り5秒：受付終了
-  if(!confirm(`本当に ${t?.name} を断罪しますか？\n人狼なら討伐成功。外れると自分が死亡します。`))return;
+  if(!(await (window.LwDialog ? LwDialog.confirm(`本当に ${t?.name} を断罪しますか？\n人狼なら討伐成功。外れると自分が死亡します。`,{ danger: true, ok: '断罪する', cancel: 'やめる', icon: '⚔️' }) : Promise.resolve(confirm(`本当に ${t?.name} を断罪しますか？\n人狼なら討伐成功。外れると自分が死亡します。`)))))return;
   if(wwFxClosed()){ addLog("⏳ 残り5秒を切ったため、断罪の受付は終了しました","sys"); return; }
   socket.emit("knightAccuse",{roomId:G.roomId,targetId});
 }
@@ -923,15 +923,15 @@ function wwUpdateMenu(){
   $("gm-abort").style.display=G.isHost?"":"none";
 }
 function wwToggleMenu(){ $("gm-panel").classList.toggle("open"); }
-function wwQuitGame(){
-  if(!confirm("ゲームを抜けますか？\nあなたは脱落（死亡）扱いになり、このゲームには戻れません。")) return;
+async function wwQuitGame(){
+  if(!(await (window.LwDialog ? LwDialog.confirm("ゲームを抜けますか？\nあなたは脱落（死亡）扱いになり、このゲームには戻れません。",{ danger: true, ok: '抜ける', cancel: 'やめる', icon: '🚪' }) : Promise.resolve(confirm("ゲームを抜けますか？\nあなたは脱落（死亡）扱いになり、このゲームには戻れません。"))))) return;
   socket.emit("quitGame",G.roomId);
   wwClearSession(); $("gm-panel").classList.remove("open");
   if(window.parent!==window) window.parent.postMessage({lwClose:true},"*"); else location.href="/";
 }
-function wwAbortGame(){
+async function wwAbortGame(){
   if(!G.isHost) return;
-  if(!confirm("ゲームを中断して、全員をルームに戻しますか？\n（メンバーと設定はそのまま残ります）")) return;
+  if(!(await (window.LwDialog ? LwDialog.confirm("ゲームを中断して、全員をルームに戻しますか？\n（メンバーと設定はそのまま残ります）",{ danger: true, ok: '中断する', cancel: 'やめる', icon: '⏹️' }) : Promise.resolve(confirm("ゲームを中断して、全員をルームに戻しますか？\n（メンバーと設定はそのまま残ります）"))))) return;
   socket.emit("abortGame",G.roomId); $("gm-panel").classList.remove("open");
 }
 socket.on("playerQuit",({name,room})=>{

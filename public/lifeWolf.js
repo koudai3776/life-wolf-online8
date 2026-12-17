@@ -1577,18 +1577,18 @@ function lwUpdateMenu() {
   $('gm-abort').style.display = G.isHost ? '' : 'none';
 }
 function lwToggleMenu() { $('gm-panel').classList.toggle('open'); }
-function lwQuitGame() {
+async function lwQuitGame() {
   const msg = G.elimination === 'survive'
     ? 'ゲームを抜けますか？\nこれ以降、あなたの手番や行動はなくなり、このゲームには戻れません。'
     : 'ゲームを抜けますか？\nあなたは脱落扱いになり、このゲームには戻れません。';
-  if (!confirm(msg)) return;
+  if (!(await (window.LwDialog ? LwDialog.confirm(msg,{ danger: true, ok: '抜ける', cancel: 'やめる', icon: '🚪' }) : Promise.resolve(confirm(msg))))) return;
   socket.emit('lw:quitGame', { roomId: G.roomId });
   lwClearSession(); $('gm-panel').classList.remove('open');
   if (window.parent !== window) window.parent.postMessage({ lwClose: true }, '*'); else location.href = '/';
 }
-function lwAbortGame() {
+async function lwAbortGame() {
   if (!G.isHost) return;
-  if (!confirm('ゲームを中断して、全員をルームに戻しますか？\n（メンバーと設定はそのまま残ります）')) return;
+  if (!(await (window.LwDialog ? LwDialog.confirm('ゲームを中断して、全員をルームに戻しますか？\n（メンバーと設定はそのまま残ります）',{ danger: true, ok: '中断する', cancel: 'やめる', icon: '⏹️' }) : Promise.resolve(confirm('ゲームを中断して、全員をルームに戻しますか？\n（メンバーと設定はそのまま残ります）'))))) return;
   socket.emit('lw:abortGame', { roomId: G.roomId }); $('gm-panel').classList.remove('open');
 }
 socket.on('lw:playerQuit', ({ name, room }) => {
