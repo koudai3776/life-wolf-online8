@@ -462,7 +462,7 @@
 #pc-ov .x{position:absolute;top:14px;right:16px;width:40px;height:40px;border-radius:50%;border:1px solid #3a3f7a;background:#14173a;color:#cfd3ff;font-size:18px;cursor:pointer;z-index:5}
 #pc-ov .ttl{position:absolute;top:14px;left:0;right:0;text-align:center;font-size:22px;font-weight:900;letter-spacing:.12em;color:#ffd56a;text-shadow:0 0 12px rgba(255,200,90,.5);pointer-events:none}
 #pc-ov .wrap{display:flex;gap:22px;align-items:center;margin-top:24px}
-#pc-ov canvas{height:min(84vh,680px);aspect-ratio:${BW}/${BH};display:block;touch-action:none}
+#pc-ov canvas{height:min(84vh,1200px,calc((100vw - 310px) * ${BH} / ${BW}));aspect-ratio:${BW}/${BH};display:block;touch-action:none}
 #pc-ov .side{width:240px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 70px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding-right:2px}
 #pc-ov .side>*{flex-shrink:0}
 @media (max-height:860px){#pc-ov .side{gap:8px}#pc-ov .card{padding:8px 12px}#pc-ov .big{font-size:26px}#pc-ov .prob .pv b{font-size:22px}#pc-ov .fire{padding:10px}#pc-ov .help{display:none}}
@@ -519,7 +519,10 @@
 #pc-ov .res .bx{background:linear-gradient(180deg,#1a1e48,#11132e);border:1px solid #4a51a0;border-radius:18px;padding:26px 34px;text-align:center}
 #pc-ov .res button{margin:14px 6px 0;padding:11px 22px;border-radius:999px;border:1px solid #4a51a0;background:#1c2052;color:#eef;font:inherit;font-weight:800;cursor:pointer}
 #pc-ov .res button.pri{background:linear-gradient(90deg,#5b6cff,#a35bff);border-color:transparent}
-@media (max-width:820px){#pc-ov .wrap{flex-direction:column;gap:8px;margin-top:40px}#pc-ov canvas{height:min(62vh,560px)}#pc-ov .side{width:min(92vw,560px);flex-direction:row;flex-wrap:wrap}#pc-ov .side>*{flex:1 1 40%}#pc-ov .help{display:none}}
+@media (min-height:1000px) and (min-width:1500px){#pc-ov .side{zoom:1.22}}
+@media (min-height:1300px) and (min-width:2000px){#pc-ov .side{zoom:1.5}}
+@media (max-height:660px){#pc-ov .side{gap:6px}#pc-ov .card{padding:6px 10px}#pc-ov #pc-hint,#pc-ov #pc-sub,#pc-ov .prob small{display:none}#pc-ov .big{font-size:22px}#pc-ov .prob .pv b{font-size:19px}#pc-ov .fire{padding:8px;font-size:14px}#pc-ov .man{padding:6px}#pc-ov .kaku br+span+br+span{display:none}}
+@media (max-width:820px){#pc-ov{align-items:flex-start;overflow-y:auto}#pc-ov .wrap{flex-direction:column;gap:8px;margin:60px 0 20px}#pc-ov .side{max-height:none;overflow:visible}#pc-ov canvas{height:min(62vh,560px)}#pc-ov .side{width:min(92vw,560px);flex-direction:row;flex-wrap:wrap}#pc-ov .side>*{flex:1 1 40%}#pc-ov .help{display:none}}
 `;
   let ov = null, S = null;   // S：遊んでいる間の状態
   const calm = () => document.documentElement.classList.contains('lw-calm');
@@ -556,7 +559,7 @@
   /** carry があれば「続きから」：記録（最高連チャン・最高TOTAL・大当たり回数・回転数）を引き継いで持ち玉1,000発から */
   function start(carry) {
     if (S) S.stop();
-    const cv = ov.querySelector('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cv = ov.querySelector('canvas'), dpr = Math.min(3, Math.max(1, (window.devicePixelRatio || 1) * Math.max(1, (ov.querySelector('canvas').getBoundingClientRect().height || 0) / BH)));
     cv.width = BW * dpr; cv.height = BH * dpr; const c = cv.getContext('2d'); c.scale(dpr, dpr);
     const $ = id => ov.querySelector('#' + id);
     const st = {

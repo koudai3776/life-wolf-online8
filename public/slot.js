@@ -101,8 +101,10 @@
 #sl-ov .x{position:absolute;top:14px;right:16px;width:40px;height:40px;border-radius:50%;border:1px solid #5a3a7a;background:#1a0f2a;color:#e0d0ff;font-size:18px;cursor:pointer;z-index:5}
 #sl-ov .ttl{position:absolute;top:14px;left:0;right:0;text-align:center;font-size:22px;font-weight:900;letter-spacing:.12em;color:#ffd56a;text-shadow:0 0 12px rgba(255,200,90,.5);pointer-events:none}
 #sl-ov .wrap{display:flex;gap:22px;align-items:center;margin-top:24px}
-#sl-ov canvas.main{height:min(84vh,680px);aspect-ratio:${W}/${H};display:block;touch-action:none}
-#sl-ov .side{width:240px;display:flex;flex-direction:column;gap:10px}
+#sl-ov canvas.main{height:min(84vh,1200px,calc((100vw - 310px) * ${H} / ${W}));aspect-ratio:${W}/${H};display:block;touch-action:none}
+#sl-ov .side{width:240px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 70px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding-right:2px}
+#sl-ov .side>*{flex-shrink:0}
+@media (max-height:860px){#sl-ov .side{gap:7px}#sl-ov .card{padding:7px 12px}#sl-ov .big{font-size:25px}#sl-ov .help{display:none}}
 #sl-ov .card{background:linear-gradient(180deg,#24143a,#140a22);border:1px solid #5a3a7a;border-radius:14px;padding:10px 14px;text-align:center}
 #sl-ov .card small{color:#b8a0d8;font-size:12px}
 #sl-ov .big{font-size:30px;font-weight:900;line-height:1.15}
@@ -124,7 +126,10 @@
 @keyframes slPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
 #sl-ov .res button{margin:12px 6px 0;padding:10px 18px;border-radius:999px;border:1px solid #6a4a9a;background:#2a1640;color:#fff;font:inherit;font-weight:800;cursor:pointer}
 #sl-ov .res button.pri{background:linear-gradient(90deg,#a35bff,#ff5b9a);border-color:transparent}
-@media (max-width:820px){#sl-ov .wrap{flex-direction:column;gap:8px;margin-top:40px}#sl-ov canvas.main{height:min(60vh,540px)}#sl-ov .side{width:min(92vw,560px);flex-direction:row;flex-wrap:wrap}#sl-ov .side>*{flex:1 1 40%}#sl-ov .help{display:none}}
+@media (min-height:1000px) and (min-width:1500px){#sl-ov .side{zoom:1.22}}
+@media (min-height:1300px) and (min-width:2000px){#sl-ov .side{zoom:1.5}}
+@media (max-height:660px){#sl-ov .side{gap:6px}#sl-ov .card{padding:6px 10px}#sl-ov .big{font-size:21px}}
+@media (max-width:820px){#sl-ov{align-items:flex-start;overflow-y:auto}#sl-ov .wrap{flex-direction:column;gap:8px;margin:60px 0 20px}#sl-ov .side{max-height:none;overflow:visible}#sl-ov canvas.main{height:min(60vh,540px)}#sl-ov .side{width:min(92vw,560px);flex-direction:row;flex-wrap:wrap}#sl-ov .side>*{flex:1 1 40%}#sl-ov .help{display:none}}
 `;
   let ov = null, S = null;
   const calm = () => document.documentElement.classList.contains('lw-calm');
@@ -151,7 +156,7 @@
 
   function start(carry) {
     if (S) S.stop();
-    const cv = ov.querySelector('canvas.main'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cv = ov.querySelector('canvas.main'), dpr = Math.min(3, Math.max(1, (window.devicePixelRatio || 1) * Math.max(1, (ov.querySelector('canvas.main').getBoundingClientRect().height || 0) / H)));
     cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext('2d'); c.scale(dpr, dpr);
     const $ = id => ov.querySelector('#' + id);
     const st = {
