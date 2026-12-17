@@ -3,7 +3,7 @@
  *   ・ハンドルの強さで玉を打つ（弱い＝左、強い＝上を越えて右）
  *   ・命釘の間を抜けて START に入ると抽選 → 保留（最大4・色で期待度）
  *   ・予告（遠吠え・ガラス割れ・鼓動）→ リーチ（ノーマル・妖狐・聖女・人狼・全回転）
- *   ・大当たり：右下のアタッカーが開く（右打ち）。🐺 でそろうと確変「ブラッドムーンモード」
+ *   ・大当たり：右下のアタッカーが開く（右打ち）。🐺 でそろうと ST「ブラッドムーンラッシュ」（50回転・継続率約75%）
  *  お金は使わない（ゲームの中の玉だけ）。記録は残さない。
  *  使い方： Pachinko.open()
  * ============================================================ */
@@ -236,11 +236,15 @@
   /* ───────── 抽選（START に入った時に決まる） ───────── */
   const SYM = [['村人', '🏘️'], ['占い師', '🔮'], ['騎士', '⚔️'], ['猫又', '🐱'], ['妖狐', '🦊'], ['聖女', '👸'], ['人狼', '🐺']];
   const WOLF = 6;
-  const P_HIT = 1 / 120, P_HIT_KAKU = 1 / 12;
-  const P_TEXT = '1/120', P_TEXT_KAKU = '1/12';
+  // ラッシュは「ST（回数切り確変）」：ST_SPINS 回転のあいだ P_HIT_KAKU で当たれば、もう一度 ST。
+  // 継続率 ＝ 1 −（1 − P_HIT_KAKU）^ST_SPINS ＝ 約75%
+  const ST_SPINS = 50;
+  const P_HIT = 1 / 120, P_HIT_KAKU = 1 / 37;
+  const P_TEXT = '1/120', P_TEXT_KAKU = '1/37';
+  const ST_CONT = 1 - Math.pow(1 - P_HIT_KAKU, ST_SPINS);
   const pickW = list => { let r = Math.random() * list.reduce((a, q) => a + q[1], 0); for (const [v, w] of list) { r -= w; if (r <= 0) return v; } return list[0][0]; };
   // 抽選の表（説明書の数字もここから計算するので、変えると説明書も自動で変わる）
-  const WOLF_RATE = 0.5, WOLF_RATE_KAKU = 0.55;    // 当たりのうち 🐺（確変）の割合 ＝ 確変に入る率／継続率
+  const WOLF_RATE = 0.5, WOLF_RATE_KAKU = 0.5;     // 当たりのうち 🐺 の割合（普段：🐺ならSTへ／ST中：🐺なら8R、ほかは4R。ST中の当たりはどれもSTへ）
   const REACH_MISS_RATE = 0.13;                    // ハズレのときにリーチになる割合
   const REACH_HIT = [['wolf', 46], ['saint', 20], ['fox', 16], ['normal', 12], ['all', 6]];
   const REACH_MISS = [['normal', 62], ['fox', 21], ['saint', 11], ['wolf', 6]];
@@ -345,7 +349,7 @@
   };
   const LW = n => { try { window.LwAudio && LwAudio.sfx(n); } catch (e) { /* 無視 */ } };
 
-  /* 確変・大当たり中の曲（16分音符のくり返し） */
+  /* ST・大当たり中の曲（16分音符のくり返し） */
   let musicT = 0, musicStep = 0, musicKind = null;
   const SONGS = {
     kaku: { bpm: 150, bass: [45, 45, 57, 45, 43, 43, 55, 43, 41, 41, 53, 41, 43, 43, 55, 47], lead: [69, 0, 72, 0, 76, 0, 72, 74, 0, 72, 0, 69, 67, 0, 69, 0] },
@@ -417,12 +421,12 @@
       <div class="wrap"><canvas></canvas><div class="side">
         <div class="card prob" id="pc-prob"><small>大当たり確率</small><div class="pv"><b id="pc-pv">${P_TEXT}</b><span id="pc-pk"></span></div></div>
         <div class="card"><small>持ち玉</small><div class="big"><span id="pc-balls">1,000</span><span style="font-size:15px"> 発</span></div><small id="pc-sub">大当たり 0回 ／ 0回転</small></div>
-        <div class="card kaku" id="pc-kaku">🌕 確変・ブラッドムーンモード<br><span style="font-size:11.5px;font-weight:600">当たりやすい！ 電サポで右打ち</span></div>
+        <div class="card kaku" id="pc-kaku">🌕 ST・ブラッドムーンラッシュ<br><span style="font-size:22px;font-weight:900" id="pc-stleft"></span><br><span style="font-size:11.5px;font-weight:600">この回数のうちに当たれば継続！ 電サポで右打ち</span></div>
         <div class="card"><small>ハンドル（打ち出しの強さ）</small><div style="display:flex;align-items:center;gap:8px;margin-top:4px"><input type="range" id="pc-pow" min="0" max="100" value="55"><b id="pc-powv" style="min-width:42px;text-align:right">55%</b></div>
           <small id="pc-hint">40～70%＝左（START）・100%＝右打ち</small></div>
         <button class="fire" id="pc-fire">押している間 打つ</button>
         <button class="man" id="pc-man">📖 説明書（スペック・期待度）</button>
-        <div class="help">スペース・エンター長押しで打つ ／ ↑↓ でハンドル<br>真ん中の START・右の電チューで抽選<br>WARP に入るとステージへ<br>保留の色：白→青→緑→赤→金→虹（確定）<br>🐺 がそろうと確変！ 大当たり・確変中は右打ち<br>Esc または ✕ で閉じる</div>
+        <div class="help">スペース・エンター長押しで打つ ／ ↑↓ でハンドル<br>真ん中の START・右の電チューで抽選<br>WARP に入るとステージへ<br>保留の色：白→青→緑→赤→金→虹（確定）<br>🐺 がそろうと ST！ 大当たり・ST中は右打ち<br>Esc または ✕ で閉じる</div>
       </div></div>`;
     document.body.appendChild(ov); requestAnimationFrame(() => ov && ov.classList.add('on'));
     ov.querySelector('.x').onclick = close;
@@ -443,14 +447,14 @@
     const $ = id => ov.querySelector('#' + id);
     const st = {
       world: { balls: [], seq: 0, tulip: false, att: false },
-      fz: { until: 0, queue: 0, lastHit: false }, tulipUntil: 0, tulipCount: 0, warpFx: 0, fzFx: 0, basePow: null,
+      fz: { until: 0, queue: 0, lastHit: false }, stLeft: 0, tulipUntil: 0, tulipCount: 0, warpFx: 0, fzFx: 0, basePow: null,
       balls: 1000, best: 1000, hits: 0, spins: 0, kaku: false,
       holds: [], spin: null, bonus: null, last: [0, 3, 5], firing: false, fireT: 0, pow: 0.55,
       t: 0, raf: 0, lastT: performance.now(), acc: 0, over: false, pinSnd: 0, flash: 0, shake: 0, fx: [], confetti: [],
     };
     S = st;
     const fmt = n => n.toLocaleString('ja-JP');
-    const ui = () => { $('pc-pv').textContent = st.kaku ? P_TEXT_KAKU : P_TEXT; $('pc-pk').textContent = st.kaku ? '確変中（ふだんは ' + P_TEXT + '）' : ''; $('pc-prob').classList.toggle('k', st.kaku); $('pc-balls').textContent = fmt(st.balls); $('pc-sub').textContent = `大当たり ${st.hits}回 ／ ${st.spins}回転`; $('pc-kaku').classList.toggle('on', st.kaku); };
+    const ui = () => { $('pc-pv').textContent = st.kaku ? P_TEXT_KAKU : P_TEXT; $('pc-pk').textContent = st.kaku ? 'ST中（ふだんは ' + P_TEXT + '）' : ''; $('pc-stleft').textContent = st.kaku ? `残り ${st.stLeft} 回転` : ''; $('pc-prob').classList.toggle('k', st.kaku); $('pc-balls').textContent = fmt(st.balls); $('pc-sub').textContent = `大当たり ${st.hits}回 ／ ${st.spins}回転`; $('pc-kaku').classList.toggle('on', st.kaku); };
     const setPow = v => { st.pow = Math.max(0, Math.min(1, v)); $('pc-pow').value = Math.round(st.pow * 100); $('pc-powv').textContent = Math.round(st.pow * 100) + '%'; };
     $('pc-pow').oninput = e => setPow(e.target.value / 100);
     $('pc-man').onclick = () => openManual();
@@ -497,17 +501,17 @@
       const RN = { normal: 'ノーマルリーチ', fox: '🦊 妖狐リーチ', saint: '👸 聖女リーチ', wolf: '🐺 人狼リーチ（PUSHボタン）', all: '🌈 全回転リーチ' };
       const YN = { howl: '🌕 遠吠え予告', glass: '💥 ガラス割れ予告', heart: '❤️ 心臓の鼓動予告' };
       const payWolf = ROUNDS_WOLF * ATT_BALLS * ATT_PAY, payOther = ROUNDS_OTHER * ATT_BALLS * ATT_PAY;
-      const rushHits = 1 / (1 - WOLF_RATE_KAKU), rushPay = Math.round(WOLF_RATE_KAKU / (1 - WOLF_RATE_KAKU) * payWolf + payOther);
+      const stPay = WOLF_RATE_KAKU * payWolf + (1 - WOLF_RATE_KAKU) * payOther, rushHits = 1 / (1 - ST_CONT), rushPay = Math.round(ST_CONT / (1 - ST_CONT) * stPay);
       const row = (a, b, c) => `<tr><td>${a}</td><td class="n">${b}</td>${c != null ? `<td class="n">${c}</td>` : ''}</tr>`;
       const el = document.createElement('div'); el.className = 'manual';
       el.innerHTML = `<div class="bx"><button class="cl" aria-label="閉じる">✕</button>
         <h3>📖 人狼パチンコ 説明書</h3><div class="note">数字はゲームの中の抽選の表から計算した値です。期待度＝その演出が出たときに大当たりする割合（普段の状態の値）。</div>
         <h4>🎰 台のスペック</h4><table>
-          ${row('大当たり確率（普段）', P_TEXT)}${row('大当たり確率（確変中）', P_TEXT_KAKU)}
-          ${row('確変（ラッシュ）に入る率', pct(WOLF_RATE))}${row('確変の継続率', pct(WOLF_RATE_KAKU))}
-          ${row('🐺 人狼BONUS（確変へ）', `${ROUNDS_WOLF}ラウンド × ${ATT_BALLS}球 × ${ATT_PAY}発 ＝ 約${fmt(payWolf)}発`)}
-          ${row('🎉 BONUS（確変なし）', `${ROUNDS_OTHER}ラウンド × ${ATT_BALLS}球 × ${ATT_PAY}発 ＝ 約${fmt(payOther)}発`)}
-          ${row('ラッシュ1回の当たり回数（平均）', `約${rushHits.toFixed(1)}回`)}${row('ラッシュ中に増える玉（平均）', `約${fmt(rushPay)}発`)}
+          ${row('大当たり確率（普段）', P_TEXT)}${row('大当たり確率（ST中）', P_TEXT_KAKU)}
+          ${row('ST（ラッシュ）に入る率', pct(WOLF_RATE))}${row('ST回数', ST_SPINS + '回転')}${row('ST継続率（' + ST_SPINS + '回転のうちに当たる率）', '約' + pct(ST_CONT))}
+          ${row('🐺 人狼BONUS', `${ROUNDS_WOLF}ラウンド × ${ATT_BALLS}球 × ${ATT_PAY}発 ＝ 約${fmt(payWolf)}発`)}
+          ${row('🎉 BONUS', `${ROUNDS_OTHER}ラウンド × ${ATT_BALLS}球 × ${ATT_PAY}発 ＝ 約${fmt(payOther)}発`)}
+          ${row('ST1回の当たり回数（平均・最初の当たりを入れて）', `約${rushHits.toFixed(1)}回`)}${row('ST中に増える玉（平均）', `約${fmt(rushPay)}発`)}
           ${row('最初の持ち玉', '1,000発')}</table>
         <h4>🕹️ 遊び方</h4>
         <div>・スペース／エンター長押し（またはボタン）で打つ（1秒に約3発）。↑↓ でハンドル。<br>
@@ -515,7 +519,7 @@
         ・<b>右打ち（80〜100%）</b>：GATE を通ると普図が回り、当たると <b>電チュー</b>が開く（入ると +${TULIP_PAY}発・抽選1回）。その下が <b>アタッカー</b>（大当たり中だけ開く。1球 +${ATT_PAY}発）。<br>
         ・青い入賞口は +${POCKET_PAY}発（抽選はなし）。WARP に入るとステージへ出て、真ん中から落ちるとヘソのチャンス。<br>
         ・抽選は入った瞬間に決まり、<b>保留</b>として最大4つまでたまる。<br>
-        ・大当たり中と確変中は自動で右打ち（100%）になる。確変中は電サポで電チューがよく開く。</div>
+        ・大当たり中とST中は自動で右打ち（100%）になる。ST中は電サポで電チューがよく開く。</div>
         <h4>🟡 保留の色</h4><table><tr><th>色</th><th class="n">期待度</th><th class="n">出やすさ</th></tr>
           ${['white', 'blue', 'green', 'red', 'gold', 'rainbow'].map(k => row(HN[k], k === 'rainbow' ? '100%' : pct(o.hold[k].exp), k === 'white' ? 'ほとんどの保留' : per(o.hold[k].freq) + '個')).join('')}</table>
         <h4>⚡ 予告演出</h4><table><tr><th>予告</th><th class="n">期待度</th><th class="n">出やすさ</th></tr>
@@ -523,9 +527,11 @@
         <div class="note">予告がいくつも重なると、期待度はさらにアップ。</div>
         <h4>🔥 リーチ</h4><table><tr><th>リーチ</th><th class="n">期待度</th><th class="n">出やすさ</th></tr>
           ${['normal', 'fox', 'saint', 'wolf', 'all'].map(k => row(RN[k], k === 'all' ? '100%（出たら当たり）' : pct(o.reach[k].exp), per(o.reach[k].freq) + '回転')).join('')}</table>
-        <div class="note">リーチはぜんぶで ${per(o.reachAll)}回転に1回くらい。確変中は大当たり確率が上がるので、どの演出も期待度がぐっと高くなります。</div>
-        <h4>🌕 確変「ブラッドムーンモード」</h4>
-        <div>🐺 がそろうと ${ROUNDS_WOLF}ラウンドのあと確変へ。確変中は ${P_TEXT_KAKU} で当たり、回数の上限なしで次の当たりまで続く。次の当たりが 🐺（${pct(WOLF_RATE_KAKU)}）ならもう一度確変、ほかの役職（${pct(1 - WOLF_RATE_KAKU)}）なら ${ROUNDS_OTHER}ラウンドで確変おわり。</div>
+        <div class="note">リーチはぜんぶで ${per(o.reachAll)}回転に1回くらい。ST中は大当たり確率が上がるので、どの演出も期待度がぐっと高くなります。</div>
+        <h4>🌕 ST「ブラッドムーンラッシュ」</h4>
+        <div>普段の大当たりのうち 🐺（${pct(WOLF_RATE)}）なら、${ROUNDS_WOLF}ラウンドのあと <b>ST ${ST_SPINS}回転</b>へ。ほかの役職なら ${ROUNDS_OTHER}ラウンドで普段にもどる。<br>
+        ST中は ${P_TEXT_KAKU} で当たり、電サポで右打ち。リールも速く回る。残りの回転数は画面右に出る（ラスト10回転で合図）。<br>
+        ${ST_SPINS}回転のうちに当たれば（約${pct(ST_CONT)}）、どの役職でも <b>もう一度 ST ${ST_SPINS}回転</b>。🐺なら${ROUNDS_WOLF}ラウンド、ほかは${ROUNDS_OTHER}ラウンド。当たらずに${ST_SPINS}回転が終わると ST終了。</div>
         <div class="note" style="margin-top:14px">お金は使いません（ゲームの中の玉だけ）。Esc または ✕ で閉じる。</div></div>`;
       ov.appendChild(el);
       el.querySelector('.cl').onclick = () => el.remove();
@@ -541,7 +547,8 @@
     }
     function startSpin() {
       const r = st.holds.shift(); st.spins++; ui();
-      const quick = !r.reach && st.holds.length >= 2 ? 0.55 : 1;
+      if (st.kaku) { st.stLeft = Math.max(0, st.stLeft - 1); if (st.stLeft === 10) { addFx(CX, LCD.y + LCD.h + 30, 'ラスト10回転!!', '#ff5a6a', true); LW('heartbeat'); } }
+      const quick = st.kaku && !r.reach ? 0.32 : (!r.reach && st.holds.length >= 2 ? 0.55 : 1);   // ST中は速く回る
       const sp = { r, t0: performance.now(), stops: [null, null, null], quick, pushWait: false, pushed: false, phase: 'spin' };
       // 止まる絵柄
       if (r.hit) sp.final = [r.sym, r.sym, r.sym];
@@ -593,7 +600,7 @@
         else if (ev === 'result') {
           st.last = sp.final.slice();
           if (sp.r.hit) { st.spin = null; startBonus(sp.r.sym === WOLF); }
-          else { if (sp.r.reach) SND.lose(); sp.phase = 'done'; sp.doneT = now; }
+          else { if (sp.r.reach) SND.lose(); sp.phase = 'done'; sp.doneT = now; if (st.kaku && st.stLeft <= 0) endST(); }
         }
       }
       if (sp.phase === 'done' && now - sp.doneT > (sp.r.reach ? 600 : 250)) st.spin = null;
@@ -601,7 +608,8 @@
     /* ── 大当たり ── */
     function startBonus(wolf) {
       st.hits++; ui();
-      st.bonus = { wolf, rounds: wolf ? ROUNDS_WOLF : ROUNDS_OTHER, round: 0, inRound: 0, gained: 0, phase: 'open', t0: performance.now() };
+      st.bonus = { wolf, fromST: st.kaku, rounds: wolf ? ROUNDS_WOLF : ROUNDS_OTHER, round: 0, inRound: 0, gained: 0, phase: 'open', t0: performance.now() };
+      st.bonus.toST = wolf || st.kaku;   // 普段は🐺だけ、ST中はどの当たりでもSTへ
       st.kaku = false; ui();
       SND.hit(); st.flash = 1.2; st.shake = 22; burst(90);
       music('bonus');
@@ -618,11 +626,16 @@
     function endBonus() {
       const b = st.bonus; st.world.att = false;
       b.phase = 'end'; b.endT = performance.now();
-      if (b.wolf) { $('pc-hint').textContent = '確変中：電サポで右打ち（100%）'; }
-      else { if (st.basePow != null) setPow(st.basePow); st.basePow = null; $('pc-hint').textContent = '40～70%＝左（START）・100%＝右打ち'; }
-      if (b.wolf) { st.kaku = true; SND.kaku(); music('kaku'); st.flash = 0.8; } else music(null);
+      if (b.toST) { $('pc-hint').textContent = 'ST中：電サポで右打ち（100%）'; st.kaku = true; st.stLeft = ST_SPINS; SND.kaku(); music('kaku'); st.flash = 0.8; }
+      else { if (st.basePow != null) setPow(st.basePow); st.basePow = null; $('pc-hint').textContent = '40～70%＝左（START）・100%＝右打ち'; music(null); }
       ui();
       setTimeout(() => { if (st.bonus === b) st.bonus = null; }, 3000);
+    }
+    function endST() {
+      st.kaku = false; music(null); SND.lose();
+      addFx(CX, LCD.y + LCD.h + 30, 'ST終了…', '#ccd', true);
+      if (st.basePow != null) setPow(st.basePow); st.basePow = null; $('pc-hint').textContent = '40～70%＝左（START）・100%＝右打ち';
+      ui();
     }
     function attIn() {
       const b = st.bonus; if (!b || b.phase !== 'round') return;
@@ -640,14 +653,14 @@
       // 打つ（1秒に約3発）
       if ((st.firing || st.tapShot) && st.balls > 0 && ++st.fireT >= FIRE_EVERY) { st.fireT = 0; st.tapShot = false; st.balls--; launch(st.world, st.pow); SND.shoot(); ui(); }
       if (!st.firing) st.fireT = FIRE_EVERY - 1;   // 押した瞬間に1発目が出る
-      // 普図（ゲートを通ると回る）→ 当たると電チューが開く。確変中は電サポで当たりやすく、長く開く
+      // 普図（ゲートを通ると回る）→ 当たると電チューが開く。ST中は電サポで当たりやすく、長く開く
       const fz = st.fz;
       if (fz.until && st.t >= fz.until) {
         fz.until = 0; fz.lastHit = Math.random() < (st.kaku ? 0.92 : 0.1);
-        if (fz.lastHit) { st.world.tulip = true; st.tulipUntil = st.t + (st.kaku ? 150 : 30); st.tulipCount = 0; SND.tulip(); }
+        if (fz.lastHit) { st.world.tulip = true; st.tulipUntil = st.t + (st.kaku ? 200 : 30); st.tulipCount = 0; SND.tulip(); }
       }
       if (!fz.until && fz.queue > 0 && !st.world.tulip) { fz.queue--; fz.until = st.t + (st.kaku ? 30 : 120); }
-      if (st.world.tulip && (st.t >= st.tulipUntil || st.tulipCount >= 4)) st.world.tulip = false;
+      if (st.world.tulip && (st.t >= st.tulipUntil || st.tulipCount >= (st.kaku ? 6 : 4))) st.world.tulip = false;
       if (st.warpFx > 0) st.warpFx--; if (st.fzFx > 0) st.fzFx--; if (st.startFx > 0) st.startFx--;
       const ev = [];
       stepWorld(st.world, ev);
@@ -809,8 +822,8 @@
         const sym = bn.wolf ? '🐺' : '🎉';
         emoji(`${sym}${sym}${sym}`, cx, L.y + 46, 44);
         txt(bn.wolf ? '人狼BONUS!!' : 'BONUS!!', cx, L.y + 106 + Math.sin(now / 120) * 3, 33, '#fff', '#b8000a', '#ffff00');
-        if (bn.phase === 'open') txt(bn.wolf ? '確変 突入!!' : '大当たり!', cx, L.y + 148, 22, '#7a1000', 'rgba(255,255,255,.8)');
-        else if (bn.phase === 'end') txt(`獲得 ${fmt(bn.gained)}発  ${bn.wolf ? '→ 確変へ!' : ''}`, cx, L.y + 148, 19, '#7a1000', 'rgba(255,255,255,.85)');
+        if (bn.phase === 'open') txt(bn.fromST ? 'ST継続!!' : (bn.wolf ? 'ST 突入!!' : '大当たり!'), cx, L.y + 148, 22, '#7a1000', 'rgba(255,255,255,.8)');
+        else if (bn.phase === 'end') txt(`獲得 ${fmt(bn.gained)}発  ${bn.toST ? `→ ST ${ST_SPINS}回転へ!` : ''}`, cx, L.y + 148, 19, '#7a1000', 'rgba(255,255,255,.85)');
         else txt(`ROUND ${Math.min(bn.round, bn.rounds)} / ${bn.rounds}   +${fmt(bn.gained)}発`, cx, L.y + 148, 18, '#7a1000', 'rgba(255,255,255,.85)');
         c.restore(); return;
       }
@@ -872,6 +885,7 @@
       const sh = calm() ? st.shake * 0.25 : st.shake;
       if (sh > 0.5) c.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
       drawBoard(now); drawLCD(now);
+      if (st.kaku && !st.bonus) { const last = st.stLeft <= 10, pul = last ? 1 + Math.sin(now / 100) * 0.08 : 1; txt(`ST 残り ${st.stLeft}`, LCD.x + 56, LCD.y + 16, 15 * pul, last ? '#ff6a7a' : '#ffd56a', 'rgba(0,0,0,.75)', last ? '#ff2a3a' : null); }
       // 紙吹雪と玉が飛び散る
       for (const p of st.confetti) {
         if (p.ball) { c.fillStyle = '#d8dbe6'; c.beginPath(); c.arc(p.x, p.y, 5, 0, 7); c.fill(); }
