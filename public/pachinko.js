@@ -237,24 +237,42 @@
   const SYM = [['村人', '🏘️'], ['占い師', '🔮'], ['騎士', '⚔️'], ['猫又', '🐱'], ['妖狐', '🦊'], ['聖女', '👸'], ['人狼', '🐺']];
   const WOLF = 6;
   const P_HIT = 1 / 120, P_HIT_KAKU = 1 / 12;
+  const P_TEXT = '1/120', P_TEXT_KAKU = '1/12';
   const pickW = list => { let r = Math.random() * list.reduce((a, q) => a + q[1], 0); for (const [v, w] of list) { r -= w; if (r <= 0) return v; } return list[0][0]; };
+  // 抽選の表（説明書の数字もここから計算するので、変えると説明書も自動で変わる）
+  const WOLF_RATE = 0.5, WOLF_RATE_KAKU = 0.55;    // 当たりのうち 🐺（確変）の割合 ＝ 確変に入る率／継続率
+  const REACH_MISS_RATE = 0.13;                    // ハズレのときにリーチになる割合
+  const REACH_HIT = [['wolf', 46], ['saint', 20], ['fox', 16], ['normal', 12], ['all', 6]];
+  const REACH_MISS = [['normal', 62], ['fox', 21], ['saint', 11], ['wolf', 6]];
+  const HOLD_HIT = [['white', 8], ['blue', 14], ['green', 20], ['red', 30], ['gold', 28]];
+  const HOLD_REACH = [['white', 52], ['blue', 25], ['green', 14], ['red', 8], ['gold', 1]];
+  const HOLD_MISS = [['white', 93], ['blue', 5], ['green', 2]];
+  const YK_HIT = { howl: 0.5, glass: 0.4, heart: 0.45 }, YK_REACH = { howl: 0.12, glass: 0.07, heart: 0.12 }, YK_MISS = { howl: 0.02, glass: 0.01, heart: 0.02 };
+  const ROUNDS_WOLF = 8, ROUNDS_OTHER = 4, ATT_BALLS = 8, ATT_PAY = 15, START_PAY = 3, TULIP_PAY = 1, POCKET_PAY = 2;
   function draw(kaku) {
     const f = window.Pachinko && Pachinko._force;   // テスト用：次の結果を決める
     if (f) { Pachinko._force = null; return Object.assign({ hit: false, sym: 0, reach: null, hold: 'white', yokoku: [] }, f); }
     const hit = Math.random() < (kaku ? P_HIT_KAKU : P_HIT);
     let sym = Math.floor(Math.random() * SYM.length), reach = null;
     if (hit) {
-      sym = Math.random() < (kaku ? 0.55 : 0.5) ? WOLF : Math.floor(Math.random() * 6);
-      reach = pickW([['wolf', 46], ['saint', 20], ['fox', 16], ['normal', 12], ['all', 6]]);
-    } else if (Math.random() < 0.13) {
-      reach = pickW([['normal', 62], ['fox', 21], ['saint', 11], ['wolf', 6]]);
+      sym = Math.random() < (kaku ? WOLF_RATE_KAKU : WOLF_RATE) ? WOLF : Math.floor(Math.random() * 6);
+      reach = pickW(REACH_HIT);
+    } else if (Math.random() < REACH_MISS_RATE) {
+      reach = pickW(REACH_MISS);
     }
-    const hold = hit ? pickW([['white', 8], ['blue', 14], ['green', 20], ['red', 30], ['gold', 28]])
-      : reach ? pickW([['white', 52], ['blue', 25], ['green', 14], ['red', 8], ['gold', 1]])
-        : pickW([['white', 93], ['blue', 5], ['green', 2]]);
-    const yk = hit ? { howl: 0.5, glass: 0.4, heart: 0.45 } : reach ? { howl: 0.12, glass: 0.07, heart: 0.12 } : { howl: 0.02, glass: 0.01, heart: 0.02 };
+    const hold = pickW(hit ? HOLD_HIT : reach ? HOLD_REACH : HOLD_MISS);
+    const yk = hit ? YK_HIT : reach ? YK_REACH : YK_MISS;
     const yokoku = Object.keys(yk).filter(k => Math.random() < yk[k]);
     return { hit, sym, reach, hold, yokoku };
+  }
+  /** 説明書用：普段の状態で、それぞれの演出が出た時に大当たりする割合（期待度）と出やすさ */
+  function odds() {
+    const ph = P_HIT, pr = (1 - P_HIT) * REACH_MISS_RATE, pn = (1 - P_HIT) * (1 - REACH_MISS_RATE);
+    const share = (list, key) => { const t = list.reduce((a, q) => a + q[1], 0), e = list.find(q => q[0] === key); return e ? e[1] / t : 0; };
+    const reach = {}; ['normal', 'fox', 'saint', 'wolf', 'all'].forEach(k => { const h = ph * share(REACH_HIT, k), m = pr * share(REACH_MISS, k); reach[k] = { exp: h / (h + m), freq: h + m }; });
+    const hold = {}; ['white', 'blue', 'green', 'red', 'gold'].forEach(k => { const h = ph * share(HOLD_HIT, k), m = pr * share(HOLD_REACH, k) + pn * share(HOLD_MISS, k); hold[k] = { exp: h / (h + m), freq: h + m }; });
+    const yk = {}; ['howl', 'glass', 'heart'].forEach(k => { const h = ph * YK_HIT[k], m = pr * YK_REACH[k] + pn * YK_MISS[k]; yk[k] = { exp: h / (h + m), freq: h + m }; });
+    return { reach, hold, yk, reachAll: ph + pr };
   }
 
   /* ───────── 効果音（その場で作る。音量は設定に合わせる） ───────── */
@@ -361,6 +379,23 @@
 #pc-ov input[type=range]{width:100%;accent-color:#ffd56a}
 #pc-ov .fire{padding:14px;border-radius:999px;border:0;background:linear-gradient(90deg,#5b6cff,#a35bff);color:#fff;font:inherit;font-weight:900;font-size:16px;cursor:pointer;box-shadow:0 4px 0 #3a2a8a}
 #pc-ov .fire.on{transform:translateY(2px);box-shadow:0 2px 0 #3a2a8a;filter:brightness(1.2)}
+#pc-ov .prob{text-align:center;padding:8px 14px}
+#pc-ov .prob .pv b{font-size:28px;font-weight:900;color:#ffd56a;letter-spacing:.04em}
+#pc-ov .prob .pv span{display:block;font-size:11.5px;color:#ffb0b8;font-weight:700}
+#pc-ov .prob.k{background:linear-gradient(180deg,#5a0a18,#2a0410);border-color:#ff5a6a}
+#pc-ov .man{padding:10px;border-radius:12px;border:1px solid #4a51a0;background:#14173a;color:#dfe3ff;font:inherit;font-weight:800;font-size:13px;cursor:pointer}
+#pc-ov .man:hover{background:#1c2052}
+#pc-ov .manual{position:absolute;inset:0;z-index:6;background:rgba(4,5,18,.88);display:flex;align-items:center;justify-content:center}
+#pc-ov .manual .bx{width:min(760px,94vw);max-height:88vh;overflow:auto;background:linear-gradient(180deg,#171a42,#0e102a);border:1px solid #4a51a0;border-radius:18px;padding:22px 26px;color:#e6e8ff;line-height:1.7;font-size:14px}
+#pc-ov .manual h3{margin:0 0 4px;font-size:22px;color:#ffd56a}
+#pc-ov .manual h4{margin:18px 0 6px;font-size:16px;color:#ffd56a;border-bottom:1px solid #343a7c;padding-bottom:3px}
+#pc-ov .manual table{width:100%;border-collapse:collapse;font-size:13.5px}
+#pc-ov .manual td,#pc-ov .manual th{border-bottom:1px solid #262a5c;padding:5px 6px;text-align:left}
+#pc-ov .manual th{color:#9aa3d8;font-weight:700}
+#pc-ov .manual td.n,#pc-ov .manual th.n{text-align:right;white-space:nowrap}
+#pc-ov .manual td.n{font-weight:800}
+#pc-ov .manual .note{color:#9aa3d8;font-size:12px}
+#pc-ov .manual .cl{position:sticky;top:0;float:right;width:36px;height:36px;border-radius:50%;border:1px solid #4a51a0;background:#14173a;color:#cfd3ff;font-size:16px;cursor:pointer}
 #pc-ov .help{font-size:11.5px;color:#8a92c8;line-height:1.6}
 #pc-ov .res{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,6,20,.8);z-index:4}
 #pc-ov .res .bx{background:linear-gradient(180deg,#1a1e48,#11132e);border:1px solid #4a51a0;border-radius:18px;padding:26px 34px;text-align:center}
@@ -377,11 +412,13 @@
     ov = document.createElement('div'); ov.id = 'pc-ov';
     ov.innerHTML = `<button class="x" aria-label="閉じる">✕</button><div class="ttl">🎰 人狼パチンコ</div>
       <div class="wrap"><canvas></canvas><div class="side">
+        <div class="card prob" id="pc-prob"><small>大当たり確率</small><div class="pv"><b id="pc-pv">${P_TEXT}</b><span id="pc-pk"></span></div></div>
         <div class="card"><small>持ち玉</small><div class="big"><span id="pc-balls">1,000</span><span style="font-size:15px"> 発</span></div><small id="pc-sub">大当たり 0回 ／ 0回転</small></div>
         <div class="card kaku" id="pc-kaku">🌕 確変・ブラッドムーンモード<br><span style="font-size:11.5px;font-weight:600">当たりやすい！ 電サポで右打ち</span></div>
         <div class="card"><small>ハンドル（打ち出しの強さ）</small><div style="display:flex;align-items:center;gap:8px;margin-top:4px"><input type="range" id="pc-pow" min="0" max="100" value="55"><b id="pc-powv" style="min-width:42px;text-align:right">55%</b></div>
           <small id="pc-hint">40～70%＝左（START）・100%＝右打ち</small></div>
         <button class="fire" id="pc-fire">押している間 打つ</button>
+        <button class="man" id="pc-man">📖 説明書（スペック・期待度）</button>
         <div class="help">スペース・エンター長押しで打つ ／ ↑↓ でハンドル<br>真ん中の START・右の電チューで抽選<br>WARP に入るとステージへ<br>保留の色：白→青→緑→赤→金<br>🐺 がそろうと確変！ 大当たり・確変中は右打ち<br>Esc または ✕ で閉じる</div>
       </div></div>`;
     document.body.appendChild(ov); requestAnimationFrame(() => ov && ov.classList.add('on'));
@@ -410,9 +447,10 @@
     };
     S = st;
     const fmt = n => n.toLocaleString('ja-JP');
-    const ui = () => { $('pc-balls').textContent = fmt(st.balls); $('pc-sub').textContent = `大当たり ${st.hits}回 ／ ${st.spins}回転`; $('pc-kaku').classList.toggle('on', st.kaku); };
+    const ui = () => { $('pc-pv').textContent = st.kaku ? P_TEXT_KAKU : P_TEXT; $('pc-pk').textContent = st.kaku ? '確変中（ふだんは ' + P_TEXT + '）' : ''; $('pc-prob').classList.toggle('k', st.kaku); $('pc-balls').textContent = fmt(st.balls); $('pc-sub').textContent = `大当たり ${st.hits}回 ／ ${st.spins}回転`; $('pc-kaku').classList.toggle('on', st.kaku); };
     const setPow = v => { st.pow = Math.max(0, Math.min(1, v)); $('pc-pow').value = Math.round(st.pow * 100); $('pc-powv').textContent = Math.round(st.pow * 100) + '%'; };
     $('pc-pow').oninput = e => setPow(e.target.value / 100);
+    $('pc-man').onclick = () => openManual();
     const fireBtn = $('pc-fire');
     const fireOn = () => { if (!st.firing) st.tapShot = true; st.firing = true; fireBtn.classList.add('on'); audio(); };
     const fireOff = () => { st.firing = false; fireBtn.classList.remove('on'); };
@@ -421,7 +459,8 @@
     window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
     const kd = e => {
       if (!ov) return;
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const m = ov.querySelector('.manual'); if (m) m.remove(); else close(); return; }
+      if (ov.querySelector('.manual')) return;   // 説明書を読んでいる間は打たない
       if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); if (st.spin && st.spin.pushWait) { if (!e.repeat) pressPush(); return; } fireOn(); }
       else if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); setPow(st.pow + 0.02); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); setPow(st.pow - 0.02); }
@@ -445,6 +484,50 @@
       document.removeEventListener('visibilitychange', onVis);
       clearTimeout(st.pushTimer); music(null);
     };
+
+    /* ── 説明書 ── */
+    function openManual() {
+      fireOff();
+      const o = odds(), pct = v => (v * 100 >= 10 ? Math.round(v * 100) : (v * 100).toFixed(1)) + '%';
+      const per = v => '約1/' + Math.max(1, Math.round(1 / v));
+      const HN = { white: '⚪ 白', blue: '🔵 青', green: '🟢 緑', red: '🔴 赤', gold: '🟡 金（遠吠え付き）' };
+      const RN = { normal: 'ノーマルリーチ', fox: '🦊 妖狐リーチ', saint: '👸 聖女リーチ', wolf: '🐺 人狼リーチ（PUSHボタン）', all: '🌈 全回転リーチ' };
+      const YN = { howl: '🌕 遠吠え予告', glass: '💥 ガラス割れ予告', heart: '❤️ 心臓の鼓動予告' };
+      const payWolf = ROUNDS_WOLF * ATT_BALLS * ATT_PAY, payOther = ROUNDS_OTHER * ATT_BALLS * ATT_PAY;
+      const rushHits = 1 / (1 - WOLF_RATE_KAKU), rushPay = Math.round(WOLF_RATE_KAKU / (1 - WOLF_RATE_KAKU) * payWolf + payOther);
+      const row = (a, b, c) => `<tr><td>${a}</td><td class="n">${b}</td>${c != null ? `<td class="n">${c}</td>` : ''}</tr>`;
+      const el = document.createElement('div'); el.className = 'manual';
+      el.innerHTML = `<div class="bx"><button class="cl" aria-label="閉じる">✕</button>
+        <h3>📖 人狼パチンコ 説明書</h3><div class="note">数字はゲームの中の抽選の表から計算した値です。期待度＝その演出が出たときに大当たりする割合（普段の状態の値）。</div>
+        <h4>🎰 台のスペック</h4><table>
+          ${row('大当たり確率（普段）', P_TEXT)}${row('大当たり確率（確変中）', P_TEXT_KAKU)}
+          ${row('確変（ラッシュ）に入る率', pct(WOLF_RATE))}${row('確変の継続率', pct(WOLF_RATE_KAKU))}
+          ${row('🐺 人狼BONUS（確変へ）', `${ROUNDS_WOLF}ラウンド × ${ATT_BALLS}球 × ${ATT_PAY}発 ＝ 約${fmt(payWolf)}発`)}
+          ${row('🎉 BONUS（確変なし）', `${ROUNDS_OTHER}ラウンド × ${ATT_BALLS}球 × ${ATT_PAY}発 ＝ 約${fmt(payOther)}発`)}
+          ${row('ラッシュ1回の当たり回数（平均）', `約${rushHits.toFixed(1)}回`)}${row('ラッシュ中に増える玉（平均）', `約${fmt(rushPay)}発`)}
+          ${row('最初の持ち玉', '1,000発')}</table>
+        <h4>🕹️ 遊び方</h4>
+        <div>・スペース／エンター長押し（またはボタン）で打つ（1秒に約3発）。↑↓ でハンドル。<br>
+        ・<b>左打ち（ハンドル40〜70%）</b>：風車・道釘・WARP を通って真ん中の <b>START（ヘソ）</b>へ。入ると <b>+${START_PAY}発</b>・抽選1回。<br>
+        ・<b>右打ち（80〜100%）</b>：GATE を通ると普図が回り、当たると <b>電チュー</b>が開く（入ると +${TULIP_PAY}発・抽選1回）。その下が <b>アタッカー</b>（大当たり中だけ開く。1球 +${ATT_PAY}発）。<br>
+        ・青い入賞口は +${POCKET_PAY}発（抽選はなし）。WARP に入るとステージへ出て、真ん中から落ちるとヘソのチャンス。<br>
+        ・抽選は入った瞬間に決まり、<b>保留</b>として最大4つまでたまる。<br>
+        ・大当たり中と確変中は自動で右打ち（100%）になる。確変中は電サポで電チューがよく開く。</div>
+        <h4>🟡 保留の色</h4><table><tr><th>色</th><th class="n">期待度</th></tr>
+          ${['white', 'blue', 'green', 'red', 'gold'].map(k => row(HN[k], pct(o.hold[k].exp))).join('')}</table>
+        <h4>⚡ 予告演出</h4><table><tr><th>予告</th><th class="n">期待度</th><th class="n">出やすさ</th></tr>
+          ${['howl', 'glass', 'heart'].map(k => row(YN[k], pct(o.yk[k].exp), per(o.yk[k].freq) + '回転')).join('')}</table>
+        <div class="note">予告がいくつも重なると、期待度はさらにアップ。</div>
+        <h4>🔥 リーチ</h4><table><tr><th>リーチ</th><th class="n">期待度</th><th class="n">出やすさ</th></tr>
+          ${['normal', 'fox', 'saint', 'wolf', 'all'].map(k => row(RN[k], k === 'all' ? '100%（出たら当たり）' : pct(o.reach[k].exp), per(o.reach[k].freq) + '回転')).join('')}</table>
+        <div class="note">リーチはぜんぶで ${per(o.reachAll)}回転に1回くらい。確変中は大当たり確率が上がるので、どの演出も期待度がぐっと高くなります。</div>
+        <h4>🌕 確変「ブラッドムーンモード」</h4>
+        <div>🐺 がそろうと ${ROUNDS_WOLF}ラウンドのあと確変へ。確変中は ${P_TEXT_KAKU} で当たり、回数の上限なしで次の当たりまで続く。次の当たりが 🐺（${pct(WOLF_RATE_KAKU)}）ならもう一度確変、ほかの役職（${pct(1 - WOLF_RATE_KAKU)}）なら ${ROUNDS_OTHER}ラウンドで確変おわり。</div>
+        <div class="note" style="margin-top:14px">お金は使いません（ゲームの中の玉だけ）。Esc または ✕ で閉じる。</div></div>`;
+      ov.appendChild(el);
+      el.querySelector('.cl').onclick = () => el.remove();
+      el.addEventListener('pointerdown', e => { if (e.target === el) el.remove(); });
+    }
 
     /* ── 抽選まわり ── */
     function addHold() {
@@ -514,7 +597,7 @@
     /* ── 大当たり ── */
     function startBonus(wolf) {
       st.hits++; ui();
-      st.bonus = { wolf, rounds: wolf ? 8 : 4, round: 0, inRound: 0, gained: 0, phase: 'open', t0: performance.now() };
+      st.bonus = { wolf, rounds: wolf ? ROUNDS_WOLF : ROUNDS_OTHER, round: 0, inRound: 0, gained: 0, phase: 'open', t0: performance.now() };
       st.kaku = false; ui();
       SND.hit(); st.flash = 1.2; st.shake = 22; burst(90);
       music('bonus');
@@ -539,8 +622,8 @@
     }
     function attIn() {
       const b = st.bonus; if (!b || b.phase !== 'round') return;
-      st.balls += 15; b.gained += 15; b.inRound++; SND.attIn(); SND.jara(6); ui();
-      if (b.inRound >= 8) { st.world.att = false; b.phase = 'gap'; setTimeout(nextRound, 900); }
+      st.balls += ATT_PAY; b.gained += ATT_PAY; b.inRound++; SND.attIn(); SND.jara(6); ui();
+      if (b.inRound >= ATT_BALLS) { st.world.att = false; b.phase = 'gap'; setTimeout(nextRound, 900); }
     }
 
     /* ── 演出用 ── */
