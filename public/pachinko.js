@@ -463,7 +463,9 @@
 #pc-ov .ttl{position:absolute;top:14px;left:0;right:0;text-align:center;font-size:22px;font-weight:900;letter-spacing:.12em;color:#ffd56a;text-shadow:0 0 12px rgba(255,200,90,.5);pointer-events:none}
 #pc-ov .wrap{display:flex;gap:22px;align-items:center;margin-top:24px}
 #pc-ov canvas{height:min(84vh,680px);aspect-ratio:${BW}/${BH};display:block;touch-action:none}
-#pc-ov .side{width:240px;display:flex;flex-direction:column;gap:12px}
+#pc-ov .side{width:240px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 70px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding-right:2px}
+#pc-ov .side>*{flex-shrink:0}
+@media (max-height:860px){#pc-ov .side{gap:8px}#pc-ov .card{padding:8px 12px}#pc-ov .big{font-size:26px}#pc-ov .prob .pv b{font-size:22px}#pc-ov .fire{padding:10px}#pc-ov .help{display:none}}
 #pc-ov .card{background:linear-gradient(180deg,#1a1e48,#11132e);border:1px solid #343a7c;border-radius:14px;padding:12px 14px}
 #pc-ov .card small{color:#9aa3d8;font-size:12px}
 #pc-ov .big{font-size:32px;font-weight:900;line-height:1.15}
@@ -530,7 +532,7 @@
       <div class="wrap"><canvas></canvas><div class="side">
         <div class="card prob" id="pc-prob"><small>大当たり確率</small><div class="pv"><b id="pc-pv">${P_TEXT}</b><span id="pc-pk"></span></div></div>
         <div class="card"><small>持ち玉</small><div class="big"><span id="pc-balls">1,000</span><span style="font-size:15px"> 発</span></div><small id="pc-sub">大当たり 0回 ／ 0回転</small></div>
-        <div class="card kaku" id="pc-kaku">🌕 ST・ブラッドムーンラッシュ<br><span style="font-size:22px;font-weight:900" id="pc-stleft"></span><br><span style="font-size:11.5px;font-weight:600">この回数のうちに当たれば継続！ 電サポで右打ち</span></div>
+        <div class="card kaku" id="pc-kaku"><span id="pc-kttl" style="font-size:13px">🌕 ブラッドムーンラッシュ</span><br><span style="font-size:20px;font-weight:900" id="pc-stleft"></span><br><span style="font-size:11px;font-weight:600">当たれば継続！ 右打ち</span></div>
         <div class="card data" id="pc-data"><small>📊 データ</small><div><b id="pc-dnow">0</b>回転 ／ 大当たり <b id="pc-dhit">0</b>回 <button id="pc-dbtn">くわしく</button></div></div>
         <div class="card rec" id="pc-rec"><small>🏆 この台での最高記録</small><div>最高 <b id="pc-bren">0</b>連 ／ 最高TOTAL <b id="pc-btot">+0</b>発</div></div>
         <div class="card"><small>ハンドル（打ち出しの強さ）</small><div style="display:flex;align-items:center;gap:8px;margin-top:4px"><input type="range" id="pc-pow" min="0" max="100" value="55"><b id="pc-powv" style="min-width:42px;text-align:right">55%</b></div>
@@ -570,7 +572,7 @@
     const ui = () => { $('pc-dnow').textContent = st.sinceHit; $('pc-dhit').textContent = st.hits;
       const jt = st.jitan > 0 && !st.kaku; $('pc-kaku').classList.toggle('on', st.kaku || jt);
       $('pc-kaku').firstChild.textContent = jt ? '⏱ 時短・引き戻しチャンス' : '🌕 ST・ブラッドムーンラッシュ';
-      $('pc-pv').textContent = st.kaku ? P_TEXT_KAKU : P_TEXT; $('pc-pk').textContent = st.kaku ? 'ST中（ふだんは ' + P_TEXT + '）' : ''; $('pc-stleft').textContent = st.kaku ? `残り ${st.stLeft} 回転` : (st.jitan > 0 ? `残り ${st.jitan} 回転` : ''); $('pc-prob').classList.toggle('k', st.kaku); if (st.jitan > 0 && !st.kaku) $('pc-pk').textContent = '時短中（電サポで右打ち）'; $('pc-balls').textContent = fmt(st.balls); $('pc-sub').textContent = `大当たり ${st.hits}回 ／ ${st.spins}回転${st.refills ? ` ／ 補充${st.refills}回` : ''}`; };
+      $('pc-pv').textContent = st.kaku ? P_TEXT_KAKU : P_TEXT; $('pc-pk').textContent = st.kaku ? 'ST中（ふだんは ' + P_TEXT + '）' : ''; $('pc-stleft').textContent = st.kaku ? `ST 残り ${st.stLeft} 回転` : (st.jitan > 0 ? `時短 残り ${st.jitan} 回転` : ''); $('pc-prob').classList.toggle('k', st.kaku); if (st.jitan > 0 && !st.kaku) $('pc-pk').textContent = '時短中（電サポで右打ち）'; $('pc-balls').textContent = fmt(st.balls); $('pc-sub').textContent = `大当たり ${st.hits}回 ／ ${st.spins}回転${st.refills ? ` ／ 補充${st.refills}回` : ''}`; };
     const setPow = v => { st.pow = Math.max(0, Math.min(1, v)); $('pc-pow').value = Math.round(st.pow * 100); $('pc-powv').textContent = Math.round(st.pow * 100) + '%'; };
     $('pc-pow').oninput = e => setPow(e.target.value / 100);
     $('pc-man').onclick = () => openManual();
@@ -1026,6 +1028,7 @@
       if (sp && sp.phase === 'all') mode = 'all';
       if (bn) mode = 'bonus';
       const cx = L.x + L.w / 2, cy = L.y + L.h / 2;
+      const hud = !!(st.rush || st.kaku || st.jitan > 0) && !bn, TY = L.y + (hud ? 40 : 26);
       if (mode === 'night' && st.holds.some(h => h.saki)) mode = 'saki';
       if (mode === 'saki') { const g = c.createLinearGradient(0, L.y, 0, L.y + L.h); g.addColorStop(0, '#2a0a3a'); g.addColorStop(1, '#4a0a1a'); c.fillStyle = g; c.fillRect(L.x, L.y, L.w, L.h); for (let i = 0; i < 6; i++) { c.fillStyle = `rgba(160,60,200,${0.12 + 0.08 * Math.sin(now / 300 + i)})`; c.beginPath(); c.ellipse(L.x + ((i * 70 + now / 20) % (L.w + 80)) - 40, L.y + L.h - 20 - (i % 3) * 18, 60, 16, 0, 0, 7); c.fill(); } txt('…何かが近づいている', cx, L.y + L.h - 14, 13, 'rgba(230,200,255,.9)', 'rgba(0,0,0,.6)'); moon(L.x + L.w - 50, L.y + 46, 26, '#ffb3a0', '#a02040'); }
       else if (mode === 'night') { const g = c.createLinearGradient(0, L.y, 0, L.y + L.h); g.addColorStop(0, '#141a4a'); g.addColorStop(1, '#2a1a4a'); c.fillStyle = g; c.fillRect(L.x, L.y, L.w, L.h); moon(L.x + L.w - 50, L.y + 46, 26, '#fff3c4', '#ffe9a0'); }
@@ -1088,19 +1091,20 @@
         if (sp.giziStop && i !== 1) return sp.giziStop[i ? 1 : 0];
         return sp.stops[i] != null ? sp.stops[i] : reelSym(i, now);
       });
+      const title = (t, y, sz, f, sk, gl) => { c.font = `900 ${sz}px sans-serif`; const w = c.measureText(t).width, mw = L.w - 86; if (w > mw) sz *= mw / w; txt(t, cx, y, hud ? Math.min(sz, 22) : sz, f, sk, gl); };
       if (big && sp.r.reach === 'wolf') {
         // 人狼リーチ：大きな人狼が迫る
         const el = now - (sp.t0 + 3200), z = Math.min(1, el / 2500);
         emoji('🐺', cx, L.y + 120, 110 + z * 120, 0.95);
-        txt('🐺 人狼リーチ!!', cx, L.y + 26, 28, '#fff', '#600', '#ff2a2a');
+        title('🐺 人狼リーチ!!', TY, 28, '#fff', '#600', '#ff2a2a');
       } else if (big) {
         const RT = { fox: ['🦊 妖狐リーチ!', '#06305a', '#3ad0ff'], saint: ['👸 聖女リーチ!', '#7a4a00', '#ffd56a'], seer: ['🔮 占い師リーチ!', '#2a0a5a', '#b48aff'], knight: ['⚔️ 騎士リーチ!', '#1a2a3a', '#cfe4ff'] }[sp.r.reach] || ['リーチ!', '#600', '#f33'];
-        txt(RT[0], cx, L.y + 26, 28, '#fff', RT[1], RT[2]);
+        title(RT[0], TY, 28, '#fff', RT[1], RT[2]);
         if (sp.r.reach === 'seer') txt(Math.floor(now / 500) % 2 ? '…見える…' : '…運命が…', cx, L.y + L.h - 18, 15, '#e8dcff', 'rgba(0,0,0,.6)');
       } else if (sp && sp.phase === 'reach') {
-        txt('リーチ!', cx, L.y + 26 + Math.sin(now / 90) * 2, 30, '#fff', '#7a0010', '#ff3a4a');
+        title('リーチ!', TY + Math.sin(now / 90) * 2, 30, '#fff', '#7a0010', '#ff3a4a');
       } else if (sp && sp.phase === 'all') {
-        txt('全回転!!', cx, L.y + 28, 34, '#fff', '#7a0050', '#ffffff');
+        title('全回転!!', TY + 2, 34, '#fff', '#7a0050', '#ffffff');
       }
       const boxes = big ? [[L.x + 32, L.y + L.h - 38, 48], [L.x + L.w - 32, L.y + L.h - 38, 48], [cx, cy + 6, 72]] : [[cx - 80, cy + 8, 70], [cx + 80, cy + 8, 70], [cx, cy + 8, 70]];
       const order = [0, 2, 1];
@@ -1117,7 +1121,7 @@
       // 擬似連の表示
       if (sp && sp.giziN && now - sp.giziT < 900) { const e2 = now - sp.giziT, sc = 1 + Math.max(0, 1 - e2 / 250) * 0.6, col = ['#fff', '#fff', '#3ad0ff', '#ff5a6a', '#ffd56a'][sp.giziN];
         c.fillStyle = `rgba(0,0,0,${0.35 * (1 - e2 / 900)})`; c.fillRect(L.x, L.y, L.w, L.h); c.save(); c.translate(cx, cy); c.scale(sc, sc); txt(`NEXT ×${sp.giziN}`, 0, 0, 44, col, 'rgba(0,0,0,.8)', col); c.restore(); }
-      else if (sp && sp.giziN) txt(`×${sp.giziN}`, L.x + L.w - 26, L.y + 40, 18, ['#fff', '#fff', '#3ad0ff', '#ff5a6a', '#ffd56a'][sp.giziN], 'rgba(0,0,0,.7)');
+      else if (sp && sp.giziN) txt(`×${sp.giziN}`, L.x + L.w - 22, TY, 18, ['#fff', '#fff', '#3ad0ff', '#ff5a6a', '#ffd56a'][sp.giziN], 'rgba(0,0,0,.7)');
       // 予告の絵
       if (sp && sp.ykShow && now - sp.ykT < (sp.ykShow === 'step' ? 1500 : 1400)) {
         const ykEl = now - sp.ykT, a = ykEl < 900 ? 1 : Math.max(0, 1 - (ykEl - 900) / 500);   // しっかり見せてから消える
@@ -1126,7 +1130,7 @@
         else if (sp.ykShow === 'bats') { const el = now - sp.ykT; c.fillStyle = `rgba(10,0,20,${0.55 * a})`; c.fillRect(L.x, L.y, L.w, L.h); for (let i = 0; i < 16; i++) { const x = L.x + L.w + 40 - (el / 1400) * (L.w + 120) - (i % 5) * 26 + Math.sin(i * 7) * 20, y = L.y + 30 + (i * 37) % (L.h - 50) + Math.sin(el / 80 + i) * 6; emoji('🦇', x, y, 22 + (i % 3) * 6, a); } txt('ザワ…ザワ…', cx, L.y + L.h - 22, 18, `rgba(220,200,255,${a})`); }
         else if (sp.ykShow === 'step') { const lv = (sp.r.yc && sp.r.yc.step) || 2, el = now - sp.ykT, shown = Math.min(lv, 1 + Math.floor(el / 320)); c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(L.x, L.y, L.w, L.h);
           const cols = ['#3a8cff', '#3adc7a', '#ff3a4a', '#ffc400']; for (let i = 0; i < 4; i++) { const x = L.x + 34 + i * 60, on = i < shown; c.fillStyle = on ? cols[i] : 'rgba(255,255,255,.08)'; c.shadowColor = cols[i]; c.shadowBlur = on ? 14 : 0; c.fillRect(x - 24, cy - 26, 48, 52); c.shadowBlur = 0; txt(`${i + 1}`, x, cy, 26, on ? '#fff' : 'rgba(255,255,255,.3)', on ? 'rgba(0,0,0,.5)' : null); }
-          txt(`STEP ${shown}${shown >= 4 ? '  激アツ!!' : ''}`, cx, L.y + 26, 22, shown >= 4 ? '#ffd56a' : '#fff', 'rgba(0,0,0,.7)', shown >= 4 ? '#ffb800' : null); }
+          txt(`STEP ${shown}${shown >= 4 ? '  激アツ!!' : ''}`, cx, TY, hud ? 18 : 22, shown >= 4 ? '#ffd56a' : '#fff', 'rgba(0,0,0,.7)', shown >= 4 ? '#ffb800' : null); }
         else if (sp.ykShow === 'serif') { const col = (sp.r.yc && sp.r.yc.serif) || 'white', cc = { white: '#ffffff', red: '#ff5a6a', gold: '#ffd56a' }[col]; c.fillStyle = `rgba(0,0,0,${0.5 * a})`; c.fillRect(L.x, L.y, L.w, L.h); emoji('🧑‍🌾', L.x + 40, L.y + L.h - 40, 56, a);
           c.globalAlpha = a; c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.roundRect ? c.roundRect(L.x + 76, L.y + 40, L.w - 92, 70, 14) : c.rect(L.x + 76, L.y + 40, L.w - 92, 70); c.fill(); c.strokeStyle = cc; c.lineWidth = 4; c.stroke(); c.globalAlpha = 1;
           txt(sp.serifText || '…', L.x + 76 + (L.w - 92) / 2, L.y + 75, 15, col === 'white' ? '#222' : cc, col === 'white' ? null : 'rgba(0,0,0,.6)', col === 'gold' ? '#ffb800' : null); }
@@ -1159,15 +1163,27 @@
       const sh = calm() ? st.shake * 0.25 : st.shake;
       if (sh > 0.5) c.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
       drawBoard(now); drawLCD(now);
-      if (st.rush && !(st.bonus && st.bonus.phase === 'open' && st.bonus.fromST)) {
+      const showBar = st.rush ? !(st.bonus && st.bonus.phase === 'open' && st.bonus.fromST) : ((st.kaku || st.jitan > 0) && !st.bonus);
+      if (showBar) {
         const L = LCD; c.save(); c.beginPath(); c.roundRect ? c.roundRect(L.x, L.y, L.w, 24, [12, 12, 0, 0]) : c.rect(L.x, L.y, L.w, 24); c.clip();
         const g = c.createLinearGradient(L.x, 0, L.x + L.w, 0); g.addColorStop(0, 'rgba(80,0,10,.92)'); g.addColorStop(1, 'rgba(150,10,30,.92)'); c.fillStyle = g; c.fillRect(L.x, L.y, L.w, 24); c.restore();
-        const n = st.rush.count, col = n >= 10 ? `hsl(${(now / 5) % 360},100%,65%)` : n >= 5 ? '#ff9a3a' : '#ffd56a';
-        c.font = '900 13px sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillStyle = '#fff'; c.fillText('🔥 RUSH', L.x + 8, L.y + 12); c.fillStyle = col; c.font = '900 15px sans-serif'; c.fillText(`${n}`, L.x + 72, L.y + 12); c.fillStyle = '#fff'; c.font = '900 12px sans-serif'; c.fillText('連目', L.x + 72 + c.measureText(`${n}`).width * 1.25 + 2, L.y + 12);
-        c.textAlign = 'right'; c.fillStyle = '#ffd56a'; c.font = '900 13px sans-serif'; c.fillText(`TOTAL +${fmt(st.rush.total)}発`, L.x + L.w - 8, L.y + 12);
+        c.textBaseline = 'middle'; const yy = L.y + 12;
+        let lx = L.x + 7;
+        if (st.rush) {
+          const n = st.rush.count, col = n >= 10 ? `hsl(${(now / 5) % 360},100%,65%)` : n >= 5 ? '#ff9a3a' : '#ffd56a';
+          c.textAlign = 'left'; c.fillStyle = '#fff'; c.font = '900 11px sans-serif'; c.fillText('🔥RUSH', lx, yy); lx += c.measureText('🔥RUSH').width + 3;
+          c.fillStyle = col; c.font = '900 14px sans-serif'; c.fillText(`${n}`, lx, yy); lx += c.measureText(`${n}`).width + 1;
+          c.fillStyle = '#fff'; c.font = '900 10px sans-serif'; c.fillText('連目', lx, yy); lx += c.measureText('連目').width;
+          c.textAlign = 'right'; c.fillStyle = '#ffd56a'; c.font = '900 11px sans-serif'; c.fillText(`TOTAL +${fmt(st.rush.total)}発`, L.x + L.w - 7, yy);
+        }
+        if (!st.bonus && (st.kaku || st.jitan > 0)) {
+          const rx = st.rush ? L.x + L.w - 7 - (c.font = '900 11px sans-serif', c.measureText(`TOTAL +${fmt(st.rush.total)}発`).width) : L.x + L.w;
+          const last = st.kaku && st.stLeft <= 10, label = st.kaku ? `ST 残り ${st.stLeft}` : `時短 残り ${st.jitan}`;
+          c.font = '900 12px sans-serif'; const lw = c.measureText(label).width, av = rx - lx - 10; c.font = `900 ${Math.max(8, Math.min(12, 12 * av / lw))}px sans-serif`; c.textAlign = 'center';
+          c.fillStyle = last ? (Math.floor(now / 250) % 2 ? '#ff6a7a' : '#fff') : st.kaku ? '#ffe9a0' : '#9fe8ff';
+          c.fillText(label, (lx + rx) / 2, yy);
+        }
       }
-      if (st.jitan > 0 && !st.kaku && !st.bonus) txt(`時短 残り ${st.jitan}`, LCD.x + 56, LCD.y + 38, 14, '#9fe8ff', 'rgba(0,0,0,.75)');
-      if (st.kaku && !st.bonus) { const last = st.stLeft <= 10, pul = last ? 1 + Math.sin(now / 100) * 0.08 : 1; txt(`ST 残り ${st.stLeft}`, LCD.x + 52, LCD.y + 38, 14 * pul, last ? '#ff6a7a' : '#ffd56a', 'rgba(0,0,0,.75)', last ? '#ff2a3a' : null); }
       // 紙吹雪と玉が飛び散る
       for (const p of st.confetti) {
         if (p.ball) { c.fillStyle = '#d8dbe6'; c.beginPath(); c.arc(p.x, p.y, 5, 0, 7); c.fill(); }
