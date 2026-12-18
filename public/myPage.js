@@ -14,11 +14,12 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v1.9.9';
-  const VERSION_DATE = '2026/12/18';
+  const VERSION = 'v2.0.0';
+  const VERSION_DATE = '2026/12/19';
   // 新しいものを上に足していく。表示するのは上から CHANGES_SHOW 個だけ（古いものは自動で出なくなる）
   const CHANGES_SHOW = 7;
   const CHANGES = [
+    '🏆 実績を3個追加して、ちょうど100個に（新しい自分・秘密を知る者・伝説の村人）',
     '🖥️ デスクトップのアイコンから起動できるように（更新したときは自動で再起動）／TOPに「ゲーム終了」',
     '🤝 友達と遊ぶ実績を10個追加（実績は全部で97個に）／戦績に「友達と遊んだ記録」',
     '📤 ホストの部屋で遊んだ記録を、自分のアプリに送れるように',
@@ -86,6 +87,9 @@
     { id: 'all_comeback', game: 'all', rank: 's', icon: '💪', name: '不屈の心',     desc: '5連敗のあとに勝つ', secret: true },
     { id: 'all_night',  game: 'all', rank: 'b', icon: '🦉', name: '夜更かし',      desc: '深夜0時〜4時にゲームを最後まで遊ぶ', secret: true },
     { id: 'all_ach50',  game: 'all', rank: 'g', icon: '🌟', name: 'コンプリートへの道', desc: '実績を50個解除する', count: '_ach', target: 50 },
+    { id: 'all_avatar', game: 'all', rank: 'b', icon: '🧑', name: '新しい自分',    desc: 'マイページでアバターを選ぶ' },
+    { id: 'all_secret', game: 'all', rank: 's', icon: '🔑', name: '秘密を知る者',  desc: '秘密の合言葉を見つける', secret: true },
+    { id: 'all_legend', game: 'all', rank: 'g', icon: '👑', name: '伝説の村人',    desc: 'ほかの実績を99個すべて解除する', count: '_ach', target: 99 },
     // 人狼ONLINE
     { id: 'ww_first',   game: 'ww', rank: 'b', icon: '🌙', name: 'はじめの一夜',   desc: '人狼ONLINE を最後まで遊ぶ' },
     { id: 'ww_win1',    game: 'ww', rank: 'b', icon: '🎉', name: 'はじめての勝利', desc: '人狼ONLINE で勝つ' },
@@ -230,6 +234,14 @@ html.lw-retro img{image-rendering:pixelated}`;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fillName); else fillName();
 
   /* ───────── 実績の解除・回数 ───────── */
+  /** 🧑🔑 前から条件を満たしている人にも、ページを開いたときに解除する */
+  function checkProfileAch() {
+    const p = prefs();
+    if (p.avatar) unlock('all_avatar');
+    const usedSecret = Object.keys(TOGGLES).some(k => p[k]) || Object.keys(load('lwMini', {})).length > 0;
+    if (usedSecret) unlock('all_secret');
+  }
+  setTimeout(() => { try { checkProfileAch(); } catch (e) { /* 無視 */ } }, 1500);
   const queue = []; let showing = false;
   function unlock(id) {
     const def = ACH_BY[id]; if (!def) return false;
@@ -355,6 +367,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   function runSecret(word) {
     const key = SECRETS[norm(word)];
     if (!key) return false;
+    unlock('all_secret');   // 🔑 秘密を知る者
     if (TOGGLES[key]) {
       const on = !prefs()[key]; setPref(key, on);
       const [ic, nm] = TOGGLES[key];
@@ -933,7 +946,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (tkClick(t)) return;
     if (t.dataset.av != null) { avPick = t.dataset.av; return avRerender(); }
     if (t.dataset.avnav) { const tr = ov.querySelector('#mp-av-track'); if (tr) tr.scrollBy({ left: +t.dataset.avnav * tr.clientWidth * 0.8, behavior: 'smooth' }); return; }
-    if (t.id === 'mp-av-save') { setPref('avatar', avPick == null ? myAvatar() : avPick); avPick = null; avRerender(); const m = ov.querySelector('#mp-av-msg'); if (m) { m.textContent = '✅ 保存しました（次に部屋に入った時から反映されます）'; setTimeout(() => { if (m.isConnected) m.textContent = ''; }, 2600); } return; }
+    if (t.id === 'mp-av-save') { setPref('avatar', avPick == null ? myAvatar() : avPick); avPick = null; if (prefs().avatar) unlock('all_avatar'); avRerender(); const m = ov.querySelector('#mp-av-msg'); if (m) { m.textContent = '✅ 保存しました（次に部屋に入った時から反映されます）'; setTimeout(() => { if (m.isConnected) m.textContent = ''; }, 2600); } return; }
     if (t.dataset.tab) { curTab = t.dataset.tab; return render(); }
     if (t.dataset.af) { achFilter = t.dataset.af; return render(); }
     if (t.dataset.pref) { const v = t.dataset.v; setPref(t.dataset.pref, v === 'true' ? true : v === 'false' ? false : v); return render(); }
@@ -946,7 +959,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (t.id === 'mp-name-save') {
       const v = (ov.querySelector('#mp-name').value || '').trim().slice(0, 12);
       // 🔓 合言葉：名前は前のままにして、隠しボタンを出す
-      if (v === SECRET_WORD) { secretOpen = true; render(); const b = ov && ov.querySelector('#mp-unlockall'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      if (v === SECRET_WORD) { unlock('all_secret'); secretOpen = true; render(); const b = ov && ov.querySelector('#mp-unlockall'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
       if (runSecret(v)) { const inp = ov && ov.querySelector('#mp-name'); if (inp) inp.value = prefs().name; return; }   // ほかの合言葉：名前は前のまま
       setPref('name', v); t.textContent = '保存しました'; setTimeout(() => { if (t.isConnected) t.textContent = '保存'; }, 1500); return;
     }
