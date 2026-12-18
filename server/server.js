@@ -67,8 +67,6 @@ const roomTimers = {};
 // ルームID：見まちがえやすい文字（0とO、1とIとL）は使わない
 // アバター：public/avatars/<id>.gif の id（決まった文字だけ）
 const cleanAvatar = a => (typeof a === 'string' && /^[a-z0-9_-]{1,24}$/.test(a)) ? a : '';
-// 称号：マイページでつけた称号の文字（例：「🧭 熟練の冒険者」）。記号は外して、短く切る
-const cleanTitle = t => (typeof t === 'string') ? t.replace(/[<>&"'`\u0000-\u001f]/g, '').trim().slice(0, 20) : '';
 const LW_MAX_UNLIMITED = 30;   // ♾️ 人数制限解除の LIFE WOLF の上限（1人約10秒の手番なので、30人で1周5分ほど）
 const ROOM_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function genId()          { let id = ''; for (let i = 0; i < 6; i++) id += ROOM_CH[Math.floor(Math.random() * ROOM_CH.length)]; return (typeof rooms !== 'undefined' && rooms[id]) ? genId() : id; }
@@ -81,7 +79,7 @@ function sanitize(room) {
         hostId:     room.host,
         subphase:   room.subphase || 'night',
         round:      room.engine.round,
-        players:    room.players.map(p => ({ id: p.id, name: p.name, avatar: p.avatar || '', title: p.title || '', cpu: p.cpu, cpuLevel: p.cpu ? wwLv(p) : undefined, alive: p.alive, offline: p.connected === false })),
+        players:    room.players.map(p => ({ id: p.id, name: p.name, avatar: p.avatar || '', cpu: p.cpu, cpuLevel: p.cpu ? wwLv(p) : undefined, alive: p.alive, offline: p.connected === false })),
         rolePool:   room.rolePool   || {},
         unlimited:  !!room.unlimited, maxPlayers: wwMax(room),
         timeConfig: room.timeConfig || { night: 60, discuss: 90, vote: 30 },
@@ -2711,13 +2709,12 @@ io.on('connection', socket => {
     /* ルーム作成 */
     socket.on('createRoom', arg => {
         const avatar = cleanAvatar(arg && typeof arg === 'object' ? arg.avatar : '');   // 古い画面は名前だけ送ってくる
-        const title  = cleanTitle(arg && typeof arg === 'object' ? arg.title : '');
         let name = ((arg && typeof arg === 'object' ? arg.name : arg) || '').trim();
         if (!name) { socket.emit('errorMessage', '名前を入力してください'); return; }
         const rid  = genId();
         const room = {
             host: wwSid(socket), started: false, subphase: 'waiting', lastExecuted: null,
-            players: [{ id: wwSid(socket), name, avatar, title, cpu: false, alive: true, role: null, token: wwToken(), connected: true }],
+            players: [{ id: wwSid(socket), name, avatar, cpu: false, alive: true, role: null, token: wwToken(), connected: true }],
             engine: null, rolePool: {}, unlimited: !!(arg && typeof arg === 'object' && arg.unlimited),
             timeConfig: { night: 60, discuss: 90, vote: 30 },
         };
@@ -2729,21 +2726,21 @@ io.on('connection', socket => {
     });
 
     /* ルーム参加 */
-    socket.on('joinRoom', ({ roomId, playerName, avatar, title }) => {
+    socket.on('joinRoom', ({ roomId, playerName, avatar }) => {
         const room = rooms[roomId];
         if (!room)        { socket.emit('errorMessage', 'ルームが見つかりません'); return; }
         const name = (playerName || '').trim();
         if (room.started) {
             // ゲーム中：切断中のプレイヤーと同じ名前なら、その人として復帰させる
             const back = room.players.find(p => !p.cpu && p.name === name && p.connected === false);
-            if (back) { if (avatar !== undefined) back.avatar = cleanAvatar(avatar); if (title !== undefined) back.title = cleanTitle(title); wwAttach(socket, room, roomId, back); return; }
+            if (back) { if (avatar !== undefined) back.avatar = cleanAvatar(avatar); wwAttach(socket, room, roomId, back); return; }
             socket.emit('errorMessage', 'ゲームはすでに開始されています（切断したプレイヤーは同じ名前で入ると復帰できます）'); return;
         }
         if (room.players.find(p => p.name === name)) {
             socket.emit('errorMessage', 'その名前はすでに使われています'); return;
         }
         if (room.players.length >= wwMax(room)) { socket.emit('errorMessage', `このルームは満員です（最大${wwMax(room)}人）`); return; }
-        const me = { id: wwSid(socket), name, avatar: cleanAvatar(avatar), title: cleanTitle(title), cpu: false, alive: true, role: null, token: wwToken(), connected: true };
+        const me = { id: wwSid(socket), name, avatar: cleanAvatar(avatar), cpu: false, alive: true, role: null, token: wwToken(), connected: true };
         room.players.push(me);
         socket.join(roomId);
         socket.roomId = roomId;
@@ -3029,27 +3026,26 @@ io.on('connection', socket => {
     ---------------------------------------------------------------- */
 
     /* ルーム作成 */
-    socket.on('lw:createRoom', ({ name, avatar, title, unlimited }) => {
+    socket.on('lw:createRoom', ({ name, avatar, unlimited }) => {
         const roomId = lwGenId();
         const room   = new LifeWolfRoom(roomId, lwSid(socket));
         if (unlimited) { room.unlimited = true; room.maxPlayers = LW_MAX_UNLIMITED; }   // ♾️ 合言葉「人数制限解除」
         room.elimination = 'elim';
         room.addPlayer(lwSid(socket), name);
         room.players[0].avatar = cleanAvatar(avatar);
-        room.players[0].title = cleanTitle(title);
         lwRooms[roomId] = room;
         socket.join('lw:' + roomId);
         socket.emit('lw:roomCreated', { roomId, room: room.sanitize(), myToken: room.players[0].token });
     });
 
     /* ルーム参加 */
-    socket.on('lw:joinRoom', ({ name, roomId, avatar, title }) => {
+    socket.on('lw:joinRoom', ({ name, roomId, avatar }) => {
         const room = lwRooms[roomId];
         if (!room)                    { socket.emit('lw:error', { message: '部屋が見つかりません' }); return; }
         if (room.started) {
             // ゲーム中：切断中のプレイヤーと同じ名前なら、その人として復帰させる
             const back = room.players.find(p => !p.cpu && p.name === (name || '').trim() && p.connected === false);
-            if (back) { if (avatar !== undefined) back.avatar = cleanAvatar(avatar); if (title !== undefined) back.title = cleanTitle(title); lwAttach(socket, room, roomId, back); return; }
+            if (back) { if (avatar !== undefined) back.avatar = cleanAvatar(avatar); lwAttach(socket, room, roomId, back); return; }
             socket.emit('lw:error', { message: 'すでに開始されています（切断したプレイヤーは同じ名前で入ると復帰できます）' }); return;
         }
         if (room.players.length >= (room.maxPlayers || 8)) { socket.emit('lw:error', { message: `満員です（最大${room.maxPlayers || 8}人）` }); return; }
@@ -3059,7 +3055,6 @@ io.on('connection', socket => {
         }
         room.addPlayer(lwSid(socket), name);
         room.players[room.players.length - 1].avatar = cleanAvatar(avatar);
-        room.players[room.players.length - 1].title = cleanTitle(title);
         socket.join('lw:' + roomId);
         socket.emit('lw:roomJoined', { roomId, room: room.sanitize(), myToken: room.players[room.players.length - 1].token });
         socket.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });

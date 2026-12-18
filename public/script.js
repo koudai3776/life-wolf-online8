@@ -128,12 +128,12 @@ function showErr(id,msg){const e=$(id);if(e){e.textContent=msg;setTimeout(()=>e.
 function createRoom(){
   const n=$("inp-name").value.trim();
   if(!n){showErr("login-err","名前を入力してください");return;}
-  G.myName=n; socket.emit("createRoom",{name:n,unlimited:!!(window.MyPage&&MyPage.prefs&&MyPage.prefs().unlimited),avatar:(window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():''),title:(window.MyPage&&MyPage.myTitleText?MyPage.myTitleText():'')});
+  G.myName=n; socket.emit("createRoom",{name:n,unlimited:!!(window.MyPage&&MyPage.prefs&&MyPage.prefs().unlimited),avatar:(window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'')});
 }
 function joinRoom(){
   const n=$("inp-name").value.trim(),r=$("inp-room").value.trim().toUpperCase();
   if(!n||!r){showErr("login-err","名前とルームIDを入力してください");return;}
-  G.myName=n; socket.emit("joinRoom",{playerName:n,roomId:r,avatar:(window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():''),title:(window.MyPage&&MyPage.myTitleText?MyPage.myTitleText():'')});
+  G.myName=n; socket.emit("joinRoom",{playerName:n,roomId:r,avatar:(window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'')});
 }
 
 /* ══════════════════════════════════
@@ -169,7 +169,6 @@ function wwCloseCpuLevel(){const ov=document.getElementById("ww-cpu-level");if(o
 function wwAddCpuWithLevel(level){wwCloseCpuLevel();socket.emit("addCPU",{roomId:G.roomId,level});}
 function removeCPU(){socket.emit("removeCPU",G.roomId);}
 /* 🧑 アバター（マイページで選んだもの。なしなら fb を出す） */
-function wwTt(p){return (p&&!p.cpu&&p.title&&window.MyPage&&MyPage.titleBadge)?MyPage.titleBadge(p.title):"";}   // 🎖️ 称号のバッジ（名前の上）
 function wwAv(p,px,fb){return (p&&p.avatar&&window.MyPage&&MyPage.avatarImg)?MyPage.avatarImg(p.avatar,px,{fallback:fb}):fb;}
 /* ♾️ 合言葉「人数制限解除」で作った部屋の印（待合室） */
 function wwUnlBadge(room){
@@ -187,7 +186,7 @@ function renderLobby(room){
   let h="";
   room.players.forEach(p=>{
     const lv=p.cpu?(WW_CPU_LEVELS[p.cpuLevel||"normal"]||WW_CPU_LEVELS.normal):null;
-    h+=`<div class="lobby-player">${p.cpu?"🤖":wwAv(p,32,"😊")} ${wwTt(p)?`<span class="lw-tt-stack">${wwTt(p)}<b>${escHtml(p.name)}</b></span>`:`<b>${escHtml(p.name)}</b>`}${lv?` <span class="lobby-cpu-lv lv-${p.cpuLevel||"normal"}" title="${lv.desc}">${lv.icon} ${lv.label}</span>`:""}</div>`;});
+    h+=`<div class="lobby-player">${p.cpu?"🤖":wwAv(p,32,"😊")} <b>${escHtml(p.name)}</b>${lv?` <span class="lobby-cpu-lv lv-${p.cpuLevel||"normal"}" title="${lv.desc}">${lv.icon} ${lv.label}</span>`:""}</div>`;});
   $("lobby-players").innerHTML=h;
   $("lobby-players").classList.toggle("many",room.players.length>WW_MAX_PLAYERS);
   $("lobby-host-area").style.display=G.isHost?"block":"none";
@@ -466,7 +465,7 @@ function renderPlayers(){
     h+=`<div class="pc ${dead?"dead":""} ${isMe?"me":""}${mk}${hasRes}">
       <span class="pc-icon">${p.cpu?(dead?"💀":"🤖"):(p.avatar?`<span class="pc-av${dead?" dead":""}">${wwAv(p,32,dead?"💀":"😊")}${dead?'<i class="pc-av-skull">💀</i>':""}</span>`:(dead?"💀":"😊"))}</span>
       <div style="flex:1;min-width:0">
-        ${wwTt(p)}<div class="pc-name ${dead?"dn":""}">${p.offline?'<span title="切断中">📴</span> ':""}${escHtml(p.name)}${isMe?` <small style="color:#5577ee">(自分)</small>`:""}</div>
+        <div class="pc-name ${dead?"dn":""}">${p.offline?'<span title="切断中">📴</span> ':""}${escHtml(p.name)}${isMe?` <small style="color:#5577ee">(自分)</small>`:""}</div>
         ${tags}
       </div>
       ${btn}</div>`;
@@ -1176,7 +1175,7 @@ function showGameOver(data){
     const row=p.role==="lover"?"row-lover":
               isWolfRole(p.role)?"row-wolf":["fox","heretic"].includes(p.role)?"row-fox":
               ["joker","angel"].includes(p.role)?"row-other":"row-village";
-    h+=`<tr class="${row}"><td>${p.cpu?"🤖 ":(p.avatar?`<span class="res-av">${wwAv(p,32,"")}</span>`:"")}${wwTt(p)?`<span class="lw-tt-stack">${wwTt(p)}<span>${escHtml(p.name)}</span></span>`:escHtml(p.name)}</td>
+    h+=`<tr class="${row}"><td>${p.cpu?"🤖 ":(p.avatar?`<span class="res-av">${wwAv(p,32,"")}</span>`:"")}${escHtml(p.name)}</td>
         <td>${p.roleIcon||""} ${p.roleName}</td><td>${p.team}</td>
         <td>${p.alive?"✅ 生存":"💀 死亡"}</td></tr>`;
   });
