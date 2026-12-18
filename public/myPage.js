@@ -14,9 +14,11 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v1.9.8';
-  const VERSION_DATE = '2026/12/17';
+  const VERSION = 'v1.9.9';
+  const VERSION_DATE = '2026/12/18';
   const CHANGES = [
+    '🤝 友達と遊ぶ実績を10個追加（実績は全部で97個に）／戦績に「友達と遊んだ記録」',
+    '📤 ホストの部屋で遊んだ記録を、自分のアプリに送れるように',
     '🧑 アバターを6体追加（こいぬ・少年・おじいさん・アイドル・小さい男の子・小さい女の子）／チャットにもアバター',
     '🧑 アバターを追加（マイページで選ぶと、ゲームの名前の横やすごろくのコマがアバターに）',
     '🔁 記録の引き継ぎを追加（コードで実績・戦績を別のアドレスや端末へ移せる）',
@@ -67,6 +69,17 @@
   /* ───────── 実績の一覧 ─────────
      rank：g＝金 s＝銀 b＝銅。count：回数を数える実績（key の累計が target に達したら解除）。secret：解除するまで「？？？」 */
   const ACH = [
+    // 🤝 友達と遊ぶ（CPUではない人と一緒に遊んだゲーム。ローカル通信など）
+    { id: 'fr_first',  game: 'all', cat: 'friend', rank: 'b', icon: '🤝', name: 'はじめての対戦',   desc: '友達と1回遊ぶ' },
+    { id: 'fr_hostfirst', game: 'all', cat: 'friend', rank: 'b', icon: '🏡', name: 'ようこそ我が村へ', desc: '自分が作った部屋で、はじめて友達と遊ぶ' },
+    { id: 'fr_party4', game: 'all', cat: 'friend', rank: 's', icon: '🏮', name: 'にぎやかな夜',     desc: '人間4人以上のゲームで遊ぶ' },
+    { id: 'fr_party8', game: 'all', cat: 'friend', rank: 'g', icon: '🎊', name: '大宴会',           desc: '人間8人以上のゲームで遊ぶ' },
+    { id: 'fr_host10', game: 'all', cat: 'friend', rank: 's', icon: '👑', name: 'ホストの鑑',       desc: '自分が作った部屋で友達と10回遊ぶ', count: 'fr_host', target: 10 },
+    { id: 'fr_regular', game: 'all', cat: 'friend', rank: 'b', icon: '😊', name: '顔なじみ',        desc: '同じ友達と5回遊ぶ', count: 'fr_best', target: 5 },
+    { id: 'fr_circle', game: 'all', cat: 'friend', rank: 'g', icon: '🌐', name: '友達の輪',         desc: 'ちがう友達10人と遊ぶ', count: 'fr_names', target: 10 },
+    { id: 'fr_win10',  game: 'all', cat: 'friend', rank: 's', icon: '🏆', name: '友達に勝利',       desc: '友達がいるゲームで10回勝つ', count: 'fr_win', target: 10 },
+    { id: 'fr_rival',  game: 'all', cat: 'friend', rank: 'g', icon: '⚔️', name: '宿命のライバル',   desc: '同じ友達と、敵の陣営どうしで5回戦う', count: 'fr_rivalbest', target: 5 },
+    { id: 'fr_lwtop',  game: 'lw',  cat: 'friend', rank: 'g', icon: '💰', name: 'LIFE WOLFの覇者',  desc: '友達がいるLIFE WOLFで資産1位になる' },
     // 共通
     { id: 'all_both',   game: 'all', rank: 'b', icon: '🎮', name: '二刀流',       desc: '人狼ONLINE と LIFE WOLF の両方を遊ぶ' },
     { id: 'all_plays50', game: 'all', rank: 'g', icon: '👑', name: '人狼マスター',  desc: '2つのゲームを合わせて50回遊ぶ', count: 'plays', target: 50 },
@@ -165,7 +178,7 @@
   /* ───────── 保存データ ───────── */
   const prefs = () => Object.assign({}, DEF_PREFS, load(K_PREFS, {}));
   const ach = () => { const a = load(K_ACH, {}); a.unlocked = a.unlocked || {}; a.seen = a.seen || {}; a.counts = a.counts || {}; a.sets = a.sets || {}; return a; };
-  const stats = () => { const s = load(K_STATS, {}); s.recent = s.recent || []; s.ww = s.ww || { plays: 0, wins: 0, roles: {} }; s.lw = s.lw || { plays: 0, wins: 0, roles: {}, elim: 0, survive: 0, maxAsset: 0 }; return s; };
+  const stats = () => { const s = load(K_STATS, {}); s.recent = s.recent || []; s.ww = s.ww || { plays: 0, wins: 0, roles: {} }; s.lw = s.lw || { plays: 0, wins: 0, roles: {}, elim: 0, survive: 0, maxAsset: 0 }; s.fr = s.fr || { games: 0, ww: 0, lw: 0, host: 0, wins: 0, byName: {}, rivals: {} }; s.fr.byName = s.fr.byName || {}; s.fr.rivals = s.fr.rivals || {}; return s; };
 
   function setPref(k, v) { const p = prefs(); p[k] = v; save(K_PREFS, p); applyPrefs(); }
   function fxScale() { return prefs().shortFx ? 0.6 : 1; }
@@ -303,7 +316,27 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     // 回数の実績
     add('plays'); add(game + '_plays');
     collect('games', game); if ((ach().sets.games || []).length >= 2) unlock('all_both');
+    if (info.friends && info.friends.length) recordFriends(game, info);
     return true;
+  }
+  /** 🤝 友達（CPUではない人）と遊んだゲーム。info.friends = [{ name, team }], info.host = 自分が部屋を作ったか, info.top = 資産1位（LIFE WOLF） */
+  function recordFriends(game, info) {
+    const st = stats(), f = st.fr, fs = info.friends.filter(x => x && x.name).slice(0, 300);
+    f.games++; f[game] = (f[game] || 0) + 1; if (info.host) f.host++; if (info.won) f.wins++;
+    fs.forEach(x => { f.byName[x.name] = (f.byName[x.name] || 0) + 1; if (info.team && x.team && x.team !== info.team) f.rivals[x.name] = (f.rivals[x.name] || 0) + 1; });
+    save(K_STATS, st);
+    unlock('fr_first');
+    if (info.host) { unlock('fr_hostfirst'); add('fr_host'); }
+    const humans = fs.length + 1;
+    if (humans >= 4) unlock('fr_party4');
+    if (humans >= 8) unlock('fr_party8');
+    if (info.won) add('fr_win');
+    fs.forEach(x => collect('fr_names', x.name));
+    const a = ach(), best = Math.max(0, ...Object.values(f.byName)), rb = Math.max(0, ...Object.values(f.rivals));
+    a.counts.fr_best = best; a.counts.fr_rivalbest = rb; save(K_ACH, a);
+    if (best >= 5) unlock('fr_regular');
+    if (rb >= 5) unlock('fr_rival');
+    if (game === 'lw' && info.top) unlock('fr_lwtop');
   }
 
   /* ════════ 🔑 合言葉（プレイヤー名の欄に入れて保存すると起きる。名前は変わらない） ════════ */
@@ -477,6 +510,12 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-ov .tksend{width:100%;justify-content:center;background:linear-gradient(90deg,#d8682a,#f0a03a);border-color:#ffc06a;font-size:15px;margin-bottom:8px}
 #mp-ov .tkbig.tksmall{font-size:12.5px;padding-top:7px;padding-bottom:7px;opacity:.9}
 #mp-ov .tkhost{background:linear-gradient(90deg,#2a1f5a,#1f2a5a);border-color:#8a6bff;gap:10px;align-items:flex-start;flex-wrap:nowrap}
+#mp-ov .frw{display:flex;gap:18px;align-items:stretch;flex-wrap:wrap}
+#mp-ov .frk{flex:0 0 170px;background:#0c0f2a;border:1px solid #2c3170;border-radius:12px;padding:10px 14px;text-align:center;line-height:1.5}
+#mp-ov .frk small{color:#9aa3d8;display:block;font-size:11.5px}#mp-ov .frk b{display:block;font-size:30px;font-weight:900;color:#7af0b8;line-height:1.25}#mp-ov .frk b em{font-size:14px;color:#cfd3ff;font-style:normal}
+#mp-ov .frr{flex:1;min-width:220px}#mp-ov .frh{font-size:12px;color:#9aa3d8;margin-bottom:4px}
+#mp-ov .fri{display:flex;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid #1c2050}#mp-ov .fri .m{font-size:20px}#mp-ov .fri .n{flex:1;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mp-ov .fri .bb{flex:1.2;height:8px;border-radius:4px;background:#1a1e44;overflow:hidden}#mp-ov .fri .bb i{display:block;height:100%;background:linear-gradient(90deg,#3adca0,#7af0b8)}#mp-ov .fri .c{width:46px;text-align:right;color:#ffd56a;font-weight:800}
 #mp-ov .tkbig{flex:1;justify-content:center;font-weight:800;cursor:pointer;color:#fff;font-family:inherit;font-size:14px}
 #mp-ov .tkbig:hover{filter:brightness(1.12)}
 #mp-tk{position:absolute;inset:0;z-index:20;background:rgba(4,5,20,.78);display:flex;align-items:center;justify-content:center;padding:12px}
@@ -620,6 +659,8 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       Object.entries(G.roles || {}).forEach(([r, o]) => { put(`s.${g}.r.${r}.p`, o.plays); put(`s.${g}.r.${r}.w`, o.wins); }); });
     Object.entries(a.counts || {}).forEach(([k, n]) => { if (!sk.has(k)) put('a.' + k, n); });
     Object.entries(m || {}).forEach(([g, o]) => put('m.' + g, o && o.plays));
+    const fr = st.fr || {}; ['games', 'ww', 'lw', 'host', 'wins'].forEach(k => put('f.' + k, fr[k]));
+    Object.entries(fr.byName || {}).forEach(([n, c]) => put('f.n.' + n, c)); Object.entries(fr.rivals || {}).forEach(([n, c]) => put('f.r.' + n, c));
     return v;
   }
   const vsub = (a, b) => { const r = {}; for (const k in a) { const d = a[k] - ((b || {})[k] || 0); if (d > 0) r[k] = d; } return r; };
@@ -635,6 +676,11 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
         else if (p[2] === 'r') { const role = p.slice(3, -1).join('.'), f = p[p.length - 1], src = (((meta || {})[p[1]] || {}).roles || {})[role] || {};
           const R = G.roles[role] = G.roles[role] || { name: src.name || role, icon: src.icon || '', plays: 0, wins: 0 }; R[f === 'p' ? 'plays' : 'wins'] += n; }
       } else if (p[0] === 'a') { const key = p.slice(1).join('.'); a.counts[key] = (a.counts[key] || 0) + n; }
+      else if (p[0] === 'f') {
+        const fr = st.fr = st.fr || { games: 0, ww: 0, lw: 0, host: 0, wins: 0, byName: {}, rivals: {} }; fr.byName = fr.byName || {}; fr.rivals = fr.rivals || {};
+        if (p[1] === 'n' || p[1] === 'r') { const nm = p.slice(2).join('.'), o = p[1] === 'n' ? fr.byName : fr.rivals; o[nm] = (o[nm] || 0) + n; }
+        else fr[p[1]] = (fr[p[1]] || 0) + n;
+      }
       else if (p[0] === 'm') { const g = p.slice(1).join('.'), o = m[g] = m[g] || { best: 0, plays: 0 }; o.plays = (o.plays || 0) + n; }
     }
   }
@@ -647,8 +693,9 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     st.recent.sort((x, y) => (y.at || 0) - (x.at || 0)); st.recent = st.recent.slice(0, 10);
     for (const g in tm) { const o = m[g] = m[g] || { best: 0, plays: 0 }; o.best = Math.max(o.best || 0, (tm[g] || {}).best || 0); }
   }
-  function recheckAch(a) {
+  function recheckAch(a, st) {
     const now = Date.now();
+    if (st && st.fr) { a.counts.fr_best = Math.max(0, ...Object.values(st.fr.byName || {})); a.counts.fr_rivalbest = Math.max(0, ...Object.values(st.fr.rivals || {})); }
     ACH.forEach(x => { if (!a.unlocked[x.id] && x.count && x.count !== '_ach' && (a.counts[x.count] || 0) >= x.target) a.unlocked[x.id] = now; });
     if ((a.sets.games || []).length >= 2 && ACH_BY.all_both && !a.unlocked.all_both) a.unlocked.all_both = now;
     const n = Object.keys(a.unlocked).length; ACH.forEach(x => { if (!a.unlocked[x.id] && x.count === '_ach' && n >= x.target) a.unlocked[x.id] = now; });
@@ -681,7 +728,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   function mergeCode(P, dry) {
     const sy = sync(), st = stats(), a = ach(), m = miniData(), contrib = clone(sy.contrib);
     for (const src in P.p) { if (src === sy.id) continue; addVec(st, a, m, vsub(P.p[src], contrib[src]), P.t.s); contrib[src] = vmax(contrib[src] || {}, P.p[src]); }
-    unionFrom(st, a, m, P.t); recheckAch(a);
+    unionFrom(st, a, m, P.t); recheckAch(a, st);
     if (!dry) { save(K_STATS, st); save(K_ACH, a); save(K_MINI, m); sy.contrib = contrib; save(K_SYNC, sy); }
     return { st, a, m };
   }
@@ -824,14 +871,14 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   function renderAch() {
     const a = ach(), n = Object.keys(a.unlocked).length;
     const by = r => ACH.filter(x => x.rank === r && a.unlocked[x.id]).length;
-    const list = ACH.filter(x => achFilter === 'all' || (achFilter === 'done' ? a.unlocked[x.id] : achFilter === 'todo' ? !a.unlocked[x.id] : achFilter === 'end' ? x.cat === 'end' : x.game === achFilter || x.game === 'all'));
+    const list = ACH.filter(x => achFilter === 'all' || (achFilter === 'done' ? a.unlocked[x.id] : achFilter === 'todo' ? !a.unlocked[x.id] : achFilter === 'end' ? x.cat === 'end' : achFilter === 'friend' ? x.cat === 'friend' : x.game === achFilter || x.game === 'all'));
     const card = x => {
       const got = !!a.unlocked[x.id], hide = x.secret && !got;
       const prog = !got && x.count ? `<div class="pg">進み具合 ${Math.min(x.target, x.count === '_ach' ? n : (a.counts[x.count] || 0))} / ${x.target}</div>` : '';
       return `<div class="a ${x.rank} ${got ? '' : 'lk'}"><div class="ic">${hide ? '❓' : x.icon}</div><div><div class="t">${hide ? '？？？' : esc(x.name)}</div>
         <div class="d">${hide ? 'シークレット実績' : esc(x.desc)}</div>${prog}</div>${got && !a.seen[x.id] ? '<span class="nw">NEW</span>' : ''}</div>`;
     };
-    const chips = [['all', 'すべて'], ['ww', '🐺 人狼ONLINE'], ['lw', '🎲 LIFE WOLF'], ['end', '🎬 エンディング'], ['done', '✨ 解除済み'], ['todo', '🔒 未解除']];
+    const chips = [['all', 'すべて'], ['ww', '🐺 人狼ONLINE'], ['lw', '🎲 LIFE WOLF'], ['end', '🎬 エンディング'], ['friend', '🤝 友達'], ['done', '✨ 解除済み'], ['todo', '🔒 未解除']];
     return `<div class="prog"><div class="big">${n}<small> / ${ACH.length}</small></div><div class="bar"><i style="width:${Math.round(n / ACH.length * 100)}%"></i></div>
       <div class="med"><span>🥇 ${by('g')}</span><span>🥈 ${by('s')}</span><span>🥉 ${by('b')}</span></div></div>
       <div class="chips">${chips.map(([k, l]) => `<button data-af="${k}" class="${achFilter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -846,6 +893,15 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       <div style="display:flex;gap:14px;align-items:center;font-size:13px;padding:4px 0"><span style="flex:1">🏃 人狼から逃げろ！</span><span style="color:#ffd56a;font-weight:800">🏆 自己ベスト ${m.run.best}m</span><span style="color:#9aa3d8;min-width:60px;text-align:right">${m.run.plays}回</span></div>
       ${m.merge ? `<div style="display:flex;gap:14px;align-items:center;font-size:13px;padding:4px 0"><span style="flex:1">🔮 役職がったい！</span><span style="color:#ffd56a;font-weight:800">🏆 自己ベスト ${m.merge.best}点</span><span style="color:#9aa3d8;min-width:60px;text-align:right">${m.merge.plays}回</span></div>` : ''}</div>`;
   }
+  /** 🤝 友達と遊んだ記録（戦績タブ） */
+  function friendsCard(s) {
+    const f = s.fr || { games: 0, byName: {} };
+    if (!f.games) return `<div class="gc" style="margin-top:14px"><h4>🤝 友達と遊んだ記録</h4><div class="empty" style="padding:8px 0">まだ友達と遊んでいません。ローカル通信などで友達と遊ぶと記録されます</div></div>`;
+    const rank = Object.entries(f.byName).sort((a, b) => b[1] - a[1]).slice(0, 3), mx = Math.max(1, ...rank.map(r => r[1])), med = ['🥇', '🥈', '🥉'];
+    return `<div class="gc" style="margin-top:14px"><h4>🤝 友達と遊んだ記録</h4>
+      <div class="frw"><div class="frk"><small>友達と遊んだ回数</small><b>${f.games}<em> 回</em></b><small>人狼ONLINE ${f.ww || 0} ／ LIFE WOLF ${f.lw || 0}<br>うち自分の部屋で ${f.host || 0}回</small></div>
+      <div class="frr"><div class="frh">よく遊ぶ友達</div>${rank.map(([n, c], i) => `<div class="fri"><span class="m">${med[i]}</span><span class="n">${esc(n)}</span><div class="bb"><i style="width:${Math.round(c / mx * 100)}%"></i></div><span class="c">${c}回</span></div>`).join('')}</div></div></div>`;
+  }
   function renderRec() {
     const s = stats(), plays = s.ww.plays + s.lw.plays, wins = s.ww.wins + s.lw.wins;
     const rate = (w, p) => p ? Math.round(w / p * 100) : 0;
@@ -858,6 +914,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       <div class="gcards"><div class="gc"><h4>🐺 人狼ONLINE　${s.ww.plays}回・勝率 ${rate(s.ww.wins, s.ww.plays)}%</h4>${roles('ww')}</div>
       <div class="gc"><h4>🎲 LIFE WOLF　${s.lw.plays}回・勝率 ${rate(s.lw.wins, s.lw.plays)}%</h4>${roles('lw')}
         <div class="rb" style="margin-top:8px"><span class="n">モード</span><span style="color:#9aa3d8">脱落あり ${s.lw.elim}回 ／ 脱落なし ${s.lw.survive}回</span></div></div></div>
+      ${friendsCard(s)}
       ${mini()}
       <div class="sec" style="margin-top:14px"><h3>🕘 最近のゲーム</h3>${s.recent.map(rc).join('') || '<div class="empty">まだ遊んでいません。ゲームを最後まで遊ぶと記録されます</div>'}</div>`;
   }

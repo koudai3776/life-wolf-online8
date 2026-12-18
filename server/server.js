@@ -101,7 +101,8 @@ function gameOverPayload(room, winner) {
         movies: room.ending !== false,   // エンディングを流すか（OP・ED が「あり」なら毎回。オープニングはルームの最初のゲームだけ）
         players: room.players.map(p => {
             const r = ri(p.role);
-            return { ...p, roleName: r.name, roleIcon: r.icon, team: r.team };
+            const { token, ...pub } = p;   // 再接続用の合言葉（token）は他の人に送らない
+            return { ...pub, roleName: r.name, roleIcon: r.icon, team: r.team };
         }),
     };
 }

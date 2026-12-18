@@ -33,7 +33,8 @@
     const me = ps.find(p => p.name === G.myName);
     if (!me) return;   // 観戦など
     const won = w === me.role || w === me.team || (w === 'fox' && ['fox', 'heretic'].includes(me.role));
-    const first = MyPage.recordGame('ww', { key: T.key, role: me.role, roleName: me.roleName, roleIcon: me.roleIcon, team: me.team, won, alive: me.alive, players: ps.length });
+    const friends = ps.filter(p => p !== me && !p.cpu && p.name).map(p => ({ name: p.name, team: p.team }));   // 🤝 一緒に遊んだ人（CPU以外）
+    const first = MyPage.recordGame('ww', { key: T.key, role: me.role, roleName: me.roleName, roleIcon: me.roleIcon, team: me.team, won, alive: me.alive, players: ps.length, friends, host: !!G.isHost });
     if (!first) return;   // 同じゲームを2回数えない（再接続でもう一度届いた時など）
     MyPage.unlock('ww_first');
     MyPage.collect('ww_roles', me.role);
