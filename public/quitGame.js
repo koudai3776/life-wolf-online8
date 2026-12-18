@@ -14,7 +14,7 @@
     let st = { friends: 0 };
     try { st = await (await fetch('/api/status', { cache: 'no-store' })).json(); } catch (e) {}
     const who = st.friends > 0 ? `\nいま友達 ${st.friends} 人がつながっています。終了すると全員の接続が切れます。` : '';
-    if (!(await confirmDlg(`ゲームを終了しますか？${who}\nサーバーが止まります。次に遊ぶときは、デスクトップの「LIFE WOLF」から起動できます。`,
+    if (!(await confirmDlg(`ゲームを終了しますか？\nサーバーが止まります。${who}`,
       { danger: true, ok: '終了する', icon: '⏻' }))) return;
 
     try { const r = await fetch('/api/shutdown', { method: 'POST' }); if (!r.ok) throw 0; }
