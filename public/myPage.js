@@ -19,6 +19,7 @@
   // 新しいものを上に足していく。表示するのは上から CHANGES_SHOW 個だけ（古いものは自動で出なくなる）
   const CHANGES_SHOW = 7;
   const CHANGES = [
+    '🎁 ごほうびアバターを追加（実績10・30・50・80・100個で、光るギリシャ神話の神々が使える）',
     '🏆 実績を3個追加して、ちょうど100個に（新しい自分・秘密を知る者・伝説の村人）',
     '🖥️ デスクトップのアイコンから起動できるように（更新したときは自動で再起動）／TOPに「ゲーム終了」',
     '🤝 友達と遊ぶ実績を10個追加（実績は全部で97個に）／戦績に「友達と遊んだ記録」',
@@ -48,7 +49,20 @@
     { id: 'idol', name: 'アイドル' },
     { id: 'kidboy', name: '小さい男の子' },
     { id: 'kidgirl', name: '小さい女の子' },
+    // 🎁 ごほうびアバター：解除した実績の数（need）で使えるようになる。tier の色で光る
+    { id: 'hermes',   name: 'ヘルメス',   need: 10,  tier: 'bronze',  rank: '★' },
+    { id: 'poseidon', name: 'ポセイドン', need: 30,  tier: 'silver',  rank: '★★' },
+    { id: 'apollo',   name: 'アポロン',   need: 50,  tier: 'gold',    rank: '★★★' },
+    { id: 'selene',   name: 'セレネ',     need: 80,  tier: 'plat',    rank: '★★★★' },
+    { id: 'zeus',     name: 'ゼウス',     need: 100, tier: 'rainbow', rank: '★★★★★' },
   ];
+  const REWARDS = AVATARS.filter(a => a.need);
+  /* ごほうびアバターの光（ゲームの画面でも使うので、どのページでも読めるようにする） */
+  const RW_CSS = `@keyframes lwRwGlow{0%,100%{filter:drop-shadow(0 0 1px var(--rwa)) drop-shadow(0 0 3px var(--rwa))}50%{filter:drop-shadow(0 0 2px var(--rwa)) drop-shadow(0 0 8px var(--rwa))}}
+@keyframes lwRwRainbow{0%{filter:drop-shadow(0 0 2px #ff5a7a) drop-shadow(0 0 6px #ff5a7a)}20%{filter:drop-shadow(0 0 2px #ffd84a) drop-shadow(0 0 6px #ffd84a)}40%{filter:drop-shadow(0 0 2px #5aff9a) drop-shadow(0 0 6px #5aff9a)}60%{filter:drop-shadow(0 0 2px #5ac8ff) drop-shadow(0 0 6px #5ac8ff)}80%{filter:drop-shadow(0 0 2px #c07aff) drop-shadow(0 0 6px #c07aff)}100%{filter:drop-shadow(0 0 2px #ff5a7a) drop-shadow(0 0 6px #ff5a7a)}}
+.lw-rw{animation:lwRwGlow 1.6s ease-in-out infinite}.lw-rw-bronze{--rwa:#ff9a4a}.lw-rw-silver{--rwa:#e8f0ff}.lw-rw-gold{--rwa:#ffd84a}.lw-rw-plat{--rwa:#a8e8ff}.lw-rw-rainbow{animation:lwRwRainbow 2.4s linear infinite}
+@media (prefers-reduced-motion:reduce){.lw-rw,.lw-rw-rainbow{animation:none;filter:drop-shadow(0 0 3px var(--rwa,#fff))}}`;
+  function ensureRwCss() { if (document.getElementById('lw-rw-css') || !document.head) return; const st = document.createElement('style'); st.id = 'lw-rw-css'; st.textContent = RW_CSS; document.head.appendChild(st); }
   const AV_BY = Object.fromEntries(AVATARS.map(a => [a.id, a]));
   const AV_ID = /^[a-z0-9_-]{1,24}$/;
   /** アバターの <img>（ない・読めない時は fallback を出す）。px は 32 の倍数だとくっきり */
@@ -57,9 +71,18 @@
     if (!id || !AV_ID.test(id)) return opt.fallback || '';
     const d = AV_BY[id], tf = d && d.scale ? `transform:translateY(${100 - (d.foot || 100)}%) scale(${d.scale});transform-origin:50% ${d.foot || 100}%;` : '';   // 足もとを枠の下にそろえてから拡大
     const fb = String(opt.fallback || '').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
-    return `<img class="lw-avatar${opt.cls ? ' ' + opt.cls : ''}" src="avatars/${id}.gif" alt="" width="${px}" height="${px}" draggable="false" style="width:${px}px;height:${px}px;image-rendering:pixelated;image-rendering:crisp-edges;vertical-align:middle;flex:none;${tf}${opt.style || ''}" onerror="this.outerHTML='${fb}'">`;
+    if (d && d.tier) ensureRwCss();
+    return `<img class="lw-avatar${d && d.tier ? ' lw-rw lw-rw-' + d.tier : ''}${opt.cls ? ' ' + opt.cls : ''}" src="avatars/${id}.gif" alt="" width="${px}" height="${px}" draggable="false" style="width:${px}px;height:${px}px;image-rendering:pixelated;image-rendering:crisp-edges;vertical-align:middle;flex:none;${tf}${opt.style || ''}" onerror="this.outerHTML='${fb}'">`;
   }
-  const myAvatar = () => { const a = prefs().avatar; return a && AV_ID.test(a) ? a : ''; };
+  const achCount = a => Object.keys(a.unlocked).filter(id => ACH_BY[id]).length;
+  const rewardGot = d => !d || !d.need || achCount(ach()) >= d.need;
+  /** いま使うアバター。ごほうびアバターが使えなくなっていたら（実績のリセットなど）、その前の普通のアバターに戻す */
+  const myAvatar = () => {
+    const p = prefs(), a = p.avatar;
+    if (!a || !AV_ID.test(a)) return '';
+    if (rewardGot(AV_BY[a])) return a;
+    const b = p.avatarBase; return b && AV_ID.test(b) && !(AV_BY[b] || {}).need ? b : '';
+  };
   let avPick = null;   // マイページで選んでいる途中のアバター（保存するまで反映しない）
   const fmtYen = n => Math.round(n || 0).toLocaleString('ja-JP') + '円';
 
@@ -233,6 +256,18 @@ html.lw-retro img{image-rendering:pixelated}`;
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fillName); else fillName();
 
+  /** 🎁 新しく使えるようになったごほうびアバターをお知らせ（何体かまとめて増えたら1回にまとめる） */
+  function checkRewards() {
+    const a = ach(), seen = a.rseen || {}, n = achCount(a);
+    const fresh = REWARDS.filter(r => n >= r.need && !seen[r.id]);
+    if (!fresh.length && a.rseen) return;
+    fresh.forEach(r => { seen[r.id] = 1; }); a.rseen = seen; save(K_ACH, a);
+    if (!fresh.length) return;
+    const top = fresh[fresh.length - 1];
+    queue.push({ rank: 'g', head: fresh.length > 1 ? `🎁 ごほうびアバターを${fresh.length}体手に入れた！` : '🎁 ごほうびアバターを手に入れた！',
+      icon: avatarImg(top.id, 32), name: fresh.map(r => r.name).join('・'), desc: 'マイページのアバターから選べます' });
+    pump();
+  }
   /* ───────── 実績の解除・回数 ───────── */
   /** 🧑🔑 前から条件を満たしている人にも、ページを開いたときに解除する */
   function checkProfileAch() {
@@ -241,7 +276,7 @@ html.lw-retro img{image-rendering:pixelated}`;
     const usedSecret = Object.keys(TOGGLES).some(k => p[k]) || Object.keys(load('lwMini', {})).length > 0;
     if (usedSecret) unlock('all_secret');
   }
-  setTimeout(() => { try { checkProfileAch(); } catch (e) { /* 無視 */ } }, 1500);
+  setTimeout(() => { try { checkProfileAch(); checkRewards(); } catch (e) { /* 無視 */ } }, 1500);
   const queue = []; let showing = false;
   function unlock(id) {
     const def = ACH_BY[id]; if (!def) return false;
@@ -251,6 +286,7 @@ html.lw-retro img{image-rendering:pixelated}`;
     // 実績ハンター（解除した数）
     const n = Object.keys(a.unlocked).length;
     ACH.filter(x => x.count === '_ach' && n >= x.target).forEach(x => unlock(x.id));
+    checkRewards();
     return true;
   }
   function add(key, n, max) {
@@ -294,7 +330,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     const def = queue.shift();
     if (!document.getElementById('mp-toast-css')) { const s = document.createElement('style'); s.id = 'mp-toast-css'; s.textContent = TOAST_CSS; document.head.appendChild(s); }
     const el = document.createElement('div'); el.id = 'mp-toast';
-    el.innerHTML = `<div class="ic ${def.rank}">${def.icon}</div><div><small>🏆 実績解除！ ${RANK[def.rank].medal}</small><b>${esc(def.name)}</b><span>${esc(def.desc)}</span></div>`;
+    el.innerHTML = `<div class="ic ${def.rank}">${def.icon}</div><div><small>${def.head || `🏆 実績解除！ ${RANK[def.rank].medal}`}</small><b>${esc(def.name)}</b><span>${esc(def.desc)}</span></div>`;
     document.body.appendChild(el);
     try { if (window.LwAudio) LwAudio.sfx(def.rank === 'g' ? 'extend' : 'extendVote'); } catch (e) { /* 無視 */ }
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
@@ -466,7 +502,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   function unlockAll() {
     const a = ach(), now = Date.now();
     ACH.forEach(x => { if (!a.unlocked[x.id]) a.unlocked[x.id] = now; a.seen[x.id] = true; });
-    save(K_ACH, a); notifyBadge();
+    save(K_ACH, a); notifyBadge(); setTimeout(checkRewards, 1800);
     if (!document.getElementById('mp-cele-css')) { const st = document.createElement('style'); st.id = 'mp-cele-css';
       st.textContent = `#mp-cele{position:fixed;inset:0;z-index:9900;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;background:radial-gradient(ellipse at center,rgba(40,20,70,.55),rgba(0,0,0,0) 70%);animation:mpCeleIn .4s ease}
 #mp-cele .box{padding:22px 34px;border-radius:20px;text-align:center;background:linear-gradient(135deg,#2a1f5a,#4a1f4a);border:2px solid #ffd66b;box-shadow:0 0 50px rgba(255,200,90,.55);animation:mpCelePop .7s cubic-bezier(.2,1.6,.4,1)}
@@ -515,6 +551,11 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-ov .av-nm{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;letter-spacing:-.02em}
 #mp-ov .av-nav{flex:none;width:28px;height:52px;border-radius:10px;border:1px solid #3a4190;background:#14173a;color:#cfd3ff;cursor:pointer;font-size:13px}
 #mp-ov .av-nav:disabled{opacity:.3;cursor:default}#mp-ov .av-nav.hide{display:none}
+#mp-ov .av-card.rw{border-color:var(--rwc);box-shadow:0 0 10px var(--rwg)}#mp-ov .av-card.rw .rk{position:absolute;top:3px;left:6px;font-size:9px;color:var(--rwc);letter-spacing:-1px}
+#mp-ov .av-card.rw.on{border-color:#fff;box-shadow:0 0 14px var(--rwg),inset 0 0 0 1px var(--rwc)}
+#mp-ov .av-card.lock{cursor:default}#mp-ov .av-card.lock .av-pic img{filter:brightness(0) opacity(.55);animation:none}#mp-ov .av-card.lock .av-nm{font-size:10px;color:#9aa3d8}
+#mp-ov .rw-bronze{--rwc:#d08a4a;--rwg:rgba(208,138,74,.5)}#mp-ov .rw-silver{--rwc:#d8e0ec;--rwg:rgba(216,224,236,.45)}#mp-ov .rw-gold{--rwc:#ffcf3a;--rwg:rgba(255,207,58,.55)}#mp-ov .rw-plat{--rwc:#bfe8ff;--rwg:rgba(170,230,255,.5)}
+#mp-ov .rw-rainbow{--rwc:#ff8ad8;--rwg:rgba(255,140,220,.5)}
 #mp-ov .av-save:disabled{opacity:.45;cursor:default}
 #mp-ov .tksend{width:100%;justify-content:center;background:linear-gradient(90deg,#d8682a,#f0a03a);border-color:#ffc06a;font-size:15px;margin-bottom:8px}
 #mp-ov .tkbig.tksmall{font-size:12.5px;padding-top:7px;padding-bottom:7px;opacity:.9}
@@ -595,7 +636,11 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   function renderAvatar(p) {
     const saved = myAvatar(), cur = avPick == null ? saved : avPick, def = AV_BY[cur];
     const big = cur ? avatarImg(cur, 64, { fallback: '<span style="font-size:40px">😊</span>' }) : '<span style="font-size:40px">😊</span>';
-    const card = (id, name) => `<button class="av-card${id === cur ? ' on' : ''}" data-av="${id}" title="${esc(name)}">${id === cur ? '<i>✔</i>' : ''}<span class="av-pic">${id ? avatarImg(id, 64) : '<span style="font-size:30px">😊</span>'}</span><span class="av-nm">${esc(name)}</span></button>`;
+    const card = (id, name) => {
+      const d = AV_BY[id], rw = d && d.need, lock = rw && !rewardGot(d);
+      if (lock) return `<button class="av-card rw rw-${d.tier} lock" title="実績を${d.need === ACH.length ? 'すべて' : d.need + '個'}解除すると使えます"><span class="rk">${d.rank}</span><span class="av-pic">${avatarImg(id, 64)}</span><span class="av-nm">🔒 ${d.need === ACH.length ? 'すべて' : '実績' + d.need + '個'}</span></button>`;
+      return `<button class="av-card${rw ? ` rw rw-${d.tier}` : ''}${id === cur ? ' on' : ''}" data-av="${id}" title="${esc(name)}">${id === cur ? '<i>✔</i>' : ''}${rw ? `<span class="rk">${d.rank}</span>` : ''}<span class="av-pic">${id ? avatarImg(id, 64) : '<span style="font-size:30px">😊</span>'}</span><span class="av-nm">${esc(name)}</span></button>`;
+    };
     return `<div class="row" style="gap:14px;align-items:center;flex-wrap:nowrap"><span class="av-big">${big}</span>
         <div style="flex:1;min-width:0"><div style="font-weight:800;font-size:15px">${esc(def ? def.name : 'アバターなし')}${cur !== saved ? ' <span style="font-size:11px;color:#ffd56a;font-weight:700">（まだ保存していません）</span>' : ''}</div>
         <small class="hint" style="margin:0">${cur ? 'ゲームで遊ぶとき、名前の横やすごろくのコマがこのアバターになります' : 'これまでどおりの表示です（人狼ONLINEは😊、LIFE WOLFは名前の1文字目）'}</small></div></div>
@@ -946,7 +991,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (tkClick(t)) return;
     if (t.dataset.av != null) { avPick = t.dataset.av; return avRerender(); }
     if (t.dataset.avnav) { const tr = ov.querySelector('#mp-av-track'); if (tr) tr.scrollBy({ left: +t.dataset.avnav * tr.clientWidth * 0.8, behavior: 'smooth' }); return; }
-    if (t.id === 'mp-av-save') { setPref('avatar', avPick == null ? myAvatar() : avPick); avPick = null; if (prefs().avatar) unlock('all_avatar'); avRerender(); const m = ov.querySelector('#mp-av-msg'); if (m) { m.textContent = '✅ 保存しました（次に部屋に入った時から反映されます）'; setTimeout(() => { if (m.isConnected) m.textContent = ''; }, 2600); } return; }
+    if (t.id === 'mp-av-save') { const nv = avPick == null ? myAvatar() : avPick, prev = myAvatar(); if (!(AV_BY[nv] || {}).need) setPref('avatarBase', nv); else if (!(AV_BY[prev] || {}).need && prefs().avatarBase == null) setPref('avatarBase', prev); setPref('avatar', nv); avPick = null; if (prefs().avatar) unlock('all_avatar'); avRerender(); const m = ov.querySelector('#mp-av-msg'); if (m) { m.textContent = '✅ 保存しました（次に部屋に入った時から反映されます）'; setTimeout(() => { if (m.isConnected) m.textContent = ''; }, 2600); } return; }
     if (t.dataset.tab) { curTab = t.dataset.tab; return render(); }
     if (t.dataset.af) { achFilter = t.dataset.af; return render(); }
     if (t.dataset.pref) { const v = t.dataset.v; setPref(t.dataset.pref, v === 'true' ? true : v === 'false' ? false : v); return render(); }
@@ -978,6 +1023,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       if ((typed || '').trim() !== 'リセット') { await dAlert('入力が違うため、リセットしませんでした', { icon: '🙅' }); return; }
       try { if (w !== 'stats') localStorage.removeItem(K_ACH); if (w !== 'ach') { localStorage.removeItem(K_STATS); localStorage.removeItem('lwMini'); } } catch (e) { /* 無視 */ }
       rotateSync(w);
+      if (w !== 'stats') { const cur = prefs().avatar; if ((AV_BY[cur] || {}).need) setPref('avatar', myAvatar()); }   // 🎁 ごほうびアバターは、前の普通のアバターに戻す
       resetChoosing = false; notifyBadge(); render(); dAlert(`${what}をリセットしました`, { icon: '✅' });
       return;
     }
