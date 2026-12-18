@@ -198,8 +198,9 @@ body{
 
 /* ===== ボトムナビ ===== */
 .bottom-nav{
-  display:flex;gap:12px;
+  display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px;   /* ボタンは全部同じ幅（いちばん長いボタンに合わせる） */
 }
+.bottom-nav .nav-btn{justify-content:center;white-space:nowrap}
 .nav-btn{
   padding:10px 24px;
   background:rgba(255,255,255,.04);
@@ -220,7 +221,11 @@ body{
   .cards{grid-template-columns:1fr}
   .logo-text{font-size:36px}
   .logo-icon{width:40px;height:40px;font-size:20px}
-  .hub{padding:32px 14px 24px}
+  .hub{padding:32px 14px 96px}   /* 下：右下の丸いボタン（全画面・音量）とボタンが重ならないように */
+  /* スマホ縦：2つずつ2段に（数が奇数なら最後のボタンは横いっぱい） */
+  .bottom-nav{grid-auto-flow:row;grid-template-columns:1fr 1fr;width:100%;max-width:360px;gap:10px}
+  .bottom-nav .nav-btn{padding:10px 12px}
+  .bottom-nav .nav-btn:last-child:nth-child(odd){grid-column:1/-1}
 }
 
 /* 右上の月と狼（.hub-headerの3カラムgridの右端に配置。通常フロー内の要素なので
