@@ -212,6 +212,7 @@ html.lw-retro img{image-rendering:pixelated}`;
     }
   }
   applyPrefs();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tkReceive, { once: true }); else tkReceive();
   // プレイヤー名：登録してあれば、ゲームの名前欄に最初から入れる
   function fillName() {
     const n = prefs().name; if (!n) return;
@@ -473,6 +474,9 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-ov .av-nav{flex:none;width:28px;height:52px;border-radius:10px;border:1px solid #3a4190;background:#14173a;color:#cfd3ff;cursor:pointer;font-size:13px}
 #mp-ov .av-nav:disabled{opacity:.3;cursor:default}#mp-ov .av-nav.hide{display:none}
 #mp-ov .av-save:disabled{opacity:.45;cursor:default}
+#mp-ov .tksend{width:100%;justify-content:center;background:linear-gradient(90deg,#d8682a,#f0a03a);border-color:#ffc06a;font-size:15px;margin-bottom:8px}
+#mp-ov .tkbig.tksmall{font-size:12.5px;padding-top:7px;padding-bottom:7px;opacity:.9}
+#mp-ov .tkhost{background:linear-gradient(90deg,#2a1f5a,#1f2a5a);border-color:#8a6bff;gap:10px;align-items:flex-start;flex-wrap:nowrap}
 #mp-ov .tkbig{flex:1;justify-content:center;font-weight:800;cursor:pointer;color:#fff;font-family:inherit;font-size:14px}
 #mp-ov .tkbig:hover{filter:brightness(1.12)}
 #mp-tk{position:absolute;inset:0;z-index:20;background:rgba(4,5,20,.78);display:flex;align-items:center;justify-content:center;padding:12px}
@@ -577,8 +581,10 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
         <small class="hint">登録すると、両方のゲームの名前欄に最初から入ります</small></div></div>
       <div class="sec" id="mp-av-sec"><h3>🧑 アバター</h3>${renderAvatar(p)}</div>
       <div class="sec"><h3>🔁 記録の引き継ぎ</h3>
+        ${tkRemote() ? `<div class="row tkhost"><span style="font-size:20px">🏠</span><div><b style="font-size:13.5px">ここはホストのサーバーです（${esc(location.host)}）</b><small class="hint" style="display:block;margin:2px 0 0">ここで遊んだ実績・戦績は、このアドレスに保存されています。遊び終わったら「自分のアプリに記録を送る」で、ふだんの記録にまとめよう！</small></div></div>` : ''}
         <div class="row"><span class="lb">別のアドレス・別の端末へ記録を移す</span><small class="hint">ローカル通信で遊んだ記録を、ふだんのマイページにまとめられます（実績・戦績・ミニゲームの記録）</small></div>
-        <div style="display:flex;gap:10px"><button class="row tkbig" id="mp-tk-out" style="background:linear-gradient(90deg,#3a4bd8,#7a4bff);border-color:#6a6aff">📤 記録を書き出す</button><button class="row tkbig" id="mp-tk-imp" style="background:linear-gradient(90deg,#1f8a6a,#2fbf8a);border-color:#3adca0">📥 記録を読み込む</button></div>
+        ${tkRemote() ? `<button class="row tkbig tksend" id="mp-tk-send">📤 自分のアプリ（localhost:${tkPort()}）に記録を送る</button>` : ''}
+        <div style="display:flex;gap:10px"><button class="row tkbig${tkRemote() ? ' tksmall' : ''}" id="mp-tk-out" style="background:linear-gradient(90deg,#3a4bd8,#7a4bff);border-color:#6a6aff">📤 記録を書き出す</button><button class="row tkbig${tkRemote() ? ' tksmall' : ''}" id="mp-tk-imp" style="background:linear-gradient(90deg,#1f8a6a,#2fbf8a);border-color:#3adca0">📥 記録を読み込む</button></div>
         <small class="hint" style="display:block;margin:2px 2px 0">いま開いているアドレス：<b style="color:#ffd56a">${esc(location.host || 'このファイル')}</b>（アドレスごとに記録は別々に保存されます）</small></div>
     </div><div>
       <div class="sec"><h3>🎬 演出</h3>
@@ -730,6 +736,10 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
           <div class="tkf">※ 同じコードを2回読み込んでも、戦績が二重に増えることはありません。<br>※「上書きする」は、いまの記録をコードの記録に入れ替えます（いまの記録は消えます）。</div>`;
       }
     }
+    if (S.from) return box(`<div class="tkh" style="color:#7af0b8">📥 届いた記録をまとめる</div>
+      <div class="tkd"><b style="color:#ffd56a">${esc(S.from)}</b> で遊んだ記録が届きました。</div>
+      ${S.msg ? `<div class="tke">${S.msg}</div>` : ''}${prev || '<div class="tkd">読み込んでいます…</div>'}
+      ${S.P ? '' : '<div class="tkbtns"><button class="tkn" id="mp-tk-close">やめる</button></div>'}`);
     return box(`<div class="tkh" style="color:#7af0b8">📥 記録を読み込む</div>
       <div class="tkd">書き出したコードを貼りつけてください。</div>
       <textarea id="mp-tk-in" placeholder="LW1z-…">${S.code ? esc(S.code) : ''}</textarea>
@@ -737,6 +747,35 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       ${S.P ? '' : '<div class="tkbtns"><button class="tkn" id="mp-tk-close">やめる</button></div>'}`);
   }
   function tkRender() { if (!ov) return; const old = ov.querySelector('#mp-tk'); const h = tkHtml(); if (old) old.remove(); if (h) ov.insertAdjacentHTML('beforeend', h); }
+  /** localhost 以外（ホストのアドレスなど）で開いているか */
+  const tkRemote = () => !!location.host && !/^(localhost|127\.|\[::1\])/.test(location.hostname) && location.protocol.startsWith('http');
+  const tkPort = () => location.port || '3000';
+  /** 📤 自分のアプリ（localhost）に記録を送る：新しいタブで自分の localhost を開き、そこで「まとめる」 */
+  async function tkSend(btn) {
+    const w = window.open('', '_blank');   // 操作の中で先にタブを開く（あとからだとブラウザに止められるため）
+    if (!w) { notice('⚠️ 新しいタブを開けませんでした', '「記録を書き出す」でコードをコピーして、自分のアプリで読み込んでください'); return; }
+    try { w.document.write('<body style="background:#06071a;color:#cfd3ff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">📤 記録を送っています…</body>'); } catch (e) { /* 無視 */ }
+    let code = '';
+    try { code = await makeCode(); } catch (e) { /* 下で案内 */ }
+    if (!code) { try { w.close(); } catch (e) { /* 無視 */ } notice('⚠️ 記録を作れませんでした', '「記録を書き出す」を使ってください'); return; }
+    w.location.href = `http://localhost:${tkPort()}/#lwImport=${encodeURIComponent(code)}&from=${encodeURIComponent(location.host)}`;
+    if (btn) { const t = btn.textContent; btn.textContent = '✅ 新しいタブで「まとめる」を押してください'; setTimeout(() => { if (btn.isConnected) btn.textContent = t; }, 3500); }
+  }
+  /** 届いた記録（#lwImport=…）があれば、マイページを開いて「まとめる」画面を出す */
+  function tkReceive() {
+    if (window.top !== window) return;
+    const m = (location.hash || '').match(/lwImport=([^&]+)(?:&from=([^&]+))?/); if (!m) return;
+    let code = '', from = '';
+    try { code = decodeURIComponent(m[1]); from = m[2] ? decodeURIComponent(m[2]) : ''; } catch (e) { return; }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+    const go = async () => {
+      open('set');
+      tkState = { mode: 'in', code, P: null, msg: '', from }; tkRender();
+      try { tkState.P = await readCode(code); } catch (e) { tkState.msg = '⚠️ 届いた記録が読めませんでした。「記録を書き出す」でコードをコピーして、貼りつけてください。'; tkState.from = ''; }
+      tkRender();
+    };
+    setTimeout(go, 900);
+  }
   async function tkOpen(mode) {
     tkState = { mode, code: '', P: null, msg: '' }; tkRender();
     if (mode === 'out') { try { tkState.code = await makeCode(); } catch (e) { tkState.code = 'コードを作れませんでした'; } if (tkState && tkState.mode === 'out') tkRender(); }
@@ -763,6 +802,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(tkState.code).then(() => done(true), legacy); else legacy();
   }
   function tkClick(t) {
+    if (t.id === 'mp-tk-send') { tkSend(t); return true; }
     if (t.id === 'mp-tk-out') { tkOpen('out'); return true; }
     if (t.id === 'mp-tk-imp') { tkOpen('in'); return true; }
     if (t.id === 'mp-tk-close') { tkState = null; tkRender(); return true; }
