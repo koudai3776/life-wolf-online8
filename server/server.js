@@ -14,7 +14,7 @@ const io     = new Server(server, { cors: { origin: '*', methods: ['GET', 'POST'
 app.use(cors());
 app.use(express.static(path.join(__dirname, '../public')));
 
-/* ⏻ サーバーの状態・終了（デスクトップの「LIFE WOLF」が、更新後の再起動に使う）
+/* ⏻ サーバーの状態・終了（TOPの「ゲーム終了」と、デスクトップの「LIFE WOLF」の更新後の再起動に使う）
    止められるのは、このパソコン自身（localhost）からだけ。友達のスマホや別のサイトからは止められない */
 const STARTED_AT = Date.now();   // 起動した時刻（これより新しいファイルがあれば、更新されたということ）
 const isLoopback = a => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(String(a || ''));
