@@ -14,8 +14,9 @@ const io     = new Server(server, { cors: { origin: '*', methods: ['GET', 'POST'
 app.use(cors());
 app.use(express.static(path.join(__dirname, '../public')));
 
-/* ⏻ サーバーの状態・終了（マイページの「サーバーを止める」と「LIFE WOLF 終了」から使う）
+/* ⏻ サーバーの状態・終了（デスクトップの「LIFE WOLF」が、更新後の再起動に使う）
    止められるのは、このパソコン自身（localhost）からだけ。友達のスマホや別のサイトからは止められない */
+const STARTED_AT = Date.now();   // 起動した時刻（これより新しいファイルがあれば、更新されたということ）
 const isLoopback = a => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(String(a || ''));
 const fromThisPc = req => {
   if (!isLoopback(req.socket.remoteAddress)) return false;
@@ -25,7 +26,7 @@ const fromThisPc = req => {
 app.get('/api/status', (req, res) => {
   let friends = 0;
   for (const s of io.sockets.sockets.values()) if (!isLoopback(s.handshake.address)) friends++;
-  res.json({ ok: true, friends, local: fromThisPc(req) });
+  res.json({ ok: true, friends, local: fromThisPc(req), startedAt: STARTED_AT });
 });
 app.post('/api/shutdown', (req, res) => {
   if (!fromThisPc(req)) return res.status(403).json({ ok: false });

@@ -877,7 +877,7 @@ socket.on("connect",()=>{
   else if(!G.roomId) G.myId=socket.id;
 });
 socket.on("rejoinFailed",()=>{ wwClearSession(); if(G.roomId){ location.reload(); return; } G.myId=socket.id; });
-socket.on('serverShutdown', () => { const m = 'ホストがサーバーを止めました\nまた遊ぶときは、ホストにサーバーを起動してもらってね'; window.LwDialog ? LwDialog.alert(m, { icon: '⏻' }) : alert(m); });
+socket.on('serverShutdown', () => { const m = 'ホストのサーバーが終了しました\nまた遊ぶときは、ホストにサーバーを起動してもらってね'; window.LwDialog ? LwDialog.alert(m, { icon: '⏻' }) : alert(m); });
 socket.on("disconnect",()=>{ if(G.roomId&&$("s-game").classList.contains("active")) addLog("📴 サーバーとの接続が切れました。再接続しています…","sys"); });
 socket.on("presence",({name,connected,room})=>{
   if(room) G.players=room.players;

@@ -17,7 +17,7 @@
   const VERSION = 'v1.9.9';
   const VERSION_DATE = '2026/12/18';
   const CHANGES = [
-    '🖥️ デスクトップのアイコンから起動・終了できるように／設定に「サーバーを止める」',
+    '🖥️ デスクトップのアイコンから起動できるように（更新したときは自動で再起動）',
     '🤝 友達と遊ぶ実績を10個追加（実績は全部で97個に）／戦績に「友達と遊んだ記録」',
     '📤 ホストの部屋で遊んだ記録を、自分のアプリに送れるように',
     '🧑 アバターを6体追加（こいぬ・少年・おじいさん・アイドル・小さい男の子・小さい女の子）／チャットにもアバター',
@@ -636,7 +636,6 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       <div class="sec"><h3>ℹ️ その他</h3>
         <div class="row"><span class="lb">バージョン</span><span style="font-size:13px;color:#9aa3d8">${VERSION}（${VERSION_DATE}）</span>
           <ul class="chg">${CHANGES.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>
-        ${isHostPc() ? '<button class="row danger" id="mp-stop">⏻ サーバーを止める（ゲームを終わりにする）</button>' : ''}
         <button class="row danger" id="mp-reset">↺ 設定を初期値に戻す（実績・戦績は消えません）</button>
         ${resetChoosing ? `<div class="row" style="border-color:#5a2333"><span class="lb">🗑️ 何を消しますか？</span>
           <div class="seg"><button data-wipe="ach">実績だけ</button><button data-wipe="stats">戦績だけ</button><button data-wipe="both">両方</button><button data-wipe="cancel">やめる</button></div>
@@ -933,22 +932,6 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   const dConfirm = (m, o) => window.LwDialog ? LwDialog.confirm(m, o) : Promise.resolve(confirm(m));
   const dAlert = (m, o) => window.LwDialog ? LwDialog.alert(m, o) : Promise.resolve(alert(m));
   const dPrompt = (m, o) => window.LwDialog ? LwDialog.prompt(m, o) : Promise.resolve(prompt(m));
-  /* ⏻ サーバーを止める：このパソコン（localhost）で開いているときだけ出す */
-  const isHostPc = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-  async function stopServer() {
-    let st = { friends: 0 };
-    try { st = await (await fetch('/api/status', { cache: 'no-store' })).json(); } catch (e) {}
-    const who = st.friends > 0 ? `\nいま友達 ${st.friends} 人がつながっています。止めると全員の接続が切れます。` : '';
-    if (!(await dConfirm(`サーバーを止めますか？${who}\n次に遊ぶときは、デスクトップの「LIFE WOLF」から起動できます。`, { danger: true, ok: '止める', icon: '⏻' }))) return;
-    try { const r = await fetch('/api/shutdown', { method: 'POST' }); if (!r.ok) throw 0; }
-    catch (e) { return dAlert('サーバーを止められませんでした。\nコマンドプロンプトで起動したときは、その画面で Ctrl+C を押してください。'); }
-    document.querySelectorAll('audio').forEach(a => { try { a.pause(); } catch (e) {} });
-    close();
-    const d = document.createElement('div');
-    d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#0b0d1e;color:#e8eaff;font-family:inherit;text-align:center;padding:24px';
-    d.innerHTML = '<div style="font-size:54px">🌙</div><b style="font-size:22px">サーバーを止めました</b><div style="color:#9aa3d8;font-size:14px;line-height:1.8">このタブは閉じて大丈夫です。<br>次に遊ぶときは、デスクトップの🐺「LIFE WOLF」から起動できます。</div>';
-    document.body.appendChild(d);
-  }
   async function onClick(e) {
     const t = e.target.closest('button'); if (!t) { if (e.target === ov) close(); return; }
     if (t.classList.contains('x')) return close();
@@ -990,7 +973,6 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       resetChoosing = false; notifyBadge(); render(); dAlert(`${what}をリセットしました`, { icon: '✅' });
       return;
     }
-    if (t.id === 'mp-stop') return stopServer();
     if (t.id === 'mp-reset') {
       if (!(await dConfirm('設定を初期値に戻しますか？\n実績・戦績は消えません。', { ok: '戻す', cancel: 'やめる', icon: '↺' }))) return;
       save(K_PREFS, DEF_PREFS); applyPrefs();

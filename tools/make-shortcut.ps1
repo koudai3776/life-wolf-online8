@@ -1,4 +1,4 @@
-﻿# 🖥️ デスクトップに「LIFE WOLF」「LIFE WOLF 終了」のアイコンを作る
+﻿# 🖥️ デスクトップに「LIFE WOLF」のアイコンを作る
 . (Join-Path $PSScriptRoot 'common.ps1')
 
 $desktop = [Environment]::GetFolderPath('Desktop')
@@ -17,6 +17,5 @@ function New-Link([string]$Name, [string]$Script, [string]$Icon, [string]$Desc) 
 }
 
 New-Link 'LIFE WOLF' 'start.ps1' "$(Join-Path $Root 'public\icons\lifewolf.ico'),0" 'LIFE WOLF / 人狼ONLINE を起動'
-New-Link 'LIFE WOLF 終了' 'stop.ps1' "$env:WINDIR\System32\shell32.dll,27" 'LIFE WOLF / 人狼ONLINE のサーバーを止める'
 
-Show-Msg "デスクトップにアイコンを作りました！`n`nLIFE WOLF … 起動してブラウザで開く`nLIFE WOLF 終了 … サーバーを止める`n`n※フォルダの場所を移したときは、もう一度これを実行してください。"
+Show-Msg "デスクトップに「LIFE WOLF」のアイコンを作りました！`n`nダブルクリックで起動して、ブラウザで開きます。`nゲームを更新したあとは、押したときに自動で再起動します。`n`n※フォルダの場所を移したときは、もう一度これを実行してください。"
