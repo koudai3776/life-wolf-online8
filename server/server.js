@@ -14,6 +14,27 @@ const io     = new Server(server, { cors: { origin: '*', methods: ['GET', 'POST'
 app.use(cors());
 app.use(express.static(path.join(__dirname, '../public')));
 
+/* ⏻ サーバーの状態・終了（マイページの「サーバーを止める」と「LIFE WOLF 終了」から使う）
+   止められるのは、このパソコン自身（localhost）からだけ。友達のスマホや別のサイトからは止められない */
+const isLoopback = a => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(String(a || ''));
+const fromThisPc = req => {
+  if (!isLoopback(req.socket.remoteAddress)) return false;
+  const o = req.headers.origin;   // ブラウザから来たときは、このゲームの画面からだけ受け付ける
+  return !o || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o);
+};
+app.get('/api/status', (req, res) => {
+  let friends = 0;
+  for (const s of io.sockets.sockets.values()) if (!isLoopback(s.handshake.address)) friends++;
+  res.json({ ok: true, friends, local: fromThisPc(req) });
+});
+app.post('/api/shutdown', (req, res) => {
+  if (!fromThisPc(req)) return res.status(403).json({ ok: false });
+  res.json({ ok: true });
+  console.log('⏻ サーバーを終了します');
+  io.emit('serverShutdown');
+  setTimeout(() => { io.close(); server.close(); process.exit(0); }, 500);
+});
+
 /* 📡 友達を招待：このパソコンの、同じWi-Fiの中で使えるアドレス（IPv4）を返す */
 app.get('/api/lan', (req, res) => {
   const nets = require('os').networkInterfaces(), ips = [];
@@ -3465,4 +3486,11 @@ io.on('connection', socket => {
 /* ════════════════════════════════════════════════════════════════
    サーバー起動
 ════════════════════════════════════════════════════════════════ */
+server.on('error', e => {
+  if (e.code === 'EADDRINUSE') {   // もう起動しているときは、エラーの代わりにお知らせだけ出す
+    console.log('🐺 サーバーはすでに起動しています → http://localhost:3000');
+    process.exit(0);
+  }
+  throw e;
+});
 server.listen(3000, () => console.log('🐺 http://localhost:3000'));
