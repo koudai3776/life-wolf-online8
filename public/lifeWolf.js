@@ -403,7 +403,7 @@ function createRoom() {
   const name = $('lw-name').value.trim();
   if (!name) { showErr('名前を入力してください'); return; }
   G.myName = name;
-  socket.emit('lw:createRoom', { name, unlimited: !!(window.MyPage&&MyPage.prefs&&MyPage.prefs().unlimited), avatar: (window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'') });
+  socket.emit('lw:createRoom', { name, unlimited: !!(window.MyPage&&MyPage.prefs&&MyPage.prefs().unlimited), avatar: (window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():''), title: (window.MyPage&&MyPage.myTitleText?MyPage.myTitleText():'') });
 }
 
 function joinRoom() {
@@ -412,7 +412,7 @@ function joinRoom() {
   if (!name)   { showErr('名前を入力してください'); return; }
   if (!roomId) { showErr('ルームIDを入力してください'); return; }
   G.myName = name;
-  socket.emit('lw:joinRoom', { name, roomId, avatar: (window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'') });
+  socket.emit('lw:joinRoom', { name, roomId, avatar: (window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():''), title: (window.MyPage&&MyPage.myTitleText?MyPage.myTitleText():'') });
 }
 
 function copyRoomId() {
@@ -601,7 +601,7 @@ function renderRoomPlayers(players, room) {
       ${!p.cpu && p.avatar ? `<div class="rs-player-avatar lw-has-av">${lwAv(p, 32, p.name.slice(0,1).toUpperCase())}</div>` : `<div class="rs-player-avatar" style="background:${p.color}">
         ${p.name.slice(0,1).toUpperCase()}
       </div>`}
-      <span class="rs-player-name">${p.cpu ? '🤖 ' : ''}${p.name}</span>
+      <span class="rs-player-name">${lwTt(p)}${p.cpu ? '🤖 ' : ''}${p.name}</span>
       ${p.id === G.roomHostId ? '<span class="rs-player-badge">ホスト</span>' : ''}
       ${p.cpu ? `<span class="rs-player-cpu lv-${p.cpuLevel || 'normal'}" title="${(LW_CPU_LEVELS[p.cpuLevel || 'normal'] || {}).desc || ''}">CPU・${(LW_CPU_LEVELS[p.cpuLevel || 'normal'] || {}).label || 'ふつう'}</span>` : ''}
     </div>`).join('');
@@ -697,6 +697,7 @@ async function animateMove(playerId, oldPos, newPos) {
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 /* 🧑 アバター（マイページで選んだもの。なし・CPU はこれまでどおり） */
+function lwTt(p) { return (p && !p.cpu && p.title && window.MyPage && MyPage.titleBadge) ? MyPage.titleBadge(p.title) : ''; }   // 🎖️ 称号のバッジ（名前の上）
 function lwAv(p, px, fb) { return (p && p.avatar && window.MyPage && MyPage.avatarImg) ? MyPage.avatarImg(p.avatar, px, { fallback: fb }) : fb; }
 /** コマの見た目：アバターがあればアバター（足もとにプレイヤーの色）、なければ色の丸に名前の1文字目 */
 function lwPieceFace(piece, p) {
@@ -855,7 +856,7 @@ function renderPlayerList() {
     const isDead     = !p.alive;
     return `<div class="gp-row${isCur ? ' current' : ''}${isDead ? ' dead' : ''}${isBankrupt ? ' bankrupt' : ''}${isDead && lwHasMark(p) ? ' res' : ''}">
       ${!p.cpu && p.avatar ? `<span class="gp-av" style="--pc:${p.color}">${lwAv(p, 32, '')}</span>` : `<div class="gp-color" style="background:${p.color}"></div>`}
-      <span class="gp-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}${lwResultMark(p)}${lwPenaltyBadges(p)}</span>
+      <span class="gp-name">${lwTt(p)}${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}${lwResultMark(p)}${lwPenaltyBadges(p)}</span>
       <span class="gp-pos">${lwPosLabel(p.position)}</span>
       ${isMe && isBankrupt ? `<span class="gp-asset bankrupt-text">💸 破産</span>` : ''}
     </div>`;
@@ -993,7 +994,7 @@ function renderPhasePlayerList() {
     return `<div class="lwp-pc${!p.alive ? ' dead' : ''}${isMe ? ' me' : ''}${mk}${!p.alive && lwHasMark(p) ? ' res' : ''}">
       ${!p.cpu && p.avatar ? `<span class="gp-av lwp-av" style="--pc:${p.color}">${lwAv(p, 32, '')}</span>` : `<div class="lwp-pc-dot" style="background:${p.color}"></div>`}
       <div style="flex:1;min-width:0">
-        <div class="lwp-pc-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}${cnt}${lwResultMark(p)}${lwPenaltyBadges(p)}</div>
+        ${lwTt(p)}<div class="lwp-pc-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}${cnt}${lwResultMark(p)}${lwPenaltyBadges(p)}</div>
         <div class="lwp-pc-tag">${p.alive ? lwPosLabel(p.position) : '脱落'}</div>
       </div>
       ${actionBtn}
@@ -1729,7 +1730,7 @@ function showGameOver(results, info = {}) {
     return `
     <div class="gameover-row${isWinnerRow ? ' winner' : ''} no-rank">
       <div class="gor-icon">${p.roleIcon}</div>
-      <div class="gor-name" style="color:${p.color}">${!p.cpu && p.avatar ? lwAv(p, 32, '').replace('class="lw-avatar"', 'class="lw-avatar gor-av"') : ''}${p.name}${statusTag}</div>
+      <div class="gor-name" style="color:${p.color}">${!p.cpu && p.avatar ? lwAv(p, 32, '').replace('class="lw-avatar"', 'class="lw-avatar gor-av"') : ''}${lwTt(p) ? `<span class="lw-tt-stack">${lwTt(p)}<span>${p.name}${statusTag}</span></span>` : `${p.name}${statusTag}`}</div>
       <div class="gor-role">${p.roleName}</div>
       <div class="gor-asset">${fmt(p.asset)}円</div>
     </div>`;

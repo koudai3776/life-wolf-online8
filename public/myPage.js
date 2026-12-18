@@ -19,6 +19,7 @@
   // 新しいものを上に足していく。表示するのは上から CHANGES_SHOW 個だけ（古いものは自動で出なくなる）
   const CHANGES_SHOW = 7;
   const CHANGES = [
+    '🎖️ 称号を追加（実績を解除するともらえる。名前の上につけられる）',
     '🏆 実績を3個追加して、ちょうど100個に（新しい自分・秘密を知る者・伝説の村人）',
     '🖥️ デスクトップのアイコンから起動できるように（更新したときは自動で再起動）／TOPに「ゲーム終了」',
     '🤝 友達と遊ぶ実績を10個追加（実績は全部で97個に）／戦績に「友達と遊んだ記録」',
@@ -29,7 +30,7 @@
   ];
   const K_PREFS = 'lwPrefs', K_ACH = 'lwAch', K_STATS = 'lwStats';
   // sakura・snow・blood・retro・chip8 は合言葉で切り替える見た目・音（初期値はすべてオフ）
-  const DEF_PREFS = { name: '', avatar: '', introOnce: false, shortFx: false, calm: false, textSize: 'm', sakura: false, snow: false, blood: false, retro: false, chip8: false, unlimited: false };
+  const DEF_PREFS = { name: '', avatar: '', introOnce: false, shortFx: false, calm: false, textSize: 'm', sakura: false, snow: false, blood: false, retro: false, chip8: false, unlimited: false, title: '' };
   const load = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : def; } catch (e) { return def; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存できない環境では何もしない */ } };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -233,6 +234,56 @@ html.lw-retro img{image-rendering:pixelated}`;
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fillName); else fillName();
 
+  /* ════════ 🎖️ 称号（実績を解除するともらえる。マイページでつけると、待合室・プレイヤー一覧・結果画面で名前の上に出る） ════════
+     need：解除した実績の数でもらえる／ach：その実績を解除するともらえる（その実績が隠し実績なら、称号も取るまで「？？？」） */
+  const TITLES = [
+    { id: 't_n5',   icon: '🌱', name: '駆け出しの旅人', need: 5 },
+    { id: 't_n10',  icon: '🏘️', name: '村の新参者',     need: 10 },
+    { id: 't_n20',  icon: '🔦', name: '夜の見張り番',   need: 20 },
+    { id: 't_n30',  icon: '🧭', name: '熟練の冒険者',   need: 30 },
+    { id: 't_n50',  icon: '🌙', name: '月夜の賢者',     need: 50 },
+    { id: 't_n70',  icon: '🏰', name: '村の守護者',     need: 70 },
+    { id: 't_n90',  icon: '⭐', name: '生ける伝説',     need: 90 },
+    { id: 't_n100', icon: '👑', name: '月下の覇王',     need: 100 },
+    { id: 't_hero',   icon: '⚔️', name: '村を救いし者', ach: 'ww_vwin10' },
+    { id: 't_beast',  icon: '🐺', name: '闇夜の捕食者', ach: 'ww_wwin5' },
+    { id: 't_eye',    icon: '🔮', name: '千里眼',       ach: 'ww_seer2' },
+    { id: 't_faces',  icon: '🎭', name: '百面相',       ach: 'ww_allroles' },
+    { id: 't_gold',   icon: '💎', name: '黄金の手',     ach: 'lw_rich3' },
+    { id: 't_thief',  icon: '🦹', name: '夜の大怪盗',   ach: 'lw_steal3' },
+    { id: 't_comeback', icon: '🚀', name: '逆転の申し子', ach: 'lw_comeback' },
+    { id: 't_story',  icon: '📜', name: '物語の観測者', ach: 'end_all' },
+    { id: 't_chief',  icon: '🏡', name: '村長',         ach: 'fr_host10' },
+    { id: 't_rival',  icon: '⚔️', name: '永遠の好敵手', ach: 'fr_rival' },
+    { id: 't_keeper', icon: '🗝️', name: '秘密の番人',   ach: 'all_secret' },
+    { id: 't_owl',    icon: '🦉', name: '夜の住人',     ach: 'all_night' },
+    { id: 't_tragic', icon: '🥀', name: '悲劇の主人公', ach: 'ww_firstvictim' },
+  ];
+  const TITLE_BY = Object.fromEntries(TITLES.map(t => [t.id, t]));
+  const achCount = a => Object.keys(a.unlocked).filter(id => ACH_BY[id]).length;
+  const titleGot = (t, a) => t.need ? achCount(a) >= t.need : !!a.unlocked[t.ach];
+  const titleSecret = t => !!(t.ach && ACH_BY[t.ach] && ACH_BY[t.ach].secret);
+  /** いまつけている称号（もらっていない称号は出さない） */
+  function myTitle() { const t = TITLE_BY[prefs().title]; return t && titleGot(t, ach()) ? t : null; }
+  /** 部屋に送る文字（例：「🧭 熟練の冒険者」）。つけていなければ空 */
+  function myTitleText() { const t = myTitle(); return t ? `${t.icon} ${t.name}` : ''; }
+  /** ゲームの画面で名前の上に出す小さなバッジ */
+  function titleBadge(text) {
+    if (!text) return '';
+    if (!document.getElementById('lw-title-css')) { const st = document.createElement('style'); st.id = 'lw-title-css';
+      st.textContent = '.lw-title{display:table;max-width:100%;overflow:hidden;text-overflow:ellipsis;margin:0 0 2px;padding:0 7px;border-radius:999px;font-size:10px;line-height:16px;font-weight:800;letter-spacing:.02em;color:#ffe7a6;background:linear-gradient(90deg,rgba(255,200,90,.18),rgba(255,120,200,.14));border:1px solid rgba(255,210,120,.45);white-space:nowrap;font-style:normal}'
+        + '.lw-tt-stack{display:inline-flex;flex-direction:column;align-items:flex-start;vertical-align:middle;min-width:0}';
+      document.head.appendChild(st); }
+    return `<span class="lw-title">${esc(text)}</span>`;
+  }
+  /** 新しくもらった称号をお知らせ（初めて開いたときは、今までの分はお知らせせずに覚えるだけ） */
+  function checkTitles(silent) {
+    const a = ach(); const seen = a.tseen || (silent = true, {});
+    let changed = !a.tseen;
+    TITLES.forEach(t => { if (!seen[t.id] && titleGot(t, a)) { seen[t.id] = 1; changed = true; if (!silent) { queue.push({ title: true, rank: 'g', icon: t.icon, name: t.name, desc: 'マイページの「称号」でつけられます' }); pump(); } } });
+    if (changed) { a.tseen = seen; save(K_ACH, a); }
+  }
+
   /* ───────── 実績の解除・回数 ───────── */
   /** 🧑🔑 前から条件を満たしている人にも、ページを開いたときに解除する */
   function checkProfileAch() {
@@ -241,7 +292,7 @@ html.lw-retro img{image-rendering:pixelated}`;
     const usedSecret = Object.keys(TOGGLES).some(k => p[k]) || Object.keys(load('lwMini', {})).length > 0;
     if (usedSecret) unlock('all_secret');
   }
-  setTimeout(() => { try { checkProfileAch(); } catch (e) { /* 無視 */ } }, 1500);
+  setTimeout(() => { try { checkTitles(true); checkProfileAch(); } catch (e) { /* 無視 */ } }, 1500);
   const queue = []; let showing = false;
   function unlock(id) {
     const def = ACH_BY[id]; if (!def) return false;
@@ -251,6 +302,7 @@ html.lw-retro img{image-rendering:pixelated}`;
     // 実績ハンター（解除した数）
     const n = Object.keys(a.unlocked).length;
     ACH.filter(x => x.count === '_ach' && n >= x.target).forEach(x => unlock(x.id));
+    checkTitles();
     return true;
   }
   function add(key, n, max) {
@@ -294,7 +346,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     const def = queue.shift();
     if (!document.getElementById('mp-toast-css')) { const s = document.createElement('style'); s.id = 'mp-toast-css'; s.textContent = TOAST_CSS; document.head.appendChild(s); }
     const el = document.createElement('div'); el.id = 'mp-toast';
-    el.innerHTML = `<div class="ic ${def.rank}">${def.icon}</div><div><small>🏆 実績解除！ ${RANK[def.rank].medal}</small><b>${esc(def.name)}</b><span>${esc(def.desc)}</span></div>`;
+    el.innerHTML = `<div class="ic ${def.rank}">${def.icon}</div><div><small>${def.title ? '🎖️ 称号を手に入れた！' : `🏆 実績解除！ ${RANK[def.rank].medal}`}</small><b>${esc(def.name)}</b><span>${esc(def.desc)}</span></div>`;
     document.body.appendChild(el);
     try { if (window.LwAudio) LwAudio.sfx(def.rank === 'g' ? 'extend' : 'extendVote'); } catch (e) { /* 無視 */ }
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
@@ -497,7 +549,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-ov .tab .new{position:absolute;top:1px;right:0;font-size:9px;background:#ff4b6b;color:#fff;border-radius:8px;padding:1px 5px;font-weight:800}
 #mp-ov .body{flex:1;overflow:auto;padding:18px 22px}
 #mp-ov .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-@media (max-width:720px){#mp-ov .grid2{grid-template-columns:1fr}#mp-ov .ach{grid-template-columns:1fr!important}#mp-ov .kpis{grid-template-columns:1fr 1fr!important}#mp-ov .gcards{grid-template-columns:1fr!important}}
+@media (max-width:720px){#mp-ov .grid2{grid-template-columns:1fr}#mp-ov .ach,#mp-ov .tt-grid{grid-template-columns:1fr!important}#mp-ov .kpis{grid-template-columns:1fr 1fr!important}#mp-ov .gcards{grid-template-columns:1fr!important}}
 #mp-ov .sec{margin-bottom:16px}
 #mp-ov .sec h3{font-size:13px;color:#9aa6e0;letter-spacing:.12em;margin:0 0 8px}
 #mp-ov .row{display:flex;align-items:center;gap:12px;background:#12163a;border:1px solid #232860;border-radius:12px;padding:10px 14px;margin-bottom:6px;flex-wrap:wrap}
@@ -564,6 +616,12 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-ov .chips button{padding:5px 12px;border-radius:14px;border:1px solid #2e3370;background:none;font-size:12px;color:#9aa3d8;cursor:pointer;font-family:inherit}
 #mp-ov .chips button.on{background:#2a2f70;color:#fff;border-color:#6a6bff}
 #mp-ov .ach{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#mp-ov .tt-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 12px;border-radius:999px;font-size:13px;font-weight:800;color:#ffe7a6;background:linear-gradient(90deg,rgba(255,200,90,.18),rgba(255,120,200,.14));border:1px solid rgba(255,210,120,.45);white-space:nowrap}
+#mp-ov .tt-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#mp-ov .tt-card{position:relative;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#12163a;border:2px solid #232860;color:#dfe3ff;text-align:left;font:inherit;cursor:pointer}
+#mp-ov .tt-card:hover:not(.lock){border-color:#4a4fa0}#mp-ov .tt-card.on{border-color:#ffd56a;box-shadow:0 0 14px rgba(255,210,100,.35)}#mp-ov .tt-card.lock{opacity:.45;cursor:default}
+#mp-ov .tt-card .ic{font-size:24px;width:30px;text-align:center;flex:none}#mp-ov .tt-card b{display:block;font-size:14px}#mp-ov .tt-card small{display:block;font-size:11px;color:#8f98d0;margin-top:2px}
+#mp-ov .tt-card em{font-style:normal;font-size:10.5px;color:#9fb0ff;display:block;margin-top:2px}#mp-ov .tt-card i{position:absolute;top:4px;right:8px;font-style:normal;color:#ffd56a;font-size:11px}
 #mp-ov .a{display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;background:#141a44;border:1px solid #2a3070;position:relative;min-height:66px}
 #mp-ov .a .ic{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
 #mp-ov .a.g .ic{background:radial-gradient(#ffe48a,#c99a2e);box-shadow:0 0 12px rgba(255,210,90,.5)}
@@ -592,6 +650,25 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   const SECRET_WORD = '全実績解除';
   function ensureUiCss() { if (!document.getElementById('mp-ui-css')) { const s = document.createElement('style'); s.id = 'mp-ui-css'; s.textContent = UI_CSS; document.head.appendChild(s); } }
 
+  function renderTitleSet() {
+    const t = myTitle(), a = ach(), got = TITLES.filter(x => titleGot(x, a)).length;
+    return `<div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">
+      ${t ? `<span class="tt-badge">${t.icon} ${esc(t.name)}</span>` : '<span style="font-size:13px;color:#8f98d0">つけていません</span>'}
+      <span style="font-size:12px;color:#8f98d0;flex:1;min-width:160px">待合室・プレイヤー一覧・結果画面で、名前の上に出ます（もらった称号 ${got} / ${TITLES.length}）</span>
+      <button class="btn" id="mp-tt-open">称号を変える</button></div>`;
+  }
+  function renderTitles() {
+    const a = ach(), n = achCount(a), cur = myTitle(), got = TITLES.filter(x => titleGot(x, a)).length;
+    const card = t => {
+      const g = titleGot(t, a), hide = !g && titleSecret(t), on = cur && cur.id === t.id;
+      const cond = t.need ? `実績を${t.need}個解除` : `「${esc(ACH_BY[t.ach] ? ACH_BY[t.ach].name : '')}」を解除`;
+      const left = !g && t.need ? `<em>あと ${t.need - n} 個</em>` : '';
+      return `<button class="tt-card${g ? '' : ' lock'}${on ? ' on' : ''}"${g ? ` data-tt="${t.id}"` : ''}>${on ? '<i>✔ つけている</i>' : ''}<span class="ic">${hide ? '❓' : t.icon}</span>
+        <span><b>${hide ? '？？？' : esc(t.name)}</b><small>${hide ? '隠し称号' : cond}</small>${left}</span></button>`;
+    };
+    return `<div style="font-size:13px;color:#aab3e8;margin:0 2px 10px">もらった称号 <b style="color:#ffe7a6">${got}</b> / ${TITLES.length}　<span style="color:#7d86c0">（タップでつける・もう一度タップで外す）</span></div>
+      <div class="tt-grid">${TITLES.map(card).join('')}</div>`;
+  }
   function renderAvatar(p) {
     const saved = myAvatar(), cur = avPick == null ? saved : avPick, def = AV_BY[cur];
     const big = cur ? avatarImg(cur, 64, { fallback: '<span style="font-size:40px">😊</span>' }) : '<span style="font-size:40px">😊</span>';
@@ -628,6 +705,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       <div class="sec"><h3>👤 プレイヤー名</h3><div class="row"><input class="inp" id="mp-name" maxlength="12" placeholder="名前を入力" value="${esc(p.name)}"><button class="btn" id="mp-name-save">保存</button>
         <small class="hint">登録すると、両方のゲームの名前欄に最初から入ります</small></div></div>
       <div class="sec" id="mp-av-sec"><h3>🧑 アバター</h3>${renderAvatar(p)}</div>
+      <div class="sec" id="mp-tt-sec"><h3>🎖️ 称号</h3>${renderTitleSet()}</div>
       <div class="sec"><h3>🔁 記録の引き継ぎ</h3>
         ${tkRemote() ? `<div class="row tkhost"><span style="font-size:20px">🏠</span><div><b style="font-size:13.5px">ここはホストのサーバーです（${esc(location.host)}）</b><small class="hint" style="display:block;margin:2px 0 0">ここで遊んだ実績・戦績は、このアドレスに保存されています。遊び終わったら「自分のアプリに記録を送る」で、ふだんの記録にまとめよう！</small></div></div>` : ''}
         <div class="row"><span class="lb">別のアドレス・別の端末へ記録を移す</span><small class="hint">ローカル通信で遊んだ記録を、ふだんのマイページにまとめられます（実績・戦績・ミニゲームの記録）</small></div>
@@ -887,11 +965,11 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       return `<div class="a ${x.rank} ${got ? '' : 'lk'}"><div class="ic">${hide ? '❓' : x.icon}</div><div><div class="t">${hide ? '？？？' : esc(x.name)}</div>
         <div class="d">${hide ? 'シークレット実績' : esc(x.desc)}</div>${prog}</div>${got && !a.seen[x.id] ? '<span class="nw">NEW</span>' : ''}</div>`;
     };
-    const chips = [['all', 'すべて'], ['ww', '🐺 人狼ONLINE'], ['lw', '🎲 LIFE WOLF'], ['end', '🎬 エンディング'], ['friend', '🤝 友達'], ['done', '✨ 解除済み'], ['todo', '🔒 未解除']];
+    const chips = [['all', 'すべて'], ['ww', '🐺 人狼ONLINE'], ['lw', '🎲 LIFE WOLF'], ['end', '🎬 エンディング'], ['friend', '🤝 友達'], ['done', '✨ 解除済み'], ['todo', '🔒 未解除'], ['title', '🎖️ 称号']];
     return `<div class="prog"><div class="big">${n}<small> / ${ACH.length}</small></div><div class="bar"><i style="width:${Math.round(n / ACH.length * 100)}%"></i></div>
       <div class="med"><span>🥇 ${by('g')}</span><span>🥈 ${by('s')}</span><span>🥉 ${by('b')}</span></div></div>
       <div class="chips">${chips.map(([k, l]) => `<button data-af="${k}" class="${achFilter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <div class="ach">${list.map(card).join('') || '<div class="empty">ありません</div>'}</div>`;
+      ${achFilter === 'title' ? renderTitles() : `<div class="ach">${list.map(card).join('') || '<div class="empty">ありません</div>'}</div>`}`;
   }
   /** 🎮 ミニゲームの自己ベスト（合言葉で遊んだことがある時だけ表示） */
   function mini() {
@@ -949,6 +1027,8 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (t.id === 'mp-av-save') { setPref('avatar', avPick == null ? myAvatar() : avPick); avPick = null; if (prefs().avatar) unlock('all_avatar'); avRerender(); const m = ov.querySelector('#mp-av-msg'); if (m) { m.textContent = '✅ 保存しました（次に部屋に入った時から反映されます）'; setTimeout(() => { if (m.isConnected) m.textContent = ''; }, 2600); } return; }
     if (t.dataset.tab) { curTab = t.dataset.tab; return render(); }
     if (t.dataset.af) { achFilter = t.dataset.af; return render(); }
+    if (t.dataset.tt) { setPref('title', prefs().title === t.dataset.tt ? '' : t.dataset.tt); return render(); }
+    if (t.id === 'mp-tt-open') { achFilter = 'title'; return open('ach'); }
     if (t.dataset.pref) { const v = t.dataset.v; setPref(t.dataset.pref, v === 'true' ? true : v === 'false' ? false : v); return render(); }
     if (t.dataset.sw) {
       const k = t.dataset.sw;
@@ -1019,5 +1099,5 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   // ゲームの画面（TOPページの中で開いたもの）で実績が解除されたら、TOPページのボタンにも反映する
   window.addEventListener('storage', e => { if (e.key === K_ACH) notifyBadge(); if (e.key === K_PREFS) applyPrefs(); });
 
-  window.MyPage = { VERSION, prefs, setPref, AVATARS, avatarImg, myAvatar, fxScale, unlock, add, collect, recordGame, endingWatched, open, close, hasNew, onBadge, notifyBadge, achievements: ACH };
+  window.MyPage = { VERSION, prefs, setPref, AVATARS, avatarImg, myAvatar, myTitle, myTitleText, titleBadge, titles: TITLES, fxScale, unlock, add, collect, recordGame, endingWatched, open, close, hasNew, onBadge, notifyBadge, achievements: ACH };
 })();
