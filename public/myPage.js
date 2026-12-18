@@ -16,20 +16,15 @@
 (function () {
   const VERSION = 'v1.9.9';
   const VERSION_DATE = '2026/12/18';
+  // 新しいものを上に足していく。表示するのは上から CHANGES_SHOW 個だけ（古いものは自動で出なくなる）
+  const CHANGES_SHOW = 7;
   const CHANGES = [
     '🖥️ デスクトップのアイコンから起動できるように（更新したときは自動で再起動）／TOPに「ゲーム終了」',
     '🤝 友達と遊ぶ実績を10個追加（実績は全部で97個に）／戦績に「友達と遊んだ記録」',
     '📤 ホストの部屋で遊んだ記録を、自分のアプリに送れるように',
-    '🧑 アバターを6体追加（こいぬ・少年・おじいさん・アイドル・小さい男の子・小さい女の子）／チャットにもアバター',
-    '🧑 アバターを追加（マイページで選ぶと、ゲームの名前の横やすごろくのコマがアバターに）',
+    '🧑 アバターを追加（10体。ゲームの名前の横・すごろくのコマ・チャットにも表示）',
     '🔁 記録の引き継ぎを追加（コードで実績・戦績を別のアドレスや端末へ移せる）',
     '🔑 秘密の合言葉を追加（何が起きるかはお楽しみ）',
-    '🏆 実績を87個に（エンディングを見た系・役職ごと・マス・連勝など）',
-    '👤 マイページ（設定・実績・戦績）を追加',
-    '🎬 オープニング・エンディングのムービーを追加（OP はルームの最初のゲームだけ）',
-    '🔊 勝利演出の効果音（村人・妖狐・恋人）と、夜の環境音を追加',
-    '🤖 人狼ONLINE の CPU が賢くなり、強さ（かんたん／ふつう／つよい）を選べるように',
-    '👥 人狼ONLINE は最大15人まで遊べるように',
   ];
   const K_PREFS = 'lwPrefs', K_ACH = 'lwAch', K_STATS = 'lwStats';
   // sakura・snow・blood・retro・chip8 は合言葉で切り替える見た目・音（初期値はすべてオフ）
@@ -635,7 +630,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       <div class="sec"><h3>🔤 見やすさ</h3><div class="row"><span class="lb">文字の大きさ</span>${seg('textSize', [['s', '小'], ['m', '中'], ['l', '大']], p.textSize)}</div></div>
       <div class="sec"><h3>ℹ️ その他</h3>
         <div class="row"><span class="lb">バージョン</span><span style="font-size:13px;color:#9aa3d8">${VERSION}（${VERSION_DATE}）</span>
-          <ul class="chg">${CHANGES.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>
+          <ul class="chg">${CHANGES.slice(0, CHANGES_SHOW).map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>
         <button class="row danger" id="mp-reset">↺ 設定を初期値に戻す（実績・戦績は消えません）</button>
         ${resetChoosing ? `<div class="row" style="border-color:#5a2333"><span class="lb">🗑️ 何を消しますか？</span>
           <div class="seg"><button data-wipe="ach">実績だけ</button><button data-wipe="stats">戦績だけ</button><button data-wipe="both">両方</button><button data-wipe="cancel">やめる</button></div>
