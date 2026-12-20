@@ -827,17 +827,23 @@ async function wwDramaAngel(tk,L,name){
   await wwWait(2600); if(tk!==wwDramaToken) return false;
   wwDramaClear(); return true;
 }
-/* 🦇 吸血鬼の単独勝利：赤い満月の前をコウモリが飛び回る */
+/* 🦇 吸血鬼の単独勝利：闇の中で鼓動 → 赤い満月がのぼる → 月からコウモリの群れが一斉に飛び出す → 血がしたたり、タイトルが明滅して浮かぶ */
 async function wwDramaVampire(tk,L,name){
   L.className="on win-vampire";
-  const bats=Array.from({length:40},()=>`<i style="top:${Math.random()*90}%;animation-delay:${(Math.random()*2).toFixed(2)}s;animation-duration:${(1.8+Math.random()*1.6).toFixed(2)}s;font-size:${16+Math.random()*34|0}px">🦇</i>`).join("");
-  L.innerHTML=`<div class="vp-moon"></div><div class="vp-bats">${bats}</div>
+  const burst=Array.from({length:46},(_,i)=>{ const a=(i/46)*Math.PI*2+Math.random()*.3, d=45+Math.random()*55;
+    return `<i style="--dx:${(Math.cos(a)*d).toFixed(1)}vw;--dy:${(Math.sin(a)*d*0.8).toFixed(1)}vh;--r:${(Math.random()*60-30)|0}deg;animation-delay:${(Math.random()*.5).toFixed(2)}s;font-size:${18+Math.random()*40|0}px">🦇</i>`; }).join("");
+  const fly=Array.from({length:18},()=>`<b style="top:${Math.random()*85}%;animation-delay:${(1.6+Math.random()*2).toFixed(2)}s;animation-duration:${(2.2+Math.random()*1.6).toFixed(2)}s;font-size:${14+Math.random()*24|0}px">🦇</b>`).join("");
+  const drips=Array.from({length:22},(_,i)=>`<s style="left:${(i/22*100+Math.random()*3).toFixed(1)}%;--h:${(8+Math.random()*26).toFixed(0)}vh;width:${(6+Math.random()*12)|0}px;animation-delay:${(Math.random()*.8).toFixed(2)}s"></s>`).join("");
+  L.innerHTML=`<div class="vp-fog"></div><div class="vp-moon"></div><div class="vp-burst">${burst}</div><div class="vp-bats">${fly}</div><div class="vp-drips">${drips}</div><div class="vp-flash"></div>
     <div class="ld-center"><div class="ld-title vampire" style="opacity:0;animation:none" id="vp-t">🦇 吸血鬼の単独勝利</div><div class="ld-sub" style="opacity:0;animation:none" id="vp-s">${name?escHtml(name)+" ― ":""}夜はもう、明けない</div></div>`;
-  sfx("howl"); setTimeout(()=>sfx("cackle"),700);
+  sfx("heartbeat"); setTimeout(()=>sfx("heartbeat"),650);
   await wwWait(1300); if(tk!==wwDramaToken) return false;
-  wwShake(5);
-  ["vp-t","vp-s"].forEach((id,i)=>{const e=$(id); if(e){ e.style.opacity=""; e.style.animation=`ldFadeIn .8s ${i*.4}s ease both`; }});
-  await wwWait(3000); if(tk!==wwDramaToken) return false;
+  L.classList.add("vp-rise"); sfx("impact"); wwShake(7);          // 月が大きく輝き、コウモリが一斉に飛び出す
+  setTimeout(()=>sfx("cackle"),350);
+  await wwWait(1000); if(tk!==wwDramaToken) return false;
+  L.classList.add("vp-blood"); sfx("impact");                       // 血がしたたり、画面が赤く光る
+  ["vp-t","vp-s"].forEach((id,i)=>{const e=$(id); if(e){ e.style.opacity=""; e.style.animation=i?`ldFadeIn .8s .5s ease both`:`vpTitle 1.1s ease both`; }});
+  await wwWait(3400); if(tk!==wwDramaToken) return false;
   wwDramaClear(); return true;
 }
 async function wwDramaVictory(winner,d){

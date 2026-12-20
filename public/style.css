@@ -626,3 +626,27 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 #ww-bite-fx .wbf-fang{font-size:96px;filter:drop-shadow(0 0 30px #ff2a4a);animation:wpfPop .6s cubic-bezier(.2,1.6,.4,1)}
 #ww-bite-fx h2{margin:22px 0 0;color:#ffd0d8;font-size:22px;text-shadow:0 0 14px #ff2a4a}
 #ww-drama.win-vampire .ld-sub{color:#ffb0c0;text-shadow:0 0 12px rgba(255,40,80,.6)}
+
+/* 🦇 吸血鬼の勝利演出（派手版） */
+#ww-drama.win-vampire{background:#030002;overflow:hidden}
+#ww-drama.win-vampire .vp-fog{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 36%,rgba(120,8,28,.0),rgba(0,0,0,0) 60%);transition:background 1.2s}
+#ww-drama.win-vampire.vp-rise .vp-fog{background:radial-gradient(ellipse at 50% 36%,rgba(150,10,36,.75),rgba(30,0,8,.9) 55%,#030002 100%)}
+#ww-drama.win-vampire .vp-moon{transform:scale(.35);opacity:.35;filter:brightness(.6);animation:vpBeat 1.3s ease-in-out infinite;transition:transform 1.1s cubic-bezier(.2,1.3,.4,1),opacity .8s,filter .8s}
+#ww-drama.win-vampire.vp-rise .vp-moon{transform:scale(1.15);opacity:1;filter:brightness(1.1);animation:vpBeat2 1.6s ease-in-out infinite}
+@keyframes vpBeat{0%,100%{box-shadow:0 0 40px 8px rgba(230,30,40,.4)}50%{box-shadow:0 0 80px 22px rgba(230,30,40,.7)}}
+@keyframes vpBeat2{0%,100%{box-shadow:0 0 100px 30px rgba(230,30,40,.65),0 0 240px 80px rgba(200,0,20,.35)}50%{box-shadow:0 0 140px 44px rgba(255,40,60,.85),0 0 300px 110px rgba(220,0,30,.45)}}
+#ww-drama .vp-burst i{position:absolute;top:24%;left:50%;font-style:normal;opacity:0;filter:drop-shadow(0 0 8px rgba(0,0,0,.9))}
+#ww-drama.vp-rise .vp-burst i{animation:vpBurst 2.4s cubic-bezier(.15,.8,.3,1) both}
+@keyframes vpBurst{0%{transform:translate(-50%,0) scale(.2) rotate(0);opacity:0}12%{opacity:1}100%{transform:translate(calc(-50% + var(--dx)),var(--dy)) scale(1.1) rotate(var(--r));opacity:0}}
+#ww-drama .vp-bats b{position:absolute;left:-70px;font-weight:normal;opacity:0;animation:vpBat linear infinite both;filter:drop-shadow(0 0 6px rgba(0,0,0,.8))}
+#ww-drama.vp-rise .vp-bats b{opacity:1}
+#ww-drama .vp-drips s{position:absolute;top:0;height:0;background:linear-gradient(#5a0010,#b0101e 70%,#e8203a);border-radius:0 0 50% 50% / 0 0 30% 30%;box-shadow:0 0 8px rgba(200,0,30,.6);text-decoration:none}
+#ww-drama.vp-blood .vp-drips s{animation:vpDrip 1.6s cubic-bezier(.3,.6,.4,1) both}
+@keyframes vpDrip{to{height:var(--h)}}
+#ww-drama .vp-flash{position:absolute;inset:0;background:#ff1a3a;opacity:0;pointer-events:none}
+#ww-drama.vp-rise .vp-flash{animation:vpFlash .6s ease-out}
+#ww-drama.vp-blood .vp-flash{animation:vpFlash2 .9s ease-out}
+@keyframes vpFlash{0%{opacity:.55}100%{opacity:0}}
+@keyframes vpFlash2{0%{opacity:.35}100%{opacity:0}}
+@keyframes vpTitle{0%{opacity:0;transform:scale(1.6);filter:blur(8px)}35%{opacity:1;transform:scale(1);filter:blur(0)}45%{opacity:.3}55%{opacity:1}62%{opacity:.5}70%,100%{opacity:1;transform:scale(1)}}
+#ww-drama.win-vampire .ld-center{z-index:3}
