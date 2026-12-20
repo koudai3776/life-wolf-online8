@@ -615,7 +615,7 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 .rr-name.t-vampire,.rr-team.t-vampire{color:#ff6a85}
 .rr-card.t-vampire{border-color:#8a2030;box-shadow:0 0 50px rgba(200,30,60,.35)}
 #ww-drama.win-vampire{background:radial-gradient(ellipse at 50% 38%,#3a0610 0%,#12020a 60%,#050005 100%)}
-#ww-drama .vp-moon{position:absolute;top:12%;left:50%;width:230px;height:230px;margin-left:-115px;border-radius:50%;background:radial-gradient(circle at 40% 38%,#ff8a8a,#c81e3a 55%,#5a0614 100%);box-shadow:0 0 80px 20px rgba(220,30,60,.55),0 0 200px 60px rgba(160,10,40,.35);animation:vpMoon 2.4s ease-out both}
+#ww-drama .vp-moon{position:absolute;top:12%;left:50%;width:230px;height:230px;margin-left:-115px;border-radius:50%;background:url(image/moon_red.webp) center/cover no-repeat;box-shadow:0 0 90px 24px rgba(230,30,40,.55),0 0 200px 60px rgba(200,0,20,.3);animation:vpMoon 2.4s ease-out both}
 #ww-drama .vp-bats i{position:absolute;left:-60px;font-style:normal;filter:drop-shadow(0 0 6px rgba(0,0,0,.8));animation:vpBat linear infinite}
 #ww-drama .ld-title.vampire{color:#ff4a6a;text-shadow:0 0 30px rgba(255,40,80,.9),0 2px 0 #300}
 @keyframes vpMoon{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
