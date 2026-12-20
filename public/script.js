@@ -249,6 +249,9 @@ function wwLockedCard(r,label){
 function chRole(id,delta){
   if(ROLE_MAP[id]&&wwRoleLocked(ROLE_MAP[id])) return;
   const cur=G.rolePool[id]||0, next=Math.max(0,cur+delta);
+  // 役職の合計は、部屋の最大人数（ふつう15人・人数制限解除は200人）まで
+  const total=Object.values(G.rolePool).reduce((s,n)=>s+n,0), cap=wwMaxPlayers();
+  if(delta>0&&total>=cap){ if(window.LwDialog) LwDialog.toast(`役職は最大人数の${cap}人までしか選べません`); return; }
   if(next===0) delete G.rolePool[id]; else G.rolePool[id]=next;
   const el=$("rc-"+id); if(el) el.textContent=next;
   updateRoleSummary();

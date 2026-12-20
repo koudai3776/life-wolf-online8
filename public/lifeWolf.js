@@ -485,7 +485,10 @@ function renderRoleCounters() {
 
 function changeRole(role, delta) {
   { const c = document.getElementById('rc-' + role), card = c && c.closest('.rs-role-card'); if (card && card.classList.contains('rs-lock')) return; }   // 🔓 まだ解放されていない役職
-  const max = 8;
+  // 役職の合計は、部屋の最大人数（ふつう8人・人数制限解除は30人）まで
+  const max = (G.lwUnl && G.lwUnl.maxPlayers) || 8;
+  const total = Object.values(G.rolePool).reduce((a, b) => a + (b || 0), 0);
+  if (delta > 0 && total >= max) { if (window.LwDialog) LwDialog.toast(`役職は最大人数の${max}人までしか選べません`); return; }
   G.rolePool[role] = Math.max(0, Math.min(max, (G.rolePool[role] || 0) + delta));
   if (role === 'werewolf' && G.rolePool[role] < 1) G.rolePool[role] = 1; // 人狼は最低1
   G.rolesCustom = true;   // 手動で変えたら、人数が変わっても自動では上書きしない

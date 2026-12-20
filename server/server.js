@@ -2890,6 +2890,8 @@ io.on('connection', socket => {
     socket.on('setRoles', ({ roomId, rolePool }) => {
         const room = rooms[roomId];
         if (!room || room.host !== wwSid(socket)) return;
+        const sum = Object.values(rolePool || {}).reduce((t, n) => t + (+n || 0), 0);
+        if (sum > wwMax(room)) return;   // 役職の合計は最大人数まで
         room.rolePool = wwFilterLocked(room, rolePool);   // 🔓 まだ解放されていない役職は入れない
         io.to(roomId).emit('rolesUpdated', { rolePool: room.rolePool });
     });
