@@ -275,8 +275,7 @@ html.lw-retro img{image-rendering:pixelated}`;
   function checkProfileAch() {
     const p = prefs();
     if (p.avatar) unlock('all_avatar');
-    const usedSecret = Object.keys(TOGGLES).some(k => p[k]) || Object.keys(load('lwMini', {})).length > 0;
-    if (usedSecret) unlock('all_secret');
+    // 🔑「秘密を知る者」は、実際に合言葉を入れたときだけ解除する（前の記録からは解除しない）
   }
   setTimeout(() => { try { checkProfileAch(); checkRewards(); } catch (e) { /* 無視 */ } }, 1500);
   const queue = []; let showing = false;

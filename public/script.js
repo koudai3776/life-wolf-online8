@@ -25,7 +25,6 @@ const ROLES=[
   {id:"saint",   name:"聖女",    team:"village",icon:"👸",desc:"投票で処刑されると人狼陣営が即勝利する。"},
   {id:"apothecary",name:"薬師", team:"village",icon:"🧪",unlock:20,desc:"1回だけ、夜明け前に人狼に襲われた人を薬で助けられる（自分には使えない）。"},
   {id:"mayor",   name:"村長",  team:"village",icon:"🏛️",unlock:40,desc:"投票で1票が2票分になる（誰が村長かは秘密）。"},
-,
   {id:"vampire", name:"吸血鬼",team:"vampire",icon:"🦇",unlock:80,desc:"2夜に1回、1人を噛んで眷属（仲間）にする。生き残った全員が吸血鬼陣営になったら単独勝利。占いでは「人狼ではない」と出る。"},
   {id:"thrall",  name:"眷属",  team:"vampire",icon:"🩸",hidden:true,desc:"吸血鬼に噛まれて仲間になった。元の役職の力は失われた。"}
 ];
