@@ -215,12 +215,11 @@ function renderRoleGrid(){
     {key:"wolf",   label:"🐺 人狼陣営",cls:"team-wolf"},
     {key:"fox",    label:"🦊 妖狐陣営",cls:"team-fox"},
     {key:"lover",  label:"💕 恋人陣営",cls:"team-lover"},
-    {key:"other",  label:"✨ 第三陣営",cls:"team-other"},
-    {key:"vampire",label:"🦇 吸血鬼陣営",cls:"team-other"}
+    {key:"other",  label:"✨ 第三陣営",cls:"team-other"}
   ];
   let h="";
   teams.forEach(({key,label,cls})=>{
-    const list=ROLES.filter(r=>r.team===key&&!r.hidden);
+    const list=ROLES.filter(r=>(r.team===key||(key==="other"&&r.team==="vampire"))&&!r.hidden);   // 🦇 吸血鬼も第三陣営の欄に並べる
     const future=WW_FUTURE_ROLES.filter(r=>r.team===key);
     if(!list.length&&!future.length) return;
     h+=`<div class="team-section"><div class="team-title ${cls}">${label}</div><div class="role-cards">`;
