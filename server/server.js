@@ -177,6 +177,7 @@ function fxLate(room) { return !!(room && room._tm && room._tm.deadline - Date.n
 const WW_KNIGHT_FX_WAIT_MS = 4000; // 断罪の演出（約3.6秒）が終わるまで
 const WW_MYDEATH_FX_MS    = 3800; // 自分が死んだ時の演出（約4秒）
 const WW_EXTEND_SEC = 60;
+const WW_FIRST_NIGHT_SEC = 30;   // 第1夜の時間（タイムリミットの設定に関係なく）
 const WW_MAX_PLAYERS = 15;   // 1部屋の上限（人間＋CPU）
 const WW_MAX_UNLIMITED = 200;   // ♾️ 合言葉「人数制限解除」の部屋の上限（300人でもサーバーは軽いが、一覧を見て投票できるのはこのくらいまで）
 const wwMax = room => room && room.unlimited ? WW_MAX_UNLIMITED : WW_MAX_PLAYERS;
@@ -890,7 +891,9 @@ function phaseNight(rid) {
 
     io.to(rid).emit('nightStart', sanitize(room));
     if (room.engine.round > 1) broadcastWolfTally(room, rid);
-    startTimer(rid, room.timeConfig?.night || 0, () => wwCountdown(rid, 'day', () => phaseFinishNight(rid)));
+    // 第1夜は誰も死なず、やることは占いくらいなので、時間の設定に関係なく30秒（延長もなし）
+    const nightSec = room.engine.round === 1 ? WW_FIRST_NIGHT_SEC : (room.timeConfig?.night || 0);
+    startTimer(rid, nightSec, () => wwCountdown(rid, 'day', () => phaseFinishNight(rid)));
 }
 
 /** 夜フェーズ終了 → 昼議論へ */
@@ -2878,6 +2881,7 @@ io.on('connection', socket => {
     socket.on('extendTime', rid => {
         const room = rooms[rid];
         if (!room || !['night', 'discuss', 'vote'].includes(room.subphase)) return;
+        if (room.subphase === 'night' && room.engine.round === 1) return;   // 第1夜は延長なし
         const tm = room._tm;
         if (!tm || tm.extended || !roomTimers[rid]) return;
         const voters = wwExtendVoters(room);

@@ -838,7 +838,7 @@ let _extVoted=false,_extDone=false;
 function wwResetExtendBtn(done){
   const b=$("ww-extend-btn"); if(!b) return;
   _extVoted=false; _extDone=!!done;
-  const ok=isAlive()&&["night","discuss","vote"].includes(G.subphase)&&!G.transitioning;
+  const ok=isAlive()&&["night","discuss","vote"].includes(G.subphase)&&!G.transitioning&&!(G.subphase==="night"&&G.round===1);   // 第1夜は延長なし
   b.style.display=ok?"":"none"; b.disabled=_extDone; b.classList.toggle("voted",_extDone);
   b.textContent=_extDone?"⏱ 延長済み":"⏱ +60秒";
 }
