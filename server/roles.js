@@ -46,6 +46,11 @@ module.exports = [
     desc:"薬の知識で村を救う。ゲーム中に1回だけ、夜明け前に人狼に襲われた人がわかったとき、薬で助けられる（自分には使えない）。",
     nightAction:null, unlock:20
   },
+  {
+    id:"mayor", name:"村長", team:"village", icon:"🏛️", color:"#c8a040",
+    desc:"村をまとめる長。昼の投票で、あなたの1票は2票分として数えられる。誰が村長かは秘密。",
+    nightAction:null, unlock:40
+  },
   /* ===== 人狼陣営 ===== */
   {
     id:"wolf",     name:"人狼",    team:"wolf",    icon:"🐺", color:"#cc3333",
@@ -71,6 +76,11 @@ module.exports = [
     id:"pup",      name:"子狼",    team:"wolf",    icon:"🐶", color:"#ee6655",
     desc:"普通の人狼として動く。子狼が死亡した翌夜は人狼陣営がさらに1人を追加で襲撃できる。",
     nightAction:"attack"
+  },
+  {
+    id:"tatari", name:"祟り狼", team:"wolf", icon:"☠️", color:"#7a2a8a",
+    desc:"人狼の1人。毎夜、仲間と1人を襲撃する。占い師に占われると、その占い師は祟りによって命を落とす（占い結果は「人狼」と出る）。",
+    nightAction:"attack", unlock:60
   },
   /* ===== 妖狐陣営 ===== */
   {
@@ -107,6 +117,17 @@ module.exports = [
   {
     id:"saint",    name:"聖女",    team:"village", icon:"👸", color:"#aaaa44",
     desc:"投票で処刑されると人狼陣営が即座に勝利する。村人は絶対に処刑してはいけない要注意人物。",
+    nightAction:null
+  },
+  /* ===== 吸血鬼陣営（第三陣営） ===== */
+  {
+    id:"vampire", name:"吸血鬼", team:"vampire", icon:"🦇", color:"#b0203a",
+    desc:"夜の闇にひそむ吸血鬼。2夜に1回、1人を噛んで眷属（仲間）にできる（狩人に守られている人・人狼・妖狐は噛めない）。生き残った全員が吸血鬼陣営になったら単独勝利。占いでは「人狼ではない」と出る。",
+    nightAction:"bite", unlock:80
+  },
+  {
+    id:"thrall", name:"眷属", team:"vampire", icon:"🩸", color:"#8a2030", hidden:true,
+    desc:"吸血鬼に噛まれ、吸血鬼の仲間になった。元の役職の力は失われた。生き残った全員が吸血鬼陣営になれば、吸血鬼と一緒に勝利。",
     nightAction:null
   }
 ];

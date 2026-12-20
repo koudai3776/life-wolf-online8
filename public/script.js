@@ -15,6 +15,7 @@ const ROLES=[
   {id:"fanatic", name:"狂信者",  team:"wolf",   icon:"😤",desc:"人狼が誰かを知っている。占いでは「人狼ではない」と出る。夜の行動なし。"},
   {id:"alpha",   name:"大狼",    team:"wolf",   icon:"🦁",desc:"占いでは「人狼ではない」と出る強力な人狼。毎夜1人を襲撃できる。"},
   {id:"pup",     name:"子狼",    team:"wolf",   icon:"🐶",desc:"通常の人狼。死亡した翌夜は追加で1人が自動的に襲われる。"},
+  {id:"tatari",  name:"祟り狼",team:"wolf",   icon:"☠️",unlock:60,desc:"人狼の1人。占い師に占われると、その占い師は祟りで死ぬ（占いでは「人狼」と出る）。"},
   {id:"fox",     name:"妖狐",    team:"fox",    icon:"🦊",desc:"狼の襲撃無効。占いでは「人狼ではない」と出るが、占われるとひそかに死亡する。ゲーム終了時生存で勝利。"},
   {id:"heretic", name:"背徳者",  team:"fox",    icon:"🎭",desc:"妖狐と共に勝利。開始時に妖狐が誰かを知る。"},
   {id:"joker",   name:"ジョーカー",team:"other",icon:"🃏",desc:"狼に殺されると単独勝利。処刑されると負け。"},
@@ -22,15 +23,15 @@ const ROLES=[
   {id:"lover",   name:"恋人",    team:"lover",icon:"💕",desc:"開始時にもう1人の恋人を知る。一方が死ぬと他方も死亡。ゲーム終了時にペアが2人とも生存していれば、他の陣営の勝利条件が成立していても恋人陣営が勝つ（複数ペアいる場合は生き残ったペアが勝利）。2枚以上選択。"},
   {id:"avenger", name:"復讐者",  team:"village",icon:"💀",desc:"投票で処刑されると他プレイヤー1人をランダムに道連れにする。"},
   {id:"apothecary",name:"薬師", team:"village",icon:"🧪",unlock:20,desc:"1回だけ、夜明け前に人狼に襲われた人を薬で助けられる（自分には使えない）。"},
+  {id:"mayor",   name:"村長",  team:"village",icon:"🏛️",unlock:40,desc:"投票で1票が2票分になる（誰が村長かは秘密）。"},
   {id:"saint",   name:"聖女",    team:"village",icon:"👸",desc:"投票で処刑されると人狼陣営が即勝利する。"}
+,
+  {id:"vampire", name:"吸血鬼",team:"vampire",icon:"🦇",unlock:80,desc:"2夜に1回、1人を噛んで眷属（仲間）にする。生き残った全員が吸血鬼陣営になったら単独勝利。占いでは「人狼ではない」と出る。"},
+  {id:"thrall",  name:"眷属",  team:"vampire",icon:"🩸",hidden:true,desc:"吸血鬼に噛まれて仲間になった。元の役職の力は失われた。"}
 ];
 const ROLE_MAP=Object.fromEntries(ROLES.map(r=>[r.id,r]));
 /* 🔓 実績で解放される役職のうち、まだ作っていないもの（役職設定に🔒で並べるだけ） */
-const WW_FUTURE_ROLES=[
-  {id:"mayor",  name:"村長",  team:"village",icon:"🏛️",unlock:40,desc:"投票で1票が2票分になる。"},
-  {id:"tatari", name:"祟り狼",team:"wolf",   icon:"☠️",unlock:60,desc:"人狼の1人。占い師に占われると、その占い師が死ぬ。"},
-  {id:"vampire",name:"吸血鬼",team:"other",  icon:"🦇",unlock:80,desc:"2夜に1回、1人を噛んで仲間にする。全員吸血鬼で単独勝利。"}
-];
+const WW_FUTURE_ROLES=[];   // 🚧 まだ作っていない役職（今はなし）
 const wwRoleLocked=r=>!!r.unlock&&((G.room&&G.room.hostAch)||0)<r.unlock;
 const TEAM_COLORS={village:"b-village",wolf:"b-wolf",fox:"b-fox",other:"b-other",lover:"b-lover"};
 
@@ -214,11 +215,12 @@ function renderRoleGrid(){
     {key:"wolf",   label:"🐺 人狼陣営",cls:"team-wolf"},
     {key:"fox",    label:"🦊 妖狐陣営",cls:"team-fox"},
     {key:"lover",  label:"💕 恋人陣営",cls:"team-lover"},
-    {key:"other",  label:"✨ 第三陣営",cls:"team-other"}
+    {key:"other",  label:"✨ 第三陣営",cls:"team-other"},
+    {key:"vampire",label:"🦇 吸血鬼陣営",cls:"team-other"}
   ];
   let h="";
   teams.forEach(({key,label,cls})=>{
-    const list=ROLES.filter(r=>r.team===key);
+    const list=ROLES.filter(r=>r.team===key&&!r.hidden);
     const future=WW_FUTURE_ROLES.filter(r=>r.team===key);
     if(!list.length&&!future.length) return;
     h+=`<div class="team-section"><div class="team-title ${cls}">${label}</div><div class="role-cards">`;
@@ -258,7 +260,7 @@ function updateRoleSummary(){
   const players=G.players.length;
   $("rc-total").textContent=total;
   const warn=$("rc-warn");
-  const hasWolf=["wolf","alpha","pup"].some(id=>G.rolePool[id]>0);
+  const hasWolf=["wolf","alpha","pup","tatari"].some(id=>G.rolePool[id]>0);
   const loverOdd=(G.rolePool.lover>0)&&(G.rolePool.lover%2!==0);
   const sharedOne=G.rolePool.shared===1;
   if(total===0){warn.textContent="";warn.className="ok";}
@@ -337,7 +339,7 @@ function wwPlayEnding(d){
   let scene=null, stats=[];
   if(w==="village"){ scene="ww_village"; stats=[{label:"生き残った村人",value:`${alive(p=>p.team==="village").length}人`},{label:"決着",value:day}]; }
   else if(w==="wolf"&&d.cause==="saint"){ scene="ww_saint"; stats=[{label:"処刑された聖女",value:d.specialName||"？"},{label:"決着",value:day}]; }
-  else if(w==="wolf"){ scene="ww_wolf"; stats=[{label:"生き残った人狼",value:`${alive(p=>["wolf","alpha","pup"].includes(p.role)).length}人`},{label:"決着",value:day}]; }
+  else if(w==="wolf"){ scene="ww_wolf"; stats=[{label:"生き残った人狼",value:`${alive(p=>["wolf","alpha","pup","tatari"].includes(p.role)).length}人`},{label:"決着",value:day}]; }
   else if(w==="fox"){ scene="ww_fox"; const f=alive(p=>p.role==="fox"); stats=[{label:"最後まで化かしきった妖狐",value:names(f)||"？"}]; }
   else if(w==="lover"){ scene="ww_lover"; stats=[{label:"最後まで生き残った二人",value:d.specialName||"？"}]; }
   else if(w==="joker"){ scene="ww_joker"; stats=[{label:"ジョーカー",value:d.specialName||"？"},{label:"決着",value:day}]; }
@@ -359,7 +361,9 @@ function renderTimerButtons(){
 ══════════════════════════════════ */
 function myPlayer(){ return G.players.find(p=>p.name===G.myName); }
 function isAlive()  { const m=myPlayer(); return m?m.alive:false; }
-function isWolfRole(r){ return["wolf","alpha","pup"].includes(r); }
+function isWolfRole(r){ return["wolf","alpha","pup","tatari"].includes(r); }
+const isVampRole=r=>["vampire","thrall"].includes(r);
+const wwCanBite=()=>G.myRole==="vampire"&&G.round>=2&&G.round-(G.lastBiteRound??-9)>=2;
 
 function updateGameScreen(){
   const sp=G.subphase; // "night" | "discuss" | "vote"
@@ -440,6 +444,9 @@ function renderPlayers(){
         }else if(G.myRole==="guard"&&G.round>1){
           const s=p.id===G.myNightTarget;
           btn=`<button class="pb ${s?"sel-guard":""}" onclick="doNight('${p.id}')">${s?"🛡️護中":"🛡️守る"}</button>`;
+        }else if(wwCanBite()&&!isAllyMember){
+          const s=p.id===G.myNightTarget;
+          btn=`<button class="pb ${s?"sel-wolf":""}" onclick="doNight('${p.id}')">${s?"🦇噛む中":"🦇噛む"}</button>`;
         }
       }else if(sp==="vote"){
         // 誰が何票か非公開：自分の投票先のみハイライト
@@ -502,8 +509,8 @@ function renderAction(){
   let teamBox="";
   if(G.allies&&G.allies.members&&G.allies.members.length){
     const t=G.allies.type;
-    const icons={wolf:"🐺",fox:"🦊",shared:"🤝",fanatic_wolf_reveal:"😤",heretic_fox_reveal:"🎭",lover:"💕"};
-    const labels={wolf:"仲間の人狼",fox:"仲間の妖狐",shared:"共有者",
+    const icons={wolf:"🐺",fox:"🦊",shared:"🤝",fanatic_wolf_reveal:"😤",heretic_fox_reveal:"🎭",lover:"💕",vampire:"🦇"};
+    const labels={vampire:"吸血鬼陣営の仲間",wolf:"仲間の人狼",fox:"仲間の妖狐",shared:"共有者",
                   fanatic_wolf_reveal:"人狼（狂信者として把握）",heretic_fox_reveal:"妖狐（背徳者として把握）",lover:"恋人"};
     const members=G.allies.members.filter(m=>m.name!==G.myName).map(m=>m.name).join("、");
     if(members) teamBox=`<div class="team-reveal-box">${icons[t]||"👥"} ${labels[t]||"仲間"}：<b>${members}</b></div>`;
@@ -542,6 +549,14 @@ function renderAction(){
     }else if(r==="heretic"){
       h=`<div class="ap-title ap-fox" style="color:#ffc050">🎭 背徳者</div>${teamBox}
          <div class="ap-info">妖狐と共に勝利を目指しましょう。夜の行動はできません。</div>`;
+    }else if(r==="vampire"){
+      const can=wwCanBite();
+      h=`<div class="ap-title" style="color:#ff6a85">🦇 吸血鬼</div>${teamBox}
+         <div class="ap-status">${can?(tgt?`🦇 <b>${tgt.name}</b> を噛みます`:"← 左のプレイヤーを選んで噛んでください"):(G.round<2?"今夜は噛めません（2夜目から）":"今夜は噛めません（2夜に1回）")}</div>
+         <div class="ap-info">噛んだ人は眷属（仲間）になります。生き残った全員が吸血鬼陣営になれば勝利です。</div>`;
+    }else if(r==="thrall"){
+      h=`<div class="ap-title" style="color:#ff6a85">🩸 眷属</div>${teamBox}
+         <div class="ap-info">吸血鬼陣営の一員です。夜の行動はできません。</div>`;
     }else if(r==="apothecary"){
       h=`<div class="ap-title" style="color:#5fe0a0">🧪 薬師</div>
          <div class="ap-info">夜明け前、人狼に襲われた人がわかったときに、薬で助けられます（自分には使えません）。</div>
@@ -646,7 +661,7 @@ function sendReaction(emoji){
 /* ══════════════════════════════════
    役職確認ウィンドウ（ゲーム開始時）
 ══════════════════════════════════ */
-const WW_TEAM_LABEL={village:"🏘️ 村人陣営",wolf:"🐺 人狼陣営",fox:"🦊 妖狐陣営",lover:"💕 恋人陣営",other:"🎭 第三陣営"};
+const WW_TEAM_LABEL={village:"🏘️ 村人陣営",wolf:"🐺 人狼陣営",fox:"🦊 妖狐陣営",lover:"💕 恋人陣営",other:"🎭 第三陣営",vampire:"🦇 吸血鬼陣営"};
 const WW_ALLY_LABEL={wolf:"🐺 仲間の人狼",fox:"🦊 仲間の妖狐",shared:"🤝 共有者の仲間",lover:"💕 あなたの恋人"};
 let _rrTimer=null,_rrEnd=0;
 function wwRoleModalHtml(){
@@ -798,10 +813,24 @@ async function wwDramaAngel(tk,L,name){
   await wwWait(2600); if(tk!==wwDramaToken) return false;
   wwDramaClear(); return true;
 }
+/* 🦇 吸血鬼の単独勝利：赤い満月の前をコウモリが飛び回る */
+async function wwDramaVampire(tk,L,name){
+  L.className="on win-vampire";
+  const bats=Array.from({length:40},()=>`<i style="top:${Math.random()*90}%;animation-delay:${(Math.random()*2).toFixed(2)}s;animation-duration:${(1.8+Math.random()*1.6).toFixed(2)}s;font-size:${16+Math.random()*34|0}px">🦇</i>`).join("");
+  L.innerHTML=`<div class="vp-moon"></div><div class="vp-bats">${bats}</div>
+    <div class="ld-center"><div class="ld-title vampire" style="opacity:0;animation:none" id="vp-t">🦇 吸血鬼の単独勝利</div><div class="ld-sub" style="opacity:0;animation:none" id="vp-s">${name?escHtml(name)+" ― ":""}夜はもう、明けない</div></div>`;
+  sfx("howl"); setTimeout(()=>sfx("cackle"),700);
+  await wwWait(1300); if(tk!==wwDramaToken) return false;
+  wwShake(5);
+  ["vp-t","vp-s"].forEach((id,i)=>{const e=$(id); if(e){ e.style.opacity=""; e.style.animation=`ldFadeIn .8s ${i*.4}s ease both`; }});
+  await wwWait(3000); if(tk!==wwDramaToken) return false;
+  wwDramaClear(); return true;
+}
 async function wwDramaVictory(winner,d){
   const tk=++wwDramaToken, L=wwLayer();
   if(winner==="joker") return wwDramaJoker(tk,L,d&&d.specialName);
   if(winner==="angel") return wwDramaAngel(tk,L,d&&d.specialName);
+  if(winner==="vampire") return wwDramaVampire(tk,L,d&&d.specialName);
   const T={village:["🏘️ 村人陣営の勝利","village"],wolf:["🐺 人狼陣営の勝利","wolf"],fox:["🦊 妖狐の勝利","fox"],
            lover:["💕 恋人陣営の勝利","lover"],joker:["🃏 ジョーカーの勝利","gold"],angel:["⛩️ てるてる坊主の勝利","gold"]};
   const [title,kind]=T[winner]||["ゲーム終了","gold"];
@@ -1183,14 +1212,15 @@ function showGameOver(data){
   const {winner,specialName,cause,players}=data;
   const titles={village:"🏘️ 村人陣営の勝利！",wolf:"🐺 人狼陣営の勝利！",
                 fox:"🦊 妖狐の勝利！",joker:"🃏 ジョーカーの勝利！",angel:"⛩️ てるてる坊主の勝利！",
-                lover:"💕 恋人陣営の勝利！"};
+                lover:"💕 恋人陣営の勝利！",vampire:"🦇 吸血鬼の単独勝利！"};
   const subs={village:"村人たちが人狼を全て退けました！",
               wolf: cause==="saint" ? `${specialName} が処刑されてしまった！聖女の力が失われ、人狼陣営が即勝利しました…` : "闇が村を飲み込みました…",
               fox:"狡猾な妖狐が生き延びました！",
               joker:`${specialName} が人狼に殺され、単独勝利しました！`,
               angel:`${specialName} が1日目に処刑され、単独勝利しました！`,
-              lover:`${specialName} が最後まで生き残り、愛を成就させました！`};
-  const cls={village:"wv",wolf:"ww",fox:"wf",joker:"wo",angel:"wo",lover:"wlv"};
+              lover:`${specialName} が最後まで生き残り、愛を成就させました！`,
+              vampire:`${specialName||"吸血鬼"} が村をすべて闇に染め、単独勝利しました！`};
+  const cls={village:"wv",wolf:"ww",fox:"wf",joker:"wo",angel:"wo",lover:"wlv",vampire:"wo"};
   const wb=$("winner-banner");
   wb.textContent=titles[winner]||"ゲーム終了"; wb.className="winner-banner "+(cls[winner]||"");
   $("winner-sub").textContent=subs[winner]||"";
@@ -1198,7 +1228,7 @@ function showGameOver(data){
   players.forEach(p=>{
     const row=p.role==="lover"?"row-lover":
               isWolfRole(p.role)?"row-wolf":["fox","heretic"].includes(p.role)?"row-fox":
-              ["joker","angel"].includes(p.role)?"row-other":"row-village";
+              ["joker","angel","vampire","thrall"].includes(p.role)?"row-other":"row-village";
     h+=`<tr class="${row}"><td>${p.cpu?"🤖 ":(p.avatar?`<span class="res-av">${wwAv(p,32,"")}</span>`:"")}${escHtml(p.name)}</td>
         <td>${p.roleIcon||""} ${p.roleName}</td><td>${p.team}</td>
         <td>${p.alive?"✅ 生存":"💀 死亡"}</td></tr>`;
@@ -1248,11 +1278,12 @@ socket.on("yourRole",d=>{
   G._revealSfx=true;
   setTimeout(()=>{ if(G._revealSfx&&!(window.EndingFx&&EndingFx.isPlaying())){ G._revealSfx=false; sfx("reveal"); } },80);
   G.myRole=d.role; G.myRoleName=d.roleName; G.myRoleIcon=d.roleIcon; G.myTeam=d.team; G.myRoleDesc=d.desc||"";
-  if(d.cursed&&$("s-game").classList.contains("active")) updateGameScreen();   // 呪い師→人狼：役職表示・行動を切り替える
+  if((d.cursed||d.bitten)&&$("s-game").classList.contains("active")) updateGameScreen();   // 呪い師→人狼：役職表示・行動を切り替える
 });
 /* 呪い師の変身（本人と人狼仲間にだけ届く） */
-socket.on("cursedNotice",({text,self})=>{ addLog(text,"kill");
-  if(self&&window.RoleFx&&!wwReplaying()) wwQueueResFx(()=>RoleFx.cursed()); else sfx("howl"); if($("s-game").classList.contains("active")) updateGameScreen(); });
+socket.on("cursedNotice",({text,self,kind})=>{ addLog(text,"kill");
+  if(kind==="vampire"){ if(self&&!wwReplaying()) wwQueueResFx(()=>wwBiteFx()); else sfx("cackle"); }
+  else if(self&&window.RoleFx&&!wwReplaying()) wwQueueResFx(()=>RoleFx.cursed()); else sfx("howl"); if($("s-game").classList.contains("active")) updateGameScreen(); });
 /* 残り5秒を切っていてサーバーに受付を断られた（占い・断罪） */
 socket.on("abilityClosed",({role})=>{
   if(role==="seer"){ G.myNightTarget=null; }
@@ -1342,6 +1373,19 @@ socket.on("gameStarted",room=>{ G._over=false; if(window.EndingFx) EndingFx.stop
   addLog(room.voteMode==="count"?"🗳️ 投票：票数のみ（誰が誰に入れたかは公開されません）":"🗳️ 投票：記名投票（誰が誰に入れたかが公開されます）","sys");
 });
 
+/* 🦇 噛みつきの結果（噛んだ吸血鬼だけ） */
+socket.on("biteResult",({ok,name,round})=>{ G.lastBiteRound=round; addLog(ok?`🦇 ${name} を噛み、眷属にしました`:`🦇 ${name} を噛めませんでした（守られていたか、噛めない相手でした）`,"kill"); if(ok&&!wwReplaying()) wwQueueResFx(()=>wwBiteFx(name)); try{ renderPlayers(); renderAction(); }catch(e){} });
+/* 🦇 噛みつきの演出：コウモリの群れが横切って、赤い牙 */
+function wwBiteFx(name){
+  return new Promise(res=>{
+    sfx("cackle");
+    const d=document.createElement("div"); d.id="ww-bite-fx";
+    const bats=Array.from({length:22},(_,i)=>`<span style="top:${8+Math.random()*80}%;animation-delay:${(Math.random()*.7).toFixed(2)}s;animation-duration:${(1.4+Math.random()*.9).toFixed(2)}s;font-size:${18+Math.random()*26|0}px">🦇</span>`).join("");
+    d.innerHTML=`${bats}<div class="wbf-fang">🩸</div><h2>${name?escHtml(name)+" が眷属になった":"吸血鬼に噛まれ、眷属になった"}</h2>`;
+    document.body.appendChild(d);
+    setTimeout(()=>{ d.classList.add("out"); setTimeout(()=>{ d.remove(); res(); },500); },2400);
+  });
+}
 /* 🌅 夜明け前（薬師がいるゲームの2夜目から・毎晩同じ長さ） */
 socket.on("dawnStart",()=>{
   G.dawn=true; G.transitioning=true; const eb=$("ww-extend-btn"); if(eb) eb.style.display="none";

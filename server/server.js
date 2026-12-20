@@ -71,7 +71,8 @@ const LW_MAX_UNLIMITED = 30;   // ♾️ 人数制限解除の LIFE WOLF の上�
 const ROOM_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function genId()          { let id = ''; for (let i = 0; i < 6; i++) id += ROOM_CH[Math.floor(Math.random() * ROOM_CH.length)]; return (typeof rooms !== 'undefined' && rooms[id]) ? genId() : id; }
 function ri(id)           { return ROLES.find(r => r.id === id) || { id, name: id, team: 'village', icon: '❓' }; }
-function isWolfRole(role) { return ['wolf', 'alpha', 'pup'].includes(role); }
+function isWolfRole(role) { return ['wolf', 'alpha', 'pup', 'tatari'].includes(role); }
+const isVampRole = role => ['vampire', 'thrall'].includes(role);
 /* 🔓 実績で解放される役職：ホストの解除した実績の数（room.hostAch）が足りない役職は、役職構成に入れられない */
 const WW_ROLE_UNLOCK = Object.fromEntries(ROLES.filter(r => r.unlock).map(r => [r.id, r.unlock]));
 const cleanAchN = n => Math.max(0, Math.min(999, parseInt(n, 10) || 0));
@@ -104,7 +105,7 @@ function broadcast(rid) {
 
 function voteTally(engine) {
     const t = {};
-    Object.values(engine.votes).forEach(id => { t[id] = (t[id] || 0) + 1; });
+    Object.entries(engine.votes).forEach(([from, id]) => { if (id) t[id] = (t[id] || 0) + engine.voteWeight(from); });   // 🏛️ 村長は2票分
     return t;
 }
 
@@ -143,6 +144,9 @@ function eventsToLogs(events) {
         switch (e.type) {
             case 'first_night_safe': return '🌙 初夜は平和でした。誰も死亡しませんでした';
             case 'potion_saved':     return '🧪 薬の力で、誰かが助かったようだ…';
+            case 'tatari_curse':     return `☠️ ${e.name} が祟りによって命を落としました`;
+            case 'vampire_bite':     return '🦇 昨夜、誰かが吸血鬼に噛まれたようだ…';   // 誰が噛まれたかは伏せる
+            case 'vampire_bite_fail': return null;
             case 'night_kill':       return `🌙 ${e.name} が人狼に襲撃されました`;
             case 'fox_seer_kill':    return `🔮 ${e.name} が占いの影響で命を落としました`;
             case 'fox_immune':       return null;
@@ -387,7 +391,7 @@ function wwStartGame(rid, socket) {
     if (total !== room.players.length) {
         socket.emit('errorMessage', `役職数(${total})とプレイヤー数(${room.players.length})が一致しません`); return;
     }
-    if (!['wolf', 'alpha', 'pup'].some(id => pool[id] > 0)) {
+    if (!['wolf', 'alpha', 'pup', 'tatari'].some(id => pool[id] > 0)) {
         socket.emit('errorMessage', '人狼系の役職が必要です'); return;
     }
     if (pool.lover > 0 && pool.lover % 2 !== 0) {
@@ -499,6 +503,22 @@ function wwDiedSince(room, before, events, primaryId) {
 }
 
 /** 呪い師が人狼に噛まれて人狼に変身した：本人に新しい役職を、人狼側に新しい仲間を知らせる */
+/** 🦇 吸血鬼に噛まれて眷属になった：本人に新しい役職を、吸血鬼陣営の全員に仲間を知らせる */
+function wwVampireTurned(room, pid) {
+    const p = room.players.find(q => q.id === pid);
+    if (!p) return;
+    const vamps = room.players.filter(q => isVampRole(q.role));
+    const info = vamps.map(v => ({ id: v.id, name: v.name }));
+    if (!p.cpu) { const r = ri(p.role); io.to(p.id).emit('yourRole', { role: p.role, roleName: r.name, roleIcon: r.icon, team: r.team, desc: r.desc, bitten: true }); }
+    vamps.forEach(q => {
+        if (q.cpu) return;
+        const d = { type: 'vampire', members: info };
+        (room._team = room._team || {})[q.id] = d;
+        io.to(q.id).emit('teamReveal', d);
+        if (q.id === p.id) wwPriv(room, q.id, 'cursedNotice', { text: '🦇 吸血鬼に噛まれ、眷属になりました。元の役職の力は失われ、これからは吸血鬼陣営として戦います', self: true, kind: 'vampire' });
+        else wwPriv(room, q.id, 'cursedNotice', { text: `🦇 ${p.name} が新たな眷属になりました`, kind: 'vampire' });
+    });
+}
 function wwCursedTurned(room, pid) {
     const p = room.players.find(q => q.id === pid);
     if (!p) return;
@@ -532,7 +552,8 @@ const WW_CPU_LEVELS = ['easy', 'normal', 'hard'];
 function wwMind(cpu) { return cpu._mind || (cpu._mind = { know: {}, seer: [], medium: [], favor: null, favorM: null, said: 0, saidM: 0 }); }
 /** 陣営（投票の考え方を分けるため）：wolf＝人狼陣営／fox＝妖狐陣営／other＝ジョーカー・てるてる坊主／village＝それ以外 */
 function wwSide(role) {
-    if (['wolf', 'alpha', 'pup', 'madman', 'fanatic'].includes(role)) return 'wolf';
+    if (['wolf', 'alpha', 'pup', 'tatari', 'madman', 'fanatic'].includes(role)) return 'wolf';
+    if (isVampRole(role)) return 'vampire';
     if (['fox', 'heretic'].includes(role)) return 'fox';
     if (['joker', 'angel'].includes(role)) return 'other';
     return 'village';
@@ -731,6 +752,7 @@ function wwCpuVoteTarget(room, cpu) {
     const knows = wwKnowsWolves(cpu);
     const pool0 = knows ? others.filter(p => !isWolfRole(p.role)) : others;
     const pool = pool0.length ? pool0 : others;
+    if (side === 'vampire') { const vp = pool.filter(p => !isVampRole(p.role)); if (vp.length) { const wv = vp.filter(p => tally[p.id]); return wv.length && Math.random() < 0.6 ? wv.sort((a, b) => tally[b.id] - tally[a.id])[0] : wwRand(vp); } }   // 🦇 吸血鬼陣営は仲間に入れない
     if (wwLv(cpu) === 'easy' || side === 'other') {
         const withVotes = pool.filter(p => tally[p.id]);
         if (withVotes.length && Math.random() < 0.7) return withVotes.sort((a, b) => tally[b.id] - tally[a.id])[0];
@@ -846,6 +868,10 @@ function wwCpuNightAct(room, rid, cpu) {
     } else if (cpu.role === 'guard' && round > 1) {
         const t = wwCpuGuardPick(room, cpu);
         if (t) room.engine.nightAction('guard', t.id, cpu.id);
+    } else if (cpu.role === 'vampire' && room.engine.canBite()) {
+        // 🦇 CPUの吸血鬼：吸血鬼陣営以外から、ランダムに噛む
+        const t = wwRand(wwAlive(room).filter(p => !isVampRole(p.role) && p.id !== cpu.id));
+        if (t) room.engine.nightAction('vampire', t.id, cpu.id);
     }
 }
 function wwCpuScheduleNight(room, rid) {
@@ -962,7 +988,7 @@ function phaseFinishNight(rid) {
     // 呪い師の変身：全員には「誰かが変身した」とだけ知らせ、名前は本人と人狼仲間にだけ知らせる
     const logs            = eventsToLogs(events);
     const cursedCount     = events.filter(e => e.type === 'cursed_wolf').length;
-    const killedIds       = events.filter(e => ['night_kill', 'pup_bonus_kill', 'joker_win'].includes(e.type)).map(e => e.id);
+    const killedIds       = events.filter(e => ['night_kill', 'pup_bonus_kill', 'joker_win', 'tatari_curse'].includes(e.type)).map(e => e.id);
 
      // startDay()でリセットされる前に、結果通知用の情報を確保しておく
     const resolvedAttack  = room.engine.lastResolvedAttack;
@@ -978,6 +1004,12 @@ function phaseFinishNight(rid) {
     io.to(rid).emit('dayStart', { killedIds, logs, firstNightSafe: wasFirst, died, cursed: cursedCount, room: sanitize(room) });
     // 呪い師の変身は夜明けの通知のあとに送る（本人の変身の演出が、夜明けの演出が終わってから出るように）
     events.filter(e => e.type === 'cursed_wolf').forEach(e => wwCursedTurned(room, e.id));
+    // 🦇 吸血鬼の噛みつきの結果：噛んだ吸血鬼に知らせ、噛まれた人は眷属に
+    const bite = events.find(e => e.type === 'vampire_bite' || e.type === 'vampire_bite_fail');
+    if (bite) {
+        room.players.filter(p => p.role === 'vampire' && !p.cpu).forEach(v => wwPriv(room, v.id, 'biteResult', { ok: bite.type === 'vampire_bite', name: bite.name, round: room.engine.lastBiteRound }));
+        if (bite.type === 'vampire_bite') wwVampireTurned(room, bite.id);
+    }
 
     // ── 人狼陣営へ：襲撃が狩人に阻止されたことを個別通知（村側には一切知らせない） ──
     if (!wasFirst && wasBlocked) {
@@ -1084,12 +1116,14 @@ function phaseFinishVote(rid) {
         const voter  = room.players.find(p => p.id === fromId);
         const target = room.players.find(p => p.id === toId);
         if (!voter || !target) return;
-        if (!voteMap[target.name]) voteMap[target.name] = [];
-        voteMap[target.name].push(voter.name + (voter.cpu ? ' 🤖' : ''));
+        if (!voteMap[target.name]) voteMap[target.name] = { voters: [], count: 0 };
+        const w = room.engine.voteWeight(fromId);   // 🏛️ 村長の票は2票分（記名投票では名前の横に「2票」と出る）
+        voteMap[target.name].voters.push(voter.name + (voter.cpu ? ' 🤖' : '') + (w > 1 ? `（${w}票）` : ''));
+        voteMap[target.name].count += w;
     });
     const breakdown = Object.entries(voteMap)
-        .sort(([, a], [, b]) => b.length - a.length)
-        .map(([targetName, voters]) => ({ targetName, voters, count: voters.length }));
+        .sort(([, a], [, b]) => b.count - a.count)
+        .map(([targetName, v]) => ({ targetName, voters: v.voters, count: v.count }));
     // スキップした人（誰がスキップしたかも投票内訳と同じく公開）
     const skipped = Object.entries(rawVotes).filter(([fromId, toId]) => !toId)
         .map(([fromId]) => room.players.find(p => p.id === fromId)).filter(p => p && p.alive)

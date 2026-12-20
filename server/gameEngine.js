@@ -12,8 +12,9 @@ class GameEngine {
     }
 
     /* ── 役職判定ヘルパー ── */
-    isAttacker(role)  { return ["wolf","alpha","pup"].includes(role); }
-    isWolfTeam(role)  { return ["wolf","alpha","pup","madman","fanatic"].includes(role); }
+    isAttacker(role)  { return ["wolf","alpha","pup","tatari"].includes(role); }
+    isWolfTeam(role)  { return ["wolf","alpha","pup","tatari","madman","fanatic"].includes(role); }
+    isVampireTeam(role) { return ["vampire","thrall"].includes(role); }
     isFoxTeam(role)   { return ["fox","heretic"].includes(role); }
 
     /* ── デフォルト役職構成 ── */
@@ -76,6 +77,7 @@ class GameEngine {
 
     startGame() {
         this.potionUsedBy = new Set(); // 🧪 薬師ごとの薬の使用済み（ゲーム全体で1回）
+        this.lastBiteRound = -9;       // 🦇 吸血鬼が最後に噛んだ夜（2夜に1回）
         this.assignRoles();
         this.phase="night"; this.round=1; this.events=[];
         this._resetNight();
@@ -95,6 +97,7 @@ class GameEngine {
         if (role === "seer") {
             if (this.seerUsedBy.has(voterId)) return false; // この占い師は今夜すでに占い済み
             this.nightActions.divineTargets.push(targetId);
+            (this.nightActions.divineBy = this.nightActions.divineBy || {})[voterId] = targetId;   // ☠️ 祟り狼を占った占い師を探すため
             this.seerUsedBy.add(voterId);
             return true;
         }
@@ -104,6 +107,11 @@ class GameEngine {
         }
         if (role === "guard") {
             this.nightActions.protectVotes[voterId] = targetId; // 狩人ごとに独立して対象を選択
+            return true;
+        }
+        if (role === "vampire") {
+            if (!this.canBite()) return false;
+            this.nightActions.biteTarget = targetId;   // 🦇 噛む相手（夜明けに解決）
             return true;
         }
         return true;
@@ -127,6 +135,9 @@ class GameEngine {
         const cands = ids.filter(id=>tally[id]===max);
         return cands[Math.floor(Math.random()*cands.length)];
     }
+
+    /* 🦇 吸血鬼：今夜噛めるか（2夜目から・2夜に1回） */
+    canBite() { return this.round >= 2 && this.round - (this.lastBiteRound ?? -9) >= 2; }
 
     /* 襲撃先をここで確定する（夜明け前に薬師へ知らせるため。以後 resolveNight も同じ相手を使う） */
     fixAttack() {
@@ -253,6 +264,12 @@ class GameEngine {
             }
         }
 
+        // ── ☠️ 祟り狼：祟り狼を占った占い師は、祟りによって命を落とす ──
+        Object.entries(this.nightActions.divineBy || {}).forEach(([seerId, tid]) => {
+            const t = this.room.players.find(p => p.id === tid), s = this.room.players.find(p => p.id === seerId);
+            if (t && t.role === "tatari" && s && s.alive) this._kill(seerId).forEach(p => this.events.push({type:"tatari_curse", id:p.id, name:p.name}));
+        });
+
         // ── 子狼特殊：翌夜追加自動襲撃 ──
         if (this.extraAttackNext) {
             this.extraAttackNext=false;
@@ -264,6 +281,16 @@ class GameEngine {
                     dead2.forEach(p=>this.events.push({type:"pup_bonus_kill",id:p.id,name:p.name}));
                 }
             }
+        }
+
+        // ── 🦇 吸血鬼の噛みつき：生きていて、守られていない人（人狼・妖狐・吸血鬼陣営を除く）を眷属にする ──
+        const bt = this.nightActions.biteTarget;
+        if (bt) {
+            this.lastBiteRound = this.round;
+            const t = this.room.players.find(p => p.id === bt);
+            const ok = t && t.alive && !protectedSet.has(bt) && !this.isAttacker(t.role) && t.role !== "fox" && !this.isVampireTeam(t.role);
+            if (ok) { t.prevRole = t.role; t.role = "thrall"; t.loverId = t.loverId; this.events.push({type:"vampire_bite", id:t.id, name:t.name}); }
+            else if (t) this.events.push({type:"vampire_bite_fail", id:t.id, name:t.name});
         }
 
         return this.events;
@@ -278,7 +305,7 @@ class GameEngine {
         for (const [from,to] of Object.entries(this.votes)) {
             if (!aliveIds.includes(from)) continue;
             if (!to) { skips++; continue; }
-            tally[to]=(tally[to]||0)+1;
+            tally[to]=(tally[to]||0)+this.voteWeight(from);   // 🏛️ 村長の票は2票分
         }
 
         if (!Object.keys(tally).length) {
@@ -337,13 +364,16 @@ class GameEngine {
         return this.events;
     }
 
+    /* 🏛️ 票の重さ：村長は2票分 */
+    voteWeight(id) { const p = this.room.players.find(q => q.id === id); return p && p.alive && p.role === "mayor" ? 2 : 1; }
+
     /* 占い結果：人狼かどうかの2択のみ
        大狼は「占いでは人狼ではないと出る」のが特徴のため除外。
        妖狐・狂人・狂信者・村人系は全て「人狼ではない」。 */
     getSeerResult(targetId) {
         const t = this.room.players.find(p=>p.id===targetId);
         if (!t) return null;
-        const appearsAsWolf = ["wolf","pup"].includes(t.role); // alphaは含めない（変装）
+        const appearsAsWolf = ["wolf","pup","tatari"].includes(t.role); // alphaは含めない（変装）
         return { targetId, name:t.name, isWolf:appearsAsWolf };
     }
 
@@ -386,8 +416,15 @@ class GameEngine {
             const wolves     = alive.filter(p=>this.isAttacker(p.role));
             const foxes      = alive.filter(p=>p.role==="fox");
             const nonWolves  = alive.filter(p=>!this.isAttacker(p.role));
+            const vamps      = alive.filter(p=>this.isVampireTeam(p.role));
 
-            if (wolves.length>0 && wolves.length>=nonWolves.length) winner = "wolf";
+            // 🦇 生き残った全員が吸血鬼陣営 → 吸血鬼の単独勝利
+            if (alive.length>0 && vamps.length===alive.length) {
+                winner = "vampire";
+                const v = this.room.players.find(p=>p.role==="vampire") || vamps[0];
+                if (v) this.lastWinnerDetail = { id:v.id, name:v.name };
+            }
+            else if (wolves.length>0 && wolves.length>=nonWolves.length) winner = "wolf";
             else if (wolves.length===0) winner = foxes.length>0 ? "fox" : "village";
         }
 

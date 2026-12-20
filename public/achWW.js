@@ -5,7 +5,7 @@
   const reset = (n, hasHard) => { T = { key: 'ww_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), votedMe: 0, anon: false, players: n || 0,
     hasHard: !!hasHard, seerWolves: new Set(), guards: 0, execByMe: [], cursed: false }; };
   const ensure = () => { if (!T) reset((G.players || []).length, (G.players || []).some(p => p.cpu && p.cpuLevel === 'hard')); return T; };
-  const isWolf = r => ['wolf', 'alpha', 'pup'].includes(r);
+  const isWolf = r => ['wolf', 'alpha', 'pup', 'tatari'].includes(r);
 
   socket.on('gameStarted', room => { const ps = (room && room.players) || []; reset(ps.length, ps.some(p => p.cpu && p.cpuLevel === 'hard')); });
   socket.on('seerResult', d => {

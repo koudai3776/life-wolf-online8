@@ -610,3 +610,19 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 @keyframes wpfPop{from{transform:scale(.3) rotate(-20deg)}to{transform:none}}
 @keyframes wpfRing{0%{transform:translate(-50%,-50%) scale(.7);opacity:1}100%{transform:translate(-50%,-50%) scale(1.15);opacity:0}}
 @keyframes wpfTw{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:1;transform:scale(1.2)}}
+
+/* ===== 🦇 吸血鬼 ===== */
+.rr-name.t-vampire,.rr-team.t-vampire{color:#ff6a85}
+.rr-card.t-vampire{border-color:#8a2030;box-shadow:0 0 50px rgba(200,30,60,.35)}
+#ww-drama.win-vampire{background:radial-gradient(ellipse at 50% 38%,#3a0610 0%,#12020a 60%,#050005 100%)}
+#ww-drama .vp-moon{position:absolute;top:12%;left:50%;width:230px;height:230px;margin-left:-115px;border-radius:50%;background:radial-gradient(circle at 40% 38%,#ff8a8a,#c81e3a 55%,#5a0614 100%);box-shadow:0 0 80px 20px rgba(220,30,60,.55),0 0 200px 60px rgba(160,10,40,.35);animation:vpMoon 2.4s ease-out both}
+#ww-drama .vp-bats i{position:absolute;left:-60px;font-style:normal;filter:drop-shadow(0 0 6px rgba(0,0,0,.8));animation:vpBat linear infinite}
+#ww-drama .ld-title.vampire{color:#ff4a6a;text-shadow:0 0 30px rgba(255,40,80,.9),0 2px 0 #300}
+@keyframes vpMoon{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+@keyframes vpBat{0%{transform:translate(0,0) scale(.8)}25%{transform:translate(30vw,-6vh) scale(1)}50%{transform:translate(60vw,4vh) scale(.9)}75%{transform:translate(85vw,-8vh) scale(1.05)}100%{transform:translate(115vw,0) scale(.8)}}
+#ww-bite-fx{position:fixed;inset:0;z-index:9600;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(circle at 50% 45%,rgba(90,8,24,.95),rgba(6,0,4,.96) 65%);animation:wpfIn .3s ease;transition:opacity .5s;overflow:hidden}
+#ww-bite-fx.out{opacity:0}
+#ww-bite-fx span{position:absolute;left:-60px;animation:vpBat linear both}
+#ww-bite-fx .wbf-fang{font-size:96px;filter:drop-shadow(0 0 30px #ff2a4a);animation:wpfPop .6s cubic-bezier(.2,1.6,.4,1)}
+#ww-bite-fx h2{margin:22px 0 0;color:#ffd0d8;font-size:22px;text-shadow:0 0 14px #ff2a4a}
+#ww-drama.win-vampire .ld-sub{color:#ffb0c0;text-shadow:0 0 12px rgba(255,40,80,.6)}
