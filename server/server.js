@@ -249,6 +249,7 @@ function wwResyncPayload(room, rid, p) {
         room: sanitize(room),
         role: { role: p.role, roleName: r.name, roleIcon: r.icon, team: r.team, desc: r.desc },
         allies: (room._team || {})[p.id] || null,
+        lastBiteRound: p.role === 'vampire' ? room.engine.lastBiteRound : null,   // 🦇 再接続しても噛める夜が分かるように（本人にだけ）
         subphase: room.subphase,
         remain: room._tm ? Math.max(0, Math.ceil((room._tm.deadline - Date.now()) / 1000)) : 0,
         total: room._tm ? room._tm.total : 0,

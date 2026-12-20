@@ -964,7 +964,7 @@ socket.on("resync",d=>{
   _wwReplayUntil=Date.now()+1500;
   const same=G.roomId===d.roomId&&$("s-game").classList.contains("active");
   wwSaveSession(d);
-  G.roomId=d.roomId; G.isHost=d.isHost; G.players=d.room.players; G.round=d.room.round;
+  G.roomId=d.roomId; G.isHost=d.isHost; G.players=d.room.players; G.round=d.room.round; G.lastBiteRound=d.lastBiteRound??null;
   if(typeof d.room.ending==="boolean") G.ending=d.room.ending;
   const r=d.role||{}; G.myRole=r.role; G.myRoleName=r.roleName; G.myRoleIcon=r.roleIcon; G.myTeam=r.team; G.myRoleDesc=r.desc||"";
   G.allies=d.allies||{};
@@ -1380,6 +1380,7 @@ socket.on("gameStarted",room=>{ G._over=false; if(window.EndingFx) EndingFx.stop
   if(room.opening&&window.EndingFx){
     EndingFx.opening({scene:"ww"}).then(()=>socket.emit("opDone",G.roomId)); }
   G.phase=room.phase; G.subphase=room.subphase||"night"; G.round=room.round; G.players=room.players; G.transitioning=true;  // 役職確認が終わるまで行動不可
+  G.lastBiteRound=null;   // 🦇 前のゲームで噛んだ夜を持ち越さない（持ち越すと「今夜は噛めません」になる）
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.seerResults={}; G.mediumResults={};
   G.mediumPending=null; G.voteCast=0; G.voteTotal=0; G.knightUsed=false; G.wolfTally={};
   const specBox=$("spec-messages"); if(specBox) specBox.innerHTML="";
