@@ -681,3 +681,15 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 #ww-lbite-fx.text .lb-text{opacity:1;transform:none}
 #ww-lbite-fx .lb-text h2{margin:0 0 8px;font-size:24px;color:#ffc8d8;text-shadow:0 0 16px #ff2a5a,0 0 30px #600}
 #ww-lbite-fx .lb-text p{margin:0;color:#ff9ab8;font-size:15px;font-weight:800;letter-spacing:.05em}
+
+/* 🦇 吸血鬼陣営チャット：夜の間、吸血鬼と眷属の画面だけ紫がかった深紅の密談の雰囲気に */
+.cm.vamp-chat{color:#e88cff}
+.vamp-den{position:relative;box-shadow:inset 0 0 0 1px rgba(150,30,120,.6),inset 0 0 40px rgba(90,10,70,.4)}
+.vamp-den #chat-messages{background:radial-gradient(ellipse at 50% 110%,rgba(80,6,60,.55),rgba(14,2,12,.96) 70%) !important;transition:background .6s}
+.vamp-den::before{content:'🦇 吸血鬼陣営の密談 ― 仲間にしか見えません';display:block;padding:5px 10px;font-size:11px;font-weight:800;letter-spacing:2px;text-align:center;color:#f0b0ff;background:linear-gradient(90deg,transparent,rgba(110,12,90,.7),transparent)}
+.vamp-den #reaction-bar{background:#160612 !important}
+.vamp-den .rxn-btn{background:#240a20 !important}
+.vamp-den #chat-row{background:#160612 !important;border-top-color:#4a1440 !important}
+.vamp-den #chat-input{background:#10040e !important;border-color:#6a1a5c !important;color:#f6d6ff !important}
+.vamp-den #chat-input:focus{border-color:#d040b0 !important;box-shadow:0 0 10px rgba(200,40,170,.45)}
+.vamp-den #btn-send{background:#7a1768 !important}

@@ -26,7 +26,7 @@ const ROLES=[
   {id:"apothecary",name:"薬師", team:"village",icon:"🧪",unlock:20,desc:"1回だけ、夜明け前に人狼に襲われた人を薬で助けられる（自分には使えない）。"},
   {id:"mayor",   name:"村長",  team:"village",icon:"🏛️",unlock:40,desc:"投票で1票が2票分になる（誰が村長かは秘密）。"},
   {id:"vampire", name:"吸血鬼",team:"vampire",icon:"🦇",unlock:80,desc:"2夜に1回、1人を噛んで眷属（仲間）にする。生き残った全員が吸血鬼陣営（吸血鬼と眷属）になったら、吸血鬼陣営の勝利。占いでは「人狼ではない」と出る。"},
-  {id:"thrall",  name:"眷属",  team:"vampire",icon:"🩸",hidden:true,desc:"吸血鬼に噛まれて仲間になった。元の役職の力は失われた。"}
+  {id:"thrall",  name:"眷属",  team:"vampire",icon:"🩸",hidden:true,desc:"吸血鬼に噛まれ、吸血鬼の仲間になった。元の役職の力は失われた。生き残った全員が吸血鬼陣営（吸血鬼と眷属）になれば、吸血鬼と一緒に勝利。人狼が全滅した時点でほかの人が残っていると村人陣営の勝ちになるので、人狼を残しつつ、最後に吸血鬼陣営だけが残るように立ち回ろう。夜は吸血鬼陣営チャットで仲間と相談できる。"}
 ];
 const ROLE_MAP=Object.fromEntries(ROLES.map(r=>[r.id,r]));
 /* 🔓 実績で解放される役職のうち、まだ作っていないもの（役職設定に🔒で並べるだけ） */
@@ -377,6 +377,8 @@ function myPlayer(){ return G.players.find(p=>p.name===G.myName); }
 function isAlive()  { const m=myPlayer(); return m?m.alive:false; }
 function isWolfRole(r){ return["wolf","alpha","pup","tatari"].includes(r); }
 const isVampRole=r=>["vampire","thrall"].includes(r);
+/* 🦇 吸血鬼陣営チャットが使えるか：自分が吸血鬼陣営で、お互いを知っている仲間がいる */
+const wwVampChat=()=>isVampRole(G.myRole)&&G.allies&&G.allies.type==="vampire"&&(G.allies.members||[]).length>=2;
 const wwCanBite=()=>G.myRole==="vampire"&&G.round>=2&&G.round-(G.lastBiteRound??-9)>=2;
 
 function updateGameScreen(){
@@ -404,14 +406,15 @@ function updateGameScreen(){
   }
 
   // チャット
-  const canChat=isAlive()&&(sp!=="night"||isWolfRole(G.myRole));
+  const canChat=isAlive()&&(sp!=="night"||isWolfRole(G.myRole)||wwVampChat());
   // 人狼チャット：夜の間、人狼の画面だけ赤い密談の雰囲気にする（第1夜は役職確認と待機が中心なので通常の見た目）
   $("chat-area").classList.toggle("wolf-den",sp==="night"&&G.round>1&&isAlive()&&isWolfRole(G.myRole));
+  $("chat-area").classList.toggle("vamp-den",sp==="night"&&isAlive()&&wwVampChat());
   $("chat-input").disabled=!canChat;
   $("btn-send").disabled=!canChat;
   document.querySelectorAll(".rxn-btn").forEach(b=>b.disabled=!canChat);
   $("chat-input").placeholder=
-    sp==="night"   ? (isWolfRole(G.myRole)?"🐺 狼チャット（仲間のみ）":"💤 夜は眠っています…")
+    sp==="night"   ? (isWolfRole(G.myRole)?"🐺 狼チャット（仲間のみ）":wwVampChat()?"🦇 吸血鬼陣営チャット（仲間のみ）":"💤 夜は眠っています…")
     :sp==="discuss"? (isAlive()?"💬 自由に話し合ってください":"💀 発言できません")
     :                (isAlive()?"🗳️ 投票フェーズです（チャット可）":"💀 発言できません");
 
@@ -570,7 +573,7 @@ function renderAction(){
          <div class="ap-info">噛んだ人は眷属（仲間）になります。生き残った全員が吸血鬼陣営になれば勝利です。</div>`;
     }else if(r==="thrall"){
       h=`<div class="ap-title" style="color:#ff6a85">🩸 眷属</div>${teamBox}
-         <div class="ap-info">吸血鬼陣営の一員です。夜の行動はできません。</div>`;
+         <div class="ap-info">吸血鬼陣営の一員です。夜の行動はできませんが、下のチャットで仲間と相談できます。人狼を残しつつ、最後に吸血鬼陣営だけが残るように立ち回ろう。</div>`;
     }else if(r==="apothecary"){
       h=`<div class="ap-title" style="color:#5fe0a0">🧪 薬師</div>
          <div class="ap-info">夜明け前、人狼に襲われた人がわかったときに、薬で助けられます（自分には使えません）。</div>
@@ -1141,9 +1144,9 @@ function wwChatIcon(name){
   if(p&&p.cpu) return e("🤖");
   return p&&p.avatar?wwAv(p,24,e("😊")):e("😊");
 }
-function addChat(name,msg,isWolf){
+function addChat(name,msg,isWolf,isVamp){
   const el=document.createElement("div");
-  el.className="cm cm-av "+(isWolf?"wolf-chat":"");
+  el.className="cm cm-av "+(isWolf?"wolf-chat":isVamp?"vamp-chat":"");
   const ic=document.createElement("span"); ic.className="cm-ic"; ic.innerHTML=wwChatIcon(name); el.appendChild(ic);
   const body=document.createElement("span"); body.className="cm-body"; el.appendChild(body);
   const nm=document.createElement("b"); nm.textContent=(name||"")+"："; body.appendChild(nm);
@@ -1638,7 +1641,7 @@ socket.on("knightResult",d=>{
   }else sfx("execute");
 });
 
-socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat));
+socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat,d.isVampChat));
 socket.on("gameOver",d=>{ G._over=true; wwFirstNightSound(false); wwHideRoleModal(); wwHideResultModal(); if(window.RoleFx) RoleFx.skip(); G.transitioning=false; wwHideTransition(); wwNight(false);
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
   wwPlayEnding(d).then(go=>{ if(!go||!G._over) return; wwDramaVictory(d.winner,d).then(ok=>{ if(ok) showGameOver(d); }); }); });

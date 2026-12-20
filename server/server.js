@@ -3133,6 +3133,14 @@ io.on('connection', socket => {
         if (!me || !me.alive) return;
         const nightChat = room.subphase === 'night' || room.subphase === 'dawn' || (room.subphase === 'transition' && ['night', 'dawn'].includes(room._wwFrom));
         if (nightChat) {
+            // 🦇 吸血鬼陣営チャット：お互いを知っている吸血鬼と眷属だけ
+            if (isVampRole(me.role)) {
+                const known = me._vampKnown;
+                if (!known || known.size < 2) return;
+                room.players.filter(p => known.has(p.id) && isVampRole(p.role) && !p.cpu)
+                    .forEach(v => io.to(v.id).emit('chat', { name: me.name, message, isVampChat: true }));
+                return;
+            }
             if (!isWolfRole(me.role)) return;
             room.players.filter(p => isWolfRole(p.role) && !p.cpu)
                 .forEach(w => io.to(w.id).emit('chat', { name: me.name, message, isWolfChat: true }));
