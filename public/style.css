@@ -577,3 +577,36 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 #players-list.many .pc-icon{font-size:13px}
 #players-list.many .pc-av,#players-list.many .pc-av img{width:24px!important;height:24px!important}
 @media (max-width:480px){#lobby-players.many{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ===== 🔓 実績で解放される役職（役職設定） ===== */
+.role-card-new{position:relative;border-color:#3ad08a!important;box-shadow:0 0 12px rgba(58,208,138,.3)}
+.role-card-new::after{content:"NEW";position:absolute;top:-7px;right:-5px;background:#2ecc71;color:#06210f;font-size:9px;font-weight:900;padding:1px 6px;border-radius:999px}
+.role-card-unl{display:block;font-size:10px;color:#7af0b8;font-weight:800;margin-bottom:3px}
+.role-card-lock{opacity:.55;filter:grayscale(.7)}
+.role-card-lockbar{margin-top:8px;text-align:center;font-size:11.5px;font-weight:800;color:#ffd56a;background:rgba(255,213,106,.08);border:1px dashed rgba(255,213,106,.5);border-radius:8px;padding:5px}
+
+/* ===== 🧪 薬師：夜明け前の選択・薬の演出 ===== */
+#ww-potion{position:fixed;inset:0;z-index:9500;display:flex;align-items:center;justify-content:center;background:rgba(3,6,18,.78);padding:16px}
+#ww-potion .wp-card{width:100%;max-width:420px;padding:24px 22px 18px;border-radius:20px;background:linear-gradient(170deg,#0f2a22,#0b1424 70%);border:2px solid #3ad08a;box-shadow:0 0 40px rgba(58,208,138,.35);text-align:center;color:#e8fff4;animation:wpIn .35s ease}
+#ww-potion .wp-ic{font-size:52px;filter:drop-shadow(0 0 16px #3ad08a)}
+#ww-potion h3{margin:6px 0;font-size:19px;color:#7af0b8}
+#ww-potion p{margin:0 0 6px;color:#bfe8d6;font-size:14px;line-height:1.7} #ww-potion p b{color:#fff} #ww-potion small{color:#8fbfa8}
+#ww-potion .wp-btns{display:flex;gap:10px;margin-top:14px}
+#ww-potion button{flex:1;padding:12px;border-radius:12px;border:0;font:inherit;font-weight:900;font-size:15px;cursor:pointer}
+#ww-potion .wp-use{background:linear-gradient(90deg,#2ecc71,#7af0b8);color:#062014} #ww-potion .wp-use:disabled{opacity:.6}
+#ww-potion .wp-no{background:#1a2440;color:#cfd8ff;border:1px solid #33407a}
+#ww-potion .wp-t{font-size:12px;color:#7d9a8e;margin-top:10px}
+@keyframes wpIn{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
+#ww-potion-fx{position:fixed;inset:0;z-index:9600;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,rgba(16,70,48,.95),rgba(3,6,18,.95) 60%);pointer-events:none;animation:wpfIn .4s ease;transition:opacity .5s}
+#ww-potion-fx.out{opacity:0}
+#ww-potion-fx .wpf-bottle{font-size:88px;filter:drop-shadow(0 0 30px #7af0b8) drop-shadow(0 0 60px #2ecc71);animation:wpfPop .7s cubic-bezier(.2,1.6,.4,1)}
+#ww-potion-fx .wpf-ring,#ww-potion-fx .wpf-ring2{position:absolute;top:45%;left:50%;border-radius:50%;transform:translate(-50%,-50%)}
+#ww-potion-fx .wpf-ring{width:250px;height:250px;border:3px solid rgba(122,240,184,.7);box-shadow:0 0 30px #2ecc71;animation:wpfRing 1.6s ease-out infinite}
+#ww-potion-fx .wpf-ring2{width:370px;height:370px;border:2px solid rgba(122,240,184,.35);animation:wpfRing 1.6s .4s ease-out infinite}
+#ww-potion-fx span{position:absolute;color:#b8ffd8;font-size:18px;text-shadow:0 0 8px #2ecc71;animation:wpfTw 1.2s ease-in-out infinite}
+#ww-potion-fx h2{margin:24px 0 4px;color:#d8ffe8;font-size:23px;text-shadow:0 0 12px #2ecc71}
+#ww-potion-fx p{margin:0;color:#9fd8bf;font-size:13px}
+@keyframes wpfIn{from{opacity:0}to{opacity:1}}
+@keyframes wpfPop{from{transform:scale(.3) rotate(-20deg)}to{transform:none}}
+@keyframes wpfRing{0%{transform:translate(-50%,-50%) scale(.7);opacity:1}100%{transform:translate(-50%,-50%) scale(1.15);opacity:0}}
+@keyframes wpfTw{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:1;transform:scale(1.2)}}

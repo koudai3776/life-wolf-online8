@@ -72,6 +72,14 @@ const ROOM_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function genId()          { let id = ''; for (let i = 0; i < 6; i++) id += ROOM_CH[Math.floor(Math.random() * ROOM_CH.length)]; return (typeof rooms !== 'undefined' && rooms[id]) ? genId() : id; }
 function ri(id)           { return ROLES.find(r => r.id === id) || { id, name: id, team: 'village', icon: '❓' }; }
 function isWolfRole(role) { return ['wolf', 'alpha', 'pup'].includes(role); }
+/* 🔓 実績で解放される役職：ホストの解除した実績の数（room.hostAch）が足りない役職は、役職構成に入れられない */
+const WW_ROLE_UNLOCK = Object.fromEntries(ROLES.filter(r => r.unlock).map(r => [r.id, r.unlock]));
+const cleanAchN = n => Math.max(0, Math.min(999, parseInt(n, 10) || 0));
+function wwFilterLocked(room, pool) {
+    const out = {}; const n = room.hostAch || 0;
+    Object.entries(pool || {}).forEach(([id, c]) => { if (!WW_ROLE_UNLOCK[id] || n >= WW_ROLE_UNLOCK[id]) out[id] = c; });
+    return out;
+}
 
 function sanitize(room) {
     return {
@@ -85,6 +93,7 @@ function sanitize(room) {
         timeConfig: room.timeConfig || { night: 60, discuss: 90, vote: 30 },
         voteMode:   room.voteMode   || 'open',   // 投票の公開：'open'（記名）| 'count'（票数のみ）
         ending:     room.ending !== false,        // OP・ED（オープニング・エンディングのムービー）あり／なし
+        hostAch:    room.hostAch || 0,            // 🔓 ホストの解除した実績の数（実績で解放される役職に使う）
     };
 }
 
@@ -133,6 +142,7 @@ function eventsToLogs(events) {
     return events.map(e => {
         switch (e.type) {
             case 'first_night_safe': return '🌙 初夜は平和でした。誰も死亡しませんでした';
+            case 'potion_saved':     return '🧪 薬の力で、誰かが助かったようだ…';
             case 'night_kill':       return `🌙 ${e.name} が人狼に襲撃されました`;
             case 'fox_seer_kill':    return `🔮 ${e.name} が占いの影響で命を落としました`;
             case 'fox_immune':       return null;
@@ -240,6 +250,7 @@ function wwResyncPayload(room, rid, p) {
         myVote: (room.engine.votes || {})[p.id] || null,
         myNightTarget: (na.attackVotes || {})[p.id] || (na.protectVotes || {})[p.id] || null,
         seerUsed: !!(room.engine.seerUsedBy && room.engine.seerUsedBy.has(p.id)),
+        potionUsed: !!(room.engine.potionUsedBy && room.engine.potionUsedBy.has(p.id)),   // 🧪 薬師の薬を使ったか
         knightUsed: !!p.knightUsed,
         extended: !!(room._tm && room._tm.extended),
         memo: { seer: Object.values(memoOf(room, p.id).seer || {}), medium: memoOf(room, p.id).medium || [] },
@@ -893,7 +904,47 @@ function phaseNight(rid) {
     if (room.engine.round > 1) broadcastWolfTally(room, rid);
     // 第1夜は誰も死なず、やることは占いくらいなので、時間の設定に関係なく30秒（延長もなし）
     const nightSec = room.engine.round === 1 ? WW_FIRST_NIGHT_SEC : (room.timeConfig?.night || 0);
-    startTimer(rid, nightSec, () => wwCountdown(rid, 'day', () => phaseFinishNight(rid)));
+    startTimer(rid, nightSec, () => wwNightEnd(rid));
+}
+
+/* 🧪 夜の終わり：薬師がいるゲームでは、2夜目から「夜明け前」をはさむ
+   （薬を使えるかどうかに関係なく、毎晩同じ長さにする。長さで「誰かが襲われた」とばれないように） */
+const WW_DAWN_SEC = 8;
+function wwNightEnd(rid) {
+    const room = rooms[rid];
+    if (!room || room._over || room.subphase !== 'night') return;
+    if (room.engine.round > 1 && room.players.some(p => p.role === 'apothecary')) wwDawn(rid);
+    else wwCountdown(rid, 'day', () => phaseFinishNight(rid));
+}
+function wwDawn(rid) {
+    const room = rooms[rid];
+    clearRoomTimer(rid);
+    wwCpuFlushNight(room, rid);           // まだ行動していないCPUの夜の行動を済ませてから、襲撃先を確定
+    room.engine.fixAttack();
+    room.subphase = 'dawn';
+    io.to(rid).emit('dawnStart', { seconds: WW_DAWN_SEC });
+    const offer = room.engine.potionOffer();
+    if (offer) {
+        offer.apos.forEach(a => {
+            if (a.cpu) {
+                // CPUの薬師：生き残りが少ないほど使いやすい
+                const alive = room.players.filter(p => p.alive).length;
+                const rate = alive <= 5 ? 0.9 : alive <= 8 ? 0.7 : 0.55;
+                const gen = room._gen;
+                setTimeout(() => { if (room._gen === gen && room.subphase === 'dawn' && Math.random() < rate) wwUsePotion(room, rid, a); }, 1500 + Math.random() * 2500);
+            } else {
+                io.to(a.id).emit('potionOffer', { targetId: offer.target.id, name: offer.target.name, seconds: WW_DAWN_SEC - 1 });
+            }
+        });
+    }
+    startTimer(rid, WW_DAWN_SEC, () => wwCountdown(rid, 'day', () => phaseFinishNight(rid)));
+}
+function wwUsePotion(room, rid, me) {
+    if (!room.engine.usePotion(me.id)) return false;
+    const t = room.players.find(p => p.id === room.engine.nightActions.potionSave);
+    if (!me.cpu) io.to(me.id).emit('potionUsed', { name: t ? t.name : '' });
+    room.players.filter(p => p.role === 'apothecary' && p.id !== me.id && !p.cpu).forEach(p => io.to(p.id).emit('potionClosed', {}));
+    return true;
 }
 
 /** 夜フェーズ終了 → 昼議論へ */
@@ -915,7 +966,7 @@ function phaseFinishNight(rid) {
 
      // startDay()でリセットされる前に、結果通知用の情報を確保しておく
     const resolvedAttack  = room.engine.lastResolvedAttack;
-    const wasBlocked      = events.some(e => e.type === 'attack_blocked');
+    const wasBlocked      = events.some(e => e.type === 'attack_blocked' || e.type === 'potion_saved');   // 狩人・薬師どちらでも、人狼には「防がれた」と伝える
     room._wwLastBlocked   = wasBlocked ? resolvedAttack : null;   // CPU人狼が覚えておく（守られた人をまた狙わない）
 
     // 即時勝利判定は startDay() が this.events をリセットする前に行う
@@ -1697,12 +1748,16 @@ function lwEndShopPhase(room, roomId) {
 function lwAbilityActors(room) {
     // 脱落なし：占い・調査・偽装 / 脱落あり：占い・持ち物調査・偽装・賭け（襲撃・護衛は人狼行動フェーズ）
     const INFO_ABILITIES = room.elimination === 'elim'
-        ? ['divine', 'inspectItems', 'disguise', 'gamble']
-        : ['divine', 'inspectAsset', 'disguise'];
+        ? ['divine', 'inspectItems', 'disguise', 'gamble', 'revive']
+        : ['divine', 'inspectAsset', 'disguise', 'treat'];
     return room.players.filter(
         p => room.isActive(p) && !room.isJailed(p) && INFO_ABILITIES.includes((room.roles[p.role] || {}).ability) && p.abilityCooldown === 0
+            // 🏥 医者（脱落あり）：使用済み、または脱落した人がいなければ出番なし
+            && !((room.roles[p.role] || {}).ability === 'revive' && (p.doctorUsed || !lwReviveTargets(room, p).length))
     );
 }
+/** 🏥 蘇生できる人（脱落していて、ゲームを抜けていない・自分以外） */
+function lwReviveTargets(room, actor) { return room.players.filter(q => !q.alive && !q.quit && q.id !== actor.id); }
 function lwRoundAbilityPhaseImpl(room, roomId) {
     if (room.phase === 'gameover' || room._lwFinalizing) return; // 勝利確定後の二重起動防止
     room.phase = 'ability';
@@ -1723,8 +1778,8 @@ function lwRoundAbilityPhaseImpl(room, roomId) {
         const def           = room.roles[p.role];
         const selfTargetable = def.ability === 'disguise'; // 詐欺師の「偽装」は自分自身が対象
         // ターゲットも活動中のみ（自己対象アビリティは自分自身を候補に含める）
-        const targets = room.players
-            .filter(q => room.isActive(q) && (selfTargetable ? q.id === p.id : q.id !== p.id))
+        const targets = (def.ability === 'revive' ? lwReviveTargets(room, p) : room.players
+            .filter(q => room.isActive(q) && (selfTargetable ? q.id === p.id : q.id !== p.id)))
             .map(q => ({ id: q.id, name: q.name, color: q.color }));
 
         lwPriv(room, p.id, 'lw:abilityPhase', {
@@ -1740,6 +1795,16 @@ function lwRoundAbilityPhaseImpl(room, roomId) {
                 if (!room._abilityActors || !room._abilityActors.has(p.id)) return;
                 if (selfTargetable) {
                     lwQueueAbility(room, roomId, p.id, p.id);
+                } else if (def.ability === 'revive') {
+                    // 🏥 CPUの医者（脱落あり）：いちばん最近脱落した人を、7割くらいでよみがえらせる
+                    const dead = lwReviveTargets(room, p).sort((a, b) => (b.eliminatedSeq || 0) - (a.eliminatedSeq || 0));
+                    if (dead.length && Math.random() < 0.7) lwQueueAbility(room, roomId, p.id, dead[0].id);
+                    else lwSkipAbility(room, roomId, p.id);
+                } else if (def.ability === 'treat') {
+                    // 🏥 CPUの医者（脱落なし）：いちばん多く失った人を治療（誰も失っていなければ使わない）
+                    const loss = q => (q.lossPrev || 0) + (q.lossCur || 0);
+                    const best = room.players.filter(q => targets.some(t => t.id === q.id) && loss(q) > 0).sort((a, b) => loss(b) - loss(a))[0];
+                    if (best) lwQueueAbility(room, roomId, p.id, best.id); else lwSkipAbility(room, roomId, p.id);
                 } else if (targets.length && Math.random() < 0.75) {
                     const t = lwCpuPickInfoTarget(p, targets, room);
                     if (t) lwQueueAbility(room, roomId, p.id, t.id);
@@ -1831,6 +1896,17 @@ function lwApplyAbility(room, roomId, actorId, targetId) {
         if (actor.cpu && typeof result.revealAsset === 'number') lwMind(actor).det.push({ target: targetId, asset: result.revealAsset });
 
         // 誰が能力を使ったかは全体ログに流さない（名前が出ると役職がばれるため。結果は本人にのみ届く）
+
+        // 🏥 蘇生：全員の画面に演出（誰が医者かは伏せる）
+        if (result.revived) {
+            io.to('lw:' + roomId).emit('lw:revived', { targetId, name: result.targetName });
+            io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+        }
+        // 🏥 治療：治療された本人にだけ知らせる（誰が治療したかは伏せる）
+        if (result.treated && result.refund > 0) {
+            const t = room.players.find(p => p.id === targetId);
+            if (t && !t.cpu) io.to(targetId).emit('lw:treated', { amount: result.refund, asset: t.asset });
+        }
 
         // 暗殺（資産を奪われた）場合は対象本人にだけ気づきを通知
         if (result.amount && room.roles[actor.role].ability !== 'gamble') {
@@ -2444,7 +2520,9 @@ function lwStartGame(socket, room, roomId, params) {
     
     // 役職構成のバリデーション（人狼ONLINEと同一仕様：
     //   選択数の合計がある場合のみ、プレイヤー数と一致するか／人狼陣営が含まれるかをチェック）
-    const pool  = rolePool || {};
+    const pool  = Object.assign({}, rolePool || {});
+    // 🔓 まだ解放されていない役職は、市民に置きかえる
+    Object.keys(pool).forEach(r => { const u = (LW_ROLES[r] || {}).unlock; if (u && (room.hostAch || 0) < u && pool[r]) { pool.villager = (pool.villager || 0) + pool[r]; delete pool[r]; } });
     const total = Object.values(pool).reduce((s, n) => s + (n || 0), 0);
     if (total > 0 && total !== room.players.length) {
         socket.emit('lw:error', { message: `役職数(${total})とプレイヤー数(${room.players.length})が一致しません` });
@@ -2475,7 +2553,7 @@ function lwStartGame(socket, room, roomId, params) {
         CT_ROLES.forEach(r => { if (ctSettings[r] !== undefined) room.ctSettings[r] = ctSettings[r]; });
     }
     if (stealPct !== undefined) room.stealPct = stealPct;
-    room.assignRolesFromPool(rolePool || {});
+    room.assignRolesFromPool(pool);
     // 🤖 CPUの推理の記憶は、ゲームごとに最初から
     room._claims = []; room._fakeSeerDecided = false; room._fakeSeerId = null; room._hardFakeTried = false; room._binoUsed = false;
     room.players.forEach(p => { delete p._mind; delete p._cpuChecked; delete p._stolenRound; delete p._pickedRound; delete p.passportUsed; });
@@ -2712,13 +2790,14 @@ io.on('connection', socket => {
     /* ルーム作成 */
     socket.on('createRoom', arg => {
         const avatar = cleanAvatar(arg && typeof arg === 'object' ? arg.avatar : '');   // 古い画面は名前だけ送ってくる
+        const hostAch = cleanAchN(arg && typeof arg === 'object' ? arg.achN : 0);       // 🔓 ホストの解除した実績の数
         let name = ((arg && typeof arg === 'object' ? arg.name : arg) || '').trim();
         if (!name) { socket.emit('errorMessage', '名前を入力してください'); return; }
         const rid  = genId();
         const room = {
             host: wwSid(socket), started: false, subphase: 'waiting', lastExecuted: null,
             players: [{ id: wwSid(socket), name, avatar, cpu: false, alive: true, role: null, token: wwToken(), connected: true }],
-            engine: null, rolePool: {}, unlimited: !!(arg && typeof arg === 'object' && arg.unlimited),
+            engine: null, rolePool: {}, hostAch, unlimited: !!(arg && typeof arg === 'object' && arg.unlimited),
             timeConfig: { night: 60, discuss: 90, vote: 30 },
         };
         room.engine  = new GameEngine(room);
@@ -2777,8 +2856,8 @@ io.on('connection', socket => {
     socket.on('setRoles', ({ roomId, rolePool }) => {
         const room = rooms[roomId];
         if (!room || room.host !== wwSid(socket)) return;
-        room.rolePool = rolePool;
-        io.to(roomId).emit('rolesUpdated', { rolePool });
+        room.rolePool = wwFilterLocked(room, rolePool);   // 🔓 まだ解放されていない役職は入れない
+        io.to(roomId).emit('rolesUpdated', { rolePool: room.rolePool });
     });
 
     /* タイマー設定更新 */
@@ -2993,7 +3072,9 @@ io.on('connection', socket => {
     });
 
     /* ホストによる手動フェーズ終了 */
-    socket.on('finishNight',   rid => { const r = rooms[rid]; if (r?.host === wwSid(socket) && r.subphase === 'night')   wwCountdown(rid, 'day',  () => phaseFinishNight(rid)); });
+    socket.on('finishNight',   rid => { const r = rooms[rid]; if (r?.host === wwSid(socket) && r.subphase === 'night')   wwNightEnd(rid); });
+    /* 🧪 薬師：夜明け前に薬を使う */
+    socket.on('usePotion', rid => { const r = rooms[rid]; if (!r || r.subphase !== 'dawn') return; const me = r.players.find(p => p.id === wwSid(socket)); if (me && me.alive && me.role === 'apothecary') wwUsePotion(r, rid, me); });
     socket.on('finishDiscuss', rid => { const r = rooms[rid]; if (r?.host === wwSid(socket) && r.subphase === 'discuss') wwCountdown(rid, 'vote', () => phaseVote(rid)); });
     socket.on('finishVote',    rid => { const r = rooms[rid]; if (r?.host === wwSid(socket) && r.subphase === 'vote')    phaseFinishVote(rid); });
 
@@ -3003,7 +3084,7 @@ io.on('connection', socket => {
         if (!room) return;
         const me = room.players.find(p => p.id === wwSid(socket));
         if (!me || !me.alive) return;
-        const nightChat = room.subphase === 'night' || (room.subphase === 'transition' && room._wwFrom === 'night');
+        const nightChat = room.subphase === 'night' || room.subphase === 'dawn' || (room.subphase === 'transition' && ['night', 'dawn'].includes(room._wwFrom));
         if (nightChat) {
             if (!isWolfRole(me.role)) return;
             room.players.filter(p => isWolfRole(p.role) && !p.cpu)
@@ -3030,9 +3111,10 @@ io.on('connection', socket => {
     ---------------------------------------------------------------- */
 
     /* ルーム作成 */
-    socket.on('lw:createRoom', ({ name, avatar, unlimited }) => {
+    socket.on('lw:createRoom', ({ name, avatar, unlimited, achN }) => {
         const roomId = lwGenId();
         const room   = new LifeWolfRoom(roomId, lwSid(socket));
+        room.hostAch = cleanAchN(achN);   // 🔓 ホストの解除した実績の数（実績で解放される役職に使う）
         if (unlimited) { room.unlimited = true; room.maxPlayers = LW_MAX_UNLIMITED; }   // ♾️ 合言葉「人数制限解除」
         room.elimination = 'elim';
         room.addPlayer(lwSid(socket), name);

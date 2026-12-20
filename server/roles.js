@@ -41,6 +41,11 @@ module.exports = [
     desc:"人狼に噛まれると死亡せず人狼に変身する。人狼は噛んだ相手が呪い師かどうかわからない。",
     nightAction:null
   },
+  {
+    id:"apothecary", name:"薬師", team:"village", icon:"🧪", color:"#2ecc71",
+    desc:"薬の知識で村を救う。ゲーム中に1回だけ、夜明け前に人狼に襲われた人がわかったとき、薬で助けられる（自分には使えない）。",
+    nightAction:null, unlock:20
+  },
   /* ===== 人狼陣営 ===== */
   {
     id:"wolf",     name:"人狼",    team:"wolf",    icon:"🐺", color:"#cc3333",

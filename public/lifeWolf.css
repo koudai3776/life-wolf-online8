@@ -1346,3 +1346,30 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 #g-player-list.many .gp-av { width: 24px; height: 24px; margin: -4px -2px -4px -4px; }
 #g-player-list.many .gp-av img { width: 24px !important; height: 24px !important; }
 @media (orientation: landscape) and (max-height: 500px) { #g-player-list.many { max-height: 34vh; } }
+
+/* ===== 🔓 実績で解放される役職（役職設定） ===== */
+.rs-camp-label.other { background:#1c1606; color:#ffcf3a; }
+.rs-role-card.rs-new { position:relative; border-color:#3ad08a !important; box-shadow:0 0 12px rgba(58,208,138,.3); }
+.rs-role-card.rs-new::after { content:"NEW"; position:absolute; top:-7px; right:-5px; background:#2ecc71; color:#06210f; font-size:9px; font-weight:900; padding:1px 6px; border-radius:999px; }
+.rs-unl { display:block; font-size:10px; color:#7af0b8; font-weight:800; margin-bottom:2px; }
+.rs-role-card.rs-lock { opacity:.55; filter:grayscale(.7); }
+.rs-role-card.rs-lock .rs-counter-row { display:none; }
+.rs-lockbar { margin-top:8px; text-align:center; font-size:11.5px; font-weight:800; color:#ffd56a; background:rgba(255,213,106,.08); border:1px dashed rgba(255,213,106,.5); border-radius:8px; padding:5px; }
+
+/* ===== 🏥 医者の演出（十字の光） ===== */
+.lw-doc-fx { position:fixed; inset:0; z-index:9600; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none;
+  background:radial-gradient(circle at 50% 42%, rgba(24,56,110,.95), rgba(3,6,18,.95) 62%); animation:ldfIn .4s ease; transition:opacity .5s; }
+.lw-doc-fx.out { opacity:0; }
+.lw-doc-fx .ldf-cross { position:relative; width:110px; height:110px; animation:ldfPop .7s cubic-bezier(.2,1.6,.4,1); }
+.lw-doc-fx .ldf-cross i { position:absolute; background:linear-gradient(#fff,#bfe0ff); box-shadow:0 0 24px #5ab0ff, 0 0 60px #3a8aff; border-radius:8px; }
+.lw-doc-fx .ldf-cross i:nth-child(1) { left:38px; top:0; width:34px; height:110px; }
+.lw-doc-fx .ldf-cross i:nth-child(2) { left:0; top:38px; width:110px; height:34px; }
+.lw-doc-fx .ldf-beam { position:absolute; top:42%; left:50%; width:520px; height:520px; margin:-260px 0 0 -260px; border-radius:50%;
+  background:conic-gradient(from 0deg, transparent 0 8%, rgba(150,200,255,.18) 9% 12%, transparent 13% 33%, rgba(150,200,255,.18) 34% 37%, transparent 38% 58%, rgba(150,200,255,.18) 59% 62%, transparent 63% 83%, rgba(150,200,255,.18) 84% 87%, transparent 88%);
+  animation:ldfSpin 6s linear infinite; }
+.lw-doc-fx h2 { margin:28px 0 6px; color:#e6f2ff; font-size:24px; text-shadow:0 0 14px #5ab0ff; z-index:1; }
+.lw-doc-fx p { margin:0; color:#a8c8f0; font-size:14px; z-index:1; }
+.lw-doc-fx .ldf-who { margin-top:14px; padding:6px 14px; border-radius:999px; background:rgba(90,170,255,.15); border:1px solid rgba(150,200,255,.5); color:#fff; font-weight:800; z-index:1; }
+@keyframes ldfIn { from { opacity:0 } to { opacity:1 } }
+@keyframes ldfPop { from { transform:scale(.3) rotate(-30deg) } to { transform:none } }
+@keyframes ldfSpin { to { transform:rotate(360deg) } }

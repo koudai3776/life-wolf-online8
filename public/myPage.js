@@ -14,11 +14,12 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v2.0.0';
-  const VERSION_DATE = '2026/12/19';
+  const VERSION = 'v2.1.0';
+  const VERSION_DATE = '2026/12/21';
   // 新しいものを上に足していく。表示するのは上から CHANGES_SHOW 個だけ（古いものは自動で出なくなる）
   const CHANGES_SHOW = 7;
   const CHANGES = [
+    '🔓 実績を集めると新しい役職が使えるように（第1弾：実績20個で 人狼ONLINE🧪薬師・LIFE WOLF🏥医者）',
     '🎁 ごほうびアバターを追加（実績10・30・50・80・100個で、光るギリシャ神話の神々が使える）',
     '🏆 実績を3個追加して、ちょうど100個に（新しい自分・秘密を知る者・伝説の村人）',
     '🖥️ デスクトップのアイコンから起動できるように（更新したときは自動で再起動）／TOPに「ゲーム終了」',
@@ -1065,5 +1066,5 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   // ゲームの画面（TOPページの中で開いたもの）で実績が解除されたら、TOPページのボタンにも反映する
   window.addEventListener('storage', e => { if (e.key === K_ACH) notifyBadge(); if (e.key === K_PREFS) applyPrefs(); });
 
-  window.MyPage = { VERSION, prefs, setPref, AVATARS, avatarImg, myAvatar, fxScale, unlock, add, collect, recordGame, endingWatched, open, close, hasNew, onBadge, notifyBadge, achievements: ACH };
+  window.MyPage = { VERSION, prefs, setPref, AVATARS, avatarImg, myAvatar, achN: () => achCount(ach()), fxScale, unlock, add, collect, recordGame, endingWatched, open, close, hasNew, onBadge, notifyBadge, achievements: ACH };
 })();

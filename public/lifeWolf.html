@@ -173,6 +173,21 @@
               <button onclick="changeRole('priest',+1)">＋</button>
             </div>
           </div>
+          <div class="rs-role-card" data-unlock="20">
+            <div class="rs-role-icon">🏥</div>
+            <div class="rs-role-name">医者</div>
+            <div class="rs-role-desc">脱落した人を1人、復活させる（ゲーム中に1回だけ）</div>
+            <div class="rs-counter-row">
+              <button onclick="changeRole('doctor',-1)">－</button>
+              <span id="rc-doctor">0</span>
+              <button onclick="changeRole('doctor',+1)">＋</button>
+            </div>
+          </div>
+          <div class="rs-role-card" data-unlock="40" data-future="1">
+            <div class="rs-role-icon">🚓</div>
+            <div class="rs-role-name">警察官</div>
+            <div class="rs-role-desc">1人を張り込みして、その人が人狼の襲撃に参加したかを、こっそり知ることができる</div>
+          </div>
         </div>
 
         <div class="rs-camp-label wolf">🐺 人狼陣営</div>
@@ -216,6 +231,20 @@
               <span id="rc-spy">0</span>
               <button onclick="changeRole('spy',+1)">＋</button>
             </div>
+          </div>
+          <div class="rs-role-card wolf-border" data-unlock="60" data-future="1">
+            <div class="rs-role-icon">🐀</div>
+            <div class="rs-role-name">寄生虫</div>
+            <div class="rs-role-desc">1人に取りつき、その人がもらうお金の10%を2ラウンドもらう</div>
+          </div>
+        </div>
+
+        <div class="rs-camp-label other">💰 第三陣営</div>
+        <div class="rs-role-grid">
+          <div class="rs-role-card" data-unlock="80" data-future="1">
+            <div class="rs-role-icon">💰</div>
+            <div class="rs-role-name">成金キツネ</div>
+            <div class="rs-role-desc">生き残った人の中で資産1位なら単独勝利（陣営の勝ちを横取り）。能力なし</div>
           </div>
         </div>
 

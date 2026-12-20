@@ -21,9 +21,17 @@ const ROLES=[
   {id:"angel",   name:"てるてる坊主",team:"other",icon:"⛩️",desc:"1日目の投票で処刑されると単独勝利。それ以外は負け。"},
   {id:"lover",   name:"恋人",    team:"lover",icon:"💕",desc:"開始時にもう1人の恋人を知る。一方が死ぬと他方も死亡。ゲーム終了時にペアが2人とも生存していれば、他の陣営の勝利条件が成立していても恋人陣営が勝つ（複数ペアいる場合は生き残ったペアが勝利）。2枚以上選択。"},
   {id:"avenger", name:"復讐者",  team:"village",icon:"💀",desc:"投票で処刑されると他プレイヤー1人をランダムに道連れにする。"},
+  {id:"apothecary",name:"薬師", team:"village",icon:"🧪",unlock:20,desc:"1回だけ、夜明け前に人狼に襲われた人を薬で助けられる（自分には使えない）。"},
   {id:"saint",   name:"聖女",    team:"village",icon:"👸",desc:"投票で処刑されると人狼陣営が即勝利する。"}
 ];
 const ROLE_MAP=Object.fromEntries(ROLES.map(r=>[r.id,r]));
+/* 🔓 実績で解放される役職のうち、まだ作っていないもの（役職設定に🔒で並べるだけ） */
+const WW_FUTURE_ROLES=[
+  {id:"mayor",  name:"村長",  team:"village",icon:"🏛️",unlock:40,desc:"投票で1票が2票分になる。"},
+  {id:"tatari", name:"祟り狼",team:"wolf",   icon:"☠️",unlock:60,desc:"人狼の1人。占い師に占われると、その占い師が死ぬ。"},
+  {id:"vampire",name:"吸血鬼",team:"other",  icon:"🦇",unlock:80,desc:"2夜に1回、1人を噛んで仲間にする。全員吸血鬼で単独勝利。"}
+];
+const wwRoleLocked=r=>!!r.unlock&&((G.room&&G.room.hostAch)||0)<r.unlock;
 const TEAM_COLORS={village:"b-village",wolf:"b-wolf",fox:"b-fox",other:"b-other",lover:"b-lover"};
 
 /* ══════════════════════════════════
@@ -128,7 +136,7 @@ function showErr(id,msg){const e=$(id);if(e){e.textContent=msg;setTimeout(()=>e.
 function createRoom(){
   const n=$("inp-name").value.trim();
   if(!n){showErr("login-err","名前を入力してください");return;}
-  G.myName=n; socket.emit("createRoom",{name:n,unlimited:!!(window.MyPage&&MyPage.prefs&&MyPage.prefs().unlimited),avatar:(window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'')});
+  G.myName=n; socket.emit("createRoom",{achN:(window.MyPage&&MyPage.achN?MyPage.achN():0),name:n,unlimited:!!(window.MyPage&&MyPage.prefs&&MyPage.prefs().unlimited),avatar:(window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'')});
 }
 function joinRoom(){
   const n=$("inp-name").value.trim(),r=$("inp-room").value.trim().toUpperCase();
@@ -181,7 +189,7 @@ function startGame(){socket.emit("startGame",G.roomId);}
 
 function renderLobby(room){
   $("lobby-rid").textContent=G.roomId;
-  G.room={unlimited:!!room.unlimited,maxPlayers:room.maxPlayers||WW_MAX_PLAYERS};
+  G.room={unlimited:!!room.unlimited,maxPlayers:room.maxPlayers||WW_MAX_PLAYERS,hostAch:room.hostAch||0};
   wwUnlBadge(room);
   let h="";
   room.players.forEach(p=>{
@@ -211,10 +219,13 @@ function renderRoleGrid(){
   let h="";
   teams.forEach(({key,label,cls})=>{
     const list=ROLES.filter(r=>r.team===key);
+    const future=WW_FUTURE_ROLES.filter(r=>r.team===key);
+    if(!list.length&&!future.length) return;
     h+=`<div class="team-section"><div class="team-title ${cls}">${label}</div><div class="role-cards">`;
     list.forEach(r=>{
       const cnt=G.rolePool[r.id]||0;
-      h+=`<div class="role-card">
+      if(wwRoleLocked(r)){ h+=wwLockedCard(r,`🔒 実績${r.unlock}個で解放`); return; }
+      h+=`<div class="role-card${r.unlock?" role-card-new":""}">${r.unlock?`<span class="role-card-unl">🎉 実績${r.unlock}個で解放</span>`:""}
         <div class="role-card-top"><span class="role-card-icon">${r.icon}</span>
           <span class="role-card-name">${r.name}</span></div>
         <div class="role-card-desc">${r.desc}</div>
@@ -224,12 +235,18 @@ function renderRoleGrid(){
           <button onclick="chRole('${r.id}',1)">＋</button>
         </div></div>`;
     });
+    future.forEach(r=>{ h+=wwLockedCard(r,wwRoleLocked(r)?`🔒 実績${r.unlock}個で解放`:"🚧 近日追加"); });
     h+="</div></div>";
   });
   $("role-grid").innerHTML=h;
   updateRoleSummary();
 }
+function wwLockedCard(r,label){
+  return `<div class="role-card role-card-lock"><div class="role-card-top"><span class="role-card-icon">${r.icon}</span><span class="role-card-name">${r.name}</span></div>
+    <div class="role-card-desc">${r.desc}</div><div class="role-card-lockbar">${label}</div></div>`;
+}
 function chRole(id,delta){
+  if(ROLE_MAP[id]&&wwRoleLocked(ROLE_MAP[id])) return;
   const cur=G.rolePool[id]||0, next=Math.max(0,cur+delta);
   if(next===0) delete G.rolePool[id]; else G.rolePool[id]=next;
   const el=$("rc-"+id); if(el) el.textContent=next;
@@ -356,7 +373,7 @@ function updateGameScreen(){
 
   // フェーズ表示
   const pl=$("phase-label");
-  if(sp==="night")   { pl.textContent=`🌙 第${G.round}夜`;         pl.className="night"; }
+  if(sp==="night")   { pl.textContent=G.dawn?"🌅 夜明け前…":`🌙 第${G.round}夜`; pl.className="night"; }
   if(sp==="discuss") { pl.textContent=`💬 第${G.round}日目 議論中`; pl.className="discuss"; }
   if(sp==="vote")    { pl.textContent=`🗳️ 第${G.round}日目 投票中`; pl.className="vote"; }
 
@@ -496,7 +513,9 @@ function renderAction(){
 
   if(sp==="night"){
     const tgt=G.myNightTarget?G.players.find(p=>p.id===G.myNightTarget):null;
-    if(!isAlive()){
+    if(G.dawn){
+      h=`<div class="ap-title ap-other">🌅 夜明け前…</div><div class="ap-info">まもなく朝が来ます</div>`;
+    }else if(!isAlive()){
       h=`<div class="ap-title ap-other">💀 あなたはすでに死亡しています</div>`;
     }else if(isWolfRole(r)&&G.round>1){
       h=`<div class="ap-title ap-wolf">🐺 夜の行動 — 誰を襲いますか？</div>
@@ -523,6 +542,10 @@ function renderAction(){
     }else if(r==="heretic"){
       h=`<div class="ap-title ap-fox" style="color:#ffc050">🎭 背徳者</div>${teamBox}
          <div class="ap-info">妖狐と共に勝利を目指しましょう。夜の行動はできません。</div>`;
+    }else if(r==="apothecary"){
+      h=`<div class="ap-title" style="color:#5fe0a0">🧪 薬師</div>
+         <div class="ap-info">夜明け前、人狼に襲われた人がわかったときに、薬で助けられます（自分には使えません）。</div>
+         <div class="ap-status">${G.potionUsed?"🧪 薬はもう使いました":"🧪 薬：のこり <b>1</b> 回"}</div>`;
     }else if(r==="medium"){
       h=`<div class="ap-title ap-medium">👁️ 霊媒師</div>
          <div class="ap-info">処刑された者が人狼だったかどうかが、夜明けにわかります。</div>
@@ -916,7 +939,7 @@ socket.on("resync",d=>{
   updateGameScreen();
   addLog(same?"🔌 再接続しました":"🔌 ゲームに復帰しました","sys");
   // 占い結果は届いた後に今夜の使用状況を反映する
-  setTimeout(()=>{ G.seerDivineUsed=d.seerUsed; renderAction(); renderPlayers(); },50);
+  setTimeout(()=>{ G.seerDivineUsed=d.seerUsed; G.potionUsed=!!d.potionUsed; renderAction(); renderPlayers(); },50);
 });
 
 
@@ -1045,6 +1068,7 @@ function wwBanner(text,night){
   ov.animate([{opacity:0,transform:"scale(1.4)"},{opacity:1,transform:"scale(1)",offset:.18},{opacity:1,transform:"scale(1)",offset:.78},{opacity:0,transform:"scale(.96)"}],{duration:1900,easing:"ease-out"});
 }
 socket.on("phaseTransition",({next,seconds})=>{
+  G.dawn=false;
   if(window.LogMax) LogMax.collapse();  // フェーズが変わったらログの拡大を戻す
   G.transitioning=true; wwHideResultModal(); const eb=$("ww-extend-btn"); if(eb) eb.style.display="none";
   stopCountdown();
@@ -1318,12 +1342,41 @@ socket.on("gameStarted",room=>{ G._over=false; if(window.EndingFx) EndingFx.stop
   addLog(room.voteMode==="count"?"🗳️ 投票：票数のみ（誰が誰に入れたかは公開されません）":"🗳️ 投票：記名投票（誰が誰に入れたかが公開されます）","sys");
 });
 
+/* 🌅 夜明け前（薬師がいるゲームの2夜目から・毎晩同じ長さ） */
+socket.on("dawnStart",()=>{
+  G.dawn=true; G.transitioning=true; const eb=$("ww-extend-btn"); if(eb) eb.style.display="none";
+  updateGameScreen(); renderAction();
+});
+/* 🧪 薬師：夜明け前に、襲われた人を薬で助けるか選ぶ（本人だけ） */
+let _potionTimer=null;
+function wwPotionClose(){ if(_potionTimer){clearInterval(_potionTimer);_potionTimer=null;} const m=$("ww-potion"); if(m) m.remove(); }
+socket.on("potionOffer",({name,seconds})=>{
+  wwPotionClose(); sfx("ability");
+  const m=document.createElement("div"); m.id="ww-potion";
+  m.innerHTML=`<div class="wp-card"><div class="wp-ic">🧪</div><h3>夜明け前…</h3>
+    <p>今夜、<b>${escHtml(name)}</b> さんが人狼に襲われました。</p><p>薬を使って助けますか？<br><small>（薬はゲーム中に1回だけ）</small></p>
+    <div class="wp-btns"><button class="wp-no" onclick="wwPotionClose()">使わない</button><button class="wp-use" onclick="socket.emit('usePotion',G.roomId);this.disabled=true">🧪 薬を使う</button></div>
+    <div class="wp-t">あと <b id="wp-sec">${seconds}</b> 秒</div></div>`;
+  document.body.appendChild(m);
+  const end=Date.now()+seconds*1000;
+  _potionTimer=setInterval(()=>{ const s=Math.max(0,Math.ceil((end-Date.now())/1000)); const e=$("wp-sec"); if(e) e.textContent=s; if(s<=0) wwPotionClose(); },250);
+});
+socket.on("potionClosed",()=>wwPotionClose());
+socket.on("potionUsed",({name})=>{
+  wwPotionClose(); G.potionUsed=true; renderAction();
+  addLog(`🧪 薬を使って、${name} を助けました`,"sys");
+  const fx=document.createElement("div"); fx.id="ww-potion-fx";
+  let sp=""; for(let i=0;i<18;i++){ const a=i/18*6.283, r=120+(i%3)*45; sp+=`<span style="left:calc(50% + ${Math.round(Math.cos(a)*r)}px);top:calc(45% + ${Math.round(Math.sin(a)*r)}px);animation-delay:${(i%6)*0.08}s">${i%2?"✦":"·"}</span>`; }
+  fx.innerHTML=`<div class="wpf-ring2"></div><div class="wpf-ring"></div>${sp}<div class="wpf-bottle">🧪</div><h2>薬が命をつないだ</h2><p>${escHtml(name)} さんを助けました（あなたの画面だけ）</p>`;
+  document.body.appendChild(fx); sfx("extend");
+  setTimeout(()=>{ fx.classList.add("out"); setTimeout(()=>fx.remove(),500); },2600);
+});
 socket.on("timerStart",({duration,ts})=>{
   startCountdown(duration,ts);
 });
 
 socket.on("nightStart",room=>{
-  G.transitioning=false; wwHideTransition(); wwHideRoleModal();
+  G.dawn=false; G.transitioning=false; wwHideTransition(); wwHideRoleModal();
   G.phase=room.phase; G.subphase="night"; G.round=room.round; G.players=room.players;
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.voteCast=0; G.voteTotal=0; G.wolfTally={};
   // 第1夜は役職の確認が中心なので、BGM・遠吠え・赤黒い縁と霧は出さない（2夜目から）
@@ -1348,7 +1401,7 @@ socket.on("wolfTargetLog",d=>{
   addLog(d.text,"kill");
 });
 
-socket.on("dayStart",d=>{ wwFirstNightSound(false); G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
+socket.on("dayStart",d=>{ wwFirstNightSound(false); G.dawn=false; wwPotionClose(); G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
   G.phase=d.room.phase; G.round=d.room.round; G.players=d.room.players;
   G.myVote=null; G.voteCast=0; G.voteTotal=0; G.subphase="discuss";
   G.transitioning=false; wwHideTransition(); wwNight(false); wwBanner(`☀️ ${d.room.round}日目`,false);

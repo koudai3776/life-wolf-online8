@@ -200,10 +200,10 @@ const fmt = n  => n.toLocaleString('ja-JP');
 
 /* ===== CT設定（役職カードの人数の右側）・奪う割合 =====
  * CTは「能力を使う役職」だけ（0〜5）。脱落あり／なしで初期値が違い、モードごとに別々に覚えておく。 */
-const LW_CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler'];
+const LW_CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler', 'doctor'];
 const LW_CT_DEFAULTS = {
-  elim   : { werewolf:0, seer:2, detective:1, lawyer:2, guard:0, scammer:2, gambler:2 },
-  survive: { werewolf:1, seer:2, detective:0, lawyer:2, guard:2, scammer:2, gambler:2 },
+  elim   : { werewolf:0, seer:2, detective:1, lawyer:2, guard:0, scammer:2, gambler:2, doctor:0 },
+  survive: { werewolf:1, seer:2, detective:0, lawyer:2, guard:2, scammer:2, gambler:2, doctor:2 },
 };
 G.ctByMode = { elim: { ...LW_CT_DEFAULTS.elim }, survive: { ...LW_CT_DEFAULTS.survive } };
 G.stealPct = 10;   // 脱落なし：人狼の暗殺で奪う割合の初期値（CPU同士の検証で、20%だと人狼がほぼ必ず勝つため10%に）
@@ -235,7 +235,9 @@ function renderCtControls() {
       wrap.appendChild(sel);
       row.appendChild(wrap);
     }
-    sel.value = G.ctByMode[mode][role];
+    sel.value = G.ctByMode[mode][role] ?? LW_CT_DEFAULTS[mode][role] ?? 0;
+    // 🏥 医者の蘇生（脱落あり）はゲーム中に1回だけなので、CTは出さない
+    sel.closest('.rs-ct-wrap').style.display = (role === 'doctor' && mode === 'elim') ? 'none' : '';
   });
 }
 
@@ -257,6 +259,11 @@ const LW_ROLE_DESC = {
   '詐欺師': { survive: '占いの結果を「人狼ではない」に偽装できる（CT:2）', elim: '占いの結果を偽装でき、襲撃にも参加する（CT:2）' },
   'ギャンブラー': { survive: '50%で資産30%を奪い、50%で自分が15%失う（CT:2）', elim: '50%で資産30%を奪い、50%で自分が15%失う。襲撃にも参加（CT:2）' },
   'スパイ': { survive: '占われても常に「人狼ではない」に見える（常時効果）', elim: '占われても常に「人狼ではない」に見える。襲撃にも参加（常時効果）' },
+  '弁護士': { survive: '誰かを罰則（投票）から守れる（CT:2）', elim: '誰かを処刑（投票）から守れる（CT:2）' },
+  '神父'  : { survive: '罰則を受けた人が人狼かどうかを、こっそり教えてもらえる', elim: '処刑された人が人狼かどうかを、こっそり教えてもらえる' },
+  '医者'  : { survive: '1人を選び、罰則やマスのできごとで失ったお金の半分を取り戻してあげる（自分には使えない）（CT:2）', elim: '脱落した人を1人、復活させる（ゲーム中に1回だけ・自分には使えない）' },
+  '警察官': { survive: '1人を張り込みして、その人が誰かのお金を奪ったか（暗殺・スリ・賭け）を、こっそり知ることができる', elim: '1人を張り込みして、その人が人狼の襲撃に参加したかを、こっそり知ることができる' },
+  '成金キツネ': { survive: 'ゲーム終了時に全員の中で資産1位なら単独勝利（陣営の勝ちを横取り）。能力なし', elim: '最後まで生き残って、生き残った人の中で資産1位なら単独勝利（陣営の勝ちを横取り）。能力なし' },
 };
 function renderRoleDescriptions() {
   const mode = G.elimination === 'survive' ? 'survive' : 'elim';
@@ -403,7 +410,7 @@ function createRoom() {
   const name = $('lw-name').value.trim();
   if (!name) { showErr('名前を入力してください'); return; }
   G.myName = name;
-  socket.emit('lw:createRoom', { name, unlimited: !!(window.MyPage&&MyPage.prefs&&MyPage.prefs().unlimited), avatar: (window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'') });
+  socket.emit('lw:createRoom', { achN: (window.MyPage&&MyPage.achN?MyPage.achN():0), name, unlimited: !!(window.MyPage&&MyPage.prefs&&MyPage.prefs().unlimited), avatar: (window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'') });
 }
 
 function joinRoom() {
@@ -425,7 +432,24 @@ function copyRoomId() {
 /* ===== ルーム設定画面 ===== */
 
 /* 役職プール */
-const LW_ROLE_IDS = ['werewolf','seer','detective','lawyer','guard','priest','scammer','gambler','spy','villager'];
+const LW_ROLE_IDS = ['werewolf','seer','detective','lawyer','guard','priest','scammer','gambler','spy','villager','doctor'];
+/* 🔓 実績で解放される役職：ホストの解除した実績の数で、使える・🔒・🚧（近日追加）を切り替える */
+function lwRenderLocks() {
+  const n = G.hostAch || 0;
+  document.querySelectorAll('.rs-role-card[data-unlock]').forEach(card => {
+    const need = +card.dataset.unlock, future = !!card.dataset.future, locked = future || n < need;
+    card.classList.toggle('rs-lock', locked);
+    card.classList.toggle('rs-new', !locked);
+    let bar = card.querySelector('.rs-lockbar');
+    if (locked) { if (!bar) { bar = document.createElement('div'); bar.className = 'rs-lockbar'; card.appendChild(bar); } bar.textContent = n < need ? `🔒 実績${need}個で解放` : '🚧 近日追加'; }
+    else if (bar) bar.remove();
+    let tag = card.querySelector('.rs-unl');
+    if (!locked && !tag) { tag = document.createElement('span'); tag.className = 'rs-unl'; tag.textContent = `🎉 実績${need}個で解放`; card.prepend(tag); }
+    if (locked && tag) tag.remove();
+  });
+  // 解放されていない役職は人数を0に
+  ['doctor'].forEach(r => { const c = document.querySelector(`#rc-${r}`); const card = c && c.closest('.rs-role-card'); if (card && card.classList.contains('rs-lock') && G.rolePool[r]) { G.rolePool[r] = 0; c.textContent = 0; } });
+}
 G.rolePool = { werewolf:1, seer:0, detective:0, lawyer:0, guard:0, priest:0, scammer:0, gambler:0, spy:0, villager:0 };
 
 function renderRoleCounters() {
@@ -460,6 +484,7 @@ function renderRoleCounters() {
 }
 
 function changeRole(role, delta) {
+  { const c = document.getElementById('rc-' + role), card = c && c.closest('.rs-role-card'); if (card && card.classList.contains('rs-lock')) return; }   // 🔓 まだ解放されていない役職
   const max = 8;
   G.rolePool[role] = Math.max(0, Math.min(max, (G.rolePool[role] || 0) + delta));
   if (role === 'werewolf' && G.rolePool[role] < 1) G.rolePool[role] = 1; // 人狼は最低1
@@ -790,6 +815,16 @@ const LW_ABILITY_UI = {
   disguise: {
     icon: '🎭', question: '',
     btnLabel: '🎭 偽装', doneLabel: '発動',
+  },
+  revive: {
+    icon: '🏥', question: '誰を復活させますか？（ゲーム中に1回だけ）',
+    actIcon: '🏥', actVerb: 'を復活させました',
+    btnLabel: '🏥 蘇生', doneLabel: '選択中',
+  },
+  treat: {
+    icon: '🏥', question: '誰を治療しますか？（失ったお金の半分を戻す）',
+    actIcon: '🏥', actVerb: 'を治療しました',
+    btnLabel: '🏥 治療', doneLabel: '選択中',
   },
 };
 
@@ -1954,6 +1989,7 @@ socket.on('lw:resyncVote', ({ targetId }) => {
 /* ルーム作成成功 */
 socket.on('lw:roomCreated', ({ roomId, room, myToken, myId }) => {
   if (myId) G.myId = myId;
+  G.hostAch = room.hostAch || 0; lwRenderLocks();
   lwSaveSession(roomId, myToken);
   renderRoleDescriptions();
   G.roomId      = roomId;
@@ -1987,6 +2023,7 @@ socket.on('lw:roomCreated', ({ roomId, room, myToken, myId }) => {
 /* ルーム参加成功 */
 socket.on('lw:roomJoined', ({ roomId, room, myToken, myId }) => {
   if (myId) G.myId = myId;
+  G.hostAch = room.hostAch || 0; lwRenderLocks();
   lwSaveSession(roomId, myToken);
   G.roomId     = roomId;
   G.roomHostId = room.host;
@@ -2016,6 +2053,7 @@ socket.on('lw:roomJoined', ({ roomId, room, myToken, myId }) => {
 /* プレイヤー更新（誰かが入退室・CPU増減） */
 socket.on('lw:roomUpdate', ({ room }) => {
   if (G.roomHostId && room.host !== G.roomHostId) lwApplyHostChange(room);
+  if (typeof room.hostAch === 'number' && room.hostAch !== G.hostAch) { G.hostAch = room.hostAch; lwRenderLocks(); }
   G.players     = room.players;
   G.elimination = room.elimination || G.elimination;
   renderRoleDescriptions();
@@ -2937,6 +2975,11 @@ socket.on('lw:abilityResult', (result) => {
     if (window.RoleFx) RoleFx.detective({ name: result.targetName, amount: result.revealAsset });
   } else if (result.protected) {
     addLog(`🛡 ${result.targetName} を今ラウンド守りました`, 'log-sys');
+  } else if (result.revived) {
+    addLog(`🏥 ${result.targetName} を復活させました`, 'log-fate');
+  } else if (result.treated) {
+    addLog(result.refund > 0 ? `🏥 ${result.targetName} を治療して、${fmt(result.refund)}円 を取り戻してあげました` : `🏥 ${result.targetName} を治療しましたが、取り戻すお金はありませんでした`, 'log-fate');
+    if (result.refund > 0) lwDoctorFx({ title: '✨ 治療成功！', sub: '失ったお金を取り戻した', who: `${result.targetName} さんに ${fmt(result.refund)}円` });
   } else if (result.disguised) {
     addLog(`🎭 次に占われた時、判定を「人狼ではない」と偽装します`, 'log-sys');
     if (window.RoleFx) RoleFx.disguise();
@@ -2958,6 +3001,26 @@ socket.on('lw:abilityResult', (result) => {
   if (tip && tip.style.display === 'block') fillLwRoleTooltip();
 });
 
+/* 🏥 医者の演出（十字の光） */
+function lwDoctorFx({ title, sub, who }) {
+  if (window.LwAudio) LwAudio.sfx('reveal');
+  const d = document.createElement('div'); d.className = 'lw-doc-fx';
+  d.innerHTML = `<div class="ldf-beam"></div><div class="ldf-cross"><i></i><i></i></div><h2>${title}</h2><p>${sub}</p>${who ? `<div class="ldf-who">${who}</div>` : ''}`;
+  document.body.appendChild(d);
+  setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 500); }, 2800);
+}
+/* 🏥 蘇生：全員の画面に演出（誰が医者かは伏せる） */
+socket.on('lw:revived', ({ targetId, name }) => {
+  const p = (G.players || []).find(q => q.id === targetId); if (p) p.alive = true;
+  addLog(`✨ 奇跡の生還！ ${name} が復活しました`, 'log-fate');
+  lwDoctorFx({ title: '✨ 奇跡の生還！', sub: '医者の治療で、脱落した仲間が戻ってきた', who: `${name} さんが復活しました` });
+  renderPlayerList(); renderPhasePlayerList();
+});
+/* 🏥 治療された本人にだけ届く */
+socket.on('lw:treated', ({ amount, asset }) => {
+  addLog(`🏥 誰かの治療で、失ったお金のうち ${fmt(amount)}円 が戻ってきた`, 'log-fate');
+  if (typeof asset === 'number') G._pendingAsset = asset;
+});
 /* 神父：処刑された直後、その人が人狼かどうかをこっそり教えてもらえる（本人のみ受信） */
 socket.on('lw:priestReveal', (pv) => {
   const { targetName, isWolf } = pv;

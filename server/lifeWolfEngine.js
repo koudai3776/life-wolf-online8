@@ -96,10 +96,10 @@ const ROLES = {
     team        : 'village',
     icon        : '⚖️',
     color       : '#66ccaa',
-    desc        : '法の力で無実の人を守る。能力で誰かを処刑（投票）から守れる。',
+    desc        : '法の力で無実の人を守る。能力で誰かを罰則（投票）から守れる。',
     ability     : 'guardExecution',
     abilityName : '弁護',
-    abilityDesc : '対象プレイヤーをこのラウンドの処刑（投票）から守る（2ターンCT）',
+    abilityDesc : '対象プレイヤーをこのラウンドの罰則（投票）から守る（2ターンCT）',
     cooldown    : 2,
     resolveOrder: 1,
     lockable    : false,
@@ -124,7 +124,7 @@ const ROLES = {
     team        : 'village',
     icon        : '⛪',
     color       : '#ddccaa',
-    desc        : '死者の声に耳を傾ける。処刑されたプレイヤーが人狼だったかどうかを、こっそり教えてもらえる。',
+    desc        : '罪人の声に耳を傾ける。罰則を受けたプレイヤーが人狼だったかどうかを、こっそり教えてもらえる。',
     ability     : null,
     abilityName : null,
     abilityDesc : null,
@@ -157,6 +157,22 @@ const ROLES = {
     lockable    : true,   // 選んだ瞬間に勝負する（結果の演出がフェーズ切替と重ならないように）
     cooldown    : 2,
     resolveOrder: 2,
+  },
+  // 🏥 医者（🔓 実績20個で解放）：脱落なしは「治療」、脱落ありは「蘇生」（buildElimRoles で差し替え）
+  doctor: {
+    id          : 'doctor',
+    name        : '医者',
+    team        : 'village',
+    icon        : '🏥',
+    color       : '#5ab0ff',
+    desc        : '人々の暮らしを支える名医。ついてない仲間に手を差しのべよう。',
+    ability     : 'treat',
+    abilityName : '治療',
+    abilityDesc : '1人を選び、前のラウンドから今までに罰則やマスのできごとで失ったお金の半分を取り戻してあげる（2ターンCT・自分には使えない）',
+    cooldown    : 2,
+    resolveOrder: 3,
+    lockable    : true,
+    unlock      : 20,
   },
   spy: {
     id          : 'spy',
@@ -195,13 +211,21 @@ function buildElimRoles() {
   r.detective.abilityDesc = '対象プレイヤーの持ち物バッグの中身を調査する（1ターンCT）';
   r.detective.desc        = '鋭い洞察力で真実を追う。能力で誰かの持ち物を調査できる。';
   r.detective.cooldown    = 1;
+  r.lawyer.desc          = '法の力で無実の人を守る。能力で誰かを処刑（投票）から守れる。';
+  r.lawyer.abilityDesc   = '対象プレイヤーをこのラウンドの処刑（投票）から守る（2ターンCT）';
+  r.priest.desc          = '死者の声に耳を傾ける。処刑されたプレイヤーが人狼だったかどうかを、こっそり教えてもらえる。';
+  r.doctor.ability       = 'revive';
+  r.doctor.abilityName   = '蘇生';
+  r.doctor.abilityDesc   = '脱落した人を1人、復活させる（ゲーム中に1回だけ・自分には使えない）';
+  r.doctor.desc          = '人々の命を救う名医。倒れた仲間を、一度だけよみがえらせることができる。';
+  r.doctor.cooldown      = 0;
   return r;
 }
 const ELIM_ROLES = buildElimRoles();
 
 /* ===== ホストが設定できるCT・奪う割合を反映した役職表を作る =====
  * CTを変えられるのは「能力を使う役職」のみ（0〜5）。説明文中のCT表記も合わせて書き換える。 */
-const CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler'];
+const CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler', 'doctor'];
 const STEAL_PCT_MIN = 5, STEAL_PCT_MAX = 40;
 function clampInt(v, lo, hi, def) {
   const n = parseInt(v, 10);
@@ -607,7 +631,7 @@ class LifeWolfRoom {
 
     if (isAll) {
       this.players.forEach(p => {
-        if (p.alive) p.asset = Math.max(0, p.asset + amount);
+        if (p.alive) { const before = p.asset; p.asset = Math.max(0, p.asset + amount); if (p.asset < before) p.lossCur = (p.lossCur || 0) + (before - p.asset); }
       });
     } else {
       const p = this.players.find(q => q.id === playerId);
@@ -623,7 +647,9 @@ class LifeWolfRoom {
           if (squareType === 'work' && amount > 0)   { amount = Math.round(amount * 0.5); paycut = true; }
           if (squareType === 'happen' && amount < 0) { amount = amount * 2;               paycut = true; }
         }
+        const before = p.asset;
         p.asset = Math.max(0, p.asset + amount);
+        if (p.asset < before) p.lossCur = (p.lossCur || 0) + (before - p.asset);   // 🏥 医者の治療で戻せるお金
       }
     }
     // 🤝 縁マス：ショップのアイテムを1つ無料でもらえる（ランダム・お金は動かない）
@@ -662,6 +688,15 @@ class LifeWolfRoom {
     if (!def.ability || def.ability === 'attack') return { error: 'no_ability' }; // 襲撃は resolveAttack で集計
     if (actor.abilityCooldown > 0) return { error: 'cooldown' };
 
+    // 🏥 医者（脱落あり）：脱落した人を1人よみがえらせる（ゲーム中に1回だけ）
+    if (def.ability === 'revive') {
+      const t = this.players.find(p => p.id === targetId);
+      if (actor.doctorUsed || !t || t.alive || t.quit || t.id === actor.id) return { error: 'invalid_target' };
+      t.alive = true; t.eliminatedSeq = undefined;
+      actor.doctorUsed = true;
+      actor.lastAction = `蘇生を${t.name}に使用`;
+      return { abilityName: def.abilityName, targetId, targetName: t.name, revived: true };
+    }
     // 詐欺師の「偽装」は自分自身に使う特殊なアビリティ
     const selfTargetable = def.ability === 'disguise';
     const target = this.players.find(p => p.id === targetId);
@@ -718,6 +753,11 @@ class LifeWolfRoom {
       target.protectedFromAssassination = true;
       actor.guardingId = target.id;
       result.protected = true;
+    } else if (def.ability === 'treat') {
+      // 🏥 医者（脱落なし）：前のラウンドから今までに失ったお金の半分を戻す
+      const refund = Math.floor(((target.lossPrev || 0) + (target.lossCur || 0)) / 2);
+      target.asset += refund; target.lossPrev = 0; target.lossCur = 0;
+      result.refund = refund; result.treated = true;
     } else if (def.ability === 'disguise') {
       actor.disguiseActive = true;
       result.disguised = true;
@@ -985,6 +1025,7 @@ class LifeWolfRoom {
       const rate = level === 4 ? 0.5 : 0.3;
       const lost = Math.floor(p.asset * rate);
       p.asset -= lost;
+      p.lossCur = (p.lossCur || 0) + lost;   // 🏥 医者の治療で戻せるお金
       Object.assign(pen, { kind: level === 4 ? 'halve' : 'fine', title: level === 4 ? '💸 資産が半減' : '💸 罰金（資産の30%）', text: level === 4 ? '資産が半分になった' : '資産の30%を失った', lost, rate });
     }
     return pen;
@@ -1127,7 +1168,7 @@ class LifeWolfRoom {
   advanceRound() {
     this.round++;
     // ショップのアイテム購入は1ラウンドにつき1回まで（新ラウンドでリセット）
-    this.players.forEach(p => { p.itemPurchasesThisRound = 0; });
+    this.players.forEach(p => { p.itemPurchasesThisRound = 0; p.lossPrev = p.lossCur || 0; p.lossCur = 0; });   // 🏥 治療で戻せるのは「前のラウンドから今まで」の分
   }
 
   /* ===== currentTurn が非活動プレイヤー（脱落 / 資産0でリタイア）を指していたら、
@@ -1159,7 +1200,7 @@ class LifeWolfRoom {
       voteMode    : this.voteMode || 'open',
       ending      : this.ending !== false,
       timeConfig  : this.lwTimeConfig || { ability:60, council:90, vote:60, wolf:60 },
-      unlimited   : !!this.unlimited, maxPlayers: this.maxPlayers || 8,   // ♾️ 人数制限解除の部屋
+      unlimited   : !!this.unlimited, maxPlayers: this.maxPlayers || 8, hostAch: this.hostAch || 0,   // 🔓 ホストの解除した実績の数   // ♾️ 人数制限解除の部屋
       players     : this.players.map(p => ({
         id       : p.id,
         name     : p.name,

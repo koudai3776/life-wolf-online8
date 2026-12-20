@@ -75,6 +75,7 @@ class GameEngine {
     }
 
     startGame() {
+        this.potionUsedBy = new Set(); // 🧪 薬師ごとの薬の使用済み（ゲーム全体で1回）
         this.assignRoles();
         this.phase="night"; this.round=1; this.events=[];
         this._resetNight();
@@ -127,6 +128,34 @@ class GameEngine {
         return cands[Math.floor(Math.random()*cands.length)];
     }
 
+    /* 襲撃先をここで確定する（夜明け前に薬師へ知らせるため。以後 resolveNight も同じ相手を使う） */
+    fixAttack() {
+        if (this.nightActions.fixedAttack === undefined) this.nightActions.fixedAttack = this.resolveAttackTarget();
+        return this.nightActions.fixedAttack;
+    }
+
+    /* 🧪 薬師：この夜、薬で助けられる人がいるか（いれば { target, apos }）
+       2夜目以降・襲撃が決まっていて・狩人に守られていない・襲撃で死ぬ役職（妖狐・呪い師は死なない）・
+       薬が残っている生きた薬師（襲われたのが自分なら使えない） */
+    potionOffer() {
+        if (this.round <= 1) return null;
+        const attack = this.fixAttack();
+        if (!attack || this.getProtectedSet().has(attack)) return null;
+        const t = this.room.players.find(p => p.id === attack);
+        if (!t || !t.alive || t.role === "fox" || t.role === "cursed") return null;
+        const used = this.potionUsedBy || (this.potionUsedBy = new Set());
+        const apos = this.room.players.filter(p => p.alive && p.role === "apothecary" && !used.has(p.id) && p.id !== attack);
+        return apos.length ? { target: t, apos } : null;
+    }
+    /* 🧪 薬を使う（成功したら true） */
+    usePotion(apoId) {
+        const offer = this.potionOffer();
+        if (!offer || !offer.apos.some(p => p.id === apoId) || this.nightActions.potionSave) return false;
+        this.potionUsedBy.add(apoId);
+        this.nightActions.potionSave = offer.target.id;
+        return true;
+    }
+
     /* 現在守られている対象のSet（狩人が複数人いれば全員分を合算） */
     getProtectedSet() {
         return new Set(Object.values(this.nightActions.protectVotes));
@@ -167,7 +196,7 @@ class GameEngine {
         this.events=[];
         const divineTargets = this.nightActions.divineTargets;
         const protectedSet  = this.getProtectedSet();
-        const attack = this.resolveAttackTarget(); // 人狼陣営の多数決で決定
+        const attack = this.fixAttack(); // 人狼陣営の多数決で決定（夜明け前に確定していればその相手）
 
         // server.js側で「狩人/人狼への個別結果通知」を組み立てるために記録
         this.lastResolvedAttack = attack;
@@ -190,7 +219,11 @@ class GameEngine {
 
         // ── 人狼の襲撃（守られている対象なら、狩人が何人いても阻止される） ──
         const isProtected = attack && protectedSet.has(attack);
-        if (attack && isProtected) {
+        if (attack && !isProtected && this.nightActions.potionSave === attack) {
+            // 🧪 薬師の薬で助かった（誰が助かったかは伏せる）
+            const t = this.room.players.find(p => p.id === attack);
+            if (t) this.events.push({type:"potion_saved", id:t.id, name:t.name});
+        } else if (attack && isProtected) {
             // 狩人の護衛が成功し、襲撃が阻止された
             const t = this.room.players.find(p=>p.id===attack);
             if (t) this.events.push({type:"attack_blocked", id:t.id, name:t.name});
