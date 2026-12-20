@@ -112,6 +112,7 @@ class GameEngine {
         if (role === "vampire") {
             if (!this.canBite()) return false;
             this.nightActions.biteTarget = targetId;   // 🦇 噛む相手（夜明けに解決）
+            this.nightActions.biteBy = voterId;
             return true;
         }
         return true;
@@ -289,8 +290,8 @@ class GameEngine {
             this.lastBiteRound = this.round;
             const t = this.room.players.find(p => p.id === bt);
             const ok = t && t.alive && !protectedSet.has(bt) && !this.isAttacker(t.role) && t.role !== "fox" && !this.isVampireTeam(t.role);
-            if (ok) { t.prevRole = t.role; t.role = "thrall"; t.loverId = t.loverId; this.events.push({type:"vampire_bite", id:t.id, name:t.name}); }
-            else if (t) this.events.push({type:"vampire_bite_fail", id:t.id, name:t.name});
+            if (ok) { t.prevRole = t.role; t.role = "thrall"; t.loverId = t.loverId; this.events.push({type:"vampire_bite", id:t.id, name:t.name, by:this.nightActions.biteBy}); }
+            else if (t) this.events.push({type:"vampire_bite_fail", id:t.id, name:t.name, by:this.nightActions.biteBy});
         }
 
         return this.events;
