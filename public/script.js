@@ -1301,8 +1301,9 @@ socket.on("yourRole",d=>{
   if((d.cursed||d.bitten)&&$("s-game").classList.contains("active")) updateGameScreen();   // 呪い師→人狼：役職表示・行動を切り替える
 });
 /* 呪い師の変身（本人と人狼仲間にだけ届く） */
-socket.on("cursedNotice",({text,self,kind})=>{ addLog(text,"kill");
-  if(kind==="vampire"){ if(self&&!wwReplaying()) wwQueueResFx(()=>wwBiteFx()); else sfx("cackle"); }
+socket.on("cursedNotice",({text,self,kind,pair})=>{ addLog(text,"kill");
+  if(kind==="vampire_lover"){ if(self&&!wwReplaying()) wwQueueResFx(()=>wwLoverBiteFx(pair)); else sfx("cackle"); }
+  else if(kind==="vampire"){ if(self&&!wwReplaying()) wwQueueResFx(()=>wwBiteFx()); else sfx("cackle"); }
   else if(self&&window.RoleFx&&!wwReplaying()) wwQueueResFx(()=>RoleFx.cursed()); else sfx("howl"); if($("s-game").classList.contains("active")) updateGameScreen(); });
 /* 残り5秒を切っていてサーバーに受付を断られた（占い・断罪） */
 socket.on("abilityClosed",({role})=>{
@@ -1394,7 +1395,24 @@ socket.on("gameStarted",room=>{ G._over=false; if(window.EndingFx) EndingFx.stop
 });
 
 /* 🦇 噛みつきの結果（噛んだ吸血鬼だけ） */
-socket.on("biteResult",({ok,name,round})=>{ G.lastBiteRound=round; addLog(ok?`🦇 ${name} を噛み、眷属にしました`:`🦇 ${name} を噛めませんでした（守られていたか、噛めない相手でした）`,"kill"); if(ok&&!wwReplaying()) wwQueueResFx(()=>wwBiteFx(name)); try{ renderPlayers(); renderAction(); }catch(e){} });
+socket.on("biteResult",({ok,name,mate,round})=>{ G.lastBiteRound=round; addLog(ok?`🦇 ${name} を噛み、眷属にしました${mate?`（恋人の ${mate} も一緒に眷属になりました）`:""}`:`🦇 ${name} を噛めませんでした（守られていたか、噛めない相手でした）`,"kill"); if(ok&&!wwReplaying()) wwQueueResFx(()=>mate?wwLoverBiteFx([name,mate]):wwBiteFx(name)); try{ renderPlayers(); renderAction(); }catch(e){} });
+/* 💕🦇 恋人の2人が一緒に眷属になった：ハートが2つ寄りそって浮かび、牙が刺さると赤黒く染まってひび割れ、コウモリに包まれて闇に落ちる */
+function wwLoverBiteFx(pair){
+  return new Promise(res=>{
+    const names=(pair||[]).filter(Boolean).map(escHtml);
+    sfx("loverWin");
+    const d=document.createElement("div"); d.id="ww-lbite-fx";
+    const petals=Array.from({length:26},()=>`<em style="left:${Math.random()*100}%;animation-delay:${(Math.random()*1.4).toFixed(2)}s;animation-duration:${(2.4+Math.random()*1.4).toFixed(2)}s">${Math.random()<.5?"💕":"♥"}</em>`).join("");
+    const bats=Array.from({length:30},()=>{ const a=Math.random()*Math.PI*2, r=38+Math.random()*30; return `<i style="--sx:${(Math.cos(a)*r).toFixed(1)}vw;--sy:${(Math.sin(a)*r*0.8).toFixed(1)}vh;animation-delay:${(Math.random()*.4).toFixed(2)}s;font-size:${16+Math.random()*26|0}px">🦇</i>`; }).join("");
+    d.innerHTML=`<div class="lb-petals">${petals}</div><div class="lb-hearts"><span class="h1">❤</span><span class="h2">❤</span></div><div class="lb-crack"></div><div class="lb-bats">${bats}</div>
+      <div class="lb-text"><h2>愛で結ばれた2人は、一緒に闇に落ちる</h2>${names.length?`<p>${names.join(" ＆ ")}</p>`:""}</div>`;
+    document.body.appendChild(d);
+    setTimeout(()=>{ d.classList.add("bite"); sfx("impact"); sfx("heartbeat"); },1300);   // 牙が刺さる：ハートが赤黒く染まり、ひび割れる
+    setTimeout(()=>{ d.classList.add("fall"); sfx("cackle"); },2100);                   // コウモリが2人を包み込む
+    setTimeout(()=>{ d.classList.add("text"); },2600);
+    setTimeout(()=>{ d.classList.add("out"); setTimeout(()=>{ d.remove(); res(); },600); },5200);
+  });
+}
 /* 🦇 噛みつきの演出：コウモリの群れが横切って、赤い牙 */
 function wwBiteFx(name){
   return new Promise(res=>{

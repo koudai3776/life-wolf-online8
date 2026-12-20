@@ -290,7 +290,14 @@ class GameEngine {
             this.lastBiteRound = this.round;
             const t = this.room.players.find(p => p.id === bt);
             const ok = t && t.alive && !protectedSet.has(bt) && !this.isAttacker(t.role) && t.role !== "fox" && !this.isVampireTeam(t.role);
-            if (ok) { t.prevRole = t.role; t.role = "thrall"; t.loverId = t.loverId; this.events.push({type:"vampire_bite", id:t.id, name:t.name, by:this.nightActions.biteBy}); }
+            if (ok) {
+                const wasLover = t.role === "lover";
+                t.prevRole = t.role; t.role = "thrall";
+                this.events.push({type:"vampire_bite", id:t.id, name:t.name, by:this.nightActions.biteBy});
+                // 💕 恋人を噛むと、相方の恋人も一緒に眷属になる（愛で結ばれた2人は、一緒に闇に落ちる）
+                const mate = wasLover && this.room.players.find(p => p.id === t.loverId && p.alive && p.role === "lover");
+                if (mate) { mate.prevRole = mate.role; mate.role = "thrall"; this.events.push({type:"vampire_bite_lover", id:mate.id, name:mate.name, by:this.nightActions.biteBy}); }
+            }
             else if (t) this.events.push({type:"vampire_bite_fail", id:t.id, name:t.name, by:this.nightActions.biteBy});
         }
 

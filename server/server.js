@@ -147,6 +147,7 @@ function eventsToLogs(events) {
             case 'tatari_curse':     return `☠️ ${e.name} が祟りによって命を落としました`;
             case 'vampire_bite':     return '🦇 昨夜、誰かが吸血鬼に噛まれたようだ…';   // 誰が噛まれたかは伏せる
             case 'vampire_bite_fail': return null;
+            case 'vampire_bite_lover': return null;   // 恋人の相方も眷属に（全体には「誰かが噛まれた」の1行だけ）
             case 'night_kill':       return `🌙 ${e.name} が人狼に襲撃されました`;
             case 'fox_seer_kill':    return `🔮 ${e.name} が占いの影響で命を落としました`;
             case 'fox_immune':       return null;
@@ -504,7 +505,7 @@ function wwDiedSince(room, before, events, primaryId) {
 
 /** 呪い師が人狼に噛まれて人狼に変身した：本人に新しい役職を、人狼側に新しい仲間を知らせる */
 /** 🦇 吸血鬼に噛まれて眷属になった：本人に新しい役職を、吸血鬼陣営の全員に仲間を知らせる */
-function wwVampireTurned(room, pid, byId) {
+function wwVampireTurned(room, pid, byId, viaLover, pair) {
     const p = room.players.find(q => q.id === pid);
     if (!p) return;
     // 仲間として知らせるのは、噛んだ吸血鬼とその仲間・噛まれた人だけ（ほかにも吸血鬼がいても、まだ知らない）
@@ -519,7 +520,7 @@ function wwVampireTurned(room, pid, byId) {
         const d = { type: 'vampire', members: info };
         (room._team = room._team || {})[q.id] = d;
         io.to(q.id).emit('teamReveal', d);
-        if (q.id === p.id) wwPriv(room, q.id, 'cursedNotice', { text: '🦇 吸血鬼に噛まれ、眷属になりました。元の役職の力は失われ、これからは吸血鬼陣営として戦います', self: true, kind: 'vampire' });
+        if (q.id === p.id) wwPriv(room, q.id, 'cursedNotice', { text: viaLover === 'mate' ? '💕🦇 恋人が吸血鬼に噛まれ、愛で結ばれたあなたも一緒に眷属になりました。これからは吸血鬼陣営として戦います' : viaLover === 'first' ? '💕🦇 吸血鬼に噛まれ、愛で結ばれた恋人と一緒に眷属になりました。これからは2人で吸血鬼陣営として戦います' : '🦇 吸血鬼に噛まれ、眷属になりました。元の役職の力は失われ、これからは吸血鬼陣営として戦います', self: true, kind: pair ? 'vampire_lover' : 'vampire', pair });
         else wwPriv(room, q.id, 'cursedNotice', { text: `🦇 ${p.name} が新たな眷属になりました`, kind: 'vampire' });
     });
 }
@@ -1014,8 +1015,10 @@ function phaseFinishNight(rid) {
     const bite = events.find(e => e.type === 'vampire_bite' || e.type === 'vampire_bite_fail');
     if (bite) {
         const biter = room.players.find(p => p.id === bite.by);
-        if (biter && !biter.cpu) wwPriv(room, biter.id, 'biteResult', { ok: bite.type === 'vampire_bite', name: bite.name, round: room.engine.lastBiteRound });   // 噛んだ本人にだけ
-        if (bite.type === 'vampire_bite') wwVampireTurned(room, bite.id, bite.by);
+        const mate = events.find(e => e.type === 'vampire_bite_lover');   // 💕 恋人を噛んで、相方も一緒に眷属になった
+        if (biter && !biter.cpu) wwPriv(room, biter.id, 'biteResult', { ok: bite.type === 'vampire_bite', name: bite.name, mate: mate ? mate.name : null, round: room.engine.lastBiteRound });   // 噛んだ本人にだけ
+        if (bite.type === 'vampire_bite') wwVampireTurned(room, bite.id, bite.by, mate ? 'first' : false, mate ? [bite.name, mate.name] : null);
+        if (mate) wwVampireTurned(room, mate.id, bite.by, 'mate', [bite.name, mate.name]);
     }
 
     // ── 人狼陣営へ：襲撃が狩人に阻止されたことを個別通知（村側には一切知らせない） ──

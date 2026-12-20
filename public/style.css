@@ -650,3 +650,34 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 @keyframes vpFlash2{0%{opacity:.35}100%{opacity:0}}
 @keyframes vpTitle{0%{opacity:0;transform:scale(1.6);filter:blur(8px)}35%{opacity:1;transform:scale(1);filter:blur(0)}45%{opacity:.3}55%{opacity:1}62%{opacity:.5}70%,100%{opacity:1;transform:scale(1)}}
 #ww-drama.win-vampire .ld-center{z-index:3}
+
+/* 💕🦇 恋人の2人が一緒に眷属になった演出 */
+#ww-lbite-fx{position:fixed;inset:0;z-index:9600;overflow:hidden;pointer-events:none;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 45%,rgba(120,30,80,.95),rgba(20,4,16,.97) 65%);transition:background 1s,opacity .6s;animation:wpfIn .4s ease}
+#ww-lbite-fx.bite{background:radial-gradient(circle at 50% 45%,rgba(110,6,24,.96),rgba(6,0,4,.98) 65%)}
+#ww-lbite-fx.out{opacity:0}
+#ww-lbite-fx .lb-petals em{position:absolute;bottom:-40px;font-style:normal;color:#ff7ab8;font-size:20px;opacity:.85;animation:lbRise linear both;transition:color .8s,filter .8s}
+#ww-lbite-fx.bite .lb-petals em{color:#5a0010;filter:grayscale(1) brightness(.4)}
+@keyframes lbRise{to{transform:translateY(-110vh) rotate(40deg);opacity:0}}
+#ww-lbite-fx .lb-hearts{position:relative;width:260px;height:180px;margin-top:-80px}
+#ww-lbite-fx .lb-hearts span{position:absolute;top:30px;font-size:120px;line-height:1;color:#ff4f8f;text-shadow:0 0 30px #ff7ab8,0 0 70px #ff4f8f;transition:color .5s,text-shadow .5s,transform 1s cubic-bezier(.5,0,.9,.5),opacity 1s}
+#ww-lbite-fx .lb-hearts .h1{left:10px;animation:lbH1 1.2s cubic-bezier(.2,1.4,.4,1) both}
+#ww-lbite-fx .lb-hearts .h2{right:10px;animation:lbH2 1.2s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes lbH1{from{transform:translateX(-60vw) rotate(-30deg)}to{transform:translateX(30px) rotate(-12deg)}}
+@keyframes lbH2{from{transform:translateX(60vw) rotate(30deg)}to{transform:translateX(-30px) rotate(12deg)}}
+#ww-lbite-fx.bite .lb-hearts span{color:#5a0012;text-shadow:0 0 30px #c0102a,0 0 60px #300}
+#ww-lbite-fx.fall .lb-hearts span{opacity:0}
+#ww-lbite-fx.fall .lb-hearts .h1{transform:translate(30px,40vh) rotate(-40deg)}
+#ww-lbite-fx.fall .lb-hearts .h2{transform:translate(-30px,40vh) rotate(40deg)}
+#ww-lbite-fx .lb-crack{position:absolute;top:calc(45% - 70px);left:50%;width:6px;height:0;margin-left:-3px;background:linear-gradient(#fff,#ff2a4a);box-shadow:0 0 14px #ff2a4a;clip-path:polygon(50% 0,100% 20%,30% 45%,100% 70%,40% 100%,0 70%,60% 45%,0 20%);opacity:0}
+#ww-lbite-fx.bite .lb-crack{animation:lbCrack .5s ease-out both}
+@keyframes lbCrack{0%{height:0;opacity:1}100%{height:150px;width:26px;margin-left:-13px;opacity:1}}
+#ww-lbite-fx.fall .lb-crack{animation:lbCrackOut .5s ease both}
+@keyframes lbCrackOut{from{height:150px;width:26px;margin-left:-13px;opacity:1}to{height:150px;width:26px;margin-left:-13px;opacity:0}}
+#ww-lbite-fx .lb-bats i{position:absolute;top:45%;left:50%;font-style:normal;opacity:0;filter:drop-shadow(0 0 6px #000)}
+#ww-lbite-fx.fall .lb-bats i{animation:lbBat 1.3s cubic-bezier(.3,.7,.3,1) both}
+@keyframes lbBat{0%{transform:translate(calc(-50% + var(--sx)),var(--sy)) scale(1);opacity:0}25%{opacity:1}100%{transform:translate(-50%,0) scale(.3);opacity:0}}
+#ww-lbite-fx .lb-text{position:absolute;bottom:22%;left:0;right:0;text-align:center;opacity:0;transform:translateY(12px);transition:opacity .9s,transform .9s}
+#ww-lbite-fx.text .lb-text{opacity:1;transform:none}
+#ww-lbite-fx .lb-text h2{margin:0 0 8px;font-size:24px;color:#ffc8d8;text-shadow:0 0 16px #ff2a5a,0 0 30px #600}
+#ww-lbite-fx .lb-text p{margin:0;color:#ff9ab8;font-size:15px;font-weight:800;letter-spacing:.05em}
