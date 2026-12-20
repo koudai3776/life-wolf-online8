@@ -1271,6 +1271,7 @@ function lwProcessTurn(room, roomId, playerId) {
             publicEvent.direction = ev.amount > 0 ? 'up' : ev.amount < 0 ? 'down' : 'flat';
             delete publicEvent.amount;
             delete publicEvent.giftItem;   // 縁マスで何をもらったかは本人だけ（ショップの買い物と同じく秘密）
+            delete publicEvent.drained;    // 🐀 寄生されていることは本人だけ（それも「体がだるい」としか分からない）
             io.to('lw:' + roomId).except(playerId).emit('lw:squareEvent', {
                 playerId,
                 playerName : cur.name,
@@ -1287,6 +1288,9 @@ function lwProcessTurn(room, roomId, playerId) {
             });
         }
         
+        // 🐀 寄生虫：取りついた人の収入から吸い取った分を、寄生虫本人にだけ知らせる
+        const pg = room._parasiteGain; room._parasiteGain = null;
+        if (pg) { const par = room.players.find(p => p.id === pg.parasiteId); if (par && !par.cpu) io.to(par.id).emit('lw:parasiteGain', { hostName: pg.hostName, amount: pg.amount, asset: par.asset }); }
         // マスイベントで資産が変動した結果、陣営勝利条件を満たしていないか確認
         if (lwCheckWinner(room, roomId)) return;
         
@@ -1793,8 +1797,8 @@ function lwEndShopPhase(room, roomId) {
 function lwAbilityActors(room) {
     // 脱落なし：占い・調査・偽装 / 脱落あり：占い・持ち物調査・偽装・賭け（襲撃・護衛は人狼行動フェーズ）
     const INFO_ABILITIES = room.elimination === 'elim'
-        ? ['divine', 'inspectItems', 'disguise', 'gamble', 'revive']
-        : ['divine', 'inspectAsset', 'disguise', 'treat'];
+        ? ['divine', 'inspectItems', 'disguise', 'gamble', 'revive', 'stakeout', 'parasite']
+        : ['divine', 'inspectAsset', 'disguise', 'treat', 'stakeout', 'parasite'];
     return room.players.filter(
         p => room.isActive(p) && !room.isJailed(p) && INFO_ABILITIES.includes((room.roles[p.role] || {}).ability) && p.abilityCooldown === 0
             // 🏥 医者（脱落あり）：使用済み、または脱落した人がいなければ出番なし
@@ -1850,6 +1854,11 @@ function lwRoundAbilityPhaseImpl(room, roomId) {
                     const loss = q => (q.lossPrev || 0) + (q.lossCur || 0);
                     const best = room.players.filter(q => targets.some(t => t.id === q.id) && loss(q) > 0).sort((a, b) => loss(b) - loss(a))[0];
                     if (best) lwQueueAbility(room, roomId, p.id, best.id); else lwSkipAbility(room, roomId, p.id);
+                } else if (def.ability === 'parasite') {
+                    // 🐀 CPUの寄生虫：仲間以外で、いちばんお金を稼いでいそうな人（＝お金持ち）に取りつく
+                    const pool = room.players.filter(q => targets.some(t => t.id === q.id) && (room.roles[q.role] || {}).team !== 'wolf');
+                    const t = lwCpuPickRichestPlayer(pool.length ? pool : room.players.filter(q => targets.some(x => x.id === q.id)));
+                    if (t) lwQueueAbility(room, roomId, p.id, t.id); else lwSkipAbility(room, roomId, p.id);
                 } else if (targets.length && Math.random() < 0.75) {
                     const t = lwCpuPickInfoTarget(p, targets, room);
                     if (t) lwQueueAbility(room, roomId, p.id, t.id);
@@ -2249,7 +2258,7 @@ function lwWolfActionPhaseImpl(room, roomId) {
         // 脱落あり：人狼陣営は全員が襲撃投票に参加（襲撃CT中は不可）、警備員は護衛
         const canAttack = room.canAttack();
         actors = room.players.filter(p => p.alive &&
-            ((canAttack && isWolfTeam(p)) || ((room.roles[p.role] || {}).ability === 'guardAttack' && p.abilityCooldown === 0)));
+            ((canAttack && isWolfTeam(p) && p.role !== 'parasite') || ((room.roles[p.role] || {}).ability === 'guardAttack' && p.abilityCooldown === 0)));   // 🐀 寄生虫は襲撃に加わらない
     } else {
         const WOLF_ABILITIES = ['steal', 'gamble', 'guardAssassination'];
         actors = room.players.filter(
@@ -2427,6 +2436,7 @@ function lwResolveWolfPhase(room, roomId) {
     });
 
     if (lwCheckWinner(room, roomId)) return;
+    lwSendStakeouts(room);   // 🚓 警察官の張り込みの結果（本人にだけ）
     // 🌅 夜明けの結果（全員）：誰が暗殺されたか／何も起きなかったか。
     //   護衛・お守りで防いだ時や、誰も暗殺しなかった時は、どれも「何も起きなかった」（区別がつかないようにする）
     //   本人だけの演出（暗殺成功・奪われた・護衛成功など）は、夜明けの演出のあと結果ウィンドウの前に流れる
@@ -2436,6 +2446,17 @@ function lwResolveWolfPhase(room, roomId) {
         room   : room.sanitize(),
     });
     lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId));
+}
+/** 🚓 警察官の張り込みの結果を、警察官本人にだけ届ける（CPUは推理に使う） */
+function lwSendStakeouts(room) {
+    room.stakeoutResults().forEach(r => {
+        const pol = room.players.find(p => p.id === r.policeId);
+        if (!pol) return;
+        const res = Object.assign({ round: room.round, mode: room.elimination }, r);
+        if (pol.cpu) { if (r.caught) { const m = lwMind(pol); m.know[r.targetId] = true; } return; }
+        io.to(pol.id).emit('lw:stakeoutResult', res);
+        const m = memoOf(room, pol.id); (m.abilities = m.abilities || []).push(Object.assign({ stakeoutResult: true }, res));
+    });
 }
 const LW_WOLF_FX_WAIT_MS = 2500; // ＋もともとの1.5秒で、合計約4秒
 /** 能力の結果に、本人の今の資産を添える（暗殺・賭けで資産が変わった時に、本人の画面の資産を合わせるため） */
@@ -2486,6 +2507,7 @@ function lwResolveNightAttack(room, roomId, queue) {
         }
     }
 
+    lwSendStakeouts(room);   // 🚓 警察官の張り込みの結果（本人にだけ）
     // 襲撃結果ウィンドウを全員が確認（or 10秒）→ 勝敗判定 → 次ラウンドへ
     lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId), res.victim && !res.blocked ? [res.victim.id] : []);
 }
@@ -2525,6 +2547,16 @@ function lwFinalizeGame(room, roomId, result) {
         }
     }
 
+    // 💰 成金キツネ：資産1位なら、どの陣営が勝っていても勝利を横取り
+    let stolenFrom = null, foxName = null;
+    const fox = room.richfoxWinner();
+    if (fox) {
+        stolenFrom = teamWinner; foxName = fox.name;
+        teamWinner = 'fox'; reason = 'richfox';
+        reasonText = room.elimination === 'elim'
+            ? `${fox.name}（成金キツネ）が生き残った人の中で資産1位！ 勝利を横取りしました！`
+            : `${fox.name}（成金キツネ）が資産1位！ 勝利を横取りしました！`;
+    }
     // エンディングムービーの最後に出す数字（ラウンド・陣営の平均資産）
     const avgs = room.teamAssetAverages();
     lwPub(room, roomId, 'lw:gameOver', {
@@ -2532,6 +2564,7 @@ function lwFinalizeGame(room, roomId, result) {
         teamWinner,
         reason,
         reasonText,
+        stolenFrom, foxName,   // 💰 成金キツネが横取りした時：本来勝つはずだった陣営と、キツネの名前
         movies: room.ending !== false,   // エンディングを流すか（OP・ED が「あり」なら毎回。オープニングはルームの最初のゲームだけ）
         stats: { round: room.round, mode: room.elimination, wolfAvg: avgs.wolfAvg, villageAvg: avgs.villageAvg },
         // 🏆 実績用：各プレイヤーの、途中のラウンドでいちばん悪かった資産の順位（ゲームが終わってから送るので、ゲーム中の情報は漏れない）

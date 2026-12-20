@@ -183,10 +183,15 @@
               <button onclick="changeRole('doctor',+1)">＋</button>
             </div>
           </div>
-          <div class="rs-role-card" data-unlock="40" data-future="1">
+          <div class="rs-role-card" data-unlock="40">
             <div class="rs-role-icon">🚓</div>
             <div class="rs-role-name">警察官</div>
             <div class="rs-role-desc">1人を張り込みして、その人が人狼の襲撃に参加したかを、こっそり知ることができる</div>
+            <div class="rs-counter-row">
+              <button onclick="changeRole('police',-1)">－</button>
+              <span id="rc-police">0</span>
+              <button onclick="changeRole('police',+1)">＋</button>
+            </div>
           </div>
         </div>
 
@@ -232,19 +237,29 @@
               <button onclick="changeRole('spy',+1)">＋</button>
             </div>
           </div>
-          <div class="rs-role-card wolf-border" data-unlock="60" data-future="1">
+          <div class="rs-role-card wolf-border" data-unlock="60">
             <div class="rs-role-icon">🐀</div>
             <div class="rs-role-name">寄生虫</div>
             <div class="rs-role-desc">1人に取りつき、その人がもらうお金の10%を2ラウンドもらう</div>
+            <div class="rs-counter-row">
+              <button onclick="changeRole('parasite',-1)">－</button>
+              <span id="rc-parasite">0</span>
+              <button onclick="changeRole('parasite',+1)">＋</button>
+            </div>
           </div>
         </div>
 
         <div class="rs-camp-label other">💰 第三陣営</div>
         <div class="rs-role-grid">
-          <div class="rs-role-card" data-unlock="80" data-future="1">
+          <div class="rs-role-card fox-border" data-unlock="80">
             <div class="rs-role-icon">💰</div>
             <div class="rs-role-name">成金キツネ</div>
             <div class="rs-role-desc">生き残った人の中で資産1位なら単独勝利（陣営の勝ちを横取り）。能力なし</div>
+            <div class="rs-counter-row">
+              <button onclick="changeRole('richfox',-1)">－</button>
+              <span id="rc-richfox">0</span>
+              <button onclick="changeRole('richfox',+1)">＋</button>
+            </div>
           </div>
         </div>
 

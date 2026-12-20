@@ -200,10 +200,10 @@ const fmt = n  => n.toLocaleString('ja-JP');
 
 /* ===== CT設定（役職カードの人数の右側）・奪う割合 =====
  * CTは「能力を使う役職」だけ（0〜5）。脱落あり／なしで初期値が違い、モードごとに別々に覚えておく。 */
-const LW_CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler', 'doctor'];
+const LW_CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler', 'doctor', 'police', 'parasite'];
 const LW_CT_DEFAULTS = {
-  elim   : { werewolf:0, seer:2, detective:1, lawyer:2, guard:0, scammer:2, gambler:2, doctor:0 },
-  survive: { werewolf:1, seer:2, detective:0, lawyer:2, guard:2, scammer:2, gambler:2, doctor:2 },
+  elim   : { werewolf:0, seer:2, detective:1, lawyer:2, guard:0, scammer:2, gambler:2, doctor:0, police:2, parasite:2 },
+  survive: { werewolf:1, seer:2, detective:0, lawyer:2, guard:2, scammer:2, gambler:2, doctor:2, police:2, parasite:2 },
 };
 G.ctByMode = { elim: { ...LW_CT_DEFAULTS.elim }, survive: { ...LW_CT_DEFAULTS.survive } };
 G.stealPct = 10;   // 脱落なし：人狼の暗殺で奪う割合の初期値（CPU同士の検証で、20%だと人狼がほぼ必ず勝つため10%に）
@@ -262,7 +262,8 @@ const LW_ROLE_DESC = {
   '弁護士': { survive: '誰かを罰則（投票）から守れる（CT:2）', elim: '誰かを処刑（投票）から守れる（CT:2）' },
   '神父'  : { survive: '罰則を受けた人が人狼かどうかを、こっそり教えてもらえる', elim: '処刑された人が人狼かどうかを、こっそり教えてもらえる' },
   '医者'  : { survive: '1人を選び、罰則やマスのできごとで失ったお金の半分を取り戻してあげる（自分には使えない）（CT:2）', elim: '脱落した人を1人、復活させる（ゲーム中に1回だけ・自分には使えない）' },
-  '警察官': { survive: '1人を張り込みして、その人が誰かのお金を奪ったか（暗殺・スリ・賭け）を、こっそり知ることができる', elim: '1人を張り込みして、その人が人狼の襲撃に参加したかを、こっそり知ることができる' },
+  '警察官': { survive: '1人を張り込みして、その夜にその人が誰かのお金を奪おうとしたか（暗殺・スリ・賭け・寄生）を、こっそり知ることができる（CT:2）', elim: '1人を張り込みして、その夜にその人が人狼の襲撃に参加したか（寄生していたかも）を、こっそり知ることができる（CT:2）' },
+  '寄生虫': { survive: '1人に取りつき、次の2ラウンドの間、その人がマスでもらうお金の10%を自分のものにする。占いでは人狼と出る（CT:2）', elim: '1人に取りつき、次の2ラウンドの間、その人がマスでもらうお金の10%を自分のものにする。襲撃には加わらない。占いでは人狼と出る（CT:2）' },
   '成金キツネ': { survive: 'ゲーム終了時に全員の中で資産1位なら単独勝利（陣営の勝ちを横取り）。能力なし', elim: '最後まで生き残って、生き残った人の中で資産1位なら単独勝利（陣営の勝ちを横取り）。能力なし' },
 };
 function renderRoleDescriptions() {
@@ -432,7 +433,7 @@ function copyRoomId() {
 /* ===== ルーム設定画面 ===== */
 
 /* 役職プール */
-const LW_ROLE_IDS = ['werewolf','seer','detective','lawyer','guard','priest','scammer','gambler','spy','villager','doctor'];
+const LW_ROLE_IDS = ['werewolf','seer','detective','lawyer','guard','priest','scammer','gambler','spy','villager','doctor','police','parasite','richfox'];
 /* 🔓 実績で解放される役職：ホストの解除した実績の数で、使える・🔒・🚧（近日追加）を切り替える */
 function lwRenderLocks() {
   const n = G.hostAch || 0;
@@ -450,7 +451,7 @@ function lwRenderLocks() {
     if (!isNew && tag) tag.remove();
   });
   // 解放されていない役職は人数を0に
-  ['doctor'].forEach(r => { const c = document.querySelector(`#rc-${r}`); const card = c && c.closest('.rs-role-card'); if (card && card.classList.contains('rs-lock') && G.rolePool[r]) { G.rolePool[r] = 0; c.textContent = 0; } });
+  ['doctor', 'police', 'parasite', 'richfox'].forEach(r => { const c = document.querySelector(`#rc-${r}`); const card = c && c.closest('.rs-role-card'); if (card && card.classList.contains('rs-lock') && G.rolePool[r]) { G.rolePool[r] = 0; c.textContent = 0; } });
 }
 G.rolePool = { werewolf:1, seer:0, detective:0, lawyer:0, guard:0, priest:0, scammer:0, gambler:0, spy:0, villager:0 };
 
@@ -466,7 +467,7 @@ function renderRoleCounters() {
   if (el) el.innerHTML = `選択：<b>${selected}</b> / <b>${total}</b> プレイヤー`;
 
   // 人狼陣営（人狼・詐欺師・ギャンブラー・スパイ）が多すぎる構成への警告（開始は止めない）
-  const wolfN = ['werewolf','scammer','gambler','spy'].reduce((a, r) => a + (G.rolePool[r] || 0), 0);
+  const wolfN = ['werewolf','scammer','gambler','spy','parasite'].reduce((a, r) => a + (G.rolePool[r] || 0), 0);
   const warn  = $('rs-role-warn');
   if (warn) {
     let msg = '', level = '';
@@ -849,6 +850,17 @@ const LW_ABILITY_UI = {
     actIcon: '🏥', actVerb: 'を治療しました',
     btnLabel: '🏥 治療', doneLabel: '選択中',
   },
+  stakeout: {
+    icon: '🚓', question: '誰を張り込みしますか？（結果は夜明けにわかります）',
+    actIcon: '🚓', actVerb: 'を張り込みしています',
+    btnLabel: '🚓 張り込み', doneLabel: '張り込み中',
+    memo: '張り込みメモ',
+  },
+  parasite: {
+    icon: '🐀', question: '誰に取りつきますか？（2ラウンドの間、収入の10%をもらう）',
+    actIcon: '🐀', actVerb: 'に取りつきました',
+    btnLabel: '🐀 寄生', doneLabel: '選択中',
+  },
 };
 
 function renderGameHeader() {
@@ -883,6 +895,7 @@ function lwMemoText(result) {
   if (typeof result.isWolf === 'boolean') return `${result.targetName}：${result.isWolf ? '🐺 人狼' : '🕊️ 人狼ではない'}`;
   if (Array.isArray(result.revealItems)) return `${result.targetName}：${result.revealItems.map(i => `${i.icon}${i.name}`).join('、') || '何も持っていない'}`;
   if (typeof result.revealAsset === 'number') return `${result.targetName}：${fmt(result.revealAsset)}円`;
+  if (result.stakeoutResult) return `${result.round ? `R${result.round} ` : ''}${result.targetName}：${result.caught ? '🚨 ' + lwStakeoutWhat(result) : '✅ 怪しい動きなし'}`;
   return null;
 }
 function lwPriestMemoText(r) { return `${r.round ? `R${r.round} ` : ''}${r.targetName}：${r.isWolf ? '🐺 人狼だった' : '🕊️ 人狼ではなかった'}`; }
@@ -1765,15 +1778,15 @@ function showGameOver(results, info = {}) {
 
   // 結果の効果音と曲は、結果画面が出た時に鳴らす（人狼ONLINEと同じ）
   if (window.LwAudio) {
-    const myTeam = G.myRoleTeam === 'wolf' ? 'wolf' : 'village';
+    const myTeam = G.myRoleTeam === 'wolf' ? 'wolf' : G.myRoleTeam === 'fox' ? 'fox' : 'village';
     LwAudio.sfx(teamWinner === null || teamWinner === undefined ? 'neutral' : teamWinner === myTeam ? 'win' : 'lose');
     LwAudio.scene('result');
   }
 
   // teamWinner が null の場合は引き分け
   const bannerHtml = teamWinner
-    ? `<div class="gameover-banner ${teamWinner === 'wolf' ? 'gob-wolf' : 'gob-village'}">
-         ${teamWinner === 'wolf' ? '🐺 人狼陣営の勝利！' : '🏘 村人陣営の勝利！'}
+    ? `<div class="gameover-banner ${teamWinner === 'wolf' ? 'gob-wolf' : teamWinner === 'fox' ? 'gob-fox' : 'gob-village'}">
+         ${teamWinner === 'wolf' ? '🐺 人狼陣営の勝利！' : teamWinner === 'fox' ? '💰 成金キツネの勝利！' : '🏘 村人陣営の勝利！'}
          <div class="gob-sub">${reasonText || ''}</div>
        </div>`
     : `<div class="gameover-banner gob-individual">
@@ -1795,10 +1808,12 @@ function showGameOver(results, info = {}) {
 
   // 個人の資産順位はつけず、陣営ごとにグループ表示（勝った陣営を上に）
   const wolfList    = results.filter(p => p.team === 'wolf');
-  const villageList = results.filter(p => p.team !== 'wolf');
-  const groups = teamWinner === 'wolf'
+  const villageList = results.filter(p => p.team !== 'wolf' && p.team !== 'fox');
+  const foxList     = results.filter(p => p.team === 'fox');
+  let groups = teamWinner === 'wolf'
     ? [['🐺 人狼陣営', wolfList], ['🏘 村人陣営', villageList]]
     : [['🏘 村人陣営', villageList], ['🐺 人狼陣営', wolfList]];
+  if (foxList.length) groups = teamWinner === 'fox' ? [['💰 第三陣営', foxList], ...groups] : [...groups, ['💰 第三陣営', foxList]];
   const rowsHtml = groups.map(([label, list]) => `
     <div class="gor-team-label">${label}</div>
     ${list.map(p => rowHtml(p)).join('')}
@@ -2160,8 +2175,8 @@ socket.on('lw:roleReveal', (info) => {
 
   // 陣営バッジ
   const teamEl = $('rmc-team');
-  teamEl.textContent  = info.roleTeam === 'wolf' ? '🐺 人狼陣営' : '👥 市民陣営';
-  teamEl.className    = `rmc-team ${info.roleTeam === 'wolf' ? 'wolf' : 'village'}`;
+  teamEl.textContent  = info.roleTeam === 'wolf' ? '🐺 人狼陣営' : info.roleTeam === 'fox' ? '💰 第三陣営' : '👥 市民陣営';
+  teamEl.className    = `rmc-team ${info.roleTeam === 'wolf' ? 'wolf' : info.roleTeam === 'fox' ? 'fox' : 'village'}`;
 
   // 説明
   $('rmc-desc').textContent = lwModeText(info.roleDesc);
@@ -2233,7 +2248,7 @@ function fillLwRoleTooltip() {
   if (!G.myRoleName) return;
   $('lw-rt-icon').textContent = G.myRoleIcon || '❓';
   $('lw-rt-name').textContent = G.myRoleName || '不明';
-  $('lw-rt-team').textContent = G.myRoleTeam === 'wolf' ? '🐺 人狼陣営' : '🏘 村人陣営';
+  $('lw-rt-team').textContent = G.myRoleTeam === 'wolf' ? '🐺 人狼陣営' : G.myRoleTeam === 'fox' ? '💰 第三陣営' : '🏘 村人陣営';
   $('lw-rt-ability').textContent = G.myAbilityName ? `🎯 ${G.myAbilityName}` : '';
   $('lw-rt-desc').textContent = lwModeText([G.myAbilityDesc, G.myRoleDesc].filter(Boolean).join('\n\n'));
 
@@ -2443,6 +2458,8 @@ socket.on('lw:squareEvent', (d) => {
   // サイコロの演出とコマの移動が終わってから、止まったマスのイベントを処理する
   const tk = G.turnToken;   // 届いた時点の手番。処理するまでに次の手番が始まっていたら、画面は上書きしない
   lwDicePromise = lwDicePromise.then(() => lwHandleSquareEvent(d, tk)).catch(err => console.error(err));
+  // 🐀 寄生虫に取りつかれていると、収入が少し減る（本人にだけ「体がだるい」とだけ知らせる）
+  if (d && d.playerId === G.myId && d.event && d.event.drained) lwDicePromise = lwDicePromise.then(() => addLog('🤢 なんだか体がだるい…（いつもより稼ぎが少ない気がする）', 'log-happen'));
 });
 /* ================= ボード上の演出（お金・GOAL/START・自分の番） ================= */
 function lwRectCenter(el) {
@@ -3003,6 +3020,11 @@ socket.on('lw:abilityResult', (result) => {
   } else if (result.treated) {
     addLog(result.refund > 0 ? `🏥 ${result.targetName} を治療して、${fmt(result.refund)}円 を取り戻してあげました` : `🏥 ${result.targetName} を治療しましたが、取り戻すお金はありませんでした`, 'log-fate');
     if (result.refund > 0) lwDoctorFx({ title: '✨ 治療成功！', sub: '失ったお金を取り戻した', who: `${result.targetName} さんに ${fmt(result.refund)}円` });
+  } else if (result.stakeout) {
+    addLog(`🚓 ${result.targetName} を張り込み中…（結果は夜明けにわかります）`, 'log-sys');
+  } else if (result.parasite) {
+    addLog(`🐀 ${result.targetName} に取りつきました（次の2ラウンド、収入の10%をもらいます）`, 'log-wolf');
+    lwParasiteFx({ title: '🐀 寄生成功', sub: `${result.targetName} に取りついた…`, note: '次の2ラウンド、収入の10%をいただく' });
   } else if (result.disguised) {
     addLog(`🎭 次に占われた時、判定を「人狼ではない」と偽装します`, 'log-sys');
     if (window.RoleFx) RoleFx.disguise();
@@ -3022,6 +3044,48 @@ socket.on('lw:abilityResult', (result) => {
   if (G.phase === 'ability') renderAbilityPanel();
   const tip = $('lw-role-tooltip');
   if (tip && tip.style.display === 'block') fillLwRoleTooltip();
+});
+
+/* 🚓 警察官：張り込みで見つけたこと */
+function lwStakeoutWhat(r) {
+  const k = r.kinds || [];
+  const parts = [];
+  if (k.includes('attack')) parts.push('襲撃に参加していた');
+  if (k.includes('rob')) parts.push('誰かのお金を奪おうとしていた');
+  if (k.includes('parasite')) parts.push('誰かに寄生していた');
+  return parts.join('・') || '怪しい動きをしていた';
+}
+/* 🚓 張り込みの結果（警察官本人にだけ届く・夜明けの演出のあとに流す） */
+socket.on('lw:stakeoutResult', (r) => {
+  const text = r.caught ? `🚨 張り込み結果：${r.targetName} は ${lwStakeoutWhat(r)}！` : `🚓 張り込み結果：${r.targetName} に怪しい動きはなかった`;
+  addLog(text, r.caught ? 'log-wolf' : 'log-fate');
+  const memo = lwMemoText(Object.assign({ stakeoutResult: true }, r)); if (memo) G.abilityMemo.push(memo);
+  lwQueueResFx(() => lwStakeoutFx(r));
+});
+function lwStakeoutFx(r) {
+  return new Promise(res => {
+    if (window.LwAudio) LwAudio.sfx(r.caught ? 'reveal' : 'ability');
+    const d = document.createElement('div'); d.className = 'lw-police-fx' + (r.caught ? ' caught' : '');
+    d.innerHTML = `<div class="lpf-siren"><i class="r"></i><i class="b"></i></div><div class="lpf-badge">🚓</div>
+      <h2>${r.caught ? '🚨 現場をおさえた！' : '張り込み終了'}</h2>
+      <p>${escapeHtml(r.targetName)} は${r.caught ? escapeHtml(lwStakeoutWhat(r)) + '！' : '、怪しい動きをしなかった'}</p>`;
+    document.body.appendChild(d);
+    setTimeout(() => { d.classList.add('out'); setTimeout(() => { d.remove(); res(); }, 500); }, 2900);
+  });
+}
+/* 🐀 寄生虫の演出（緑の霧とネズミ） */
+function lwParasiteFx({ title, sub, note }) {
+  if (window.LwAudio) LwAudio.sfx('ability');
+  const d = document.createElement('div'); d.className = 'lw-parasite-fx';
+  const bits = Array.from({ length: 14 }, () => `<i style="left:${Math.random() * 100}%;animation-delay:${(Math.random() * .8).toFixed(2)}s">${Math.random() < .5 ? '🐀' : '🦠'}</i>`).join('');
+  d.innerHTML = `<div class="lpx-fog"></div><div class="lpx-bits">${bits}</div><h2>${title}</h2><p>${sub}</p>${note ? `<div class="lpx-note">${note}</div>` : ''}`;
+  document.body.appendChild(d);
+  setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 500); }, 2600);
+}
+/* 🐀 取りついた人の収入から吸い取った（寄生虫本人にだけ届く） */
+socket.on('lw:parasiteGain', ({ hostName, amount, asset }) => {
+  addLog(`🐀 ${hostName} の収入から ${fmt(amount)}円 を吸い取った`, 'log-wolf');
+  if (typeof asset === 'number') { G.myAsset = asset; renderGameHeader(); }
 });
 
 /* 🏥 医者の演出（十字の光） */
@@ -3218,9 +3282,10 @@ function lwNightAmbience(on) {
 }
 
 /** ④ 勝敗の発表：人狼陣営＝赤い月と遠吠え／村人陣営＝光と紙吹雪 */
-async function lwDramaVictory(teamWinner) {
+async function lwDramaVictory(teamWinner, opt = {}) {
   const tk = ++lwDramaToken;
   const L = lwDramaLayer();
+  if (teamWinner === 'fox') return lwDramaRichfox(tk, L, opt);
   if (teamWinner === 'wolf') {
     L.className = 'on win-wolf';
     L.innerHTML = '<div class="ld-moon"></div><div class="ld-center"><div class="ld-title wolf">🐺 人狼陣営の勝利</div></div>';
@@ -3238,6 +3303,22 @@ async function lwDramaVictory(teamWinner) {
     L.innerHTML = '<div class="ld-center"><div class="ld-title">🤝 引き分け</div></div>';
   }
   await lwWait(3000); if (tk !== lwDramaToken) return false;
+  lwDramaClear();
+  return true;
+}
+
+/** 💰 成金キツネの勝利：本来の勝者の発表 → 金貨の雨が降ってきて、勝利を横取り */
+async function lwDramaRichfox(tk, L, { stolenFrom, foxName }) {
+  const was = stolenFrom === 'wolf' ? '🐺 人狼陣営の勝利' : stolenFrom === 'village' ? '🏘 村人陣営の勝利' : '🤝 引き分け';
+  L.className = 'on win-fox';
+  const coins = Array.from({ length: 60 }, () => `<i style="left:${Math.random() * 100}%;animation-delay:${(Math.random() * 1.6).toFixed(2)}s;animation-duration:${(1.6 + Math.random() * 1.4).toFixed(2)}s;font-size:${18 + Math.random() * 22 | 0}px">${Math.random() < .7 ? '🪙' : '💴'}</i>`).join('');
+  L.innerHTML = `<div class="lf-was">${was}…？</div><div class="lf-coins">${coins}</div><div class="lf-glow"></div>
+    <div class="ld-center"><div class="lf-fox">🦊</div><div class="ld-title fox">💰 成金キツネの勝利</div><div class="lf-sub">${foxName ? escapeHtml(foxName) + ' が' : ''}勝利を横取りした！</div></div>`;
+  if (window.LwAudio) LwAudio.sfx('heartbeat');
+  await lwWait(1300); if (tk !== lwDramaToken) return false;
+  L.classList.add('steal');                       // 本来の勝者の文字にひびが入って吹き飛ぶ → 金貨の雨
+  if (window.LwAudio) { LwAudio.sfx('coin'); setTimeout(() => LwAudio.sfx('coin'), 250); setTimeout(() => LwAudio.sfx('foxWin'), 500); }
+  await lwWait(3400); if (tk !== lwDramaToken) return false;
   lwDramaClear();
   return true;
 }
@@ -3578,21 +3659,21 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
 });
 
 /* ===== ⑥ ゲーム終了 ===== */
-socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movies }) => {
+socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movies, stolenFrom, foxName }) => {
   lwStopHowls();
   lwHideResultModal();
   if (window.RoleFx) RoleFx.skip();
   G.phase = 'gameover';
   hideTimer();
   hideLwHostBtns();
-  const emoji = teamWinner === 'wolf' ? '🐺' : teamWinner === 'village' ? '🏘' : '🏆';
+  const emoji = teamWinner === 'wolf' ? '🐺' : teamWinner === 'village' ? '🏘' : teamWinner === 'fox' ? '💰' : '🏆';
   addLogSep(`${emoji} ゲーム終了！`);
   if (reasonText) addLog(reasonText, teamWinner === 'wolf' ? 'log-wolf' : 'log-sys');
   lwNightAmbience(false);
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
   lwPlayEnding(teamWinner, results, stats, movies).then(go => {
     if (!go || G.phase !== 'gameover') return;
-    lwDramaVictory(teamWinner).then(ok => ok && showGameOver(results, { teamWinner, reason, reasonText }));
+    lwDramaVictory(teamWinner, { stolenFrom, foxName }).then(ok => ok && showGameOver(results, { teamWinner, reason, reasonText }));
   });
 });
 

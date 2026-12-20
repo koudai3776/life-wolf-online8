@@ -1373,3 +1373,61 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 @keyframes ldfIn { from { opacity:0 } to { opacity:1 } }
 @keyframes ldfPop { from { transform:scale(.3) rotate(-30deg) } to { transform:none } }
 @keyframes ldfSpin { to { transform:rotate(360deg) } }
+
+/* ===== 🚓 警察官・🐀 寄生虫・💰 成金キツネ ===== */
+.rs-role-card.fox-border { border-color:rgba(255,194,58,.55); }
+.rmc-team.fox { color:#ffc23a; }
+.gameover-banner.gob-fox { background:linear-gradient(135deg,#5a3c00,#c78a10 55%,#ffd76a); color:#2a1800; text-shadow:0 1px 0 rgba(255,255,255,.4); }
+
+/* 🚓 張り込みの結果：赤と青の回転灯 */
+.lw-police-fx { position:fixed; inset:0; z-index:9600; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none;
+  background:radial-gradient(circle at 50% 45%,rgba(20,30,70,.92),rgba(4,6,16,.96) 70%); transition:opacity .5s; animation:lpfIn .35s ease; }
+.lw-police-fx.out { opacity:0; }
+@keyframes lpfIn { from { opacity:0 } }
+.lw-police-fx .lpf-siren { position:absolute; inset:0; overflow:hidden; }
+.lw-police-fx .lpf-siren i { position:absolute; top:-20%; width:60%; height:140%; filter:blur(40px); opacity:.0; }
+.lw-police-fx .lpf-siren .r { left:-10%; background:#ff2a3a; }
+.lw-police-fx .lpf-siren .b { right:-10%; background:#2a6aff; }
+.lw-police-fx.caught .lpf-siren .r { animation:lpfR .5s steps(1) infinite; }
+.lw-police-fx.caught .lpf-siren .b { animation:lpfB .5s steps(1) infinite; }
+.lw-police-fx:not(.caught) .lpf-siren .b { opacity:.25; }
+@keyframes lpfR { 0% { opacity:.55 } 50% { opacity:0 } }
+@keyframes lpfB { 0% { opacity:0 } 50% { opacity:.55 } }
+.lw-police-fx .lpf-badge { position:relative; font-size:96px; animation:ldfPop .7s cubic-bezier(.2,1.6,.4,1); filter:drop-shadow(0 0 20px rgba(120,160,255,.8)); }
+.lw-police-fx h2 { position:relative; margin:14px 0 6px; font-size:30px; color:#cfe0ff; text-shadow:0 0 18px #3a6aff; }
+.lw-police-fx.caught h2 { color:#fff; text-shadow:0 0 18px #ff3a4a,0 0 30px #3a6aff; animation:lpfShake .4s ease 2; }
+@keyframes lpfShake { 25% { transform:translateX(-6px) } 75% { transform:translateX(6px) } }
+.lw-police-fx p { position:relative; margin:0; color:#e8eeff; font-size:17px; font-weight:800; }
+
+/* 🐀 寄生：緑の霧とネズミ */
+.lw-parasite-fx { position:fixed; inset:0; z-index:9600; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; overflow:hidden;
+  background:radial-gradient(circle at 50% 50%,rgba(40,60,10,.9),rgba(6,10,2,.96) 70%); transition:opacity .5s; animation:lpfIn .35s ease; }
+.lw-parasite-fx.out { opacity:0; }
+.lw-parasite-fx .lpx-fog { position:absolute; inset:-20%; background:radial-gradient(circle at 30% 60%,rgba(140,200,40,.25),transparent 40%),radial-gradient(circle at 70% 40%,rgba(120,180,30,.22),transparent 45%); animation:lpxFog 3s ease-in-out infinite alternate; }
+@keyframes lpxFog { to { transform:translateX(6%) scale(1.08) } }
+.lw-parasite-fx .lpx-bits i { position:absolute; bottom:-40px; font-style:normal; font-size:26px; animation:lpxCrawl 2.2s ease-in both; }
+@keyframes lpxCrawl { from { transform:translateY(0) } to { transform:translateY(-70vh) rotate(25deg); opacity:0 } }
+.lw-parasite-fx h2 { position:relative; margin:0 0 6px; font-size:32px; color:#d8ff8a; text-shadow:0 0 18px #7ac020; animation:ldfPop .7s cubic-bezier(.2,1.6,.4,1); }
+.lw-parasite-fx p { position:relative; margin:0; color:#eaffc8; font-size:17px; font-weight:800; }
+.lw-parasite-fx .lpx-note { position:relative; margin-top:8px; color:#b8d870; font-size:13px; }
+
+/* 💰 成金キツネの勝利：本来の勝者がひび割れて吹き飛び、金貨の雨 */
+#lw-drama.win-fox { background:radial-gradient(ellipse at 50% 40%,#2a2010 0%,#0c0804 75%); animation:ldDark .6s ease both; transition:background .8s; }
+#lw-drama.win-fox.steal { background:radial-gradient(ellipse at 50% 40%,#fff0b0 0%,#c8901a 35%,#2a1800 80%); }
+#lw-drama.win-fox .lf-was { position:absolute; top:38%; left:0; right:0; text-align:center; font-size:38px; font-weight:900; color:#fff; text-shadow:0 0 20px rgba(255,255,255,.5); animation:lfWasIn .6s ease both; }
+@keyframes lfWasIn { from { opacity:0; transform:scale(.8) } }
+#lw-drama.win-fox.steal .lf-was { animation:lfWasOut .7s cubic-bezier(.5,0,.9,.4) both; }
+@keyframes lfWasOut { 0% { opacity:1 } 20% { transform:translateX(-8px) rotate(-2deg) } 40% { transform:translateX(8px) rotate(2deg) } 100% { transform:translateY(-40vh) rotate(-25deg) scale(1.4); opacity:0; filter:blur(4px) } }
+#lw-drama.win-fox .lf-coins i { position:absolute; top:-50px; font-style:normal; opacity:0; }
+#lw-drama.win-fox.steal .lf-coins i { animation-name:lfCoin; animation-timing-function:cubic-bezier(.4,0,.8,.6); animation-fill-mode:both; }
+@keyframes lfCoin { 0% { opacity:1; transform:translateY(0) rotate(0) } 100% { opacity:1; transform:translateY(115vh) rotate(540deg) } }
+#lw-drama.win-fox .lf-glow { position:absolute; inset:0; background:radial-gradient(circle at 50% 50%,rgba(255,220,100,.6),transparent 55%); opacity:0; }
+#lw-drama.win-fox.steal .lf-glow { animation:lfGlow 1.2s ease .2s both; }
+@keyframes lfGlow { 0% { opacity:0 } 30% { opacity:1 } 100% { opacity:.45 } }
+#lw-drama.win-fox .ld-center { opacity:0; }
+#lw-drama.win-fox.steal .ld-center { animation:lfIn .8s cubic-bezier(.2,1.5,.4,1) .35s both; }
+@keyframes lfIn { from { opacity:0; transform:scale(.4) } to { opacity:1; transform:none } }
+#lw-drama.win-fox .lf-fox { font-size:90px; filter:drop-shadow(0 0 24px #ffd24a); animation:lfFox 1.2s ease-in-out infinite alternate; }
+@keyframes lfFox { to { transform:translateY(-8px) rotate(-6deg) } }
+#lw-drama .ld-title.fox { color:#ffe07a; text-shadow:0 0 30px #ffb400,0 4px 0 #6a4000; }
+#lw-drama.win-fox .lf-sub { margin-top:10px; color:#fff6d0; font-size:18px; font-weight:900; text-shadow:0 2px 6px #4a2a00; }

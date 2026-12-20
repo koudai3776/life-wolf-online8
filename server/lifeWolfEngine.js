@@ -174,6 +174,52 @@ const ROLES = {
     lockable    : true,
     unlock      : 20,
   },
+  // 🚓 警察官（🔓 実績40個で解放）：張り込み。脱落なしは「お金を奪ったか」、脱落ありは「襲撃に参加したか」（buildElimRoles で差し替え）
+  police: {
+    id          : 'police',
+    name        : '警察官',
+    team        : 'village',
+    icon        : '🚓',
+    color       : '#4a7dff',
+    desc        : '町の平和を守るおまわりさん。怪しい人を張り込みして、悪事の現場をおさえよう。',
+    ability     : 'stakeout',
+    abilityName : '張り込み',
+    abilityDesc : '1人を張り込みして、その夜にその人が誰かのお金を奪おうとしたか（暗殺・スリ・賭け・寄生）を、夜明けにこっそり知る（2ターンCT）',
+    cooldown    : 2,
+    resolveOrder: 3,
+    lockable    : false,
+    unlock      : 40,
+  },
+  // 🐀 寄生虫（🔓 実績60個で解放）：人狼陣営だが襲撃には加わらない。取りついた人の収入の10%を2ラウンドもらう
+  parasite: {
+    id          : 'parasite',
+    name        : '寄生虫',
+    team        : 'wolf',
+    icon        : '🐀',
+    color       : '#8a9a3a',
+    desc        : 'こっそり人に取りつき、その人の稼ぎを少しずつ吸い取る。人狼陣営だが、襲撃には加わらない。占いでは「人狼」と出る。',
+    ability     : 'parasite',
+    abilityName : '寄生',
+    abilityDesc : '1人に取りつき、次の2ラウンドの間、その人がマスでもらうお金の10%を自分のものにする（取りつかれた人は少しだるくなるだけで、誰の仕業かはわからない）（2ターンCT）',
+    cooldown    : 2,
+    resolveOrder: 3,
+    lockable    : true,
+    unlock      : 60,
+  },
+  // 💰 成金キツネ（🔓 実績80個で解放）：第三陣営。能力なし。資産1位で勝利を横取りする
+  richfox: {
+    id          : 'richfox',
+    name        : '成金キツネ',
+    team        : 'fox',
+    icon        : '💰',
+    color       : '#ffc23a',
+    desc        : 'お金がすべての成金ギツネ。ゲーム終了時に全員の中で資産1位なら、どの陣営が勝っていても勝利を横取りする。能力なし。占いでは「人狼ではない」と出る。',
+    ability     : null,
+    abilityName : null,
+    abilityDesc : null,
+    cooldown    : 0,
+    unlock      : 80,
+  },
   spy: {
     id          : 'spy',
     name        : 'スパイ',
@@ -219,13 +265,15 @@ function buildElimRoles() {
   r.doctor.abilityDesc   = '脱落した人を1人、復活させる（ゲーム中に1回だけ・自分には使えない）';
   r.doctor.desc          = '人々の命を救う名医。倒れた仲間を、一度だけよみがえらせることができる。';
   r.doctor.cooldown      = 0;
+  r.police.abilityDesc   = '1人を張り込みして、その夜にその人が人狼の襲撃に参加したか（寄生していたかも）を、夜明けにこっそり知る（2ターンCT）';
+  r.richfox.desc         = 'お金がすべての成金ギツネ。最後まで生き残り、生き残った人の中で資産1位なら、どの陣営が勝っていても勝利を横取りする。能力なし。占いでは「人狼ではない」と出る。';
   return r;
 }
 const ELIM_ROLES = buildElimRoles();
 
 /* ===== ホストが設定できるCT・奪う割合を反映した役職表を作る =====
  * CTを変えられるのは「能力を使う役職」のみ（0〜5）。説明文中のCT表記も合わせて書き換える。 */
-const CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler', 'doctor'];
+const CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler', 'doctor', 'police', 'parasite'];
 const STEAL_PCT_MIN = 5, STEAL_PCT_MAX = 40;
 function clampInt(v, lo, hi, def) {
   const n = parseInt(v, 10);
@@ -558,7 +606,45 @@ class LifeWolfRoom {
       // CPUの記憶（前のゲームの情報が新しいゲームに引き継がれないようにする）
       p._cpuKnownWolves           = null;
       p._cpuChecked                = null;
+      p.stakeoutId = null; p.stakeoutRound = 0;            // 🚓 張り込み
+      p.parasitedBy = null; p.parasiteThroughRound = 0;    // 🐀 取りつかれている
+      p._robRound = 0; p._attackRound = 0;                 // 🚓 その夜にお金を奪おうとした／襲撃に参加した
     });
+  }
+
+  /** 🐀 p に取りついている寄生虫（効き目が切れている・寄生虫が脱落していれば null） */
+  parasiteOf(p) {
+    if (!p || !p.parasitedBy || (p.parasiteThroughRound || 0) < this.round) return null;
+    const h = this.players.find(q => q.id === p.parasitedBy);
+    return h && h.role === 'parasite' && this.isActive(h) ? h : null;
+  }
+
+  /** 🚓 警察官の張り込みの結果（人狼行動フェーズのあとに呼ぶ）。[{ policeId, targetId, targetName, caught, kinds }] */
+  stakeoutResults() {
+    const out = [];
+    this.players.forEach(pol => {
+      if (pol.role !== 'police' || pol.stakeoutRound !== this.round || !pol.stakeoutId) return;
+      pol.stakeoutRound = 0;
+      if (!this.isActive(pol)) return;
+      const t = this.players.find(q => q.id === pol.stakeoutId);
+      if (!t) return;
+      const kinds = [];
+      if (this.elimination === 'elim') { if (t._attackRound === this.round) kinds.push('attack'); }
+      else if (t._robRound === this.round && t.role !== 'parasite') kinds.push('rob');
+      // 🐀 寄生：その夜に取りついた、または誰かに取りついたまま
+      if (t.role === 'parasite' && (t._robRound === this.round || this.players.some(q => this.parasiteOf(q) === t))) kinds.push('parasite');
+      out.push({ policeId: pol.id, targetId: t.id, targetName: t.name, caught: kinds.length > 0, kinds });
+    });
+    return out;
+  }
+
+  /** 💰 成金キツネが勝利を横取りするか。脱落あり：生き残っていて、生存者の中で資産1位（同額は不可）／脱落なし：全員の中で資産1位 */
+  richfoxWinner() {
+    const pool = this.players.filter(p => !p.quit && (this.elimination === 'elim' ? p.alive : true));
+    if (!pool.length) return null;
+    const max = Math.max(...pool.map(p => p.asset));
+    const top = pool.filter(p => p.asset === max);
+    return top.length === 1 && top[0].role === 'richfox' ? top[0] : null;
   }
 
   /* ===== 役職をランダム配布（プレイヤー数から自動計算） ===== */
@@ -616,6 +702,7 @@ class LifeWolfRoom {
   }
 
   processSquareEvent(squareType, playerId, opt = {}) {
+    this._parasiteGain = null;
     // 🍀 ラッキーマス：この手番でもう一度振った後なら、さらにもう一度は振れない
     if (squareType === 'fate' && opt.extraUsed) {
       return { name:'🍀 ラッキー連続！', desc:'ツキが続いている！…でも、もう一度振れるのは1手番に1回まで', amount:0, icon:'🍀',
@@ -647,6 +734,13 @@ class LifeWolfRoom {
           if (squareType === 'work' && amount > 0)   { amount = Math.round(amount * 0.5); paycut = true; }
           if (squareType === 'happen' && amount < 0) { amount = amount * 2;               paycut = true; }
         }
+        // 🐀 寄生虫に取りつかれている：もらうお金の10%を寄生虫に吸い取られる（医者の治療でも戻らない）
+        const host = this.parasiteOf(p);
+        if (host && amount > 0) {
+          const cut = Math.round(amount * 0.1);
+          amount -= cut; host.asset += cut;
+          this._parasiteGain = { parasiteId: host.id, hostId: p.id, hostName: p.name, amount: cut };
+        }
         const before = p.asset;
         p.asset = Math.max(0, p.asset + amount);
         if (p.asset < before) p.lossCur = (p.lossCur || 0) + (before - p.asset);   // 🏥 医者の治療で戻せるお金
@@ -664,7 +758,8 @@ class LifeWolfRoom {
         giftItem = { id: it.id, name: it.name, icon: it.icon, desc: (it.descByMode && it.descByMode[this.elimination === 'survive' ? 'survive' : 'elim']) || it.desc };
       }
     }
-    return { ...ev, amount, boosted, paycut, squareType, playerId, isAll, giftItem };
+    const drained = !!(this._parasiteGain && this._parasiteGain.hostId === playerId);
+    return { ...ev, amount, boosted, paycut, squareType, playerId, isAll, giftItem, drained };
   }
 
   /* ===== 役職能力を使用 ===== */
@@ -712,6 +807,7 @@ class LifeWolfRoom {
       || (def.ability === 'gamble' && this.elimination === 'survive');
     actor.abilityCooldown = def.cooldown > 0 && lateAbility ? def.cooldown + 1 : def.cooldown;
     let result = { abilityName: def.abilityName, targetId, targetName: target.name };
+    if (def.ability === 'steal' || def.ability === 'gamble') actor._robRound = this.round;   // 🚓 警察官の張り込み用（お金を奪おうとした）
 
     if (def.ability === 'divine') {
       // スパイは常時、詐欺師は偽装発動中のみ「人狼ではない」と判定される（人狼ONLINEと同じ白黒判定）
@@ -758,6 +854,15 @@ class LifeWolfRoom {
       const refund = Math.floor(((target.lossPrev || 0) + (target.lossCur || 0)) / 2);
       target.asset += refund; target.lossPrev = 0; target.lossCur = 0;
       result.refund = refund; result.treated = true;
+    } else if (def.ability === 'stakeout') {
+      // 🚓 警察官：張り込み（結果は人狼行動フェーズのあと、夜明けに出す）
+      actor.stakeoutId = target.id; actor.stakeoutRound = this.round;
+      result.stakeout = true;
+    } else if (def.ability === 'parasite') {
+      // 🐀 寄生虫：次の2ラウンド、取りついた人の収入の10%をもらう
+      target.parasitedBy = actor.id; target.parasiteThroughRound = this.round + 2;
+      actor._robRound = this.round;
+      result.parasite = true; result.throughRound = this.round + 2;
     } else if (def.ability === 'disguise') {
       actor.disguiseActive = true;
       result.disguised = true;
@@ -852,6 +957,7 @@ class LifeWolfRoom {
         return { error: 'invalid_target' };
       }
       actor.inventory.splice(idx, 1);
+      actor._robRound = this.round;   // 🚓 警察官の張り込み用
 
       if (this.consumeItem(target, 'assetLock')) {
         // 相手が資産ロックを持っていて無効化された（資産ロックはここで1個消える）
@@ -971,9 +1077,10 @@ class LifeWolfRoom {
     Object.entries(votes || {}).forEach(([voterId, targetId]) => {
       const voter  = this.players.find(p => p.id === voterId);
       const target = this.players.find(p => p.id === targetId);
-      if (!voter || !voter.alive || !isWolfTeam(voter)) return;
+      if (!voter || !voter.alive || !isWolfTeam(voter) || voter.role === 'parasite') return;   // 🐀 寄生虫は襲撃に加わらない
       if (!target || !target.alive || isWolfTeam(target)) return;
       tally[targetId] = (tally[targetId] || 0) + 1;
+      voter._attackRound = this.round;   // 🚓 警察官の張り込み用（襲撃に参加した）
     });
     const entries = Object.entries(tally);
     if (!entries.length) return { none: true };
@@ -1082,7 +1189,7 @@ class LifeWolfRoom {
      脱落なし：誰も脱落しないため、陣営の全メンバーを対象に平均を取る */
   teamAssetAverages() {
     const wolves  = this.players.filter(p => (this.roles[p.role] || this.roles.villager).team === 'wolf');
-    const village = this.players.filter(p => (this.roles[p.role] || this.roles.villager).team !== 'wolf');
+    const village = this.players.filter(p => (this.roles[p.role] || this.roles.villager).team === 'village');   // 💰 成金キツネ（第三陣営）は入れない
     const pool    = arr => this.elimination === 'elim' ? arr.filter(p => p.alive) : arr;
 
     const wolvesPool  = pool(wolves);
