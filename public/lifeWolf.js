@@ -439,13 +439,15 @@ function lwRenderLocks() {
   document.querySelectorAll('.rs-role-card[data-unlock]').forEach(card => {
     const need = +card.dataset.unlock, future = !!card.dataset.future, locked = future || n < need;
     card.classList.toggle('rs-lock', locked);
-    card.classList.toggle('rs-new', !locked);
+    const rid = ((card.querySelector('[id^="rc-"]') || {}).id || '').replace('rc-', '');
+    const isNew = !locked && !!(G._newRoles && G._newRoles.has(rid));   // 初めて役職設定を開いたときだけ
+    card.classList.toggle('rs-new', isNew);
     let bar = card.querySelector('.rs-lockbar');
     if (locked) { if (!bar) { bar = document.createElement('div'); bar.className = 'rs-lockbar'; card.appendChild(bar); } bar.textContent = n < need ? `🔒 実績${need}個で解放` : '🚧 近日追加'; }
     else if (bar) bar.remove();
     let tag = card.querySelector('.rs-unl');
-    if (!locked && !tag) { tag = document.createElement('span'); tag.className = 'rs-unl'; tag.textContent = `🎉 実績${need}個で解放`; card.prepend(tag); }
-    if (locked && tag) tag.remove();
+    if (isNew && !tag) { tag = document.createElement('span'); tag.className = 'rs-unl'; tag.textContent = `🎉 実績${need}個で解放`; card.prepend(tag); }
+    if (!isNew && tag) tag.remove();
   });
   // 解放されていない役職は人数を0に
   ['doctor'].forEach(r => { const c = document.querySelector(`#rc-${r}`); const card = c && c.closest('.rs-role-card'); if (card && card.classList.contains('rs-lock') && G.rolePool[r]) { G.rolePool[r] = 0; c.textContent = 0; } });
@@ -544,10 +546,28 @@ function clearRoles() {
   renderRoleCounters();
 }
 
+/* 🔓 新しく解放された役職の「NEW」：解放されてから初めて役職設定を開いたときだけ光らせる（次に開いたら消える）。
+   見たかどうかはブラウザに覚えておく。また🔒に戻った役職は忘れて、もう一度解放されたらまた光る */
+const lwRoleSeenLW = { get() { try { return JSON.parse(localStorage.getItem('lwRoleSeen') || '{}'); } catch (e) { return {}; } },
+  set(o) { try { localStorage.setItem('lwRoleSeen', JSON.stringify(o)); } catch (e) {} } };
+/** 役職設定を開いた：今回光らせる役職を決めて、「見た」として覚える */
+function lwNewRolesOnOpenLW(unlockedIds, lockedIds) {
+  const seen = lwRoleSeenLW.get(); const fresh = new Set();
+  unlockedIds.forEach(id => { if (!seen[id]) { fresh.add(id); seen[id] = 1; } });
+  lockedIds.forEach(id => { delete seen[id]; });
+  lwRoleSeenLW.set(seen); return fresh;
+}
 function toggleRoleSettings() {
   const body  = $('rs-accord-body');
   const arrow = $('rs-accord-arrow');
   const open  = body.style.display === 'none';
+  if (open) {
+    const cards = [...document.querySelectorAll('.rs-role-card[data-unlock]:not([data-future])')];
+    const idOf = c => (c.querySelector('[id^="rc-"]') || {}).id.replace('rc-', '');
+    const n = G.hostAch || 0;
+    G._newRoles = lwNewRolesOnOpenLW(cards.filter(c => n >= +c.dataset.unlock).map(idOf), cards.filter(c => n < +c.dataset.unlock).map(idOf));
+    lwRenderLocks();
+  }
   body.style.display  = open ? '' : 'none';
   arrow.textContent   = open ? '▲' : '▼';
 }

@@ -204,8 +204,20 @@ function renderLobby(room){
 }
 
 /* ── 役職設定 ── */
+/* 🔓 新しく解放された役職の「NEW」：解放されてから初めて役職設定を開いたときだけ光らせる（次に開いたら消える）。
+   見たかどうかはブラウザに覚えておく。また🔒に戻った役職は忘れて、もう一度解放されたらまた光る */
+const lwRoleSeen = { get() { try { return JSON.parse(localStorage.getItem('lwRoleSeen') || '{}'); } catch (e) { return {}; } },
+  set(o) { try { localStorage.setItem('lwRoleSeen', JSON.stringify(o)); } catch (e) {} } };
+/** 役職設定を開いた：今回光らせる役職を決めて、「見た」として覚える */
+function lwNewRolesOnOpen(unlockedIds, lockedIds) {
+  const seen = lwRoleSeen.get(); const fresh = new Set();
+  unlockedIds.forEach(id => { if (!seen[id]) { fresh.add(id); seen[id] = 1; } });
+  lockedIds.forEach(id => { delete seen[id]; });
+  lwRoleSeen.set(seen); return fresh;
+}
 function toggleRoleConfig(){
   const b=$("role-config-body"),open=b.classList.toggle("open");
+  if(open){ const ul=ROLES.filter(r=>r.unlock); G._newRoles=lwNewRolesOnOpen(ul.filter(r=>!wwRoleLocked(r)).map(r=>r.id),ul.filter(r=>wwRoleLocked(r)).map(r=>r.id)); }
   $("role-config-toggle").textContent=open?"⚙️ 役職設定（クリックで閉じる）":"⚙️ 役職設定（クリックで開く）";
   if(open) renderRoleGrid();
 }
@@ -226,7 +238,8 @@ function renderRoleGrid(){
     list.forEach(r=>{
       const cnt=G.rolePool[r.id]||0;
       if(wwRoleLocked(r)){ h+=wwLockedCard(r,`🔒 実績${r.unlock}個で解放`); return; }
-      h+=`<div class="role-card${r.unlock?" role-card-new":""}">${r.unlock?`<span class="role-card-unl">🎉 実績${r.unlock}個で解放</span>`:""}
+      const isNew=!!r.unlock&&!!(G._newRoles&&G._newRoles.has(r.id));
+      h+=`<div class="role-card${isNew?" role-card-new":""}">${isNew?`<span class="role-card-unl">🎉 実績${r.unlock}個で解放</span>`:""}
         <div class="role-card-top"><span class="role-card-icon">${r.icon}</span>
           <span class="role-card-name">${r.name}</span></div>
         <div class="role-card-desc">${r.desc}</div>
