@@ -22,9 +22,9 @@ const ROLES=[
   {id:"angel",   name:"てるてる坊主",team:"other",icon:"⛩️",desc:"1日目の投票で処刑されると単独勝利。それ以外は負け。"},
   {id:"lover",   name:"恋人",    team:"lover",icon:"💕",desc:"開始時にもう1人の恋人を知る。一方が死ぬと他方も死亡。ゲーム終了時にペアが2人とも生存していれば、他の陣営の勝利条件が成立していても恋人陣営が勝つ（複数ペアいる場合は生き残ったペアが勝利）。2枚以上選択。"},
   {id:"avenger", name:"復讐者",  team:"village",icon:"💀",desc:"投票で処刑されると他プレイヤー1人をランダムに道連れにする。"},
+  {id:"saint",   name:"聖女",    team:"village",icon:"👸",desc:"投票で処刑されると人狼陣営が即勝利する。"},
   {id:"apothecary",name:"薬師", team:"village",icon:"🧪",unlock:20,desc:"1回だけ、夜明け前に人狼に襲われた人を薬で助けられる（自分には使えない）。"},
   {id:"mayor",   name:"村長",  team:"village",icon:"🏛️",unlock:40,desc:"投票で1票が2票分になる（誰が村長かは秘密）。"},
-  {id:"saint",   name:"聖女",    team:"village",icon:"👸",desc:"投票で処刑されると人狼陣営が即勝利する。"}
 ,
   {id:"vampire", name:"吸血鬼",team:"vampire",icon:"🦇",unlock:80,desc:"2夜に1回、1人を噛んで眷属（仲間）にする。生き残った全員が吸血鬼陣営になったら単独勝利。占いでは「人狼ではない」と出る。"},
   {id:"thrall",  name:"眷属",  team:"vampire",icon:"🩸",hidden:true,desc:"吸血鬼に噛まれて仲間になった。元の役職の力は失われた。"}
