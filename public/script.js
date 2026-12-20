@@ -25,7 +25,7 @@ const ROLES=[
   {id:"saint",   name:"聖女",    team:"village",icon:"👸",desc:"投票で処刑されると人狼陣営が即勝利する。"},
   {id:"apothecary",name:"薬師", team:"village",icon:"🧪",unlock:20,desc:"1回だけ、夜明け前に人狼に襲われた人を薬で助けられる（自分には使えない）。"},
   {id:"mayor",   name:"村長",  team:"village",icon:"🏛️",unlock:40,desc:"投票で1票が2票分になる（誰が村長かは秘密）。"},
-  {id:"vampire", name:"吸血鬼",team:"vampire",icon:"🦇",unlock:80,desc:"2夜に1回、1人を噛んで眷属（仲間）にする。生き残った全員が吸血鬼陣営になったら単独勝利。占いでは「人狼ではない」と出る。"},
+  {id:"vampire", name:"吸血鬼",team:"vampire",icon:"🦇",unlock:80,desc:"2夜に1回、1人を噛んで眷属（仲間）にする。生き残った全員が吸血鬼陣営（吸血鬼と眷属）になったら、吸血鬼陣営の勝利。占いでは「人狼ではない」と出る。"},
   {id:"thrall",  name:"眷属",  team:"vampire",icon:"🩸",hidden:true,desc:"吸血鬼に噛まれて仲間になった。元の役職の力は失われた。"}
 ];
 const ROLE_MAP=Object.fromEntries(ROLES.map(r=>[r.id,r]));
@@ -827,7 +827,7 @@ async function wwDramaAngel(tk,L,name){
   await wwWait(2600); if(tk!==wwDramaToken) return false;
   wwDramaClear(); return true;
 }
-/* 🦇 吸血鬼の単独勝利：闇の中で鼓動 → 赤い満月がのぼる → 月からコウモリの群れが一斉に飛び出す → 血がしたたり、タイトルが明滅して浮かぶ */
+/* 🦇 吸血鬼陣営の勝利：闇の中で鼓動 → 赤い満月がのぼる → 月からコウモリの群れが一斉に飛び出す → 血がしたたり、タイトルが明滅して浮かぶ */
 async function wwDramaVampire(tk,L,name){
   L.className="on win-vampire";
   const burst=Array.from({length:46},(_,i)=>{ const a=(i/46)*Math.PI*2+Math.random()*.3, d=45+Math.random()*55;
@@ -835,7 +835,7 @@ async function wwDramaVampire(tk,L,name){
   const fly=Array.from({length:18},()=>`<b style="top:${Math.random()*85}%;animation-delay:${(1.6+Math.random()*2).toFixed(2)}s;animation-duration:${(2.2+Math.random()*1.6).toFixed(2)}s;font-size:${14+Math.random()*24|0}px">🦇</b>`).join("");
   const drips=Array.from({length:22},(_,i)=>`<s style="left:${(i/22*100+Math.random()*3).toFixed(1)}%;--h:${(8+Math.random()*26).toFixed(0)}vh;width:${(6+Math.random()*12)|0}px;animation-delay:${(Math.random()*.8).toFixed(2)}s"></s>`).join("");
   L.innerHTML=`<div class="vp-fog"></div><div class="vp-moon"></div><div class="vp-burst">${burst}</div><div class="vp-bats">${fly}</div><div class="vp-drips">${drips}</div><div class="vp-flash"></div>
-    <div class="ld-center"><div class="ld-title vampire" style="opacity:0;animation:none" id="vp-t">🦇 吸血鬼の単独勝利</div><div class="ld-sub" style="opacity:0;animation:none" id="vp-s">${name?escHtml(name)+" ― ":""}夜はもう、明けない</div></div>`;
+    <div class="ld-center"><div class="ld-title vampire" style="opacity:0;animation:none" id="vp-t">🦇 吸血鬼陣営の勝利</div><div class="ld-sub" style="opacity:0;animation:none" id="vp-s">${name?escHtml(name)+" ― ":""}夜はもう、明けない</div></div>`;
   sfx("heartbeat"); setTimeout(()=>sfx("heartbeat"),650);
   await wwWait(1300); if(tk!==wwDramaToken) return false;
   L.classList.add("vp-rise"); sfx("impact"); wwShake(7);          // 月が大きく輝き、コウモリが一斉に飛び出す
@@ -1232,14 +1232,14 @@ function showGameOver(data){
   const {winner,specialName,cause,players}=data;
   const titles={village:"🏘️ 村人陣営の勝利！",wolf:"🐺 人狼陣営の勝利！",
                 fox:"🦊 妖狐の勝利！",joker:"🃏 ジョーカーの勝利！",angel:"⛩️ てるてる坊主の勝利！",
-                lover:"💕 恋人陣営の勝利！",vampire:"🦇 吸血鬼の単独勝利！"};
+                lover:"💕 恋人陣営の勝利！",vampire:"🦇 吸血鬼陣営の勝利！"};
   const subs={village:"村人たちが人狼を全て退けました！",
               wolf: cause==="saint" ? `${specialName} が処刑されてしまった！聖女の力が失われ、人狼陣営が即勝利しました…` : "闇が村を飲み込みました…",
               fox:"狡猾な妖狐が生き延びました！",
               joker:`${specialName} が人狼に殺され、単独勝利しました！`,
               angel:`${specialName} が1日目に処刑され、単独勝利しました！`,
               lover:`${specialName} が最後まで生き残り、愛を成就させました！`,
-              vampire:`${specialName||"吸血鬼"} が村をすべて闇に染め、単独勝利しました！`};
+              vampire:"村はすべて闇に染まった…吸血鬼と眷属の勝利！"};
   const cls={village:"wv",wolf:"ww",fox:"wf",joker:"wo",angel:"wo",lover:"wlv",vampire:"wo"};
   const wb=$("winner-banner");
   wb.textContent=titles[winner]||"ゲーム終了"; wb.className="winner-banner "+(cls[winner]||"");
