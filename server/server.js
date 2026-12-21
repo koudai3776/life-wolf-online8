@@ -1436,6 +1436,12 @@ function lwCpuVillageScore(room, cpu, p, tally) {
     if (claims.some(c => c.kind === 'seer' && c.by === p.id && c.target === cpu.id && c.isWolf)) s += 110;
     return s;
 }
+/** 💰 成金キツネのCPU：村人のふりをしつつ（村人と同じ疑い方を半分だけ）、自分よりお金持ちの人ほど罰則・脱落に追い込む */
+function lwCpuFoxScore(room, cpu, p, tally) {
+    let s = lwCpuVillageScore(room, cpu, p, tally) * 0.5;
+    if (p.asset > cpu.asset) s += 40 + Math.min(120, (p.asset - cpu.asset) / 15000);
+    return s;
+}
 /** 人狼陣営のCPU：仲間は避け、仲間を人狼だと言った人や票が集まっている人を狙う */
 function lwCpuWolfScore(room, cpu, p, tally) {
     const claims = room._claims || [];
@@ -1529,7 +1535,8 @@ function lwCpuCastVote(room, roomId, cpu) {
         const non = others.filter(p => lwTeam(room, p) !== 'wolf');
         pool = non.length ? non : others;
         score = p => lwCpuWolfScore(room, cpu, p, tally);
-    } else score = p => lwCpuVillageScore(room, cpu, p, tally);
+    } else if (cpu.role === 'richfox') score = p => lwCpuFoxScore(room, cpu, p, tally);   // 💰 成金キツネ：自分よりお金持ちを狙う
+    else score = p => lwCpuVillageScore(room, cpu, p, tally);
     let best = null, bs = -Infinity;
     pool.forEach(p => { const v = score(p); if (v > bs) { bs = v; best = p; } });
     if (best) lwSubmitVote(room, roomId, cpu.id, best.id);
@@ -1636,6 +1643,7 @@ function lwCpuUseItems(room, roomId, kind) {
                 if (has('pickpocket')) {
                     let t = null;
                     if (wolf) t = lwCpuPickRichestPlayer(others.filter(q => lwTeam(room, q) !== 'wolf'));
+                    else if (cpu.role === 'richfox') { const r = lwCpuPickRichestPlayer(others); t = r && r.asset > cpu.asset ? r : null; }   // 💰 自分より上のお金持ちから
                     else {
                         let bs = 40; others.forEach(q => { const v = lwCpuVillageScore(room, cpu, q, {}); if (v > bs) { bs = v; t = q; } });
                     }
@@ -1689,7 +1697,12 @@ function lwCpuShopWants(room, cpu) {
     if (rich && claims.some(c => c.by === cpu.id && ['seer', 'priest', 'bino'].includes(c.kind)) && think()) add(urgent, 'charm');
     // 疑われている：お守り（罰則を1回防ぐ）・根回し
     if (lwCpuSuspected(room, cpu) && think()) { add(urgent, 'charm'); add(urgent, 'voteShield'); }
-    if (wolf) {
+    if (cpu.role === 'richfox') {
+        // 💰 成金キツネ：お金を増やすもの・守るもの・1位の人から奪うものだけ（双眼鏡など村人のための買い物はしない）
+        add(extra, 'savingsPlan');
+        add(extra, 'pickpocket');
+        if (cpu.asset >= 1200000) add(extra, 'assetLock');
+    } else if (wolf) {
         add(extra, 'pickpocket');
         if (claims.some(c => c.kind === 'seer')) add(extra, 'binoculars');
     } else {
@@ -1711,7 +1724,7 @@ function lwCpuTryShopping(room, roomId, cpu) {
     }
     const { urgent, extra } = lwCpuShopWants(room, cpu);
     const want = urgent.concat(extra);
-    const reserve = room.elimination === 'survive' ? 400000 : 0;
+    const reserve = (room.elimination === 'survive' || cpu.role === 'richfox') ? 400000 : 0;   // 💰 成金キツネは脱落ありでも資産が勝敗に関わる
     const pick = want.map(id => LW_ITEMS[id]).find(it => it && (!it.elimOnly || room.elimination === 'elim') && cpu.asset - it.price >= reserve);
     if (pick) room.buyItem(cpu.id, pick.id);
 }
