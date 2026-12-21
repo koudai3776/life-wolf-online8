@@ -15,6 +15,7 @@
     const d = load(); const r = d[g] || { best: 0, plays: 0 };
     r.plays = (r.plays || 0) + 1; const isNew = score > (r.best || 0); if (isNew) r.best = score;
     d[g] = r; try { localStorage.setItem(K, JSON.stringify(d)); } catch (e) { /* 無視 */ }
+    try { if (window.MyPage) { MyPage.unlock('mini_play'); MyPage.collect('mini', g); } } catch (e) { /* 無視 */ }   // 🎮 実績
     return isNew;
   }
   const sfx = n => { try { window.LwAudio && LwAudio.sfx(n); } catch (e) { /* 無視 */ } };

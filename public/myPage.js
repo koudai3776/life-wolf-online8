@@ -14,11 +14,14 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v2.2.0';
+  const VERSION = 'v2.3.0';
   const VERSION_DATE = '2026/12/21';
   // 新しいものを上に足していく。表示するのは上から CHANGES_SHOW 個だけ（古いものは自動で出なくなる）
   const CHANGES_SHOW = 7;
   const CHANGES = [
+    '🎬 エンディングを3本追加（🦇吸血鬼陣営の勝利・💰成金キツネの勝利 脱落あり／なし）。全14本のエンディングに効果音',
+    '🏆 実績を入れ替え（新しい役職の解放・吸血鬼／成金キツネで勝つ・ミニゲームなど9個を追加、似た実績9個を整理。100個のまま）',
+    '🔓 LIFE WOLFに新しい役職：🚓警察官（実績40個）・🐀寄生虫（実績60個）・💰成金キツネ（実績80個）',
     '🔓 人狼ONLINEに新しい役職：🏛️村長（実績40個）・☠️祟り狼（実績60個）・🦇吸血鬼（実績80個）',
     '🔓 実績を集めると新しい役職が使えるように（第1弾：実績20個で 人狼ONLINE🧪薬師・LIFE WOLF🏥医者）',
     '🎁 ごほうびアバターを追加（実績10・30・50・80・100個で、光るギリシャ神話の神々が使える）',
@@ -94,7 +97,6 @@
     // 🤝 友達と遊ぶ（CPUではない人と一緒に遊んだゲーム。ローカル通信など）
     { id: 'fr_first',  game: 'all', cat: 'friend', rank: 'b', icon: '🤝', name: 'はじめての対戦',   desc: '友達と1回遊ぶ' },
     { id: 'fr_hostfirst', game: 'all', cat: 'friend', rank: 'b', icon: '🏡', name: 'ようこそ我が村へ', desc: '自分が作った部屋で、はじめて友達と遊ぶ' },
-    { id: 'fr_party4', game: 'all', cat: 'friend', rank: 's', icon: '🏮', name: 'にぎやかな夜',     desc: '人間4人以上のゲームで遊ぶ' },
     { id: 'fr_party8', game: 'all', cat: 'friend', rank: 'g', icon: '🎊', name: '大宴会',           desc: '人間8人以上のゲームで遊ぶ' },
     { id: 'fr_host10', game: 'all', cat: 'friend', rank: 's', icon: '👑', name: 'ホストの鑑',       desc: '自分が作った部屋で友達と10回遊ぶ', count: 'fr_host', target: 10 },
     { id: 'fr_regular', game: 'all', cat: 'friend', rank: 'b', icon: '😊', name: '顔なじみ',        desc: '同じ友達と5回遊ぶ', count: 'fr_best', target: 5 },
@@ -105,13 +107,10 @@
     // 共通
     { id: 'all_both',   game: 'all', rank: 'b', icon: '🎮', name: '二刀流',       desc: '人狼ONLINE と LIFE WOLF の両方を遊ぶ' },
     { id: 'all_plays50', game: 'all', rank: 'g', icon: '👑', name: '人狼マスター',  desc: '2つのゲームを合わせて50回遊ぶ', count: 'plays', target: 50 },
-    { id: 'all_ach20',  game: 'all', rank: 'g', icon: '🏅', name: '実績ハンター',  desc: '実績を20個解除する', count: '_ach', target: 20 },
-    { id: 'all_plays10', game: 'all', rank: 'b', icon: '🎈', name: 'ゲーム好き',    desc: '2つのゲームを合わせて10回遊ぶ', count: 'plays', target: 10 },
     { id: 'all_plays100', game: 'all', rank: 'g', icon: '🔥', name: '熱中',        desc: '2つのゲームを合わせて100回遊ぶ', count: 'plays', target: 100 },
     { id: 'all_streak3', game: 'all', rank: 's', icon: '📈', name: '連勝街道',      desc: '3連勝する（2つのゲームを合わせて）' },
     { id: 'all_comeback', game: 'all', rank: 's', icon: '💪', name: '不屈の心',     desc: '5連敗のあとに勝つ', secret: true },
     { id: 'all_night',  game: 'all', rank: 'b', icon: '🦉', name: '夜更かし',      desc: '深夜0時〜4時にゲームを最後まで遊ぶ', secret: true },
-    { id: 'all_ach50',  game: 'all', rank: 'g', icon: '🌟', name: 'コンプリートへの道', desc: '実績を50個解除する', count: '_ach', target: 50 },
     { id: 'all_avatar', game: 'all', rank: 'b', icon: '🧑', name: '新しい自分',    desc: 'マイページでアバターを選ぶ' },
     { id: 'all_secret', game: 'all', rank: 's', icon: '🔑', name: '秘密を知る者',  desc: '秘密の合言葉を見つける', secret: true },
     { id: 'all_legend', game: 'all', rank: 'g', icon: '👑', name: '伝説の村人',    desc: 'ほかの実績を99個すべて解除する', count: '_ach', target: 99 },
@@ -132,7 +131,6 @@
     { id: 'ww_angel',   game: 'ww', rank: 'g', icon: '⛩️', name: 'てるてる日和',   desc: 'てるてる坊主で勝つ', secret: true },
     { id: 'ww_roles10', game: 'ww', rank: 's', icon: '🎭', name: '役職コレクター', desc: '10種類の役職で遊ぶ', count: 'ww_roles', target: 10 },
     { id: 'ww_big',     game: 'ww', rank: 'b', icon: '👥', name: '大きな村',       desc: '12人以上のゲームを遊ぶ' },
-    { id: 'ww_plays30', game: 'ww', rank: 's', icon: '📅', name: '村の常連',       desc: '人狼ONLINE を30回遊ぶ', count: 'ww_plays', target: 30 },
     { id: 'ww_plays100', game: 'ww', rank: 'g', icon: '🏡', name: '村の古株',      desc: '人狼ONLINE を100回遊ぶ', count: 'ww_plays', target: 100 },
     { id: 'ww_seer2',   game: 'ww', rank: 's', icon: '🔎', name: '名探偵',         desc: '占い師で、1ゲームに人狼を2人見つける' },
     { id: 'ww_guard2',  game: 'ww', rank: 'g', icon: '🏰', name: '守護神',         desc: '狩人で、1ゲームに2回護衛に成功する' },
@@ -145,14 +143,12 @@
     { id: 'ww_avenger', game: 'ww', rank: 's', icon: '🗡️', name: '復讐の刃',       desc: '復讐者で勝つ' },
     { id: 'ww_cursed',  game: 'ww', rank: 'g', icon: '🌑', name: '呪われし者',     desc: '呪い師が人狼に変わったうえで勝つ', secret: true },
     { id: 'ww_firstvictim', game: 'ww', rank: 'b', icon: '🩸', name: '初日の犠牲', desc: '最初の襲撃の夜に襲われる', secret: true },
-    { id: 'ww_15',      game: 'ww', rank: 's', icon: '🎪', name: '大人数の宴',     desc: '15人のゲームを遊ぶ' },
     { id: 'ww_hardcpu', game: 'ww', rank: 's', icon: '🤖', name: 'CPU使い',        desc: '「つよい」CPU がいるゲームで勝つ' },
-    { id: 'ww_allroles', game: 'ww', rank: 'g', icon: '👑', name: '全役職制覇',    desc: 'すべての役職（20種類）で遊ぶ', count: 'ww_roles', target: 20 },
+    { id: 'ww_allroles', game: 'ww', rank: 'g', icon: '👑', name: '全役職制覇',    desc: '20種類の役職で遊ぶ（新しい役職も数える）', count: 'ww_roles', target: 20 },
     // LIFE WOLF
     { id: 'lw_first',   game: 'lw', rank: 'b', icon: '🎲', name: '人生の始まり',   desc: 'LIFE WOLF を最後まで遊ぶ' },
     { id: 'lw_win1',    game: 'lw', rank: 'b', icon: '🎉', name: '勝ち組',         desc: 'LIFE WOLF で勝つ' },
     { id: 'lw_rich2',   game: 'lw', rank: 's', icon: '💴', name: 'お金持ち',       desc: '資産が200万円を超える' },
-    { id: 'lw_rich3',   game: 'lw', rank: 'g', icon: '💰', name: '大富豪',         desc: '資産が300万円を超える' },
     { id: 'lw_top',     game: 'lw', rank: 's', icon: '🏆', name: 'トップの人生',   desc: '脱落なしで、資産1位でゲームを終える' },
     { id: 'lw_alive',   game: 'lw', rank: 's', icon: '🫀', name: '生き残った者',   desc: '脱落ありで、生き残ったまま勝つ' },
     { id: 'lw_lucky3',  game: 'lw', rank: 's', icon: '🎲', name: 'ツイてる！',     desc: '1ゲームでラッキーマスに3回止まる' },
@@ -163,7 +159,6 @@
     { id: 'lw_charm',   game: 'lw', rank: 'b', icon: '🍀', name: 'お守りに救われた', desc: 'お守りで暗殺か処刑・罰則を防ぐ' },
     { id: 'lw_shop10',  game: 'lw', rank: 'b', icon: '🛒', name: '買い物上手',     desc: 'ショップでアイテムを10個買う', count: 'lw_buy', target: 10 },
     { id: 'lw_jail',    game: 'lw', rank: 'b', icon: '⛓️', name: '塀の中',         desc: '罰則で収監される', secret: true },
-    { id: 'lw_plays20', game: 'lw', rank: 's', icon: '📅', name: '人生のベテラン', desc: 'LIFE WOLF を20回遊ぶ', count: 'lw_plays', target: 20 },
     { id: 'lw_plays100', game: 'lw', rank: 'g', icon: '🧓', name: '人生の達人',    desc: 'LIFE WOLF を100回遊ぶ', count: 'lw_plays', target: 100 },
     { id: 'lw_squares', game: 'lw', rank: 'g', icon: '🗺️', name: 'マス・コンプリート', desc: '1ゲームで、仕事・ハプニング・社会・ラッキー・縁のマスすべてに止まる', secret: true },
     { id: 'lw_broke',   game: 'lw', rank: 'b', icon: '🕳️', name: 'どん底',         desc: 'ゲーム中に資産が10万円を下回る', secret: true },
@@ -176,7 +171,6 @@
     { id: 'lw_seer',    game: 'lw', rank: 'b', icon: '🔮', name: '占いの的中',     desc: '占い師で人狼を見つける' },
     { id: 'lw_lawyer',  game: 'lw', rank: 's', icon: '⚖️', name: '名弁護',         desc: '弁護士で、処刑・罰則から守る' },
     { id: 'lw_lock',    game: 'lw', rank: 'b', icon: '🔒', name: '資産ロック',     desc: '資産ロックでスリを防ぐ' },
-    { id: 'lw_picked',  game: 'lw', rank: 'b', icon: '👛', name: 'すられた',       desc: 'スリにお金をとられる', secret: true },
     { id: 'lw_clean',   game: 'lw', rank: 's', icon: '😇', name: '無傷の人生',     desc: '脱落なしで、一度も罰則を受けずに勝つ' },
     { id: 'lw_comeback', game: 'lw', rank: 'g', icon: '🚀', name: '逆転の人生',    desc: '脱落なしで、途中で資産が最下位だったのに1位で終わる' },
     { id: 'lw_shop50',  game: 'lw', rank: 's', icon: '🛍️', name: 'ショッピング王', desc: 'ショップでアイテムを50個買う（累計）', count: 'lw_buy', target: 50 },
@@ -193,9 +187,21 @@
     { id: 'end_lw_village_survive', game: 'lw', cat: 'end', scene: 'lw_village_survive', rank: 'b', icon: '🎊', name: '守り抜いた資産', desc: 'LIFE WOLF「村人の勝利（脱落なし）」のエンディングを最後まで見る' },
     { id: 'end_lw_wolf_elim',       game: 'lw', cat: 'end', scene: 'lw_wolf_elim',       rank: 'b', icon: '🌑', name: '消えた人の声',   desc: 'LIFE WOLF「人狼の勝利（脱落あり）」のエンディングを最後まで見る' },
     { id: 'end_lw_wolf_survive',    game: 'lw', cat: 'end', scene: 'lw_wolf_survive',    rank: 'b', icon: '🪙', name: '奪われた富',     desc: 'LIFE WOLF「人狼の勝利（脱落なし）」のエンディングを最後まで見る' },
-    { id: 'end_ww_all', game: 'ww', cat: 'end', rank: 'g', icon: '📜', name: '村の語り部',   desc: '人狼ONLINE のエンディングを7種類すべて見る', count: 'end_ww', target: 7 },
-    { id: 'end_lw_all', game: 'lw', cat: 'end', rank: 's', icon: '📖', name: '人生の語り部', desc: 'LIFE WOLF のエンディングを4種類すべて見る', count: 'end_lw', target: 4 },
-    { id: 'end_all',    game: 'all', cat: 'end', rank: 'g', icon: '🎬', name: 'すべての結末', desc: '11種類すべてのエンディングを見る', count: 'end_all', target: 11 },
+    { id: 'end_ww_vampire',     game: 'ww', cat: 'end', scene: 'ww_vampire',     rank: 'g', icon: '🦇', name: '紅い月の晩餐', desc: '「吸血鬼陣営の勝利」のエンディングを最後まで見る', secret: true },
+    { id: 'end_lw_fox_elim',    game: 'lw', cat: 'end', scene: 'lw_fox_elim',    rank: 'g', icon: '🦊', name: '横取りの朝',   desc: 'LIFE WOLF「成金キツネの勝利（脱落あり）」のエンディングを最後まで見る', secret: true },
+    { id: 'end_lw_fox_survive', game: 'lw', cat: 'end', scene: 'lw_fox_survive', rank: 'g', icon: '💰', name: '成金の高笑い', desc: 'LIFE WOLF「成金キツネの勝利（脱落なし）」のエンディングを最後まで見る', secret: true },
+    { id: 'end_ww_all', game: 'ww', cat: 'end', rank: 'g', icon: '📜', name: '村の語り部',   desc: '人狼ONLINE のエンディングを8種類すべて見る', count: 'end_ww', target: 8 },
+    { id: 'end_lw_all', game: 'lw', cat: 'end', rank: 's', icon: '📖', name: '人生の語り部', desc: 'LIFE WOLF のエンディングを6種類すべて見る', count: 'end_lw', target: 6 },
+    { id: 'end_all',    game: 'all', cat: 'end', rank: 'g', icon: '🎬', name: 'すべての結末', desc: '14種類すべてのエンディングを見る', count: 'end_all', target: 14 },
+    // 🔓 新しい役職の解放（実績の数で決まる）
+    { id: 'unl_first', game: 'all', rank: 's', icon: '🔓', name: '新たな役職',         desc: '実績を20個解除して、新しい役職をはじめて解放する', count: '_ach', target: 20 },
+    { id: 'unl_all',   game: 'all', rank: 'g', icon: '🗝️', name: 'すべての役職がそろった', desc: '実績を80個解除して、新しい役職をすべて解放する', count: '_ach', target: 80 },
+    // 🦇💰 新しい役職で勝つ
+    { id: 'ww_vampire', game: 'ww', rank: 'g', icon: '🦇', name: '夜の貴族',   desc: '吸血鬼陣営で勝つ' },
+    { id: 'lw_richfox', game: 'lw', rank: 'g', icon: '💰', name: '勝利の横取り', desc: '成金キツネで勝つ' },
+    // 🎮 ミニゲーム（合言葉で開く隠し要素）
+    { id: 'mini_play', game: 'all', rank: 's', icon: '🎮', name: 'ひと休み',       desc: 'ミニゲームを遊ぶ', secret: true },
+    { id: 'mini_all',  game: 'all', rank: 'g', icon: '🕹️', name: 'ミニゲーム三昧', desc: 'ミニゲームを3種類すべて遊ぶ', count: 'mini', target: 3, secret: true },
   ];
   const ACH_BY = Object.fromEntries(ACH.map(a => [a.id, a]));
   const RANK = { g: { label: '金', medal: '🥇' }, s: { label: '銀', medal: '🥈' }, b: { label: '銅', medal: '🥉' } };
@@ -284,8 +290,8 @@ html.lw-retro img{image-rendering:pixelated}`;
     const a = ach(); if (a.unlocked[id]) return false;
     a.unlocked[id] = Date.now(); save(K_ACH, a);
     queue.push(def); pump();
-    // 実績ハンター（解除した数）
-    const n = Object.keys(a.unlocked).length;
+    // 解除した数で決まる実績（今ある実績だけを数える。消した実績は数えない）
+    const n = achCount(a);
     ACH.filter(x => x.count === '_ach' && n >= x.target).forEach(x => unlock(x.id));
     checkRewards();
     return true;
@@ -373,7 +379,6 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     unlock('fr_first');
     if (info.host) { unlock('fr_hostfirst'); add('fr_host'); }
     const humans = fs.length + 1;
-    if (humans >= 4) unlock('fr_party4');
     if (humans >= 8) unlock('fr_party8');
     if (info.won) add('fr_win');
     fs.forEach(x => collect('fr_names', x.name));
@@ -753,7 +758,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (st && st.fr) { a.counts.fr_best = Math.max(0, ...Object.values(st.fr.byName || {})); a.counts.fr_rivalbest = Math.max(0, ...Object.values(st.fr.rivals || {})); }
     ACH.forEach(x => { if (!a.unlocked[x.id] && x.count && x.count !== '_ach' && (a.counts[x.count] || 0) >= x.target) a.unlocked[x.id] = now; });
     if ((a.sets.games || []).length >= 2 && ACH_BY.all_both && !a.unlocked.all_both) a.unlocked.all_both = now;
-    const n = Object.keys(a.unlocked).length; ACH.forEach(x => { if (!a.unlocked[x.id] && x.count === '_ach' && n >= x.target) a.unlocked[x.id] = now; });
+    const n = achCount(a); ACH.forEach(x => { if (!a.unlocked[x.id] && x.count === '_ach' && n >= x.target) a.unlocked[x.id] = now; });
   }
   // コードの形：LW1z-（確認用4文字）-（中身）   z＝圧縮あり／j＝圧縮なし
   const b64u = u8 => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -924,7 +929,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     return false;
   }
   function renderAch() {
-    const a = ach(), n = Object.keys(a.unlocked).length;
+    const a = ach(), n = achCount(a);
     const by = r => ACH.filter(x => x.rank === r && a.unlocked[x.id]).length;
     const list = ACH.filter(x => achFilter === 'all' || (achFilter === 'done' ? a.unlocked[x.id] : achFilter === 'todo' ? !a.unlocked[x.id] : achFilter === 'end' ? x.cat === 'end' : achFilter === 'friend' ? x.cat === 'friend' : x.game === achFilter || x.game === 'all'));
     const card = x => {

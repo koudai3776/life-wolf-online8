@@ -357,6 +357,7 @@ function wwPlayEnding(d){
   else if(w==="wolf"&&d.cause==="saint"){ scene="ww_saint"; stats=[{label:"処刑された聖女",value:d.specialName||"？"},{label:"決着",value:day}]; }
   else if(w==="wolf"){ scene="ww_wolf"; stats=[{label:"生き残った人狼",value:`${alive(p=>["wolf","alpha","pup","tatari"].includes(p.role)).length}人`},{label:"決着",value:day}]; }
   else if(w==="fox"){ scene="ww_fox"; const f=alive(p=>p.role==="fox"); stats=[{label:"最後まで化かしきった妖狐",value:names(f)||"？"}]; }
+  else if(w==="vampire"){ scene="ww_vampire"; stats=[{label:"生き残った吸血鬼陣営",value:`${alive(p=>["vampire","thrall"].includes(p.role)).length}人`},{label:"決着",value:day}]; }
   else if(w==="lover"){ scene="ww_lover"; stats=[{label:"最後まで生き残った二人",value:d.specialName||"？"}]; }
   else if(w==="joker"){ scene="ww_joker"; stats=[{label:"ジョーカー",value:d.specialName||"？"},{label:"決着",value:day}]; }
   else if(w==="angel"){ scene="ww_angel"; stats=[{label:"てるてる坊主",value:d.specialName||"？"},{label:"決着",value:day}]; }

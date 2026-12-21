@@ -353,6 +353,47 @@
       bell(N.E5 * 2, 0.9, 0.12, 2.0); bell(N.C6, 1.4, 0.12, 2.0); bell(N.G5, 1.9, 0.12, 2.2);
       for (let i = 0; i < 8; i++) tone({ freq: 2600 + Math.random() * 1800, type: 'sine', start: 0.8 + i * 0.16, dur: 0.2, vol: 0.035 });
     },
+    /* ───── 🎬 エンディングムービー用（endingFx.js が場面ごとに時間を決めて鳴らす。どれも控えめの音量） ───── */
+    // 🐦 朝の小鳥のさえずり
+    endBirds() { for (let k = 0; k < 3; k++) { const st = k * 0.55 + Math.random() * 0.2, f = 2600 + Math.random() * 900;
+      for (let i = 0; i < 3; i++) tone({ freq: f + i * 120, to: f + 900 + i * 120, type: 'sine', start: st + i * 0.09, dur: 0.07, vol: 0.07, attack: 0.004 }); } },
+    // 🌅 夜明け：あたたかい和音がふくらんで、鐘が鳴る
+    endDawn() { [N.C4, N.G4, N.C5, N.E5].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.08, dur: 2.6, vol: 0.09, attack: 0.6 }));
+      bell(N.G5, 0.6, 0.1, 2.4); bell(N.C6, 1.3, 0.08, 2.2); },
+    // 🌬 夜風
+    endWind() { noise({ dur: 2.4, vol: 0.07, filter: 'bandpass', freq: 500, to: 900, q: 0.6 }); noise({ start: 1.6, dur: 2.0, vol: 0.05, filter: 'bandpass', freq: 800, to: 400, q: 0.6 }); },
+    // 🌑 低いうなり（不気味な場面）
+    endDrone() { tone({ freq: 55, type: 'sawtooth', dur: 3.2, vol: 0.07, attack: 0.8 }); tone({ freq: 58.3, type: 'sine', dur: 3.2, vol: 0.1, attack: 0.8 }); tone({ freq: 82.4, type: 'sine', dur: 3.0, vol: 0.05, attack: 1.0 }); },
+    // 🔔 神楽鈴の「シャラン」
+    endSuzu() { for (let i = 0; i < 14; i++) tone({ freq: 3200 + Math.random() * 3000, type: 'sine', start: Math.random() * 0.4, dur: 0.2 + Math.random() * 0.2, vol: 0.04, attack: 0.003 });
+      noise({ dur: 0.5, vol: 0.05, filter: 'highpass', freq: 5000, q: 0.7 }); },
+    // 🎐 琴（和風の短いフレーズ）
+    endKoto() { [[587.3, 0], [622.3, 0.3], [784, 0.6], [880, 0.9], [622.3, 1.3]].forEach(([f, st]) => {
+      tone({ freq: f, type: 'triangle', start: st, dur: 0.8, vol: 0.12, attack: 0.004 }); tone({ freq: f * 2, type: 'sine', start: st, dur: 0.3, vol: 0.04, attack: 0.004 }); }); },
+    // 🎵 ハープ（上がっていく分散和音）
+    endHarp() { [N.C5, N.E5, N.G5, 987.8, N.C6, 1318.5, 1568].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.07, dur: 1.0, vol: 0.08, attack: 0.004 })); },
+    // 🔔 祝福の鐘
+    endBells() { bell(N.E5 * 2, 0, 0.1, 2.0); bell(N.C6, 0.45, 0.1, 2.0); bell(N.G5, 0.9, 0.1, 2.4); },
+    // 🎪 オルゴールのような、ちょっと狂ったメロディ（道化師）
+    endCircus() { [[N.C6, 0], [N.B4 * 2, 0.18], [N.C6, 0.36], [1480, 0.54], [N.G5, 0.8], [1244.5, 1.05], [N.C6, 1.3]].forEach(([f, st]) =>
+      tone({ freq: f, type: 'sine', start: st, dur: 0.35, vol: 0.08, attack: 0.003 })); },
+    // ⛪ オルガンの和音（聖女）
+    endChoir() { [N.D4, N.A4, N.D4 * 2, N.F4 * 2].forEach(f => { tone({ freq: f, type: 'sine', dur: 3.0, vol: 0.07, attack: 0.8 }); tone({ freq: f * 1.004, type: 'triangle', dur: 3.0, vol: 0.03, attack: 0.9 }); }); },
+    // 🔔 低い弔いの鐘
+    endToll() { bell(110, 0, 0.16, 3.2); },
+    // 🦇 コウモリの羽ばたき
+    endWings() { for (let i = 0; i < 6; i++) noise({ start: i * 0.11, dur: 0.07, vol: 0.09, filter: 'bandpass', freq: 900 + Math.random() * 500, q: 1.2 }); },
+    // 🪙 金貨がこぼれ落ちる
+    endCoins() { for (let i = 0; i < 7; i++) { const st = i * 0.13 + Math.random() * 0.06, f = 1700 + Math.random() * 900;
+      tone({ freq: f, type: 'square', start: st, dur: 0.06, vol: 0.05 }); tone({ freq: f * 1.5, type: 'square', start: st + 0.05, dur: 0.18, vol: 0.04 }); } },
+    // 💰 レジの「チーン」
+    endRegister() { noise({ dur: 0.12, vol: 0.12, filter: 'bandpass', freq: 2500, q: 1.5 }); bell(1975.5, 0.12, 0.12, 1.4); bell(2637, 0.14, 0.07, 1.0);
+      for (let i = 0; i < 5; i++) tone({ freq: 2000 + i * 300, type: 'square', start: 0.3 + i * 0.05, dur: 0.1, vol: 0.03 }); },
+    // 🎉 小さなファンファーレ（クラッカーつき）
+    endFanfare() { noise({ dur: 0.08, vol: 0.14, filter: 'highpass', freq: 2000 }); noise({ start: 0.2, dur: 0.08, vol: 0.12, filter: 'highpass', freq: 2400 });
+      [[N.C5, 0.35], [N.E5, 0.5], [N.G5, 0.65], [N.C6, 0.8]].forEach(([f, st]) => tone({ freq: f, type: 'triangle', start: st, dur: st > 0.7 ? 1.2 : 0.18, vol: 0.12, attack: 0.01 })); },
+    // ✨ キラキラ
+    endSparkle() { for (let i = 0; i < 10; i++) tone({ freq: 2400 + Math.random() * 2400, type: 'sine', start: i * 0.08, dur: 0.2, vol: 0.04, attack: 0.003 }); },
     win()    { [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.13, dur: 0.3, vol: 0.35 }));
                [N.C5, N.E5, N.G5].forEach(f => tone({ freq: f, type: 'triangle', start: 0.6, dur: 1.1, vol: 0.28 })); },
     lose()   { [N.E4, N.D4, N.C4].forEach((f, i) => tone({ freq: f, type: 'sawtooth', start: i * 0.25, dur: 0.5, vol: 0.2 }));

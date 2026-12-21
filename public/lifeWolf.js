@@ -310,9 +310,13 @@ function setEnding(on, noEmit) {
 /* 勝敗が決まった：勝った陣営のエンディングムービー（OP・ED が「あり」なら毎回。サーバーが movies で知らせる）。
  * 全員の画面で同じムービーが流れる */
 function lwPlayEnding(teamWinner, results, stats, movies) {
-  if (!movies || !window.EndingFx || (teamWinner !== 'wolf' && teamWinner !== 'village')) return Promise.resolve(true);
+  if (!movies || !window.EndingFx || !['wolf', 'village', 'fox'].includes(teamWinner)) return Promise.resolve(true);
   const st = stats || {};
   const survive = (st.mode || G.elimination) === 'survive';
+  if (teamWinner === 'fox') {   // 💰 成金キツネの勝利：横取りしたキツネの名前と資産
+    const f = (results || []).find(p => p.team === 'fox' && p.won) || {};
+    return EndingFx.play({ scene: `lw_fox_${survive ? 'survive' : 'elim'}`, stats: [{ label: '成金キツネ', value: f.name || '？' }, { label: '資産', value: `${fmt(f.asset || 0)}円` }] });
+  }
   const round = `ラウンド ${st.round || G.round || 1}`;
   const alive = team => (results || []).filter(p => p.alive && (team === 'wolf' ? p.team === 'wolf' : p.team !== 'wolf')).length;
   const yen = n => `${fmt(Math.round(n || 0))}円`;

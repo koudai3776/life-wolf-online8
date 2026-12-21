@@ -69,6 +69,11 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
 @keyframes efSpot{0%,100%{transform:translateX(-30%)}50%{transform:translateX(30%)}}
 @keyframes efDim{to{opacity:.85}}
 @keyframes efGlow{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes efBat{0%{transform:translate(0,0) scale(1)}100%{transform:translate(-125vw,-30vh) scale(.6)}}
+@keyframes efFlap{50%{transform:scaleX(.55)}}
+@keyframes efDrip{0%{height:0}100%{height:var(--h)}}
+@keyframes efFoxBob{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-10px) rotate(4deg)}}
+@keyframes efShine{0%,100%{opacity:.35}50%{opacity:.9}}
 `;
   const VILLAGE_SIL = '<svg class="ef-sil" viewBox="0 0 1000 300" preserveAspectRatio="none"><path fill="FILL" d="M0 300V200l40-30 40 30v-40h30l50-60 50 60v20h40l35-35 35 35v60h30v-90l60-50 60 50v30h40l30-25 30 25v70h40v-120l70-60 70 60v50h50l40-40 40 40v30h40l45-45 45 45V300z"/></svg>';
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -137,11 +142,57 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
       lines: ['町から、人の声が消えた。', '双六のマスに、もう誰も止まらない。', '最後に残ったのは――人狼だけ。'], hl: 2, hlc: '#ff5b6b',
       deco: () => redMoon(14, 7, 120)
         + [.1, .22, .34, .46, .58, .7, .82].map((x, i) => `<div class="p" style="left:${x * 100}%;bottom:${4 + i * 2}%;width:46px;height:46px;border-radius:10px;background:#1a0a10;border:2px solid #4a1420;display:flex;align-items:center;justify-content:center;font-size:22px;opacity:.75">${i === 6 ? '🐺' : '🕳️'}</div>`).join('') },
+    /* 🦇 人狼ONLINE：吸血鬼陣営の勝利 */
+    ww_vampire: { bg: 'radial-gradient(ellipse at 72% 18%,#5a0a1e 0%,#24040e 40%,#0a0208 75%,#030103 100%)', color: '#ffd6e0', tag: 'VAMPIRES WIN',
+      lines: ['ひとり、またひとりと、牙に落ちた。', '気づいたときには、もう誰も人間ではなかった。', '紅い月の下、夜の宴が始まる。'], hl: 2, hlc: '#ff4a6a',
+      deco: () => redMoon(12, 6, 150)
+        + '<svg class="ef-sil" viewBox="0 0 1000 300" preserveAspectRatio="none"><path fill="#060104" d="M0 300V230h60v-40h20v-50l25-35 25 35v50h20v40h70v-70h18v-60l30-45 30 45v60h18v70h120v-30h40v-90l18-30 18 30v90h40v30h150v-60h20v-50l28-40 28 40v50h20v60h80V300z"/></svg>'
+        + many(9, i => `<div class="p" style="left:${rnd(3, 97)}%;top:0;width:${rnd(3, 6).toFixed(0)}px;--h:${rnd(30, 110).toFixed(0)}px;height:0;border-radius:0 0 4px 4px;background:linear-gradient(#8a0016,#e01030);box-shadow:0 0 8px rgba(220,20,50,.6);animation:efDrip ${rnd(2.5, 5).toFixed(1)}s ease-in ${rnd(0, 2).toFixed(1)}s forwards"></div>`)
+        + many(16, () => `<div class="p" style="left:${rnd(100, 125)}%;top:${rnd(18, 70)}%;font-size:${rnd(16, 34).toFixed(0)}px;filter:drop-shadow(0 0 6px #000);animation:efBat ${rnd(5, 9).toFixed(1)}s linear ${-rnd(0, 8).toFixed(1)}s infinite"><span style="display:inline-block;animation:efFlap .35s ease-in-out infinite">🦇</span></div>`)
+        + eyes(24, 84) + eyes(70, 86) },
+    /* 💰 LIFE WOLF：成金キツネの勝利（脱落あり） */
+    lw_fox_elim: { bg: 'linear-gradient(#0a0612 0%,#2a1a08 45%,#7a5410 80%,#d8a43a 100%)', color: '#fff2cc', tag: 'RICH FOX WINS',
+      lines: ['人狼も、村人も、生き残りをかけて争った。', 'その陰で、ずっと金を数えていた者がいた。', '最後に笑ったのは――成金キツネ。'], hl: 2, hlc: '#ffd24a',
+      deco: () => yellowMoon(14, 7, 110, .8)
+        + '<svg class="ef-sil" viewBox="0 0 1000 300" preserveAspectRatio="none"><path d="M-50 300 C 300 220, 600 200, 1050 150 L1050 300Z" fill="#1a1006"/></svg>'
+        + [.1, .22, .34, .46, .58, .7].map((x, i) => `<div class="p" style="left:${x * 100}%;bottom:${4 + i * 2}%;width:42px;height:42px;border-radius:10px;background:#1a1208;border:2px solid #4a3410;display:flex;align-items:center;justify-content:center;font-size:20px;opacity:.6">🕳️</div>`).join('')
+        + '<div class="p" style="right:12%;bottom:15%;font-size:88px;filter:drop-shadow(0 0 26px rgba(255,200,60,.8));animation:efFoxBob 2.4s ease-in-out infinite">🦊</div>'
+        + many(16, () => `<div class="p" style="left:${rnd(70, 92)}%;bottom:${rnd(8, 22)}%;font-size:${rnd(16, 24).toFixed(0)}px;animation:efUp ${rnd(3, 6).toFixed(1)}s linear ${-rnd(0, 5).toFixed(1)}s infinite">🪙</div>`) },
+    /* 💰 LIFE WOLF：成金キツネの勝利（脱落なし） */
+    lw_fox_survive: { bg: 'radial-gradient(ellipse at 50% 85%,#ffe08a 0%,#c8901a 30%,#5a3a06 65%,#1a1004 100%)', color: '#fff6dc', tag: 'RICH FOX WINS',
+      lines: ['誰が人狼か、誰が村人か。', 'そんなことは、どうでもよかった。', 'この町でいちばん稼いだのは――成金キツネ。'], hl: 2, hlc: '#fff0a0',
+      deco: () => '<svg class="ef-sil" viewBox="0 0 1000 300" preserveAspectRatio="none"><path fill="#2a1a04" d="M0 300V180h70v-60h50v60h40V90h70v90h30v-50h60v50h40V60h80v120h30v-70h60v70h40V100h70v80h40v-40h60v40h60v-90h70v90h80V300z"/></svg>'
+        + many(12, () => `<div class="p" style="left:${rnd(4, 96)}%;top:${rnd(55, 75)}%;width:6px;height:6px;border-radius:50%;background:#fff6c0;box-shadow:0 0 10px 4px rgba(255,230,140,.7);animation:efShine ${rnd(1, 2.2).toFixed(1)}s ease-in-out infinite"></div>`)
+        + many(26, () => `<div class="p" style="left:${rnd(0, 100)}%;top:-8%;font-size:${rnd(18, 30).toFixed(0)}px;animation:efFall ${rnd(4, 8).toFixed(1)}s linear ${-rnd(0, 7).toFixed(1)}s infinite">${['💴', '🪙', '💰', '💎'][Math.floor(Math.random() * 4)]}</div>`)
+        + '<div class="p" style="left:50%;bottom:3%;margin-left:-55px;font-size:100px;filter:drop-shadow(0 0 30px rgba(255,220,100,.9));animation:efFoxBob 2.4s ease-in-out infinite">🦊</div>' },
     lw_wolf_survive: { bg: 'radial-gradient(ellipse at 50% 70%,#3a1420 0%,#14060e 55%,#050206 100%)', color: '#ffe0c0', tag: 'WEREWOLVES WIN',
       lines: ['少しずつ、確実に、奪い続けた。', '誰にも、気づかれないように。', '町の富は――人狼の手に落ちた。'], hl: 2, hlc: '#ffb347',
       deco: () => '<div class="p" style="left:50%;bottom:2%;margin-left:-55px;font-size:96px;filter:drop-shadow(0 0 30px rgba(255,170,60,.55))">🐺</div>'
         + many(14, () => `<div class="p" style="left:${rnd(30, 70)}%;bottom:${rnd(5, 20)}%;font-size:${rnd(16, 26).toFixed(0)}px;animation:efUp ${rnd(3, 6).toFixed(1)}s linear ${-rnd(0, 5).toFixed(1)}s infinite">🪙</div>`) },
   };
+
+  /* 🔊 エンディングの効果音：[鳴らす時間(ミリ秒), 効果音の名前]。文章は 0.9秒・2.6秒・4.3秒（光る行）に出て、数字は 6.0秒
+   *  名前は lwAudio.js の効果音（end〜 はエンディング用）。'howl' は遠くの遠吠え */
+  const SCENE_SFX = {
+    ww_village        : [[400, 'endBirds'], [2700, 'endBirds'], [4300, 'endDawn']],
+    ww_wolf           : [[300, 'endWind'], [2600, 'endDrone'], [4300, 'howl']],
+    ww_fox            : [[500, 'endSuzu'], [2600, 'endSuzu'], [4300, 'endKoto']],
+    ww_lover          : [[500, 'endHarp'], [2600, 'endHarp'], [4300, 'endBells']],
+    ww_joker          : [[500, 'endCircus'], [2600, 'endCircus'], [4300, 'cackle']],
+    ww_angel          : [[200, 'rain'], [1500, 'rain'], [4300, 'sunny'], [4600, 'endSparkle']],
+    ww_saint          : [[400, 'endChoir'], [2600, 'endToll'], [4300, 'endToll'], [4600, 'endDrone']],
+    ww_vampire        : [[500, 'endWings'], [1900, 'endWings'], [2600, 'endToll'], [3400, 'endWings'], [4300, 'cackle']],
+    lw_village_elim   : [[400, 'endBirds'], [2700, 'endBirds'], [4300, 'endDawn']],
+    lw_village_survive: [[500, 'endCoins'], [2600, 'endCoins'], [4300, 'endFanfare']],
+    lw_wolf_elim      : [[300, 'endWind'], [2600, 'endDrone'], [4300, 'howl']],
+    lw_wolf_survive   : [[700, 'endCoins'], [2600, 'endDrone'], [4300, 'endCoins'], [4400, 'howl']],
+    lw_fox_elim       : [[700, 'endCoins'], [2600, 'endCoins'], [4300, 'endRegister']],
+    lw_fox_survive    : [[400, 'endCoins'], [1800, 'endCoins'], [4300, 'endRegister'], [4700, 'endSparkle']],
+  };
+  function sceneSfx(name) {
+    const A = window.LwAudio; if (!A) return;
+    try { if (name === 'howl') { if (A.distantHowl) A.distantHowl(); } else if (A.sfx) A.sfx(name); } catch (e) { /* 音が鳴らなくても止めない */ }
+  }
 
   const LINE_START = 900, LINE_GAP = 1700, HOLD_AFTER_STATS = 2600;
   let cur = null;   // { el, done(result), timers }
@@ -185,6 +236,7 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
       const at = (ms, fn) => timers.push(setTimeout(fn, ms));
       requestAnimationFrame(() => el.classList.add('on'));
       at(400, () => el.querySelector('.ef-tag').classList.add('on'));
+      (SCENE_SFX[opt.scene] || []).forEach(([ms, name]) => at(ms, () => sceneSfx(name)));   // 🔊 場面ごとの効果音
       el.querySelectorAll('.ef-lines p').forEach((p, i) => at(LINE_START + i * LINE_GAP, () => p.classList.add('on')));
       const statsAt = LINE_START + sc.lines.length * LINE_GAP;
       if (stats.length) at(statsAt, () => el.querySelector('.ef-stats').classList.add('on'));

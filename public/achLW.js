@@ -6,7 +6,7 @@
   const ensure = () => { if (!T) reset(); return T; };
   let playing = false;   // ゲームを遊んでいる最中か（結果画面では false）
   const money = a => { if (typeof a !== 'number') return;
-    if (a >= 2000000) MyPage.unlock('lw_rich2'); if (a >= 3000000) MyPage.unlock('lw_rich3');
+    if (a >= 2000000) MyPage.unlock('lw_rich2');
     if (playing && a < 100000) MyPage.unlock('lw_broke'); };   // どん底：遊んでいる最中に10万円を下回った時だけ
   // 資産はいろいろな場面で変わるので、遊んでいる間は画面の自分の資産を1秒ごとに見る
   setInterval(() => { try { if (playing && typeof G.myAsset === 'number' && G.myAsset < 100000) MyPage.unlock('lw_broke'); } catch (e) { /* 無視 */ } }, 1000);
@@ -41,7 +41,7 @@
   socket.on('lw:lawyerSuccess', () => MyPage.unlock('lw_lawyer'));
   socket.on('lw:charmSaved', () => MyPage.unlock('lw_charm'));
   socket.on('lw:lockSaved', () => MyPage.unlock('lw_lock'));
-  socket.on('lw:pickpocketed', d => { MyPage.unlock('lw_picked'); money(d && d.asset); });
+  socket.on('lw:pickpocketed', d => { money(d && d.asset); });
   socket.on('lw:itemResult', r => { if (r && r.purchased && !r.error) MyPage.add('lw_buy'); });
   socket.on('lw:turnStart', d => { playing = true; if (d && d.jailSkip && d.player && d.player.id === G.myId) MyPage.unlock('lw_jail'); });
   socket.on('lw:voteResult', d => { if (d && d.executed && d.targetId === G.myId) ensure().penalized = true; });   // 処刑・罰則を受けた
@@ -61,6 +61,7 @@
     MyPage.unlock('lw_first');
     money(me.asset);
     const top = res[0] && res[0].id === G.myId;
+    if (won && me.role === 'richfox') MyPage.unlock('lw_richfox');
     if (won) { MyPage.unlock('lw_win1'); MyPage.collect('lw_winmodes', mode === 'survive' ? 'survive' : 'elim'); }
     if (mode === 'survive' && top) MyPage.unlock('lw_top');
     if (mode === 'survive' && won && !T.penalized) MyPage.unlock('lw_clean');

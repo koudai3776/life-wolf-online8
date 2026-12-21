@@ -39,7 +39,6 @@
     MyPage.unlock('ww_first');
     MyPage.collect('ww_roles', me.role);
     if (ps.length >= 12) MyPage.unlock('ww_big');
-    if (ps.length >= 15) MyPage.unlock('ww_15');
     if (T.execByMe.some(id => ps.some(p => p.id === id && isWolf(p.role)))) MyPage.unlock('ww_votewolf');
     if (won) {
       MyPage.unlock('ww_win1');
@@ -55,6 +54,7 @@
       if (w === 'lover') MyPage.unlock('ww_lover');
       if (w === 'joker') MyPage.unlock('ww_joker');
       if (w === 'angel') MyPage.unlock('ww_angel');
+      if (w === 'vampire') MyPage.unlock('ww_vampire');
     }
   });
 })();
