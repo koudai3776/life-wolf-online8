@@ -269,6 +269,18 @@ function chRole(id,delta){
   updateRoleSummary();
   socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool});
 }
+/** 💡 村人陣営がかなり不利か（村人陣営の数 ＜ 人狼側＋第三陣営の数。呪い師は人狼になりうるので半分、大狼は占いに映らないので1人分おまけ） */
+function wwChaosHint(){
+  let v=0, s=0;
+  Object.entries(G.rolePool).forEach(([id,n])=>{
+    const r=ROLE_MAP[id]; if(!r||!n) return;
+    if(id==="cursed") v+=n/2;
+    else if(r.team==="village") v+=n;
+    else if(id!=="lover") s+=n;   // 恋人は別のヒントで扱う
+    if(id==="alpha") s+=n;
+  });
+  return v<s;
+}
 function updateRoleSummary(){
   const total=Object.values(G.rolePool).reduce((s,n)=>s+n,0);
   const players=G.players.length;
@@ -284,6 +296,8 @@ function updateRoleSummary(){
   else if(sharedOne){warn.textContent=" ⚠️ 共有者は2人以上で選択してください（現在1人）";warn.className="ng";}
   // 💡 バランスのヒント（エラーではないので、そのまま始められる）：少人数で薬師と村長を両方入れると村人陣営がかなり有利（CPU対戦で人狼の勝率34%）
   else if(players<=9&&G.rolePool.apothecary>0&&G.rolePool.mayor>0&&!(G.rolePool.tatari>0)){warn.textContent=" ✅ OK　💡 少人数で薬師と村長を両方入れると、村人陣営がかなり有利になります（祟り狼を入れるとちょうどよくなります）";warn.className="hint";}
+  // 💡 村人陣営がかなり不利な構成（CPU対戦で、特殊役職てんこ盛りの13人だと村人の勝ちは4%）。村人陣営（呪い師は半分）より、人狼側＋第三陣営（大狼は1人分おまけ）が多い時に出す
+  else if(wwChaosHint()){warn.textContent=" ✅ OK　💡 村人陣営がかなり不利な構成です（第三陣営が多い・人狼側が強い）。カオスに遊びたい時はこのままでどうぞ";warn.className="hint";}
   // 💡 少人数で恋人を入れると、恋人陣営がかなり勝ちやすい（CPU対戦で6〜9人だと恋人が6〜7割勝つ）
   else if(players<=9&&G.rolePool.lover>0){warn.textContent=" ✅ OK　💡 少人数で恋人を入れると、恋人陣営がかなり勝ちやすくなります（10人以上がおすすめ）";warn.className="hint";}
   else{warn.textContent=" ✅ OK";warn.className="ok";}
