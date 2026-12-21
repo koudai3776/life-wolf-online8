@@ -450,7 +450,7 @@
         <div class="lwp-chat-messages" id="lwp-chat-messages"></div>
         <div class="lwp-chat-note" id="lwp-chat-note" style="display:none"></div>
         <div class="lwp-chat-row" id="lwp-chat-row">
-          <input id="lwp-chat-input" class="lwp-chat-input" placeholder="メッセージ…" onkeydown="if(event.key==='Enter')sendPhaseChat()">
+          <input id="lwp-chat-input" maxlength="100" class="lwp-chat-input" placeholder="メッセージ…" onkeydown="if(event.key==='Enter')sendPhaseChat()">
           <button class="lwp-chat-send" onclick="sendPhaseChat()">送信</button>
         </div>
       </div>

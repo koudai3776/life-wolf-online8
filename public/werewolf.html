@@ -177,14 +177,14 @@
           <button class="rxn-btn" onclick="sendReaction('😂')">😂</button>
         </div>
         <div id="chat-row">
-          <input id="chat-input" placeholder="メッセージ…" onkeydown="if(event.key==='Enter')sendChat()">
+          <input id="chat-input" maxlength="100" placeholder="メッセージ…" onkeydown="if(event.key==='Enter')sendChat()">
           <button id="btn-send" onclick="sendChat()">送信</button>
         </div>
         <!-- 観戦チャット（死亡者専用・生存者には届かない） -->
         <div id="spec-bar" style="display:none">
           <div id="spec-messages"></div>
           <div id="spec-row">
-            <input id="spec-input" placeholder="👻 観戦チャット（死亡者のみ）…" onkeydown="if(event.key==='Enter')sendSpecChat()">
+            <input id="spec-input" maxlength="100" placeholder="👻 観戦チャット（死亡者のみ）…" onkeydown="if(event.key==='Enter')sendSpecChat()">
             <button id="btn-spec" onclick="sendSpecChat()">送信</button>
           </div>
         </div>

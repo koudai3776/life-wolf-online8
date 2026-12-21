@@ -1505,11 +1505,29 @@ function renderCouncilPanel() {
     <div class="ap-info">これまでの行動を振り返り、誰が人狼か話し合いましょう。</div>`;
 }
 
+
+/* ✏️ チャットの決まり（サーバーと同じ）：100文字まで・1秒に1回・5秒に5回まで。残り20文字を切ったら残りの文字数を出す */
+const CHAT_MAX=100, _chatTimes={};
+function chatGuard(inp){
+  const now=Date.now(), t=(_chatTimes[inp.id]||[]).filter(x=>now-x<5000);
+  if((t.length&&now-t[t.length-1]<1000)||t.length>=5){ _chatTimes[inp.id]=t; chatHint(inp,"⏳ 少し待ってから送ってください"); return false; }
+  t.push(now); _chatTimes[inp.id]=t; return true;
+}
+function chatHint(inp,text){
+  let h=inp.parentNode&&inp.parentNode.querySelector(".chat-left[data-for='"+inp.id+"']");
+  if(!h&&inp.parentNode){ h=document.createElement("span"); h.className="chat-left"; h.dataset.for=inp.id; h.style.cssText="flex-shrink:0;align-self:center;margin:0 6px;font-size:11px;font-weight:700;color:#f5c06a;white-space:nowrap"; inp.insertAdjacentElement("afterend",h); }
+  if(!h) return;
+  h.textContent=text||""; h.style.display=text?"":"none";
+  clearTimeout(h._t); if(text&&text.startsWith("⏳")) h._t=setTimeout(()=>chatCount(inp),1800);
+}
+function chatCount(inp){ const left=CHAT_MAX-Array.from(inp.value||"").length; chatHint(inp, left<=20?`残り${Math.max(0,left)}文字`:""); }
+document.addEventListener("input",e=>{ const t=e.target; if(t&&t.maxLength===CHAT_MAX&&/chat|spec/.test(t.id)) chatCount(t); });
 function sendPhaseChat() {
   const input = $('lwp-chat-input');
   if (!input || !input.value.trim()) return;
+  if (!chatGuard(input)) return;
   socket.emit('lw:phaseChat', { roomId: G.roomId, message: input.value.trim() });
-  input.value = '';
+  input.value = ''; chatCount(input);
 }
 
 /* 人狼行動フェーズは人狼陣営（人狼・ギャンブラー・詐欺師・スパイ）以外は発言できないため、

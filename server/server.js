@@ -76,6 +76,28 @@ const isVampRole = role => ['vampire', 'thrall'].includes(role);
 /* 🔓 実績で解放される役職：ホストの解除した実績の数（room.hostAch）が足りない役職は、役職構成に入れられない */
 const WW_ROLE_UNLOCK = Object.fromEntries(ROLES.filter(r => r.unlock).map(r => [r.id, r.unlock]));
 const cleanAchN = n => Math.max(0, Math.min(999, parseInt(n, 10) || 0));
+/* ✏️ 名前とチャットの文字数・中身の決まり（入力欄の制限は抜けられるので、サーバーでも必ず確かめる） */
+const NAME_MAX = 12, CHAT_MAX = 100;
+// 改行・タブなどの制御文字と、見えない文字（ゼロ幅スペース・方向を変える文字など）
+const INVISIBLE_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
+/** 名前：文字であること・見えない文字を消す・空白をまとめる・前後の空白を取る・12文字まで（空なら ''） */
+function cleanName(v) {
+    if (typeof v !== 'string') return '';
+    const s = v.replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim();
+    return Array.from(s).slice(0, NAME_MAX).join('').trim();
+}
+/** チャット：改行は空白に・見えない文字を消す・100文字まで（空なら ''） */
+function cleanChat(v) {
+    if (typeof v !== 'string') return '';
+    const s = v.replace(/[\r\n\t]+/g, ' ').replace(INVISIBLE_RE, '').replace(/\s{2,}/g, ' ').trim();
+    return Array.from(s).slice(0, CHAT_MAX).join('');
+}
+/** 連続投稿の制限：1秒に1回まで・5秒に5回まで（超えたら送らない）。p はプレイヤー */
+function chatAllowed(p) {
+    const now = Date.now(), t = (p._chatTimes || []).filter(x => now - x < 5000);
+    if ((t.length && now - t[t.length - 1] < 1000) || t.length >= 5) { p._chatTimes = t; return false; }
+    t.push(now); p._chatTimes = t; return true;
+}
 function wwFilterLocked(room, pool) {
     const out = {}; const n = room.hostAch || 0;
     Object.entries(pool || {}).forEach(([id, c]) => { if (!WW_ROLE_UNLOCK[id] || n >= WW_ROLE_UNLOCK[id]) out[id] = c; });
@@ -2942,6 +2964,9 @@ function lwAdvanceTurn(room, roomId) {
 ════════════════════════════════════════════════════════════════ */
 io.on('connection', socket => {
     console.log('接続:', socket.id);
+    // 🛡 おかしなデータが送られてきて1つの処理でエラーになっても、サーバー全体は止めない（ログに残して、その1回だけ無視）
+    { const on = socket.on.bind(socket);
+      socket.on = (ev, fn) => on(ev, (...args) => { try { return fn(...args); } catch (e) { console.error(`[socket:${ev}]`, e && e.message); } }); }
 
     /* ----------------------------------------------------------------
        🐺  人狼 ONLINE ハンドラ
@@ -2951,8 +2976,8 @@ io.on('connection', socket => {
     socket.on('createRoom', arg => {
         const avatar = cleanAvatar(arg && typeof arg === 'object' ? arg.avatar : '');   // 古い画面は名前だけ送ってくる
         const hostAch = cleanAchN(arg && typeof arg === 'object' ? arg.achN : 0);       // 🔓 ホストの解除した実績の数
-        let name = ((arg && typeof arg === 'object' ? arg.name : arg) || '').trim();
-        if (!name) { socket.emit('errorMessage', '名前を入力してください'); return; }
+        const name = cleanName(arg && typeof arg === 'object' ? arg.name : arg);
+        if (!name) { socket.emit('errorMessage', `名前を入力してください（${NAME_MAX}文字まで）`); return; }
         const rid  = genId();
         const room = {
             host: wwSid(socket), started: false, subphase: 'waiting', lastExecuted: null,
@@ -2968,10 +2993,11 @@ io.on('connection', socket => {
     });
 
     /* ルーム参加 */
-    socket.on('joinRoom', ({ roomId, playerName, avatar }) => {
+    socket.on('joinRoom', ({ roomId, playerName, avatar } = {}) => {
         const room = rooms[roomId];
         if (!room)        { socket.emit('errorMessage', 'ルームが見つかりません'); return; }
-        const name = (playerName || '').trim();
+        const name = cleanName(playerName);
+        if (!name) { socket.emit('errorMessage', `名前を入力してください（${NAME_MAX}文字まで）`); return; }
         if (room.started) {
             // ゲーム中：切断中のプレイヤーと同じ名前なら、その人として復帰させる
             const back = room.players.find(p => !p.cpu && p.name === name && p.connected === false);
@@ -3241,11 +3267,13 @@ io.on('connection', socket => {
     socket.on('finishVote',    rid => { const r = rooms[rid]; if (r?.host === wwSid(socket) && r.subphase === 'vote')    phaseFinishVote(rid); });
 
     /* チャット */
-    socket.on('chat', ({ roomId, message }) => {
+    socket.on('chat', ({ roomId, message } = {}) => {
         const room = rooms[roomId];
         if (!room) return;
         const me = room.players.find(p => p.id === wwSid(socket));
         if (!me || !me.alive) return;
+        message = cleanChat(message);                       // ✏️ 100文字まで・改行なし
+        if (!message || !chatAllowed(me)) return;           // ✏️ 空・連続投稿は送らない
         const nightChat = room.subphase === 'night' || room.subphase === 'dawn' || (room.subphase === 'transition' && ['night', 'dawn'].includes(room._wwFrom));
         if (nightChat) {
             // 🦇 吸血鬼陣営チャット：お互いを知っている吸血鬼と眷属だけ
@@ -3265,12 +3293,13 @@ io.on('connection', socket => {
     });
 
     /* 観戦チャット（死亡者専用 → 生存者には一切届かない） */
-    socket.on('specChat', ({ roomId, message }) => {
+    socket.on('specChat', ({ roomId, message } = {}) => {
         const room = rooms[roomId];
         if (!room) return;
         const me = room.players.find(p => p.id === wwSid(socket));
-        if (!me || me.alive || !message || !message.trim()) return; // 生存者・空メッセージは無視
-        const msg = message.trim().slice(0, 200); // 長さ制限
+        if (!me || me.alive) return; // 生存者は無視
+        const msg = cleanChat(message);                     // ✏️ 100文字まで・改行なし
+        if (!msg || !chatAllowed(me)) return;               // ✏️ 空・連続投稿は送らない
         room.players
             .filter(p => !p.alive && !p.cpu)  // 死亡した人間プレイヤーのみに配信
             .forEach(p => io.to(p.id).emit('specChatMsg', { name: me.name, message: msg }));
@@ -3281,7 +3310,9 @@ io.on('connection', socket => {
     ---------------------------------------------------------------- */
 
     /* ルーム作成 */
-    socket.on('lw:createRoom', ({ name, avatar, unlimited, achN }) => {
+    socket.on('lw:createRoom', ({ name, avatar, unlimited, achN } = {}) => {
+        name = cleanName(name);
+        if (!name) { socket.emit('lw:error', { message: `名前を入力してください（${NAME_MAX}文字まで）` }); return; }
         const roomId = lwGenId();
         const room   = new LifeWolfRoom(roomId, lwSid(socket));
         room.hostAch = cleanAchN(achN);   // 🔓 ホストの解除した実績の数（実績で解放される役職に使う）
@@ -3295,7 +3326,9 @@ io.on('connection', socket => {
     });
 
     /* ルーム参加 */
-    socket.on('lw:joinRoom', ({ name, roomId, avatar }) => {
+    socket.on('lw:joinRoom', ({ name, roomId, avatar } = {}) => {
+        name = cleanName(name);
+        if (!name) { socket.emit('lw:error', { message: `名前を入力してください（${NAME_MAX}文字まで）` }); return; }
         const room = lwRooms[roomId];
         if (!room)                    { socket.emit('lw:error', { message: '部屋が見つかりません' }); return; }
         if (room.started) {
@@ -3626,12 +3659,13 @@ io.on('connection', socket => {
     /* フェーズチャット（能力・会議・投票・人狼行動フェーズ共通）
      * 人狼行動フェーズだけは特別扱い：人狼陣営(人狼・ギャンブラー・詐欺師・スパイ)にしか届かない、
      * 人狼ONLINEの「夜チャット」と同じ仕様のこっそりチャット。 */
-    socket.on('lw:phaseChat', ({ roomId, message }) => {
+    socket.on('lw:phaseChat', ({ roomId, message } = {}) => {
         const room = lwRooms[roomId];
         if (!room || !['ability', 'council', 'voting', 'wolfAction'].includes(room.phase)) return;
         const me = room.players.find(p => p.id === lwSid(socket));
-        if (!me || !message || !message.trim()) return;
-        const msg = message.trim().slice(0, 200);
+        if (!me) return;
+        const msg = cleanChat(message);                     // ✏️ 100文字まで・改行なし
+        if (!msg || !chatAllowed(me)) return;               // ✏️ 空・連続投稿は送らない
 
         // 霊界チャット：脱落した人どうしだけで話せる（生きている人には届かない）
         if (!me.alive) {
