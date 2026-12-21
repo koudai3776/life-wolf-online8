@@ -598,6 +598,7 @@ class LifeWolfRoom {
       p.protectedFromExecution    = false;
       p.protectedFromAssassination= false;
       p.lastGuardTargetId         = null;
+      p.lastGuardRound            = 0;
       p.disguiseActive            = false;
       p.workBoostActive           = false;
       p.voteBoost                 = false;
@@ -611,6 +612,11 @@ class LifeWolfRoom {
       p.parasitedBy = null; p.parasiteThroughRound = 0;    // 🐀 取りつかれている
       p._robRound = 0; p._attackRound = 0; p._pickRound = 0; p._attacked = false;                 // 🚓 その夜にお金を奪おうとした／襲撃に参加した
     });
+  }
+
+  /** 🛡️ 警備員（脱落あり）：前のラウンドに守った人は、続けて守れない（1ラウンドでも守らなければ、また守れる） */
+  lastGuardBlocks(actor, targetId) {
+    return !!actor && actor.lastGuardTargetId === targetId && actor.lastGuardRound === this.round - 1;
   }
 
   /** 🐀 p に取りついている寄生虫（効き目が切れている・寄生虫が脱落していれば null） */
@@ -801,7 +807,7 @@ class LifeWolfRoom {
     if (!selfTargetable && target.id === actor.id) return { error: 'invalid_target' };
     if (selfTargetable && target.id !== actor.id) return { error: 'invalid_target' };
 
-    if (def.ability === 'guardAttack' && actor.lastGuardTargetId === target.id) return { error: 'consecutive_guard' };
+    if (def.ability === 'guardAttack' && this.lastGuardBlocks(actor, target.id)) return { error: 'consecutive_guard' };
 
     // 能力フェーズ後（投票・人狼行動フェーズ）に使う能力は、同ラウンドのCT減算が済んだ後に使うので1ラウンド分上乗せし、
     // 「CT n = n ラウンド休む」をどの能力でも同じ意味にそろえる。
@@ -826,6 +832,7 @@ class LifeWolfRoom {
     } else if (def.ability === 'guardAttack') {
       target.protectedFromAssassination = true; // 襲撃・暗殺どちらの保護フラグも共通
       actor.lastGuardTargetId = target.id;
+      actor.lastGuardRound = this.round;   // 守ったラウンド（前のラウンドに守った人だけ、続けて守れない）
       actor.guardingId = target.id;
       result.protected = true;
     } else if (def.ability === 'inspectAsset') {

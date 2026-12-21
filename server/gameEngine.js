@@ -200,6 +200,8 @@ class GameEngine {
             const lover = this.room.players.find(l=>l.id===p.loverId&&l.alive);
             if (lover) { lover.alive=false; dead.push(lover); }
         }
+        // 🐶 子狼は、どんな死に方でも（処刑・断罪・道連れ・襲撃）翌夜に追加の襲撃が起きる（死んだことは全員には知らせない）
+        if (dead.some(d => d.role === "pup")) this.extraAttackNext = true;
         return dead;
     }
 
@@ -219,6 +221,9 @@ class GameEngine {
             this.events.push({type:"first_night_safe"});
             return this.events;
         }
+        // 🐶 子狼の追加襲撃：この夜より前に子狼が死んでいたら、今夜発動する（今夜死んだ子狼の分は、次の夜に）
+        const pupBonus = this.extraAttackNext;
+        this.extraAttackNext = false;
 
         // ── 占い師の占い（2ターン目以降：妖狐死亡あり。複数人いれば全員分チェック） ──
         divineTargets.forEach(divineId=>{
@@ -254,9 +259,6 @@ class GameEngine {
                     dead.forEach(p=>{
                         if (p.role==="joker") {
                             this.events.push({type:"joker_win",id:p.id,name:p.name});
-                        } else if (p.role==="pup") {
-                            this.events.push({type:"pup_died",id:p.id,name:p.name});
-                            this.extraAttackNext=true;
                         } else {
                             this.events.push({type:"night_kill",id:p.id,name:p.name});
                         }
@@ -271,15 +273,20 @@ class GameEngine {
             if (t && t.role === "tatari" && s && s.alive) this._kill(seerId).forEach(p => this.events.push({type:"tatari_curse", id:p.id, name:p.name}));
         });
 
-        // ── 子狼特殊：翌夜追加自動襲撃 ──
-        if (this.extraAttackNext) {
-            this.extraAttackNext=false;
+        // ── 🐶 子狼特殊：追加の自動襲撃（相手はランダム。ふつうの襲撃と同じルール：護衛で失敗・妖狐は不死・呪い師は人狼に・ジョーカーは勝利） ──
+        if (pupBonus) {
             const targets = this.room.players.filter(p=>p.alive&&!this.isAttacker(p.role));
-            if (targets.length) {
-                const t2 = targets[Math.floor(Math.random()*targets.length)];
-                if (t2.id!==attack || targets.length===1) {
-                    const dead2 = this._kill(t2.id);
-                    dead2.forEach(p=>this.events.push({type:"pup_bonus_kill",id:p.id,name:p.name}));
+            const pool = targets.length > 1 ? targets.filter(p => p.id !== attack) : targets;
+            if (pool.length) {
+                const t2 = pool[Math.floor(Math.random()*pool.length)];
+                if (protectedSet.has(t2.id))   this.events.push({type:"pup_bonus_blocked", id:t2.id, name:t2.name});
+                else if (t2.role === "fox")    this.events.push({type:"pup_bonus_blocked", id:t2.id, name:t2.name, fox:true});
+                else if (t2.role === "cursed") { t2.role = "wolf"; this.events.push({type:"cursed_wolf", id:t2.id, name:t2.name}); }
+                else {
+                    this._kill(t2.id).forEach(p => {
+                        if (p.role === "joker") this.events.push({type:"joker_win", id:p.id, name:p.name});
+                        else this.events.push({type:"pup_bonus_kill", id:p.id, name:p.name});
+                    });
                 }
             }
         }

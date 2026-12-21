@@ -176,7 +176,8 @@ function eventsToLogs(events) {
             case 'cursed_wolf':      return '🧿 昨夜、誰かが人狼に変身しました';   // 誰が変身したかは伏せる
             case 'joker_win':        return `🃏 ${e.name} が人狼に殺され、単独勝利！`;
             case 'pup_died':         return `🐶 子狼 ${e.name} が死亡。翌夜は追加で1人が襲われます！`;
-            case 'pup_bonus_kill':   return `🐺 子狼の力で ${e.name} も犠牲に`;
+            case 'pup_bonus_kill':   return `🐶 子狼の恨みで ${e.name} も犠牲に`;
+            case 'pup_bonus_blocked': return '🐶 子狼の恨みで、もう1人が狙われた…が、無事だったようだ';
             case 'executed':         return `⚖️ ${e.name} が処刑されました`;
             case 'saint_executed':   return `👸 聖女 ${e.name} が処刑！人狼陣営が即勝利！`;
             case 'angel_win':        return `⛩️ てるてる坊主 ${e.name} が1日目に処刑、単独勝利！`;
@@ -1085,6 +1086,12 @@ function phaseFinishNight(rid) {
         }
     }
 
+    // ── 🐶 子狼の追加襲撃を妖狐が受けた：妖狐本人にだけ知らせる ──
+    events.filter(e => e.type === 'pup_bonus_blocked' && e.fox).forEach(e => {
+        const fox = room.players.find(p => p.id === e.id && !p.cpu);
+        if (fox) wwPriv(room, fox.id, 'foxImmuneResult', { message: '🦊 襲撃を受けました。しかし、あなたは無傷でした。' });
+    });
+
     // ── 狩人へ：護衛の結果を個別通知（村側には一切知らせない。複数人いても各自の選択に基づいて個別に通知） ──
     if (!wasFirst) {
         room.players.filter(p => p.role === 'guard' && p.alive && !p.cpu).forEach(guard => {
@@ -1092,7 +1099,7 @@ function phaseFinishNight(rid) {
             if (!myTarget) return;// この狩人は今夜何もしていない
             const protectedPlayer = room.players.find(p => p.id === myTarget);
             if (!protectedPlayer) return;
-            const succeeded = myTarget === resolvedAttack;
+            const succeeded = myTarget === resolvedAttack || events.some(e => e.type === 'pup_bonus_blocked' && !e.fox && e.id === myTarget);   // 🐶 子狼の追加襲撃を防いだ時も成功
             const msg = succeeded
                 ? `🛡️ ${protectedPlayer.name} を襲撃から守りました！`
                 : '🛡️ 守った対象は襲撃されませんでした。';
@@ -2352,7 +2359,7 @@ function lwWolfActionPhaseImpl(room, roomId) {
         const isAttacker = elim && isWolfTeam(p);
         let targetPlayers = room.players.filter(q => room.isActive(q) && q.id !== p.id);
         if (isAttacker) targetPlayers = targetPlayers.filter(q => !isWolfTeam(q));            // 仲間は襲撃できない
-        if (elim && def.ability === 'guardAttack') targetPlayers = targetPlayers.filter(q => q.id !== p.lastGuardTargetId); // 連続護衛不可
+        if (elim && def.ability === 'guardAttack') targetPlayers = targetPlayers.filter(q => !room.lastGuardBlocks(p, q.id)); // 連続護衛不可（前のラウンドに守った人だけ）
         const targets = targetPlayers.map(q => ({ id: q.id, name: q.name, color: q.color }));
         const abilityInfo = isAttacker
             ? { id: 'attack', name: '襲撃', desc: '人狼陣営全員の投票で1人を襲撃して脱落させる（最多票・同数はランダム）' }
@@ -2411,7 +2418,7 @@ function lwQueueWolfAbility(room, roomId, actorId, targetId) {
         const aDef = room.roles[actor.role] || {};
         const isWolfTeam = q => (room.roles[q.role] || {}).team === 'wolf';
         if (aDef.ability === 'guardAttack') {
-            if (actor.lastGuardTargetId === targetId) return; // 同じ人は連続で守れない
+            if (room.lastGuardBlocks(actor, targetId)) return; // 前のラウンドに守った人は続けて守れない
         } else if (isWolfTeam(target)) {
             return; // 人狼陣営は仲間を襲撃できない
         }
