@@ -1411,6 +1411,14 @@ function lwCpuCouncilTalk(room, roomId) {
     }
 }
 /** 村人陣営のCPUが、その人をどれくらい怪しいと思うか（高いほど投票したい） */
+/** 💰 成金キツネがいる構成：資産がとびぬけて1位の人（キツネかもしれない）を、2位との差が大きいほど警戒する */
+function lwCpuFoxWatch(room, cpu, p) {
+    if (cpu.role === 'richfox' || !room.players.some(q => q.role === 'richfox')) return 0;
+    const act = room.players.filter(q => room.isActive(q)).sort((a, b) => b.asset - a.asset);
+    if (act.length < 2 || act[0].id !== p.id) return 0;
+    const lead = act[0].asset - act[1].asset;
+    return lead > 0 ? Math.min(80, 15 + lead / 10000) : 0;
+}
 function lwCpuVillageScore(room, cpu, p, tally) {
     const m = lwMind(cpu), lv = lwLv(cpu);
     // ふつう：発表の3割は聞き逃し、迷い（ランダム）も大きい
@@ -1434,6 +1442,7 @@ function lwCpuVillageScore(room, cpu, p, tally) {
     });
     // 自分（村人）を人狼だと言った占い師は嘘つき
     if (claims.some(c => c.kind === 'seer' && c.by === p.id && c.target === cpu.id && c.isWolf)) s += 110;
+    s += lwCpuFoxWatch(room, cpu, p);   // 💰 とびぬけたお金持ちは成金キツネかも
     return s;
 }
 /** 💰 成金キツネのCPU：村人のふりをしつつ（村人と同じ疑い方を半分だけ）、自分よりお金持ちの人ほど罰則・脱落に追い込む */
@@ -1447,6 +1456,7 @@ function lwCpuWolfScore(room, cpu, p, tally) {
     const claims = room._claims || [];
     const hard = lwLv(cpu) === 'hard';
     let s = Math.random() * (hard ? 8 : 15) + (tally[p.id] || 0) * (hard ? 18 : 10);
+    s += lwCpuFoxWatch(room, cpu, p) * 0.6;   // 💰 人狼も、横取りされないよう、とびぬけたお金持ちを少し狙う
     if (claims.some(c => c.by === p.id && (c.kind === 'seer' || c.kind === 'priest' || c.kind === 'bino') && c.isWolf && room.players.some(q => q.id === c.target && lwTeam(room, q) === 'wolf'))) s += 60;
     if (claims.some(c => c.by === p.id && c.kind === 'seer' && !c.fake)) s += 20;
     if (hard) {
