@@ -926,7 +926,7 @@ function renderPlayerList() {
     const isDead     = !p.alive;
     return `<div class="gp-row${isCur ? ' current' : ''}${isDead ? ' dead' : ''}${isBankrupt ? ' bankrupt' : ''}${isDead && lwHasMark(p) ? ' res' : ''}">
       ${!p.cpu && p.avatar ? `<span class="gp-av" style="--pc:${p.color}">${lwAv(p, 32, '')}</span>` : `<div class="gp-color" style="background:${p.color}"></div>`}
-      <span class="gp-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}${lwResultMark(p)}${lwPenaltyBadges(p)}</span>
+      <span class="gp-name${lwPenaltyBadges(p) ? ' wrap' : ''}">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}${lwResultMark(p)}${lwPenaltyBadges(p)}</span>
       <span class="gp-pos">${lwPosLabel(p.position)}</span>
       ${isMe && isBankrupt ? `<span class="gp-asset bankrupt-text">💸 破産</span>` : ''}
     </div>`;

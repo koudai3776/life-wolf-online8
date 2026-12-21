@@ -1431,3 +1431,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 @keyframes lfFox { to { transform:translateY(-8px) rotate(-6deg) } }
 #lw-drama .ld-title.fox { color:#ffe07a; text-shadow:0 0 30px #ffb400,0 4px 0 #6a4000; }
 #lw-drama.win-fox .lf-sub { margin-top:10px; color:#fff6d0; font-size:18px; font-weight:900; text-shadow:0 2px 6px #4a2a00; }
+
+/* 前科・収監中・減給中の印があるときは、入りきらなければ2行目に回す（アバターを使うと幅が狭くなって「…」で隠れてしまうため） */
+.gp-name.wrap { white-space:normal; overflow:visible; line-height:1.55; }
+.gp-name.wrap .lw-conv { white-space:nowrap; }
