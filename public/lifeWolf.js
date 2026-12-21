@@ -3447,6 +3447,7 @@ const lwEsc = t => String(t).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;'
 
 socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => {
   G.ackMe = false;
+  hideTimer();   // 人狼行動フェーズの残り時間は、もう数えない
   if (room) { G.players = room.players; renderPlayerList(); renderPhasePlayerList(); }
   if (none) {
     addLog('🌙 昨夜は襲撃がありませんでした', 'log-sys');
@@ -3549,6 +3550,7 @@ socket.on('lw:assetStolen', ({ amount, asset }) => {
 /* 🌅 脱落なし：夜明けの結果（全員）。金額は奪われた本人にだけ出す */
 socket.on('lw:dawnResult', ({ victims, pct, room }) => {
   G.ackMe = false;
+  hideTimer();   // 人狼行動フェーズの残り時間は、もう数えない
   if (room) { G.players = room.players; renderPlayerList(); renderPhasePlayerList(); }
   lwStopHowls(); lwNightAmbience(false);
   const names = (victims || []).map(v => v.name);
@@ -3666,7 +3668,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
     if (penalty.kind === 'seize' && penalty.items && penalty.items.length)
       addLog(`🔍 取り調べで見つかった持ち物：${penalty.items.map(it => it.icon + ' ' + it.name).join('、')}（すべて没収）`, 'log-wolf');
   } else if (executed) {
-    addLog(`⚖️ ${targetName} が最多票で処理対象に → 脱落しました`, 'log-wolf');
+    addLog(`⚖️ ${targetName} が最多票で処刑され、脱落しました`, 'log-wolf');
   } else if (blockedByLawyer) {
     addLog(`⚖️ ${targetName} が最多票でしたが、弁護士に守られて${EW}を免れました！`, 'log-fate');
   } else if (blockedByCharm) {

@@ -424,8 +424,17 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-toast small{display:block;font-size:11px;color:#ffd98a;letter-spacing:.12em}
 #mp-toast b{display:block;color:#fff;font-size:16px}
 #mp-toast span{display:block;font-size:11px;color:#b8b0e0}`;
+  /** エンディングムービー・勝利演出の間は、実績などの通知を出さずに待つ（ムービーの文字にかぶらないように） */
+  let waitT = null, waitSince = 0;
+  function fxPlaying() {
+    if (document.getElementById('end-fx')) return true;
+    return ['lw-drama', 'ww-drama'].some(id => { const el = document.getElementById(id); return el && el.className && el.innerHTML.trim() && /win|vp-|on/.test(el.className); });
+  }
   function pump() {
     if (showing || !queue.length || !document.body) return;
+    // 念のため：30秒以上待ったら、演出中でも出す（ずっと出ないままにはしない）
+    if (fxPlaying() && (!waitSince || Date.now() - waitSince < 30000)) { if (!waitSince) waitSince = Date.now(); if (!waitT) waitT = setTimeout(() => { waitT = null; pump(); }, 700); return; }
+    waitSince = 0;
     showing = true;
     const def = queue.shift();
     if (!document.getElementById('mp-toast-css')) { const s = document.createElement('style'); s.id = 'mp-toast-css'; s.textContent = TOAST_CSS; document.head.appendChild(s); }

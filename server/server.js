@@ -2478,6 +2478,7 @@ function lwResolveWolfPhase(room, roomId) {
     room.phase = 'wolfResolved';
     let fxShown = false; // 本人の画面に演出が出る結果があったか
     const victims = [];  // 暗殺で資産を奪われた人（夜明けに全員へ知らせる。金額は本人にだけ）
+    const allyMsgs = []; // 🐺 仲間の人狼への暗殺の知らせ（自分の結果の演出を先に見せるため、最後にまとめて送る）
 
     const entries = Object.entries(queue)
         .map(([actorId, targetId]) => ({ actorId, targetId, actor: room.players.find(p => p.id === actorId) }))
@@ -2498,7 +2499,7 @@ function lwResolveWolfPhase(room, roomId) {
             // 🐺 仲間の人狼にも、暗殺の成否と奪った額を知らせる（行動した本人以外の人狼陣営）
             if (room.roles[actor.role].ability === 'steal' && (result.blocked || result.amount)) {
                 room.players.filter(w => w.id !== actorId && !w.cpu && (room.roles[w.role] || {}).team === 'wolf')
-                    .forEach(w => { fxShown = true; io.to(w.id).emit('lw:allySteal', { byName: actor.name, targetName: result.targetName, amount: result.amount || 0, blocked: !!result.blocked }); });
+                    .forEach(w => { fxShown = true; allyMsgs.push([w.id, { byName: actor.name, targetName: result.targetName, amount: result.amount || 0, blocked: !!result.blocked }]); });
             }
             // 脱落なし：暗殺が護衛で防がれた → 守った警備員にだけ「護衛成功」を知らせる
             if (result.blocked && room.roles[actor.role].ability === 'steal') {
@@ -2519,6 +2520,7 @@ function lwResolveWolfPhase(room, roomId) {
         }
     });
 
+    allyMsgs.forEach(([id, d]) => io.to(id).emit('lw:allySteal', d));
     if (lwCheckWinner(room, roomId)) return;
     lwSendStakeouts(room);   // 🚓 警察官の張り込みの結果（本人にだけ）
     // 🌅 夜明けの結果（全員）：誰が暗殺されたか／何も起きなかったか。
