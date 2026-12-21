@@ -296,6 +296,8 @@ function setElimination(e) {
   });
   renderLwRoundsVisibility();
   if (G.isHost && window.Decks) Decks.playersChanged('lw');   // 🃏 脱落あり／なしで中身が変わるデッキは、入れ直す
+  // デフォルトのまま（手で変えていない・デッキでもない）なら、脱落あり／なしに合わせてデフォルトを入れ直す
+  if (G.isHost && !G.rolesCustom) { G.rolePool = defaultRolePool(G._lwN || G.players.length); renderRoleCounters(); }
   if (G.isHost && G.roomId) {
     socket.emit('lw:setElimination', { roomId: G.roomId, elimination: e });
   }
@@ -505,7 +507,7 @@ function changeRole(role, delta) {
 }
 
 /* 人数に合わせた役職のデフォルト構成（市民は必ず入り、合計は必ず人数ぴったり）
- *   3人: 人狼1 / 4人: +占い師 / 5人: +探偵 / 6人: 人狼2 / 7人: +警備員 / 8人: +弁護士。残りは市民 */
+ *   3人: 人狼1 / 4人: +占い師 / 5人: +探偵 / 6人: 人狼2（脱落ありは8人から） / 7人: +警備員 / 8人: +弁護士。残りは市民 */
 /** ♾️ 人数制限解除の部屋の印（待合室） */
 function lwUnlBadge(players) {
   let el = $('lw-unl-badge'); const u = G.lwUnl;
@@ -523,7 +525,8 @@ function defaultRolePool(n) {
   }
   if (n >= 4) pool.seer = 1;
   if (n >= 5) pool.detective = 1;
-  if (n >= 6) pool.werewolf = 2;
+  // 脱落ありの6〜7人は人狼1人（CPU同士の対戦で、人狼2人だと人狼側が9割近く勝ったため）。脱落なしは6人から2人
+  if (G.elimination === 'survive' ? n >= 6 : n >= 8) pool.werewolf = 2;
   if (n >= 7) pool.guard = 1;
   if (n >= 8) pool.lawyer = 1;
   const specials = Object.keys(pool).filter(r => r !== 'villager').reduce((a, r) => a + pool[r], 0);
