@@ -237,6 +237,8 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
       requestAnimationFrame(() => el.classList.add('on'));
       at(400, () => el.querySelector('.ef-tag').classList.add('on'));
       (SCENE_SFX[opt.scene] || []).forEach(([ms, name]) => at(ms, () => sceneSfx(name)));   // 🔊 場面ごとの効果音
+      // 🔇 エンディングの間はBGMを止める（少しずつ小さくして止まる）。結果画面が出たら、結果の曲が流れ始める
+      try { if (window.LwAudio && LwAudio.scene) LwAudio.scene(null); } catch (e) { /* 無視 */ }
       el.querySelectorAll('.ef-lines p').forEach((p, i) => at(LINE_START + i * LINE_GAP, () => p.classList.add('on')));
       const statsAt = LINE_START + sc.lines.length * LINE_GAP;
       if (stats.length) at(statsAt, () => el.querySelector('.ef-stats').classList.add('on'));
