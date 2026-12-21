@@ -884,10 +884,27 @@ function wwCpuNightAct(room, rid, cpu) {
 }
 function wwCpuScheduleNight(room, rid) {
     const gen = room._gen;
-    room.players.filter(p => p.cpu && p.alive).forEach(cpu => {
+    // 🐺 人狼の襲撃は、夜が始まった時点でもう決めておく（wwCpuWolvesNow）。それ以外の役職は少し時間をずらす
+    room.players.filter(p => p.cpu && p.alive && !(isWolfRole(p.role) && room.engine.round > 1)).forEach(cpu => {
         const d = (isWolfRole(cpu.role) ? 2500 : 1200) + Math.random() * 2500;
         setTimeout(() => { if (room._gen === gen && room.subphase === 'night') wwCpuNightAct(room, rid, cpu); }, d);
     });
+}
+/** 🐺 CPUの人狼：夜が始まった時点で襲撃先を決めておく（順番はランダム。あとのCPUは前の仲間の狙いに合わせやすい） */
+function wwCpuWolvesNow(room, rid) {
+    if (room.engine.round <= 1) return;
+    const wolves = room.players.filter(p => p.cpu && p.alive && isWolfRole(p.role));
+    for (let i = wolves.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [wolves[i], wolves[j]] = [wolves[j], wolves[i]]; }
+    wolves.forEach(cpu => wwCpuNightAct(room, rid, cpu));
+}
+/** 🐺 人間の人狼が襲撃先を選んだら、CPUの人狼もその人に合わせ直す（票が割れて狙いが外れないように） */
+function wwCpuFollowWolf(room, rid, target) {
+    room.players.filter(p => p.cpu && p.alive && isWolfRole(p.role)).forEach(cpu => {
+        if (room.engine.nightActions.attackVotes[cpu.id] === target.id) return;
+        room.engine.nightAction(cpu.role, target.id, cpu.id);
+        notifyWolfTargetChange(room, cpu, target);
+    });
+    broadcastWolfTally(room, rid);
 }
 function wwCpuFlushNight(room, rid) {
     room.players.filter(p => p.cpu && p.alive).forEach(cpu => wwCpuNightAct(room, rid, cpu));
@@ -935,6 +952,7 @@ function phaseNight(rid) {
     wwCpuScheduleNight(room, rid);
 
     io.to(rid).emit('nightStart', sanitize(room));
+    wwCpuWolvesNow(room, rid);   // 🐺 CPUの人狼は、夜が始まった時点でもう狙いを決めている
     if (room.engine.round > 1) broadcastWolfTally(room, rid);
     // 第1夜は誰も死なず、やることは占いくらいなので、時間の設定に関係なく30秒（延長もなし）
     const nightSec = room.engine.round === 1 ? WW_FIRST_NIGHT_SEC : (room.timeConfig?.night || 0);
@@ -2332,7 +2350,7 @@ function lwWolfActionPhaseImpl(room, roomId) {
                 } else {
                     lwSkipWolfAbility(room, roomId, p.id);
                 }
-            }, (isAttacker ? 2500 : 1000) + Math.random() * 1800);
+            }, (isAttacker || def.ability === 'steal') ? 0 : 1000 + Math.random() * 1800);   // 🐺 襲撃・暗殺は、フェーズが始まった時点でもう狙いを決めている
         }
     });
 
@@ -2377,6 +2395,13 @@ function lwQueueWolfAbility(room, roomId, actorId, targetId) {
     if (!room._wolfQueue) room._wolfQueue = {};
     room._wolfQueue[actorId] = targetId;
     lwPriv(room, actorId, 'lw:wolfAbilitySelected', { targetId });
+    // 🐺 脱落あり（多数決）：人間の人狼陣営が襲撃先を選んだら、CPUの仲間もその人に合わせ直す（票が割れないように）
+    //    脱落なし（1人ずつ暗殺）は合わせ直さない（同じ人から2回奪うか、2人から奪うかは人間が決める）
+    if (room.elimination === 'elim' && !actor.cpu && (room.roles[actor.role] || {}).ability !== 'guardAttack') {
+        const isWT = q => (room.roles[q.role] || {}).team === 'wolf';
+        room.players.filter(c => c.cpu && isWT(c) && c.role !== 'parasite' && room._wolfActors.has(c.id) && !(room._wolfLocked && room._wolfLocked.has(c.id)) && room._wolfQueue[c.id] !== targetId)
+            .forEach(c => lwQueueWolfAbility(room, roomId, c.id, targetId));
+    }
     // 脱落なし：暗殺の狙いも人狼陣営の仲間にだけ共有（CPUの人狼の狙いも見えるように）
     if (room.elimination !== 'elim' && (room.roles[actor.role] || {}).ability === 'steal') {
         room.players
@@ -3155,7 +3180,7 @@ io.on('connection', socket => {
          // 人狼系：仲間（人間）にタリーと「誰を狙ったか」のログを通知
         if (ok && isWolfRole(me.role) && room.engine.round > 1) {
             const target = room.players.find(p => p.id === targetId);
-            if (target) { broadcastWolfTally(room, roomId); notifyWolfTargetChange(room, me, target); }
+            if (target) { broadcastWolfTally(room, roomId); notifyWolfTargetChange(room, me, target); wwCpuFollowWolf(room, roomId, target); }
         }
     });
 
