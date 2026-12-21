@@ -213,7 +213,7 @@ const ROLES = {
     team        : 'fox',
     icon        : '💰',
     color       : '#ffc23a',
-    desc        : 'お金がすべての成金ギツネ。ゲーム終了時に全員の中で資産1位（2位と20万円以上の差）なら、どの陣営が勝っていても勝利を横取りする。能力なし。占いでは「人狼ではない」と出る。',
+    desc        : 'お金がすべての成金ギツネ。ゲーム終了時に全員の中で資産1位（2位と10万円以上の差）なら、どの陣営が勝っていても勝利を横取りする。能力なし。占いでは「人狼ではない」と出る。',
     ability     : null,
     abilityName : null,
     abilityDesc : null,
@@ -266,14 +266,14 @@ function buildElimRoles() {
   r.doctor.desc          = '人々の命を救う名医。倒れた仲間を、一度だけよみがえらせることができる。';
   r.doctor.cooldown      = 0;
   r.police.abilityDesc   = '1人を張り込みして、その夜にその人が人狼の襲撃に参加したか（寄生していたかも）を、夜明けにこっそり知る（2ターンCT）';
-  r.richfox.desc         = 'お金がすべての成金ギツネ。最後まで生き残り、生き残った人の中で資産1位（2位と20万円以上の差）なら、どの陣営が勝っていても勝利を横取りする。能力なし。占いでは「人狼ではない」と出る。';
+  r.richfox.desc         = 'お金がすべての成金ギツネ。最後まで生き残り、生き残った人の中で資産1位（2位と10万円以上の差）なら、どの陣営が勝っていても勝利を横取りする。能力なし。占いでは「人狼ではない」と出る。';
   return r;
 }
 const ELIM_ROLES = buildElimRoles();
 
 /* ===== ホストが設定できるCT・奪う割合を反映した役職表を作る =====
  * CTを変えられるのは「能力を使う役職」のみ（0〜5）。説明文中のCT表記も合わせて書き換える。 */
-const RICHFOX_LEAD = +(process.env.RICHFOX_LEAD || 200000);   // 💰 成金キツネの横取りに必要な、2位との差
+const RICHFOX_LEAD = +(process.env.RICHFOX_LEAD || 100000);   // 💰 成金キツネの横取りに必要な、2位との差
 const CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler', 'doctor', 'police', 'parasite'];
 const STEAL_PCT_MIN = 5, STEAL_PCT_MAX = 40;
 function clampInt(v, lo, hi, def) {
@@ -639,7 +639,7 @@ class LifeWolfRoom {
     return out;
   }
 
-  /** 💰 成金キツネが勝利を横取りするか。脱落あり：生き残っていて、生存者の中で資産1位／脱落なし：全員の中で資産1位。どちらも2位と20万円以上の差が必要 */
+  /** 💰 成金キツネが勝利を横取りするか。脱落あり：生き残っていて、生存者の中で資産1位／脱落なし：全員の中で資産1位。どちらも2位と10万円以上の差が必要 */
   richfoxWinner() {
     const pool = this.players.filter(p => !p.quit && (this.elimination === 'elim' ? p.alive : true));
     if (!pool.length) return null;
