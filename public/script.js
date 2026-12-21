@@ -1285,7 +1285,6 @@ function showGameOver(data){
   const me=players.find(p=>p.name===G.myName);
   const won=!!me&&(winner===me.role||winner===me.team||(winner==="fox"&&["fox","heretic"].includes(me.role)));
   sfx(won?"win":"lose");
-  wwScene("result");   // 結果画面は結果の曲（LIFE WOLFと同じ。エンディングの間は曲を止めている）
   wwRenderGameOverBtns();
   showScreen("s-gameover");
 }
