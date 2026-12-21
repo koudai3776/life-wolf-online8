@@ -284,6 +284,8 @@ function updateRoleSummary(){
   else if(sharedOne){warn.textContent=" ⚠️ 共有者は2人以上で選択してください（現在1人）";warn.className="ng";}
   // 💡 バランスのヒント（エラーではないので、そのまま始められる）：少人数で薬師と村長を両方入れると村人陣営がかなり有利（CPU対戦で人狼の勝率34%）
   else if(players<=9&&G.rolePool.apothecary>0&&G.rolePool.mayor>0&&!(G.rolePool.tatari>0)){warn.textContent=" ✅ OK　💡 少人数で薬師と村長を両方入れると、村人陣営がかなり有利になります（祟り狼を入れるとちょうどよくなります）";warn.className="hint";}
+  // 💡 少人数で恋人を入れると、恋人陣営がかなり勝ちやすい（CPU対戦で6〜9人だと恋人が6〜7割勝つ）
+  else if(players<=9&&G.rolePool.lover>0){warn.textContent=" ✅ OK　💡 少人数で恋人を入れると、恋人陣営がかなり勝ちやすくなります（10人以上がおすすめ）";warn.className="hint";}
   else{warn.textContent=" ✅ OK";warn.className="ok";}
 }
 /* 人数ごとの初期の役職（サーバーの gameEngine.js の defaultPool と同じ。CPU どうしの検証で人狼の勝率が4〜6割くらいになる構成） */
