@@ -609,7 +609,7 @@ class LifeWolfRoom {
       p._cpuChecked                = null;
       p.stakeoutId = null; p.stakeoutRound = 0;            // 🚓 張り込み
       p.parasitedBy = null; p.parasiteThroughRound = 0;    // 🐀 取りつかれている
-      p._robRound = 0; p._attackRound = 0;                 // 🚓 その夜にお金を奪おうとした／襲撃に参加した
+      p._robRound = 0; p._attackRound = 0; p._pickRound = 0; p._attacked = false;                 // 🚓 その夜にお金を奪おうとした／襲撃に参加した
     });
   }
 
@@ -632,6 +632,7 @@ class LifeWolfRoom {
       const kinds = [];
       if (this.elimination === 'elim') { if (t._attackRound === this.round) kinds.push('attack'); }
       else if (t._robRound === this.round && t.role !== 'parasite') kinds.push('rob');
+      if (this.elimination !== 'elim' && t._pickRound === this.round) kinds.push('pick');   // スリ（村人陣営も使える）
       // 🐀 寄生：その夜に取りついた、または誰かに取りついたまま
       if (t.role === 'parasite' && (t._robRound === this.round || this.players.some(q => this.parasiteOf(q) === t))) kinds.push('parasite');
       out.push({ policeId: pol.id, targetId: t.id, targetName: t.name, caught: kinds.length > 0, kinds });
@@ -958,7 +959,7 @@ class LifeWolfRoom {
         return { error: 'invalid_target' };
       }
       actor.inventory.splice(idx, 1);
-      actor._robRound = this.round;   // 🚓 警察官の張り込み用
+      actor._pickRound = this.round;   // 🚓 警察官の張り込み用（スリ）
 
       if (this.consumeItem(target, 'assetLock')) {
         // 相手が資産ロックを持っていて無効化された（資産ロックはここで1個消える）
@@ -1095,6 +1096,7 @@ class LifeWolfRoom {
       return { blocked: true, charm: true, victim };
     }
     this.eliminatePlayer(victimId);
+    victim._attacked = true;   // 🏥 CPUの医者が「襲撃で脱落した人」を優先してよみがえらせるため
     return { victim };
   }
 

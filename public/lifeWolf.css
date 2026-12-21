@@ -1398,6 +1398,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .lw-police-fx.caught h2 { color:#fff; text-shadow:0 0 18px #ff3a4a,0 0 30px #3a6aff; animation:lpfShake .4s ease 2; }
 @keyframes lpfShake { 25% { transform:translateX(-6px) } 75% { transform:translateX(6px) } }
 .lw-police-fx p { position:relative; margin:0; color:#e8eeff; font-size:17px; font-weight:800; }
+.lw-police-fx p.lpf-note { margin-top:8px; font-size:13px; font-weight:600; color:#b8c4e8; }
 
 /* 🐀 寄生：緑の霧とネズミ */
 .lw-parasite-fx { position:fixed; inset:0; z-index:9600; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; overflow:hidden;

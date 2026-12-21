@@ -286,7 +286,13 @@ class GameEngine {
 
         // ── 🦇 吸血鬼の噛みつき：生きていて、守られていない人（人狼・妖狐・吸血鬼陣営を除く）を眷属にする ──
         const bt = this.nightActions.biteTarget;
-        if (bt) {
+        const biter = this.room.players.find(p => p.id === this.nightActions.biteBy);
+        if (bt && biter && !biter.alive) {
+            // 同じ夜に吸血鬼が倒れていたら、噛みつきは失敗（噛んだのに眷属が増える、ということがないように）
+            this.lastBiteRound = this.round;
+            const t = this.room.players.find(p => p.id === bt);
+            if (t) this.events.push({type:"vampire_bite_fail", id:t.id, name:t.name, by:this.nightActions.biteBy});
+        } else if (bt) {
             this.lastBiteRound = this.round;
             const t = this.room.players.find(p => p.id === bt);
             const ok = t && t.alive && !protectedSet.has(bt) && !this.isAttacker(t.role) && t.role !== "fox" && !this.isVampireTeam(t.role);
@@ -300,6 +306,13 @@ class GameEngine {
             }
             else if (t) this.events.push({type:"vampire_bite_fail", id:t.id, name:t.name, by:this.nightActions.biteBy});
         }
+
+        // 🧪 薬で襲撃から助かった人が、同じ夜に別の理由（祟りなど）で死んでいたら「誰かが助かった」は出さない（薬は使ったことになる）
+        this.events = this.events.filter(ev => {
+            if (ev.type !== "potion_saved") return true;
+            const t = this.room.players.find(p => p.id === ev.id);
+            return t && t.alive;
+        });
 
         return this.events;
     }

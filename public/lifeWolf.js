@@ -899,7 +899,7 @@ function lwMemoText(result) {
   if (typeof result.isWolf === 'boolean') return `${result.targetName}：${result.isWolf ? '🐺 人狼' : '🕊️ 人狼ではない'}`;
   if (Array.isArray(result.revealItems)) return `${result.targetName}：${result.revealItems.map(i => `${i.icon}${i.name}`).join('、') || '何も持っていない'}`;
   if (typeof result.revealAsset === 'number') return `${result.targetName}：${fmt(result.revealAsset)}円`;
-  if (result.stakeoutResult) return `${result.round ? `R${result.round} ` : ''}${result.targetName}：${result.caught ? '🚨 ' + lwStakeoutWhat(result) : '✅ 怪しい動きなし'}`;
+  if (result.stakeoutResult) return `${result.round ? `R${result.round} ` : ''}${result.targetName}：${result.caught ? '🚨 ' + lwStakeoutWhat(result) : '怪しい動きなし（休みの夜かも）'}`;
   return null;
 }
 function lwPriestMemoText(r) { return `${r.round ? `R${r.round} ` : ''}${r.targetName}：${r.isWolf ? '🐺 人狼だった' : '🕊️ 人狼ではなかった'}`; }
@@ -3094,23 +3094,28 @@ function lwStakeoutWhat(r) {
   const parts = [];
   if (k.includes('attack')) parts.push('襲撃に参加していた');
   if (k.includes('rob')) parts.push('誰かのお金を奪おうとしていた');
+  if (k.includes('pick')) parts.push('誰かのお金をすろうとしていた（スリは村人陣営も使えます）');
   if (k.includes('parasite')) parts.push('誰かに寄生していた');
   return parts.join('・') || '怪しい動きをしていた';
 }
 /* 🚓 張り込みの結果（警察官本人にだけ届く・夜明けの演出のあとに流す） */
 socket.on('lw:stakeoutResult', (r) => {
-  const text = r.caught ? `🚨 張り込み結果：${r.targetName} は ${lwStakeoutWhat(r)}！` : `🚓 張り込み結果：${r.targetName} に怪しい動きはなかった`;
+  const text = r.caught ? `🚨 張り込み結果：${r.targetName} は ${lwStakeoutWhat(r)}！` : `🚓 張り込み結果：${r.targetName} に怪しい動きはなかった（${lwStakeoutRestNote(r)}）`;
   addLog(text, r.caught ? 'log-wolf' : 'log-fate');
   const memo = lwMemoText(Object.assign({ stakeoutResult: true }, r)); if (memo) G.abilityMemo.push(memo);
   lwQueueResFx(() => lwStakeoutFx(r));
 });
+/** 張り込みで何も出なかった時の注意（人狼でも、CTで動かない夜がある） */
+function lwStakeoutRestNote(r) {
+  return (r && r.mode === 'elim') ? '人狼でも、襲撃が休みの夜は動きません' : '人狼でも、能力が休み（CT中）の夜は動きません';
+}
 function lwStakeoutFx(r) {
   return new Promise(res => {
     if (window.LwAudio) LwAudio.sfx(r.caught ? 'reveal' : 'ability');
     const d = document.createElement('div'); d.className = 'lw-police-fx' + (r.caught ? ' caught' : '');
     d.innerHTML = `<div class="lpf-siren"><i class="r"></i><i class="b"></i></div><div class="lpf-badge">🚓</div>
       <h2>${r.caught ? '🚨 現場をおさえた！' : '張り込み終了'}</h2>
-      <p>${escapeHtml(r.targetName)} は${r.caught ? escapeHtml(lwStakeoutWhat(r)) + '！' : '、怪しい動きをしなかった'}</p>`;
+      <p>${escapeHtml(r.targetName)} は${r.caught ? escapeHtml(lwStakeoutWhat(r)) + '！' : '、怪しい動きをしなかった'}</p>${r.caught ? '' : `<p class="lpf-note">※${lwStakeoutRestNote(r)}</p>`}`;
     document.body.appendChild(d);
     setTimeout(() => { d.classList.add('out'); setTimeout(() => { d.remove(); res(); }, 500); }, 2900);
   });

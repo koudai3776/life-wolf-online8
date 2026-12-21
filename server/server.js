@@ -1916,7 +1916,10 @@ function lwRoundAbilityPhaseImpl(room, roomId) {
                     lwQueueAbility(room, roomId, p.id, p.id);
                 } else if (def.ability === 'revive') {
                     // 🏥 CPUの医者（脱落あり）：いちばん最近脱落した人を、7割くらいでよみがえらせる
-                    const dead = lwReviveTargets(room, p).sort((a, b) => (b.eliminatedSeq || 0) - (a.eliminatedSeq || 0));
+                    // 人狼だと分かっている人（占い・神父・張り込み）はよみがえらせない。襲撃で脱落した人を優先
+                    const know = lwMind(p).know || {};
+                    const dead = lwReviveTargets(room, p).filter(q => know[q.id] !== true)
+                        .sort((a, b) => (b._attacked ? 1 : 0) - (a._attacked ? 1 : 0) || (b.eliminatedSeq || 0) - (a.eliminatedSeq || 0));
                     if (dead.length && Math.random() < 0.7) lwQueueAbility(room, roomId, p.id, dead[0].id);
                     else lwSkipAbility(room, roomId, p.id);
                 } else if (def.ability === 'treat') {
@@ -2548,7 +2551,8 @@ function lwSendStakeouts(room) {
         const pol = room.players.find(p => p.id === r.policeId);
         if (!pol) return;
         const res = Object.assign({ round: room.round, mode: room.elimination }, r);
-        if (pol.cpu) { if (r.caught) { const m = lwMind(pol); m.know[r.targetId] = true; } return; }
+        // CPU：スリだけ（村人陣営も使える）なら人狼と決めつけない
+        if (pol.cpu) { if (r.kinds.some(k => k !== 'pick')) { const m = lwMind(pol); m.know[r.targetId] = true; } return; }
         io.to(pol.id).emit('lw:stakeoutResult', res);
         const m = memoOf(room, pol.id); (m.abilities = m.abilities || []).push(Object.assign({ stakeoutResult: true }, res));
     });
@@ -3365,10 +3369,12 @@ io.on('connection', socket => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || room.started) return;
         if (room.players.length >= (room.maxPlayers || 8)) { socket.emit('lw:error', { message: `満員です（最大${room.maxPlayers || 8}人）` }); return; }
-        const cpuCount = room.players.filter(p => p.cpu).length;
-        const cpuNames = ['CPU1', 'CPU2', 'CPU3', 'CPU4', 'CPU5', 'CPU6', 'CPU7'];
+        // 人の名前とかぶらない「CPU番号」を選ぶ（人が「CPU1」と名乗っていても同じ名前にならないように）
+        const used = new Set(room.players.map(p => p.name));
+        let n = room.players.filter(p => p.cpu).length + 1;
+        while (used.has('CPU' + n)) n++;
         const cid = 'cpu_' + uuidv4();
-        room.addPlayer(cid, cpuNames[cpuCount] || `CPU${cpuCount + 1}`, true);
+        room.addPlayer(cid, 'CPU' + n, true);
         const cp = room.players.find(p => p.id === cid);
         if (cp) cp.cpuLevel = ['easy', 'normal', 'hard'].includes(level) ? level : 'normal';   // CPUの強さ
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
