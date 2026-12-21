@@ -1435,3 +1435,14 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 /* 前科・収監中・減給中の印があるときは、入りきらなければ2行目に回す（アバターを使うと幅が狭くなって「…」で隠れてしまうため） */
 .gp-name.wrap { white-space:normal; overflow:visible; line-height:1.55; }
 .gp-name.wrap .lw-conv { white-space:nowrap; }
+
+/* 🐀 寄生虫：吸い取った時の小窓（右上からすっと出て消える） */
+.lw-parasite-toast { position:fixed; top:74px; right:18px; z-index:9500; display:flex; align-items:center; gap:10px; padding:10px 16px 10px 12px; border-radius:14px; pointer-events:none;
+  background:linear-gradient(135deg,rgba(40,60,10,.95),rgba(14,22,4,.95)); border:1px solid rgba(160,220,60,.6); box-shadow:0 0 18px rgba(120,200,30,.4);
+  color:#eaffc8; animation:lptIn .45s cubic-bezier(.2,1.4,.4,1); transition:opacity .5s, transform .5s; }
+.lw-parasite-toast.out { opacity:0; transform:translateX(30px); }
+@keyframes lptIn { from { opacity:0; transform:translateX(40px) } }
+.lw-parasite-toast .lpt-rat { font-size:28px; animation:lptRat .5s ease-in-out 3 alternate; }
+@keyframes lptRat { to { transform:translateX(-4px) rotate(-8deg) } }
+.lw-parasite-toast b { display:block; font-size:17px; color:#d8ff8a; text-shadow:0 0 8px #6aa018; }
+.lw-parasite-toast small { display:block; font-size:11px; color:#b8d870; }

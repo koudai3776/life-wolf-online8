@@ -3075,6 +3075,14 @@ function lwStakeoutFx(r) {
     setTimeout(() => { d.classList.add('out'); setTimeout(() => { d.remove(); res(); }, 500); }, 2900);
   });
 }
+/* 🐀 吸い取った時の小さな演出（すごろくの途中に何度も起きるので、画面をふさがない小窓） */
+function lwParasiteToast(hostName, amount) {
+  if (window.LwAudio) LwAudio.sfx('coin');
+  const d = document.createElement('div'); d.className = 'lw-parasite-toast';
+  d.innerHTML = `<span class="lpt-rat">🐀</span><span><b>+${fmt(amount)}円</b><small>${escapeHtml(hostName)} から吸い取った</small></span>`;
+  document.body.appendChild(d);
+  setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 500); }, 2600);
+}
 /* 🐀 寄生虫の演出（緑の霧とネズミ） */
 function lwParasiteFx({ title, sub, note }) {
   if (window.LwAudio) LwAudio.sfx('ability');
@@ -3088,6 +3096,7 @@ function lwParasiteFx({ title, sub, note }) {
 socket.on('lw:parasiteGain', ({ hostName, amount, asset }) => {
   addLog(`🐀 ${hostName} の収入から ${fmt(amount)}円 を吸い取った`, 'log-wolf');
   if (typeof asset === 'number') { G.myAsset = asset; renderGameHeader(); }
+  lwParasiteToast(hostName, amount);
 });
 
 /* 🏥 医者の演出（十字の光） */
@@ -3429,6 +3438,17 @@ socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => 
 socket.on('lw:attackBlocked', ({ targetName }) => {
   addLog(`🐺 襲撃失敗：${targetName} は何者かに守られていました`, 'log-wolf');
   lwQueueResFx(() => RoleFx.blocked({ name: targetName }));
+});
+
+/* 🐺 仲間の人狼の暗殺の結果（行動した本人以外の人狼陣営が受信） */
+socket.on('lw:allySteal', ({ byName, targetName, amount, blocked }) => {
+  if (blocked) {
+    addLog(`🐺 仲間の ${byName} の暗殺は失敗：${targetName} は何者かに守られていました`, 'log-wolf');
+    lwQueueResFx(() => RoleFx.blocked({ name: targetName }));
+  } else {
+    addLog(`🐺 仲間の ${byName} が ${targetName} から ${fmt(amount)}円 を奪いました`, 'log-wolf');
+    lwQueueResFx(() => RoleFx.assassinate({ name: targetName, amount, by: byName }));
+  }
 });
 
 /* お守りが襲撃の身代わりになった（本人のみ受信） */

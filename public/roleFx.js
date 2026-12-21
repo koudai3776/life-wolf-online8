@@ -341,11 +341,11 @@
       }));
     },
     /** 🐺 脱落なし：暗殺に成功した（人狼本人だけ） */
-    assassinate({ name, amount }) {
+    assassinate({ name, amount, by }) {   // by：仲間の人狼が暗殺した時（仲間の画面に出す）
       return enqueue(() => stage('blocked', `
-        <div class="rfx-tag" style="color:#e08a96">🐺 暗殺成功</div>
+        <div class="rfx-tag" style="color:#e08a96">${by ? '🐺 仲間の暗殺成功' : '🐺 暗殺成功'}</div>
         <div class="bk-stage"></div>
-        <div class="bk-text">${name ? esc(name) + ' の資産を奪った' : '獲物の資産を奪った'}</div>
+        <div class="bk-text">${by ? esc(by) + ' が ' : ''}${name ? esc(name) + ' の資産を奪った' : '獲物の資産を奪った'}</div>
         <div class="as-amt">+${fmtYen(amount || 0)}</div>
         <div class="bk-sub">夜の闇にまぎれて、誰にも気づかれずに</div>`, 3600, el => {
         const st = el.querySelector('.bk-stage');

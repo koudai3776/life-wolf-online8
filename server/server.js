@@ -2439,6 +2439,11 @@ function lwResolveWolfPhase(room, roomId) {
 
             // 誰が夜に行動したかは全体ログに流さない（名前が出ると人狼陣営だとばれるため）
 
+            // 🐺 仲間の人狼にも、暗殺の成否と奪った額を知らせる（行動した本人以外の人狼陣営）
+            if (room.roles[actor.role].ability === 'steal' && (result.blocked || result.amount)) {
+                room.players.filter(w => w.id !== actorId && !w.cpu && (room.roles[w.role] || {}).team === 'wolf')
+                    .forEach(w => { fxShown = true; io.to(w.id).emit('lw:allySteal', { byName: actor.name, targetName: result.targetName, amount: result.amount || 0, blocked: !!result.blocked }); });
+            }
             // 脱落なし：暗殺が護衛で防がれた → 守った警備員にだけ「護衛成功」を知らせる
             if (result.blocked && room.roles[actor.role].ability === 'steal') {
                 if (!actor.cpu) fxShown = true; // 人狼本人に「襲撃は防がれた」の演出
