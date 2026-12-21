@@ -206,6 +206,7 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
   function finish(result) {
     if (!cur) return;
     const c = cur; cur = null;
+    if (result === false) { try { if (window.LwAudio && LwAudio.duck) LwAudio.duck(1); } catch (e) { /* 無視 */ } }   // 途中で止まった時は、曲の音量をすぐ戻す
     c.timers.forEach(clearTimeout);
     if (c.onEnd) try { c.onEnd(); } catch (e) { /* 無視 */ }
     // 🏆 エンディングを最後まで見た（スキップ・中断では数えない）→ 実績
@@ -237,6 +238,8 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
       requestAnimationFrame(() => el.classList.add('on'));
       at(400, () => el.querySelector('.ef-tag').classList.add('on'));
       (SCENE_SFX[opt.scene] || []).forEach(([ms, name]) => at(ms, () => sceneSfx(name)));   // 🔊 場面ごとの効果音
+      // 🔉 エンディングの効果音が聞こえやすいように、曲を少し小さくする（勝利演出のあと、結果画面で元に戻す）
+      try { if (window.LwAudio && LwAudio.duck) LwAudio.duck(0.35); } catch (e) { /* 無視 */ }
       el.querySelectorAll('.ef-lines p').forEach((p, i) => at(LINE_START + i * LINE_GAP, () => p.classList.add('on')));
       const statsAt = LINE_START + sc.lines.length * LINE_GAP;
       if (stats.length) at(statsAt, () => el.querySelector('.ef-stats').classList.add('on'));

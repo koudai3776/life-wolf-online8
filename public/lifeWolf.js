@@ -1814,6 +1814,7 @@ function showGameOver(results, info = {}) {
     const iWon = meRow && typeof meRow.won === 'boolean' ? meRow.won : teamWinner === myTeam;   // 💰 成金キツネは1位の1人だけが勝ち
     LwAudio.sfx(teamWinner === null || teamWinner === undefined ? 'neutral' : iWon ? 'win' : 'lose');
     LwAudio.scene('result');
+    if (LwAudio.duck) LwAudio.duck(1);   // 🔉 エンディング中に小さくした曲の音量を戻す
   }
 
   // teamWinner が null の場合は引き分け

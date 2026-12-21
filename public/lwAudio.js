@@ -466,7 +466,10 @@
   // 「BGMを再生しますか？」で「いいえ」を選んだ間は、BGMだけを止める（効果音はそのまま）
   function getChoice() { try { return sessionStorage.getItem('lwBgmChoice'); } catch (e) { return null; } }
   function setChoice(v) { try { sessionStorage.setItem('lwBgmChoice', v); localStorage.setItem('lwLastBgmChoice', v); } catch (e) { /* 無視 */ } }   // 前回の答えも覚える（マイページ「TOPのはじまり：初回だけ」で使う）
-  function targetVolume() { return (settings.muted || getChoice() === 'off') ? 0 : settings.bgm; }
+  // 🎬 エンディングなど、効果音を聞かせたい間だけBGMを小さくする（1＝ふつう、0.35＝3分の1くらい）
+  let duckF = 1;
+  function targetVolume() { return (settings.muted || getChoice() === 'off') ? 0 : settings.bgm * duckF; }
+  function duck(f) { const v = typeof f === 'number' ? Math.min(1, Math.max(0.05, f)) : 1; if (v === duckF) return; duckF = v; startFade(); }
 
   /** 場面が変わったら、今の曲を小さくしてから次の曲に入れかえ、だんだん大きくする */
   function startFade() {
@@ -498,6 +501,7 @@
   /** restart=true なら、同じ場面でも曲を最初から流し直す（フェーズが切り替わった時など） */
   function setScene(scene, restart) {
     if (scene !== null && !SCENES.includes(scene)) return;
+    if (scene === 'lobby') duckF = 1;   // ルームに戻ったら、小さくしていた音量を元に戻す
     currentScene = scene;
     if (scene === null) { startFade(); return; }
     if (restart && pScene === scene) {
@@ -821,7 +825,7 @@
     setUiVisible,
     sfx: playSfx,
     scene: setScene,
-    ambience, distantHowl,
+    ambience, distantHowl, duck,
     setVolume, setMuted,
     get settings() { return { ...settings }; },
     get sceneName() { return currentScene; },

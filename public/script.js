@@ -1285,6 +1285,7 @@ function showGameOver(data){
   const me=players.find(p=>p.name===G.myName);
   const won=!!me&&(winner===me.role||winner===me.team||(winner==="fox"&&["fox","heretic"].includes(me.role)));
   sfx(won?"win":"lose");
+  try{ if(window.LwAudio&&LwAudio.duck) LwAudio.duck(1); }catch(e){}   // 🔉 エンディング中に小さくした曲の音量を戻す
   wwRenderGameOverBtns();
   showScreen("s-gameover");
 }
