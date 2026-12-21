@@ -1456,3 +1456,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
   color:#ffe9a8; background:rgba(255,200,80,.14); border:1px solid rgba(255,200,80,.45); }
 .gor-rank.r1 { color:#2a1800; background:#ffd76a; }
 .gor-foxnote { margin:12px 0 4px; padding:10px 14px; border-radius:12px; font-size:13px; line-height:1.7; color:#ffe9b0; background:rgba(255,190,40,.09); border:1px dashed rgba(255,200,80,.5); text-align:center; }
+/* 脱落ありで脱落した人：資産の代わりに「💀 脱落」、行は少し暗く（勝った陣営でも区別がつくように） */
+.gameover-row.gone { opacity:.62; }
+.gameover-row.gone.lose { opacity:.45; }
+.gor-dead { color:#b8a0c8; font-weight:800; }

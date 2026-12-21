@@ -1811,11 +1811,11 @@ function showGameOver(results, info = {}) {
     const rk = rankOf[p.id] ? `<span class="gor-rank${rankOf[p.id] === 1 ? ' r1' : ''}">${rankOf[p.id]}位</span>` : '';
     const wl = teamWinner ? `<span class="gor-wl ${isWinnerRow ? 'w' : 'l'}">${isWinnerRow ? '🏆 勝ち' : '負け'}</span>` : '';   // 引き分けの時は出さない
     return `
-    <div class="gameover-row${isWinnerRow ? ' winner' : teamWinner ? ' lose' : ''} no-rank">
+    <div class="gameover-row${isWinnerRow ? ' winner' : teamWinner ? ' lose' : ''}${G.elimination === 'elim' && !p.alive ? ' gone' : ''} no-rank">
       <div class="gor-icon">${p.roleIcon}</div>
       <div class="gor-name" style="color:${p.color}">${rk}${!p.cpu && p.avatar ? lwAv(p, 32, '').replace('class="lw-avatar"', 'class="lw-avatar gor-av"') : ''}${p.name}${statusTag}</div>
       <div class="gor-role">${p.roleName}</div>
-      <div class="gor-asset">${fmt(p.asset)}円${wl}</div>
+      <div class="gor-asset">${G.elimination === 'elim' && !p.alive ? '<span class="gor-dead">💀 脱落</span>' : `${fmt(p.asset)}円`}${wl}</div>
     </div>`;
   };
 
@@ -1829,7 +1829,8 @@ function showGameOver(results, info = {}) {
   if (foxList.length) groups = teamWinner === 'fox' ? [['💰 第三陣営', foxList], ...groups] : [...groups, ['💰 第三陣営', foxList]];
   groups = groups.filter(([, list]) => list.length);   // 0人の陣営は見出しごと出さない
   // 勝った人を陣営の中で上に（成金キツネが横取りした時、勝ったキツネがいちばん上に来るように）
-  groups.forEach(([, list]) => list.sort((a, b) => (b.won === true) - (a.won === true)));
+  // 脱落ありは、陣営の中で生き残った人を上・脱落した人を下に
+  groups.forEach(([, list]) => list.sort((a, b) => ((b.won === true) - (a.won === true)) || ((b.alive !== false) - (a.alive !== false))));
   const noteHtml = foxNote ? `<div class="gor-foxnote">${lwEsc(foxNote)}</div>` : '';
   const rowsHtml = noteHtml + groups.map(([label, list]) => `
     <div class="gor-team-label">${label}</div>
