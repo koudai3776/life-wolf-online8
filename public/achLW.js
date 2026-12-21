@@ -53,7 +53,7 @@
     const me = res.find(p => p.id === G.myId);
     if (!me) return;
     const mode = (d.stats && d.stats.mode) || G.elimination;
-    const won = !!tw && me.team === tw;
+    const won = typeof me.won === 'boolean' ? me.won : (!!tw && me.team === tw);   // 💰 成金キツネは1位の1人だけが勝ち
     const friends = res.filter(p => p !== me && !p.cpu && p.name).map(p => ({ name: p.name, team: p.team }));   // 🤝 一緒に遊んだ人（CPU以外）
     const topAsset = Math.max(...res.map(p => p.asset || 0));
     const first = MyPage.recordGame('lw', { key: T.key, role: me.role, roleName: me.roleName, roleIcon: me.roleIcon, team: me.team, won, alive: me.alive, mode, asset: me.asset, players: res.length, friends, host: !!G.isHost, top: (me.asset || 0) >= topAsset && topAsset > 0 });

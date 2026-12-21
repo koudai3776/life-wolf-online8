@@ -1779,7 +1779,9 @@ function showGameOver(results, info = {}) {
   // 結果の効果音と曲は、結果画面が出た時に鳴らす（人狼ONLINEと同じ）
   if (window.LwAudio) {
     const myTeam = G.myRoleTeam === 'wolf' ? 'wolf' : G.myRoleTeam === 'fox' ? 'fox' : 'village';
-    LwAudio.sfx(teamWinner === null || teamWinner === undefined ? 'neutral' : teamWinner === myTeam ? 'win' : 'lose');
+    const meRow = results.find(p => p.id === G.myId);
+    const iWon = meRow && typeof meRow.won === 'boolean' ? meRow.won : teamWinner === myTeam;   // 💰 成金キツネは1位の1人だけが勝ち
+    LwAudio.sfx(teamWinner === null || teamWinner === undefined ? 'neutral' : iWon ? 'win' : 'lose');
     LwAudio.scene('result');
   }
 
@@ -1796,7 +1798,7 @@ function showGameOver(results, info = {}) {
 
   const rowHtml = p => {
     const statusTag = p.active ? '' : (p.alive ? '（リタイア）' : `（脱落・${p.eliminatedSeq}人目）`);
-    const isWinnerRow = p.team === teamWinner;
+    const isWinnerRow = typeof p.won === 'boolean' ? p.won : p.team === teamWinner;   // 💰 成金キツネは1位の1人だけが勝ち
     return `
     <div class="gameover-row${isWinnerRow ? ' winner' : ''} no-rank">
       <div class="gor-icon">${p.roleIcon}</div>

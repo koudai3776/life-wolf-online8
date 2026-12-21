@@ -2557,6 +2557,8 @@ function lwFinalizeGame(room, roomId, result) {
             ? `${fox.name}（成金キツネ）が生き残った人の中で資産1位！ 勝利を横取りしました！`
             : `${fox.name}（成金キツネ）が資産1位！ 勝利を横取りしました！`;
     }
+    // 🏆 1人ずつの勝ち負け：成金キツネが横取りした時は、1位のキツネだけが勝ち（ほかのキツネは負け）
+    results.forEach(r => { r.won = !!teamWinner && (teamWinner === 'fox' ? r.id === fox.id : r.team === teamWinner); });
     // エンディングムービーの最後に出す数字（ラウンド・陣営の平均資産）
     const avgs = room.teamAssetAverages();
     lwPub(room, roomId, 'lw:gameOver', {
