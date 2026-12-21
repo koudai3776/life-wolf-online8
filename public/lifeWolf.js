@@ -1776,7 +1776,14 @@ socket.on('lw:returnedToRoom', ({ room, aborted }) => {
 });
 
 function showGameOver(results, info = {}) {
-  const { teamWinner, reasonText } = info;
+  const { teamWinner, reasonText, foxNote } = info;
+  // 💰 成金キツネがいるゲームは、資産の順位も出す（脱落ありは生き残った人だけに順位をつける）
+  const hasFox = results.some(p => p.team === 'fox');
+  const rankOf = {};
+  if (hasFox) {
+    const pool = results.filter(p => G.elimination === 'elim' ? p.alive : true).sort((a, b) => b.asset - a.asset);
+    pool.forEach((p, i) => { rankOf[p.id] = i > 0 && pool[i - 1].asset === p.asset ? rankOf[pool[i - 1].id] : i + 1; });
+  }
 
   // 結果の効果音と曲は、結果画面が出た時に鳴らす（人狼ONLINEと同じ）
   if (window.LwAudio) {
@@ -1801,12 +1808,14 @@ function showGameOver(results, info = {}) {
   const rowHtml = p => {
     const statusTag = p.active ? '' : (p.alive ? '（リタイア）' : `（脱落・${p.eliminatedSeq}人目）`);
     const isWinnerRow = typeof p.won === 'boolean' ? p.won : p.team === teamWinner;   // 💰 成金キツネは1位の1人だけが勝ち
+    const rk = rankOf[p.id] ? `<span class="gor-rank${rankOf[p.id] === 1 ? ' r1' : ''}">${rankOf[p.id]}位</span>` : '';
+    const wl = teamWinner ? `<span class="gor-wl ${isWinnerRow ? 'w' : 'l'}">${isWinnerRow ? '🏆 勝ち' : '負け'}</span>` : '';   // 引き分けの時は出さない
     return `
-    <div class="gameover-row${isWinnerRow ? ' winner' : ''} no-rank">
+    <div class="gameover-row${isWinnerRow ? ' winner' : teamWinner ? ' lose' : ''} no-rank">
       <div class="gor-icon">${p.roleIcon}</div>
-      <div class="gor-name" style="color:${p.color}">${!p.cpu && p.avatar ? lwAv(p, 32, '').replace('class="lw-avatar"', 'class="lw-avatar gor-av"') : ''}${p.name}${statusTag}</div>
+      <div class="gor-name" style="color:${p.color}">${rk}${!p.cpu && p.avatar ? lwAv(p, 32, '').replace('class="lw-avatar"', 'class="lw-avatar gor-av"') : ''}${p.name}${statusTag}</div>
       <div class="gor-role">${p.roleName}</div>
-      <div class="gor-asset">${fmt(p.asset)}円</div>
+      <div class="gor-asset">${fmt(p.asset)}円${wl}</div>
     </div>`;
   };
 
@@ -1818,7 +1827,11 @@ function showGameOver(results, info = {}) {
     ? [['🐺 人狼陣営', wolfList], ['🏘 村人陣営', villageList]]
     : [['🏘 村人陣営', villageList], ['🐺 人狼陣営', wolfList]];
   if (foxList.length) groups = teamWinner === 'fox' ? [['💰 第三陣営', foxList], ...groups] : [...groups, ['💰 第三陣営', foxList]];
-  const rowsHtml = groups.map(([label, list]) => `
+  groups = groups.filter(([, list]) => list.length);   // 0人の陣営は見出しごと出さない
+  // 勝った人を陣営の中で上に（成金キツネが横取りした時、勝ったキツネがいちばん上に来るように）
+  groups.forEach(([, list]) => list.sort((a, b) => (b.won === true) - (a.won === true)));
+  const noteHtml = foxNote ? `<div class="gor-foxnote">${lwEsc(foxNote)}</div>` : '';
+  const rowsHtml = noteHtml + groups.map(([label, list]) => `
     <div class="gor-team-label">${label}</div>
     ${list.map(p => rowHtml(p)).join('')}
   `).join('');
@@ -3694,7 +3707,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
 });
 
 /* ===== ⑥ ゲーム終了 ===== */
-socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movies, stolenFrom, foxName }) => {
+socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movies, stolenFrom, foxName, foxNote }) => {
   G._wolfSteals = null;   // 夜明け前に決着した時の暗殺の記録を、次のゲームに持ち越さない
   lwStopHowls();
   lwHideResultModal();
@@ -3709,7 +3722,7 @@ socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movi
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
   lwPlayEnding(teamWinner, results, stats, movies).then(go => {
     if (!go || G.phase !== 'gameover') return;
-    lwDramaVictory(teamWinner, { stolenFrom, foxName }).then(ok => ok && showGameOver(results, { teamWinner, reason, reasonText }));
+    lwDramaVictory(teamWinner, { stolenFrom, foxName }).then(ok => ok && showGameOver(results, { teamWinner, reason, reasonText, foxNote }));
   });
 });
 

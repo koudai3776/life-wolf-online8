@@ -2601,6 +2601,9 @@ function lwFinalizeGame(room, roomId, result) {
             reasonText = '人狼が全員リタイアし、村人陣営の勝利です！';
         } else if (result.reason === 'parity') {
             reasonText = '人狼の生存人数が村人陣営と同数以上になり、人狼陣営の勝利です！';
+        } else if (result.reason === 'assetAverage' && !room.players.some(p => (room.roles[p.role] || {}).team === 'village')) {
+            // 村人陣営が0人の構成（人狼と成金キツネだけなど）：比べる相手がいない
+            reasonText = `規定ラウンドが終了しました。村人陣営がいないため、人狼陣営の勝利です！（人狼陣営の平均資産 ${lwFmtYen(result.wolfAvg)}円）`;
         } else if (result.reason === 'assetAverage') {
             const winnerLabel = result.team === 'wolf' ? '人狼陣営' : '村人陣営';
             reasonText = `規定ラウンドが終了しました。陣営平均資産は 人狼陣営 ${lwFmtYen(result.wolfAvg)}円 / 村人陣営 ${lwFmtYen(result.villageAvg)}円 ── ${winnerLabel}の勝利です！`;
@@ -2619,6 +2622,21 @@ function lwFinalizeGame(room, roomId, result) {
             ? `${fox.name}（成金キツネ）が生き残った人の中で資産1位！ 勝利を横取りしました！`
             : `${fox.name}（成金キツネ）が資産1位！ 勝利を横取りしました！`;
     }
+    // 💰 成金キツネがいたのに横取りできなかった理由（結果画面に出す）
+    let foxNote = null;
+    if (!fox && room.players.some(p => p.role === 'richfox')) {
+        const pool = room.players.filter(p => !p.quit && (room.elimination === 'elim' ? p.alive : true)).sort((a, b) => b.asset - a.asset);
+        const foxes = pool.filter(p => p.role === 'richfox');
+        const top = pool[0];
+        if (!foxes.length) foxNote = '💰 成金キツネの横取りならず：成金キツネは全員脱落していました';
+        else if (top && top.role === 'richfox') {
+            const second = pool[1];
+            foxNote = `💰 成金キツネの横取りならず：資産1位は ${top.name}（${lwFmtYen(top.asset)}円）でしたが、2位の ${second ? second.name : ''}（${lwFmtYen(second ? second.asset : 0)}円）との差が10万円に届きませんでした`;
+        } else if (top) {
+            const best = foxes[0], rank = pool.indexOf(best) + 1;
+            foxNote = `💰 成金キツネの横取りならず：資産1位は ${top.name}（${lwFmtYen(top.asset)}円）。キツネでいちばん多かった ${best.name}（${lwFmtYen(best.asset)}円）は${rank}位でした`;
+        }
+    }
     // 🏆 1人ずつの勝ち負け：成金キツネが横取りした時は、1位のキツネだけが勝ち（ほかのキツネは負け）
     results.forEach(r => { r.won = !!teamWinner && (teamWinner === 'fox' ? r.id === fox.id : r.team === teamWinner); });
     // エンディングムービーの最後に出す数字（ラウンド・陣営の平均資産）
@@ -2628,7 +2646,7 @@ function lwFinalizeGame(room, roomId, result) {
         teamWinner,
         reason,
         reasonText,
-        stolenFrom, foxName,   // 💰 成金キツネが横取りした時：本来勝つはずだった陣営と、キツネの名前
+        stolenFrom, foxName, foxNote,   // 💰 成金キツネが横取りした時：本来勝つはずだった陣営と、キツネの名前
         movies: room.ending !== false,   // エンディングを流すか（OP・ED が「あり」なら毎回。オープニングはルームの最初のゲームだけ）
         stats: { round: room.round, mode: room.elimination, wolfAvg: avgs.wolfAvg, villageAvg: avgs.villageAvg },
         // 🏆 実績用：各プレイヤーの、途中のラウンドでいちばん悪かった資産の順位（ゲームが終わってから送るので、ゲーム中の情報は漏れない）

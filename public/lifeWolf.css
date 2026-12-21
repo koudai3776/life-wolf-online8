@@ -1446,3 +1446,13 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 @keyframes lptRat { to { transform:translateX(-4px) rotate(-8deg) } }
 .lw-parasite-toast b { display:block; font-size:17px; color:#d8ff8a; text-shadow:0 0 8px #6aa018; }
 .lw-parasite-toast small { display:block; font-size:11px; color:#b8d870; }
+
+/* 🏆 結果画面：1人ずつの勝ち負け・順位（成金キツネがいるゲーム）・横取りならずの理由 */
+.gameover-row.lose { opacity:.55; filter:saturate(.6); }
+.gor-wl { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:9px; font-size:11px; font-weight:900; white-space:nowrap; vertical-align:middle; }
+.gor-wl.w { color:#2a1800; background:linear-gradient(90deg,#ffd76a,#ffb020); box-shadow:0 0 10px rgba(255,200,60,.7); }
+.gor-wl.l { color:#aab; background:rgba(140,150,190,.18); border:1px solid rgba(160,170,210,.35); }
+.gor-rank { display:inline-block; min-width:34px; margin-right:6px; padding:1px 6px; border-radius:8px; font-size:11px; font-weight:900; text-align:center;
+  color:#ffe9a8; background:rgba(255,200,80,.14); border:1px solid rgba(255,200,80,.45); }
+.gor-rank.r1 { color:#2a1800; background:#ffd76a; }
+.gor-foxnote { margin:12px 0 4px; padding:10px 14px; border-radius:12px; font-size:13px; line-height:1.7; color:#ffe9b0; background:rgba(255,190,40,.09); border:1px dashed rgba(255,200,80,.5); text-align:center; }
