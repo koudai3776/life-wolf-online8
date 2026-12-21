@@ -19,6 +19,7 @@
   // 新しいものを上に足していく。表示するのは上から CHANGES_SHOW 個だけ（古いものは自動で出なくなる）
   const CHANGES_SHOW = 7;
   const CHANGES = [
+    '🔓 新しい役職が解放されたら通知でお知らせ／全実績解除のあとに、手に入ったアバターと役職を一覧で表示',
     '🎬 エンディングを3本追加（🦇吸血鬼陣営の勝利・💰成金キツネの勝利 脱落あり／なし）。全14本のエンディングに効果音',
     '🏆 実績を入れ替え（新しい役職の解放・吸血鬼／成金キツネで勝つ・ミニゲームなど9個を追加、似た実績9個を整理。100個のまま）',
     '🔓 LIFE WOLFに新しい役職：🚓警察官（実績40個）・🐀寄生虫（実績60個）・💰成金キツネ（実績80個）',
@@ -276,6 +277,95 @@ html.lw-retro img{image-rendering:pixelated}`;
       icon: avatarImg(top.id, 32), name: fresh.map(r => r.name).join('・'), desc: 'マイページのアバターから選べます' });
     pump();
   }
+  /* 🔓 実績の数で新しい役職が解放された時の知らせ（1回出したら出さない。🔒に戻ったら、また解放した時に出す）
+   *  役職は server/roles.js・lifeWolfEngine.js の unlock と同じ */
+  const ROLE_UNLOCKS = [
+    { need: 20, ww: '🧪 薬師',   lw: '🏥 医者' },
+    { need: 40, ww: '🏛️ 村長',   lw: '🚓 警察官' },
+    { need: 60, ww: '☠️ 祟り狼', lw: '🐀 寄生虫' },
+    { need: 80, ww: '🦇 吸血鬼', lw: '💰 成金キツネ' },
+  ];
+  // 全実績解除のまとめ画面に出す、新しい役職の短い説明（team：village＝緑・wolf＝赤・third＝金）
+  const ROLE_INFO = {
+    ww: [
+      { need: 20, icon: '🧪', name: '薬師',   team: 'village', desc: '襲われた人を、1回だけ薬で助けられる' },
+      { need: 40, icon: '🏛️', name: '村長',   team: 'village', desc: '投票が2票分になる' },
+      { need: 60, icon: '☠️', name: '祟り狼', team: 'wolf',    desc: '自分を占った占い師を、祟りで呪い殺す' },
+      { need: 80, icon: '🦇', name: '吸血鬼', team: 'third',   desc: '2夜に1回噛んで眷属に。全員を吸血鬼陣営にすれば勝ち' },
+    ],
+    lw: [
+      { need: 20, icon: '🏥', name: '医者',       team: 'village', desc: '脱落した人を復活／失ったお金の半分を戻す' },
+      { need: 40, icon: '🚓', name: '警察官',     team: 'village', desc: '張り込みで、お金を奪った人・襲撃した人を見抜く' },
+      { need: 60, icon: '🐀', name: '寄生虫',     team: 'wolf',    desc: '取りついた人の収入の10%を2ラウンドもらう' },
+      { need: 80, icon: '💰', name: '成金キツネ', team: 'third',   desc: '資産1位（2位と10万円以上の差）で勝利を横取り' },
+    ],
+  };
+  /** 🔓 全実績解除のあと：手に入ったアバターと新しい役職を、大きなウインドウで一覧にする */
+  function showUnlockSummary(prevN) {
+    if (!document.body) return;
+    prevN = prevN || 0;   // 全実績解除の前に解除していた数：それまでに手に入れていた分は「手に入れ済み」として暗く、今回の分に NEW をつける
+    const isNew = need => need > prevN;
+    const newAv = REWARDS.filter(r => isNew(r.need)).length, newRole = ROLE_INFO.ww.concat(ROLE_INFO.lw).filter(r => isNew(r.need)).length;
+    if (!document.getElementById('mp-sum-css')) { const st = document.createElement('style'); st.id = 'mp-sum-css'; st.textContent = `
+#mp-sum{position:fixed;inset:0;z-index:9850;display:flex;align-items:center;justify-content:center;background:rgba(3,4,14,.78);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);opacity:0;transition:opacity .35s;font-family:inherit}
+#mp-sum.on{opacity:1}
+#mp-sum .sw{width:min(860px,95vw);max-height:92vh;overflow:auto;padding:24px 26px 20px;border-radius:22px;background:linear-gradient(180deg,#1a1f48,#0f1232);border:2px solid #ffd66b;box-shadow:0 0 50px rgba(255,200,90,.35),0 20px 60px rgba(0,0,0,.6);color:#dde2fa;transform:scale(.9);transition:transform .45s cubic-bezier(.2,1.5,.4,1)}
+#mp-sum.on .sw{transform:none}
+#mp-sum h2{margin:0;text-align:center;font-size:24px;color:#fff;text-shadow:0 0 16px rgba(255,210,100,.6)}
+#mp-sum .lead{text-align:center;font-size:13px;color:#b8bfe8;margin:4px 0 16px}
+#mp-sum h3{margin:14px 0 10px;font-size:15px;color:#ffd98a;letter-spacing:.08em;display:flex;align-items:center;gap:8px}
+#mp-sum h3::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,rgba(255,217,138,.5),transparent)}
+#mp-sum .avs{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+#mp-sum .av{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 6px 10px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);animation:mpSumIn .5s cubic-bezier(.2,1.4,.4,1) both}
+#mp-sum .av b{font-size:14px;color:#fff}#mp-sum .av small{font-size:11px;color:#ffd98a}
+#mp-sum .roles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#mp-sum .col h4{margin:0 0 8px;font-size:13px;color:#b8c4ff;text-align:center}
+#mp-sum .rl{display:flex;align-items:center;gap:10px;padding:8px 12px;margin-bottom:7px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid;border-left-width:4px;animation:mpSumIn .5s cubic-bezier(.2,1.4,.4,1) both}
+#mp-sum .rl.village{border-color:rgba(90,220,140,.35);border-left-color:#4adf8a}
+#mp-sum .rl.wolf{border-color:rgba(240,90,90,.35);border-left-color:#ff5a5a}
+#mp-sum .rl.third{border-color:rgba(255,200,80,.35);border-left-color:#ffc23a}
+#mp-sum .rl .ic{font-size:26px;width:34px;text-align:center;flex-shrink:0}
+#mp-sum .rl b{font-size:14px;color:#fff}#mp-sum .rl em{font-style:normal;margin-left:6px;font-size:10px;padding:1px 6px;border-radius:8px;color:#ffe9a8;background:rgba(255,200,80,.14);border:1px solid rgba(255,200,80,.4)}
+#mp-sum .rl .ds{display:block;font-size:11.5px;color:#b8bfe8;margin-top:2px;line-height:1.45}
+#mp-sum .got{opacity:.45;filter:saturate(.5)}
+#mp-sum .nw{display:inline-block;margin-left:6px;padding:0 6px;border-radius:7px;font-size:10px;font-weight:900;color:#08210f;background:#4adf8a;box-shadow:0 0 8px rgba(80,240,150,.7);vertical-align:middle}
+#mp-sum .gt{display:inline-block;margin-left:6px;font-size:10px;color:#9aa3d8;vertical-align:middle}
+#mp-sum .note{text-align:center;font-size:12px;color:#9aa3d8;margin-top:6px}
+#mp-sum .ok{display:block;margin:16px auto 0;padding:11px 46px;border-radius:14px;border:none;font-size:16px;font-weight:900;color:#2a1800;background:linear-gradient(90deg,#ffe48a,#ffb347);box-shadow:0 0 18px rgba(255,200,90,.45);cursor:pointer}
+@keyframes mpSumIn{from{opacity:0;transform:translateY(12px) scale(.9)}}
+@media(max-width:600px){#mp-sum .avs{grid-template-columns:repeat(3,1fr)}#mp-sum .roles{grid-template-columns:1fr}}`; document.head.appendChild(st); }
+    const el = document.createElement('div'); el.id = 'mp-sum';
+    const mark = need => isNew(need) ? '<span class="nw">NEW</span>' : '<span class="gt">✓ 手に入れ済み</span>';
+    const roleCol = (title, list, d0) => `<div class="col"><h4>${title}</h4>${list.map((r, i) => `<div class="rl ${r.team}${isNew(r.need) ? '' : ' got'}" style="animation-delay:${(d0 + i * 0.08).toFixed(2)}s"><div class="ic">${r.icon}</div><div><b>${esc(r.name)}</b><em>実績${r.need}個</em>${mark(r.need)}<span class="ds">${esc(r.desc)}</span></div></div>`).join('')}</div>`;
+    const lead = newAv || newRole
+      ? `${[newAv ? `ごほうびアバター ${newAv}体` : '', newRole ? `新しい役職 ${newRole}つ` : ''].filter(Boolean).join('と、')}が、新しく使えるようになりました`
+      : 'アバターと役職は、すべて手に入れ済みです';
+    el.innerHTML = `<div class="sw"><h2>🏆 全実績解除で手に入ったもの</h2><div class="lead">${lead}</div>
+      <h3>🎁 ごほうびアバター</h3><div class="avs">${REWARDS.map((r, i) => `<div class="av${isNew(r.need) ? '' : ' got'}" style="animation-delay:${(0.1 + i * 0.08).toFixed(2)}s">${avatarImg(r.id, 64)}<b>${esc(r.name)}</b><small>${r.rank}　実績${r.need}個</small><div>${mark(r.need)}</div></div>`).join('')}</div>
+      <div class="note">マイページの「アバター」から選べます</div>
+      <h3>🔓 新しい役職</h3><div class="roles">${roleCol('🐺 人狼ONLINE', ROLE_INFO.ww, 0.5)}${roleCol('🎲 LIFE WOLF', ROLE_INFO.lw, 0.6)}</div>
+      <div class="note">ホストの「役職設定」から使えます（🟩村人陣営　🟥人狼陣営　🟨第三陣営）</div>
+      <button class="ok">OK</button></div>`;
+    document.body.appendChild(el);
+    try { if (window.LwAudio) LwAudio.sfx('reveal'); } catch (e) { /* 無視 */ }
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
+    const close = () => { el.classList.remove('on'); setTimeout(() => el.remove(), 380); };
+    el.querySelector('.ok').addEventListener('click', close);
+    el.addEventListener('click', e => { if (e.target === el) close(); });
+  }
+  function checkRoleUnlocks() {
+    const a = ach(), seen = a.useen || {}, n = achCount(a);
+    ROLE_UNLOCKS.forEach(r => { if (n < r.need) delete seen[r.need]; });   // 🔒に戻った分は忘れる
+    const fresh = ROLE_UNLOCKS.filter(r => n >= r.need && !seen[r.need]);
+    const first = !a.useen;   // この仕組みが入る前から解放していた分は、まとめて1回だけ知らせる
+    fresh.forEach(r => { seen[r.need] = 1; }); a.useen = seen; save(K_ACH, a);
+    if (!fresh.length) return;
+    queue.push({ rank: 'role', icon: '🔓',
+      head: fresh.length > 1 ? `🔓 新しい役職が解放されました！（${fresh.length}組）` : `🔓 新しい役職が解放されました！（実績${fresh[0].need}個）`,
+      name: `人狼ONLINE：${fresh.map(r => r.ww).join('・')}　／　LIFE WOLF：${fresh.map(r => r.lw).join('・')}`,
+      desc: first && fresh.length > 1 ? 'これまでに解放した役職です。ホストの「役職設定」から使えます' : 'ホストの「役職設定」から使えます' });
+    pump();
+  }
   /* ───────── 実績の解除・回数 ───────── */
   /** 🧑🔑 前から条件を満たしている人にも、ページを開いたときに解除する */
   function checkProfileAch() {
@@ -283,7 +373,7 @@ html.lw-retro img{image-rendering:pixelated}`;
     if (p.avatar) unlock('all_avatar');
     // 🔑「秘密を知る者」は、実際に合言葉を入れたときだけ解除する（前の記録からは解除しない）
   }
-  setTimeout(() => { try { checkProfileAch(); checkRewards(); } catch (e) { /* 無視 */ } }, 1500);
+  setTimeout(() => { try { checkProfileAch(); checkRewards(); checkRoleUnlocks(); } catch (e) { /* 無視 */ } }, 1500);
   const queue = []; let showing = false;
   function unlock(id) {
     const def = ACH_BY[id]; if (!def) return false;
@@ -293,7 +383,7 @@ html.lw-retro img{image-rendering:pixelated}`;
     // 解除した数で決まる実績（今ある実績だけを数える。消した実績は数えない）
     const n = achCount(a);
     ACH.filter(x => x.count === '_ach' && n >= x.target).forEach(x => unlock(x.id));
-    checkRewards();
+    checkRewards(); checkRoleUnlocks();
     return true;
   }
   function add(key, n, max) {
@@ -328,6 +418,9 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-toast .ic.g{background:radial-gradient(#ffe48a,#c99a2e);box-shadow:0 0 12px rgba(255,210,90,.6)}
 #mp-toast .ic.s{background:radial-gradient(#f2f4ff,#9aa3c0);box-shadow:0 0 10px rgba(200,210,255,.5)}
 #mp-toast .ic.b{background:radial-gradient(#ffc69a,#b06a3a)}
+#mp-toast.role{background:linear-gradient(90deg,#123a2a,#1f2a5a);border-color:#4adf8a;box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 26px rgba(80,240,150,.45)}
+#mp-toast .ic.role{background:radial-gradient(#c8ffd8,#2aa860);box-shadow:0 0 14px rgba(90,255,160,.7)}
+#mp-toast.role small{color:#8affb8}
 #mp-toast small{display:block;font-size:11px;color:#ffd98a;letter-spacing:.12em}
 #mp-toast b{display:block;color:#fff;font-size:16px}
 #mp-toast span{display:block;font-size:11px;color:#b8b0e0}`;
@@ -337,11 +430,12 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     const def = queue.shift();
     if (!document.getElementById('mp-toast-css')) { const s = document.createElement('style'); s.id = 'mp-toast-css'; s.textContent = TOAST_CSS; document.head.appendChild(s); }
     const el = document.createElement('div'); el.id = 'mp-toast';
+    if (def.rank === 'role') el.className = 'role';   // 🔓 役職の解放は少し長めに・緑の縁
     el.innerHTML = `<div class="ic ${def.rank}">${def.icon}</div><div><small>${def.head || `🏆 実績解除！ ${RANK[def.rank].medal}`}</small><b>${esc(def.name)}</b><span>${esc(def.desc)}</span></div>`;
     document.body.appendChild(el);
-    try { if (window.LwAudio) LwAudio.sfx(def.rank === 'g' ? 'extend' : 'extendVote'); } catch (e) { /* 無視 */ }
+    try { if (window.LwAudio) LwAudio.sfx(def.rank === 'role' ? 'reveal' : def.rank === 'g' ? 'extend' : 'extendVote'); } catch (e) { /* 無視 */ }
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
-    setTimeout(() => { el.classList.remove('on'); setTimeout(() => { el.remove(); showing = false; pump(); }, 550); }, 3600);
+    setTimeout(() => { el.classList.remove('on'); setTimeout(() => { el.remove(); showing = false; pump(); }, 550); }, def.rank === 'role' ? 5200 : 3600);
   }
 
   /* ───────── 戦績の記録（ゲームが終わった時に1回） ─────────
@@ -506,9 +600,11 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 
   /** 🔓 全実績解除（合言葉の隠しボタン）：実績だけを全部解除する。戦績はそのまま。知らせは1回だけ */
   function unlockAll() {
-    const a = ach(), now = Date.now();
+    const a = ach(), now = Date.now(), prevN = achCount(a);   // 解除する前の数（それまでに手に入れていたものを区別する）
     ACH.forEach(x => { if (!a.unlocked[x.id]) a.unlocked[x.id] = now; a.seen[x.id] = true; });
-    save(K_ACH, a); notifyBadge(); setTimeout(checkRewards, 1800);
+    // 🎁🔓 アバターと役職の小さい通知は出さず（出したことにする）、お祝いのあとに大きなウインドウでまとめて見せる
+    a.rseen = Object.fromEntries(REWARDS.map(r => [r.id, 1])); a.useen = Object.fromEntries(ROLE_UNLOCKS.map(r => [r.need, 1]));
+    save(K_ACH, a); notifyBadge(); setTimeout(() => showUnlockSummary(prevN), 3500);
     if (!document.getElementById('mp-cele-css')) { const st = document.createElement('style'); st.id = 'mp-cele-css';
       st.textContent = `#mp-cele{position:fixed;inset:0;z-index:9900;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;background:radial-gradient(ellipse at center,rgba(40,20,70,.55),rgba(0,0,0,0) 70%);animation:mpCeleIn .4s ease}
 #mp-cele .box{padding:22px 34px;border-radius:20px;text-align:center;background:linear-gradient(135deg,#2a1f5a,#4a1f4a);border:2px solid #ffd66b;box-shadow:0 0 50px rgba(255,200,90,.55);animation:mpCelePop .7s cubic-bezier(.2,1.6,.4,1)}
