@@ -295,6 +295,7 @@ function setElimination(e) {
     if (el) el.classList.toggle('active', id === e);
   });
   renderLwRoundsVisibility();
+  if (G.isHost && window.Decks) Decks.playersChanged('lw');   // 🃏 脱落あり／なしで中身が変わるデッキは、入れ直す
   if (G.isHost && G.roomId) {
     socket.emit('lw:setElimination', { roomId: G.roomId, elimination: e });
   }
@@ -500,6 +501,7 @@ function changeRole(role, delta) {
   if (role === 'werewolf' && G.rolePool[role] < 1) G.rolePool[role] = 1; // 人狼は最低1
   G.rolesCustom = true;   // 手動で変えたら、人数が変わっても自動では上書きしない
   renderRoleCounters();
+  if (window.Decks) Decks.changed('lw');   // デッキから変えたら「変更中」と出す
 }
 
 /* 人数に合わせた役職のデフォルト構成（市民は必ず入り、合計は必ず人数ぴったり）
@@ -534,6 +536,7 @@ function setRoleDefault(n) {
   G.rolesCustom = false;
   G.rolePool = defaultRolePool(typeof n === 'number' ? n : G.players.length);
   renderRoleCounters();
+  if (window.Decks) Decks.changed('lw', true);   // デフォルトに戻したら、デッキはやめる
 }
 
 /* 「📋 デフォルト」ボタン：人数に加えて、今のモード（脱落あり／なし）のCTも初期値に戻す
@@ -549,6 +552,7 @@ function clearRoles() {
   G.rolePool = { werewolf:1, seer:0, detective:0, lawyer:0, guard:0, priest:0, scammer:0, gambler:0, spy:0, villager:0 };
   G.rolesCustom = true;
   renderRoleCounters();
+  if (window.Decks) Decks.changed('lw', true);
 }
 
 /* 🔓 新しく解放された役職の「NEW」：解放されてから初めて役職設定を開いたときだけ光らせる（次に開いたら消える）。
@@ -562,6 +566,29 @@ function lwNewRolesOnOpenLW(unlockedIds, lockedIds) {
   lockedIds.forEach(id => { delete seen[id]; });
   lwRoleSeenLW.set(seen); return fresh;
 }
+/* 🃏 デッキ（役職構成のセット）：decks.js に、ライフウルフの役職の情報と、役職を入れる方法を渡す */
+const LW_DECK_META = {
+  werewolf: ['人狼', '🐺', 'wolf'], scammer: ['詐欺師', '🎭', 'wolf'], gambler: ['ギャンブラー', '🎰', 'wolf'], spy: ['スパイ', '🕶️', 'wolf'], parasite: ['寄生虫', '🐀', 'wolf'],
+  seer: ['占い師', '🔮', 'village'], detective: ['探偵', '🕵️', 'village'], lawyer: ['弁護士', '⚖️', 'village'], guard: ['警備員', '💂', 'village'], priest: ['神父', '⛪', 'village'],
+  doctor: ['医者', '🏥', 'village'], police: ['警察官', '🚓', 'village'], villager: ['市民', '👤', 'village'], richfox: ['成金キツネ', '💰', 'other'],
+};
+const LW_DECK_UNLOCK = { doctor: 20, police: 40, parasite: 60, richfox: 80 };
+function lwDecksMount() {
+  if (!window.Decks || !$('lw-decks')) return;
+  Decks.mount('lw', $('lw-decks'), {
+    players: () => G._lwN || G.players.length,
+    pool: () => G.rolePool,
+    setPool: p => {
+      G.rolePool = Object.assign(Object.fromEntries(LW_ROLE_IDS.map(r => [r, 0])), p);
+      G.rolesCustom = true;   // 人数が変わったときは、デフォルトではなくデッキの方で入れ直す
+      renderRoleCounters();
+    },
+    need: id => (LW_DECK_UNLOCK[id] && (G.hostAch || 0) < LW_DECK_UNLOCK[id]) ? LW_DECK_UNLOCK[id] : 0,
+    ach: () => G.hostAch || 0,
+    mode: () => G.elimination === 'survive' ? 'survive' : 'elim',
+    roleName: id => (LW_DECK_META[id] || [id])[0], roleIcon: id => (LW_DECK_META[id] || [0, '❔'])[1], roleTeam: id => (LW_DECK_META[id] || [0, 0, 'village'])[2],
+  });
+}
 function toggleRoleSettings() {
   const body  = $('rs-accord-body');
   const arrow = $('rs-accord-arrow');
@@ -572,6 +599,7 @@ function toggleRoleSettings() {
     const n = G.hostAch || 0;
     G._newRoles = lwNewRolesOnOpenLW(cards.filter(c => n >= +c.dataset.unlock).map(idOf), cards.filter(c => n < +c.dataset.unlock).map(idOf));
     lwRenderLocks();
+    lwDecksMount();
   }
   body.style.display  = open ? '' : 'none';
   arrow.textContent   = open ? '▲' : '▼';
@@ -647,7 +675,10 @@ function renderRoomPlayers(players, room) {
   if (room) G.lwUnl = { unlimited: !!room.unlimited, maxPlayers: room.maxPlayers || 8 };
   lwUnlBadge(players);
   // 人数が変わったら、手動調整前ならデフォルト構成を人数に合わせて入れ直す（ホストのみ）
-  if (G.isHost && !G.rolesCustom) { G.rolePool = defaultRolePool(players.length); renderRoleCounters(); }
+  G._lwN = players.length;
+  // 🃏 デッキのまま（手で変えていない）なら、デッキの方で新しい人数に合わせて入れ直す
+  const byDeck = G.isHost && window.Decks && Decks.playersChanged('lw');
+  if (G.isHost && !G.rolesCustom && !byDeck) { G.rolePool = defaultRolePool(players.length); renderRoleCounters(); }
   $('room-players').classList.toggle('many', players.length > 8);
   $('room-players').innerHTML = players.map(p => `
     <div class="rs-player-row">

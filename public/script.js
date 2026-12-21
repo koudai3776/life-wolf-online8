@@ -189,7 +189,7 @@ function startGame(){socket.emit("startGame",G.roomId);}
 
 function renderLobby(room){
   $("lobby-rid").textContent=G.roomId;
-  G.room={unlimited:!!room.unlimited,maxPlayers:room.maxPlayers||WW_MAX_PLAYERS,hostAch:room.hostAch||0};
+  G.room={unlimited:!!room.unlimited,maxPlayers:room.maxPlayers||WW_MAX_PLAYERS,hostAch:room.hostAch||0,n:room.players.length};
   wwUnlBadge(room);
   let h="";
   room.players.forEach(p=>{
@@ -200,6 +200,8 @@ function renderLobby(room){
   $("lobby-host-area").style.display=G.isHost?"block":"none";
   $("rc-players").textContent=room.players.length;
   if(G.isHost) updateRoleSummary();
+  // 🃏 人数が変わった：デッキのまま（手で変えていない）なら、新しい人数に合わせて入れ直す
+  if(G.isHost&&window.Decks) Decks.playersChanged("ww");
 }
 
 /* ── 役職設定 ── */
@@ -214,11 +216,24 @@ function lwNewRolesOnOpen(unlockedIds, lockedIds) {
   lockedIds.forEach(id => { delete seen[id]; });
   lwRoleSeen.set(seen); return fresh;
 }
+/* 🃏 デッキ（役職構成のセット）：decks.js に、人狼ONLINEの役職の情報と、役職を入れる方法を渡す */
+function wwDecksMount(){
+  if(!window.Decks||!$("ww-decks")) return;
+  Decks.mount("ww",$("ww-decks"),{
+    players:()=>(G.room&&G.room.n)||G.players.length,
+    pool:()=>G.rolePool,
+    setPool:p=>{ G.rolePool=p; socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool}); renderRoleGrid(); },
+    need:id=>{ const r=ROLE_MAP[id]; return r&&wwRoleLocked(r)?r.unlock:0; },
+    ach:()=>(G.room&&G.room.hostAch)||0,
+    roleName:id=>(ROLE_MAP[id]||{}).name||id, roleIcon:id=>(ROLE_MAP[id]||{}).icon||"❔",
+    roleTeam:id=>{ const t=(ROLE_MAP[id]||{}).team; return t==="village"?"village":t==="wolf"?"wolf":"other"; },
+  });
+}
 function toggleRoleConfig(){
   const b=$("role-config-body"),open=b.classList.toggle("open");
   if(open){ const ul=ROLES.filter(r=>r.unlock); G._newRoles=lwNewRolesOnOpen(ul.filter(r=>!wwRoleLocked(r)).map(r=>r.id),ul.filter(r=>wwRoleLocked(r)).map(r=>r.id)); }
   $("role-config-toggle").textContent=open?"⚙️ 役職設定（クリックで閉じる）":"⚙️ 役職設定（クリックで開く）";
-  if(open) renderRoleGrid();
+  if(open){ renderRoleGrid(); wwDecksMount(); }
 }
 function renderRoleGrid(){
   const teams=[
@@ -267,6 +282,7 @@ function chRole(id,delta){
   if(next===0) delete G.rolePool[id]; else G.rolePool[id]=next;
   const el=$("rc-"+id); if(el) el.textContent=next;
   updateRoleSummary();
+  if(window.Decks) Decks.changed("ww");   // デッキから変えたら「変更中」と出す
   socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool});
 }
 /** 💡 村人陣営がかなり不利か（村人陣営の数 ＜ 人狼側＋第三陣営の数。呪い師は人狼になりうるので半分、大狼は占いに映らないので1人分おまけ） */
@@ -319,8 +335,9 @@ function setDefaultRoles(){
   G.rolePool.villager=Math.max(0,n-used);
   socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool});
   renderRoleGrid();
+  if(window.Decks) Decks.changed("ww",true);   // デフォルトに戻したら、デッキはやめる
 }
-function clearRoles(){ G.rolePool={}; socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool}); renderRoleGrid(); }
+function clearRoles(){ G.rolePool={}; socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool}); renderRoleGrid(); if(window.Decks) Decks.changed("ww",true); }
 
 /* ── タイマー設定 ── */
 function setTimer(phase, seconds){

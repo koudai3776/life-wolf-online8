@@ -1,0 +1,232 @@
+/* ════════════════════════════════════════════════════════════════
+   🃏 デッキ（役職構成のセット）── 人狼ONLINE・LIFE WOLF 共通
+   ・押すと、そのデッキの役職がまとめて入る（人数に合わせて自動で調整）
+   ・人数が変わったら、デッキのまま（手で変えていない）なら新しい人数に合わせて入れ直す
+   ・⭐ マイデッキ：今の役職に名前を付けて、このブラウザに保存できる
+   使い方: Decks.mount('ww' | 'lw', 置き場所の要素, api)
+     api = { players(): 人数, pool(): 今の役職, setPool(pool): 役職を入れる, need(roleId): 解放に必要な実績数（使えるなら0）,
+             ach(): ホストの実績数, roleName(id), roleIcon(id), roleTeam(id) }
+════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ge = (n, k) => (n >= k ? 1 : 0);
+
+  /* ── デッキの中身（村人／市民は、残りの人数で自動的に入る） ──
+     min: 何人から遊べるか ／ bal: バランス（★5がいちばん五分五分） ／ diff: むずかしさ（★1〜3）
+     勝率は画面には出さない（CPU同士の対戦で測って、★と中身の調整にだけ使う） */
+  const WW = [
+    { id: 'first', cat: 'first', icon: '🔰', name: 'はじめての人狼', sub: '役職少なめ。ルールを覚えるのにぴったり', min: 4, bal: 5, diff: 1,
+      build: n => ({ wolf: n >= 8 ? 2 : 1, seer: 1, guard: ge(n, 5) }) },
+    { id: 'std', cat: 'bal', icon: '⚖️', name: 'スタンダード', sub: 'いつもの構成。迷ったらこれ', min: 3, bal: 5, diff: 2, tag: 'rec',
+      build: n => {
+        const T = { 3: { wolf: 1, seer: 1 }, 4: { wolf: 1, seer: 1, guard: 1 }, 5: { wolf: 1, madman: 1, seer: 1 }, 6: { wolf: 1, madman: 1, seer: 1, medium: 1 }, 7: { wolf: 2, seer: 1, guard: 1, medium: 1 } };
+        if (n <= 7) return { ...T[Math.max(3, n)] };
+        if (n <= 15) return { wolf: 2, madman: 1, seer: 1, guard: 1, medium: 1, shared: n >= 12 ? 2 : 0 };
+        const k = n / 15; return { wolf: Math.round(2 * k), madman: Math.round(k), seer: Math.round(k), guard: Math.round(k), medium: Math.round(k), shared: 2 };
+      } },
+    { id: 'curse', cat: 'bal', icon: '☠️', name: '祟りの村', sub: '祟り狼・薬師・村長。占いも命がけ', min: 8, bal: 4, diff: 2,
+      build: n => ({ wolf: 1, tatari: 1, madman: ge(n, 11), seer: 1, guard: n < 11 ? 1 : 0, medium: ge(n, 11), apothecary: 1, mayor: 1 }) },
+    { id: 'fox', cat: 'fun', icon: '🦊', name: 'キツネのいたずら', sub: '妖狐が勝ちを横取り。3つの陣営で三つどもえ', min: 8, bal: 3, diff: 2,
+      build: n => ({ wolf: 2, seer: 1, guard: 1, medium: 1, fox: 1, heretic: ge(n, 13) }) },
+    { id: 'night', cat: 'fun', icon: '🦇', name: '恋と闇の夜', sub: '吸血鬼と恋人が夜をかき回す', min: 10, bal: 3, diff: 3,
+      build: n => ({ wolf: 2, seer: 1, guard: 1, apothecary: 1, vampire: 1, lover: 2, medium: ge(n, 12) }) },
+    { id: 'chaos', cat: 'fun', icon: '🌀', name: 'なんでもアリ', sub: '特殊役職てんこ盛り。何が起きるかわからない！', min: 11, bal: 1, diff: 3, tag: 'chaos',
+      build: n => ({ alpha: 1, pup: 1, fanatic: 1, seer: 1, knight: 1, cat: 1, cursed: 1, fox: 1, joker: 1, angel: 1, shared: n >= 13 ? 2 : 0 }) },
+  ];
+  /* ライフウルフ：mode は 'elim'（脱落あり）／'survive'（脱落なし）。
+     CPU同士の対戦で、脱落ありの6〜7人に人狼陣営が2人いると人狼側が9割近く勝つので、脱落ありの少人数は人狼陣営を1人にしている */
+  const LW = [
+    { id: 'first', cat: 'first', icon: '🔰', name: 'はじめての人生', sub: '人狼・占い師・警備員だけのシンプル構成', min: 4, bal: 4, diff: 1,
+      build: (n, m) => ({ werewolf: (m === 'survive' ? n >= 6 : n >= 8) ? 2 : 1, seer: 1, guard: ge(n, 5) }) },
+    { id: 'std', cat: 'bal', icon: '⚖️', name: 'スタンダード', sub: 'いつもの構成。迷ったらこれ', min: 3, bal: 4, diff: 2, tag: 'rec',
+      build: (n, m) => {
+        if (n > 8) return { werewolf: Math.round(n / 4), seer: Math.ceil(n / 10), detective: Math.ceil(n / 12), guard: Math.ceil(n / 12), lawyer: Math.ceil(n / 16) };
+        return { werewolf: (m === 'survive' ? n >= 6 : n >= 8) ? 2 : 1, seer: ge(n, 4), detective: ge(n, 5), guard: ge(n, 7), lawyer: ge(n, 8) };
+      } },
+    { id: 'help', cat: 'bal', icon: '🏥', name: '頼れる仲間', sub: '医者と警察官が村を支える', min: 5, bal: 4, diff: 2,
+      build: n => ({ werewolf: n >= 8 ? 2 : 1, seer: 1, doctor: 1, police: ge(n, 6), guard: ge(n, 8) }) },
+    { id: 'trick', cat: 'fun', icon: '🎭', name: 'だまし合い', sub: '詐欺師が占いをすり抜ける。神父と探偵で見抜け', min: 6, bal: 3, diff: 3,
+      build: (n, m) => ({ werewolf: 1, scammer: m === 'survive' ? 1 : ge(n, 8), seer: 1, detective: 1, guard: m === 'survive' ? 1 : ge(n, 6), priest: ge(n, 8), lawyer: m === 'survive' ? 0 : ge(n, 8) }) },   // 脱落ありは、詐欺師が強すぎるので8人から
+    { id: 'rich', cat: 'fun', icon: '💰', name: '成金パニック', sub: '成金キツネと寄生虫で、お金の奪い合い', min: 6, bal: 3, diff: 3,
+      build: n => ({ werewolf: 1, richfox: 1, seer: 1, police: 1, parasite: ge(n, 8), guard: ge(n, 8) }) },
+  ];
+  const CATS = [['all', 'すべて'], ['first', '🔰 はじめて'], ['bal', '⚖️ バランス'], ['fun', '🌀 わいわい'], ['my', '⭐ マイデッキ']];
+
+  /* ── ⭐ マイデッキ（このブラウザに保存） ── */
+  const myKey = g => g === 'ww' ? 'wwMyDecks' : 'lwMyDecks';
+  const myLoad = g => { try { const a = JSON.parse(localStorage.getItem(myKey(g)) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const mySave = (g, a) => { try { localStorage.setItem(myKey(g), JSON.stringify(a.slice(0, 20))); } catch (e) { /* 無視 */ } };
+
+  const VILLAGER = { ww: 'villager', lw: 'villager' };
+  const sum = p => Object.values(p).reduce((a, b) => a + (b || 0), 0);
+  const clean = p => { const o = {}; Object.entries(p).forEach(([k, v]) => { if (v > 0) o[k] = v; }); return o; };
+  const same = (a, b) => { const x = clean(a), y = clean(b), ka = Object.keys(x); return ka.length === Object.keys(y).length && ka.every(k => x[k] === y[k]); };
+
+  /** デッキを n 人用の役職にする（村人で人数ぴったりに。特殊役職が人数より多ければ null） */
+  function poolFor(g, d, n) {
+    let p;
+    if (d.my) {
+      // マイデッキ：特殊役職はそのまま、村人の数で人数に合わせる
+      p = { ...d.pool }; delete p[VILLAGER[g]];
+    } else p = d.build(n, (ST[g] && ST[g].api.mode) ? ST[g].api.mode() : '');   // ライフウルフは脱落あり／なしで中身が変わるデッキもある
+    p = clean(p);
+    const sp = sum(p);
+    if (sp > n) return null;
+    if (n - sp > 0) p[VILLAGER[g]] = n - sp;
+    return p;
+  }
+
+  const ST = {};   // ゲームごとの状態 { api, el, cat, active: {deck, pool} }
+
+  /** デッキが使えるか：人数が足りない → { short }／解放されていない役職がある → { need } */
+  function check(g, d, n) {
+    const s = ST[g];
+    const p = poolFor(g, d, Math.max(n, d.min || 0));
+    let need = 0;
+    Object.keys(p || {}).forEach(id => { need = Math.max(need, s.api.need(id) || 0); });
+    const minN = d.my ? sum(clean(Object.fromEntries(Object.entries(d.pool).filter(([k]) => k !== VILLAGER[g])))) : d.min;
+    return { short: n < minN ? minN : 0, need, pool: poolFor(g, d, n) };
+  }
+
+  function stars(k, max, on) { return '★'.repeat(k) + `<span class="dk-off">${'★'.repeat(max - k)}</span>`; }
+  function chips(g, pool) {
+    const s = ST[g], order = Object.keys(pool).sort((a, b) => (a === VILLAGER[g]) - (b === VILLAGER[g]));
+    return order.map(id => {
+      const t = s.api.roleTeam(id), cls = t === 'wolf' ? ' w' : (t === 'village' ? '' : ' t');
+      return `<span class="dk-chip${cls}">${s.api.roleIcon(id)} ${esc(s.api.roleName(id))}${pool[id] > 1 ? '×' + pool[id] : ''}</span>`;
+    }).join('');
+  }
+
+  function render(g) {
+    const s = ST[g]; if (!s || !s.el) return;
+    const n = s.api.players();
+    const defs = (g === 'ww' ? WW : LW).map(d => ({ ...d }));
+    const mine = myLoad(g).map((m, i) => ({ id: 'my' + i, my: true, idx: i, cat: 'my', icon: '⭐', name: m.name, sub: `マイデッキ・${m.n}人で保存`, pool: m.pool }));
+    const list = [...defs, ...mine].filter(d => s.cat === 'all' || d.cat === s.cat);
+    const act = s.active;
+    const modified = act && !same(act.pool, s.api.pool());
+    let h = `<div class="dk-head">🃏 デッキから選ぶ <small>押すと役職がまとめて入ります（あとで1つずつ変更もOK）</small></div>`;
+    if (act) {
+      h += `<div class="dk-applied${modified ? ' mod' : ''}"><b>${act.deck.icon} ${esc(act.deck.name)}</b>${modified ? '<span>✏️ デッキから変更中</span>' : `<span>👥 ${n}人に合わせて入れました</span>`}
+        <button onclick="Decks._reset('${g}')">${modified ? '↩️ デッキに戻す' : '✖ デッキをやめる'}</button></div>`;
+    }
+    h += `<div class="dk-tabs">${CATS.map(([k, l]) => `<button class="dk-tab${s.cat === k ? ' on' : ''}" onclick="Decks._cat('${g}','${k}')">${l}</button>`).join('')}</div><div class="dk-grid">`;
+    list.forEach(d => {
+      const c = check(g, d, n), sel = act && act.deck.id === d.id;
+      const shown = c.pool || poolFor(g, d, Math.max(n, c.short || 0)) || {};
+      const lockMsg = c.need ? `<b>🔒</b>実績${c.need}個で解放<small>（あと ${Math.max(0, c.need - s.api.ach())}個）</small>` : c.short ? `<b>👥</b>${c.short}人から遊べます<small>（いま ${n}人）</small>` : '';
+      const tag = d.tag === 'rec' ? '<span class="dk-tag rec">おすすめ</span>' : d.tag === 'chaos' ? '<span class="dk-tag chaos">カオス</span>' : '';
+      h += `<div class="dk-card${sel ? ' sel' : ''}${lockMsg ? ' off' : ''}" onclick="Decks._apply('${g}','${d.id}')">${tag}
+        <div class="dk-top"><div class="dk-ic">${d.icon}</div><div><div class="dk-nm">${esc(d.name)}</div><div class="dk-sub">${esc(d.sub)}</div></div></div>
+        <div class="dk-chips">${chips(g, shown)}</div>
+        ${d.my ? `<div class="dk-foot"><span>👥 ${n}人に合わせて村人を増減</span><button class="dk-del" onclick="event.stopPropagation();Decks._del('${g}',${d.idx})">🗑 削除</button></div>`
+          : `<div class="dk-foot"><span>バランス <i>${stars(d.bal, 5)}</i></span><span>むずかしさ <i>${stars(d.diff, 3)}</i></span><span>👥 ${d.min}人〜</span></div>`}
+        ${lockMsg ? `<div class="dk-lock">${lockMsg}</div>` : ''}</div>`;
+    });
+    if (s.cat === 'all' || s.cat === 'my') h += `<div class="dk-card dk-add" onclick="Decks._save('${g}')"><div>＋</div>いまの役職を<br>マイデッキに保存</div>`;
+    h += '</div>';
+    s.el.innerHTML = h;
+  }
+
+  function find(g, id) {
+    if (id.startsWith('my')) { const i = +id.slice(2), m = myLoad(g)[i]; return m && { id, my: true, idx: i, icon: '⭐', name: m.name, pool: m.pool }; }
+    return (g === 'ww' ? WW : LW).find(d => d.id === id);
+  }
+
+  const Decks = {
+    WW, LW, poolFor,
+    mount(g, el, api) { ST[g] = Object.assign(ST[g] || { cat: 'all', active: null }, { el, api }); css(); render(g); },
+    render,
+    /** 人数が変わった：デッキのまま（手で変えていない）なら、新しい人数に合わせて入れ直す。入れ直したら true */
+    playersChanged(g) {
+      const s = ST[g]; if (!s) return false;
+      const act = s.active;
+      const key = s.api.players() + '|' + (s.api.mode ? s.api.mode() : '');
+      if (act && act.key !== key && same(act.pool, s.api.pool())) {
+        const p = poolFor(g, act.deck, s.api.players());
+        if (p) { act.pool = p; act.n = s.api.players(); act.key = key; s.api.setPool({ ...p }); render(g); return true; }
+      }
+      render(g); return false;
+    },
+    /** 役職を手で変えた・デフォルト／クリアを押した：表示だけ更新（デフォルト・クリアはデッキをやめる） */
+    changed(g, stop) { const s = ST[g]; if (!s) return; if (stop) s.active = null; render(g); },
+    active(g) { const s = ST[g]; return s && s.active && same(s.active.pool, s.api.pool()) ? s.active.deck.name : null; },
+    _cat(g, k) { ST[g].cat = k; render(g); },
+    _apply(g, id) {
+      const s = ST[g], d = find(g, id); if (!d) return;
+      const n = s.api.players(), c = check(g, d, n);
+      const toast = m => { if (window.LwDialog) LwDialog.toast(m); };
+      if (c.need) return toast(`🔒 このデッキの役職は、実績${c.need}個で解放されます`);
+      if (c.short || !c.pool) return toast(`👥 このデッキは${c.short || '?'}人から遊べます（いま${n}人）`);
+      s.active = { deck: d, pool: c.pool, n, key: n + '|' + (s.api.mode ? s.api.mode() : '') };
+      s.api.setPool({ ...c.pool });
+      render(g);
+    },
+    _reset(g) {
+      const s = ST[g], act = s.active; if (!act) return;
+      if (!same(act.pool, s.api.pool())) { const p = poolFor(g, act.deck, s.api.players()); if (p) { act.pool = p; act.n = s.api.players(); act.key = act.n + '|' + (s.api.mode ? s.api.mode() : ''); s.api.setPool({ ...p }); } }
+      else s.active = null;
+      render(g);
+    },
+    async _save(g) {
+      const s = ST[g], pool = clean(s.api.pool()), n = s.api.players();
+      if (!sum(pool)) { if (window.LwDialog) LwDialog.toast('先に役職を選んでください'); return; }
+      const ask = window.LwDialog ? LwDialog.prompt('マイデッキの名前', { placeholder: '例：金曜日のいつもの', icon: '⭐', ok: '保存' }) : Promise.resolve(prompt('マイデッキの名前'));
+      let name = await ask; if (name == null) return;
+      name = String(name).replace(/[\u0000-\u001f]/g, '').trim().slice(0, 16) || `マイデッキ${myLoad(g).length + 1}`;
+      const a = myLoad(g); a.push({ name, n, pool }); mySave(g, a);
+      s.active = { deck: { id: 'my' + (a.length - 1), my: true, idx: a.length - 1, icon: '⭐', name, pool }, pool: poolFor(g, { my: true, pool }, n), n, key: n + '|' + (s.api.mode ? s.api.mode() : '') };
+      s.cat = s.cat === 'my' ? 'my' : s.cat;
+      if (window.LwDialog) LwDialog.toast(`⭐「${name}」を保存しました`);
+      render(g);
+    },
+    async _del(g, i) {
+      const a = myLoad(g), m = a[i]; if (!m) return;
+      const ok = window.LwDialog ? await LwDialog.confirm(`マイデッキ「${m.name}」を削除しますか？`, { danger: true, ok: '削除', cancel: 'やめる', icon: '🗑' }) : confirm('削除しますか？');
+      if (!ok) return;
+      a.splice(i, 1); mySave(g, a);
+      const s = ST[g]; if (s.active && s.active.deck.my) s.active = null;
+      render(g);
+    },
+  };
+
+  /* ── 見た目（このファイルだけで完結） ── */
+  function css() {
+    if (document.getElementById('dk-css')) return;
+    const st = document.createElement('style'); st.id = 'dk-css';
+    st.textContent = `
+.dk-wrap{border:1px solid #2c3260;border-radius:10px;background:#12152a;padding:12px;margin:0 0 12px;text-align:left;color:#dfe4ff}
+.dk-head{font-size:14px;font-weight:800;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+.dk-head small{font-weight:600;color:#7d86c0;font-size:11px}
+.dk-applied{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding:7px 10px;border-radius:9px;border:1.5px solid #ffc24a;background:linear-gradient(160deg,#2a2412,#171a2e);font-size:12.5px}
+.dk-applied span{color:#c9b27a;font-size:11px}.dk-applied.mod span{color:#ffcf5a}
+.dk-applied button{margin-left:auto;font-size:11px;padding:4px 9px;border-radius:7px;background:#1e2342;border:1px solid #2e3566;color:#b9c0f0;cursor:pointer}
+.dk-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.dk-tab{font-size:11px;padding:5px 10px;border-radius:99px;background:#1e2342;color:#9aa3dd;border:1px solid #2c3260;cursor:pointer}
+.dk-tab.on{background:#3b4bd8;color:#fff;border-color:#5566ff}
+.dk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:9px}
+.dk-card{position:relative;border-radius:12px;padding:11px 11px 9px;background:linear-gradient(160deg,#1d2242,#151a33);border:1.5px solid #2e3566;cursor:pointer;transition:transform .12s,border-color .12s}
+.dk-card:hover{transform:translateY(-1px);border-color:#4a56a8}
+.dk-card.sel{border-color:#ffc24a;box-shadow:0 0 0 2px #ffc24a55,0 0 16px #ffc24a33}
+.dk-top{display:flex;align-items:center;gap:8px;padding-right:44px}
+.dk-ic{font-size:24px;width:36px;height:36px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#0e1124}
+.dk-nm{font-size:13.5px;font-weight:800}.dk-sub{font-size:10.5px;color:#8d96cf;margin-top:1px;line-height:1.35}
+.dk-chips{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0 7px}
+.dk-chip{font-size:10.5px;padding:2px 6px;border-radius:6px;background:#0e1124;border:1px solid #262c55}
+.dk-chip.w{border-color:#6a2a3a;color:#ff9aa8}.dk-chip.t{border-color:#6a5a2a;color:#ffd27a}
+.dk-foot{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10.5px;color:#8d96cf;align-items:center}
+.dk-foot i{font-style:normal;color:#ffcf5a}.dk-off{color:#3a4070}
+.dk-del{margin-left:auto;font-size:10.5px;padding:2px 8px;border-radius:6px;background:#2a1420;border:1px solid #5a2433;color:#ff9aa8;cursor:pointer}
+.dk-tag{position:absolute;top:9px;right:9px;font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:99px}
+.dk-tag.rec{background:#2f8f4e;color:#eaffef}.dk-tag.chaos{background:#7a2a8a;color:#ffe0ff}
+.dk-lock{position:absolute;inset:0;border-radius:11px;background:#0b0d16cc;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;color:#c4c9ee;gap:2px;text-align:center}
+.dk-lock b{font-size:22px}.dk-lock small{font-size:10px;color:#8d96cf}
+.dk-add{border-style:dashed;display:flex;align-items:center;justify-content:center;flex-direction:column;color:#8d96cf;font-size:12px;gap:4px;min-height:120px;text-align:center}
+.dk-add div{font-size:24px}
+@media (max-width:520px){.dk-grid{grid-template-columns:1fr}}`;
+    document.head.appendChild(st);
+  }
+
+  window.Decks = Decks;
+})();
