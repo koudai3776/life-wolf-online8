@@ -211,11 +211,14 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
     if (c.onEnd) try { c.onEnd(); } catch (e) { /* 無視 */ }
     // 🏆 エンディングを最後まで見た（スキップ・中断では数えない）→ 実績
     if (c.watched && c.scene && !c.noAch && window.MyPage && MyPage.endingWatched) try { MyPage.endingWatched(c.scene); } catch (e) { /* 無視 */ }
+    c.el.style.transition = 'opacity .6s ease';   // 終わる時は、いつもの速さで消す
     c.el.classList.add('out');
     setTimeout(() => c.el.remove(), 650);
     c.done(result);
   }
 
+  // 🌑 エンディングの前に、画面を少しずつ真っ暗にする（1.5秒）→ 0.3秒の間 → 真っ暗な中からエンディングが浮かび上がる
+  const PRE_DIM = 1500, PRE_GAP = 300, PRE = PRE_DIM + PRE_GAP;
   function play(opt) {
     const sc = SCENES[opt && opt.scene];
     if (!sc) return Promise.resolve(true);
@@ -224,26 +227,35 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
     return new Promise(resolve => {
       const el = document.createElement('div');
       el.id = 'end-fx';
+      el.style.background = '#000';
+      el.style.transition = `opacity ${PRE_DIM / 1000}s ease`;
       const stats = (opt.stats || []).filter(Boolean);
-      el.innerHTML = `<div class="ef-bg" style="background:${sc.bg}"></div><div class="ef-deco">${sc.deco()}</div>
-        <div class="ef-tag" style="color:${sc.color}">${esc(sc.tag)}</div>
-        <div class="ef-lines">${sc.lines.map((t, i) => `<p style="color:${i === sc.hl ? sc.hlc : sc.color};${i === sc.hl ? `font-weight:800;text-shadow:0 0 18px ${sc.hlc}` : 'text-shadow:0 2px 10px rgba(0,0,0,.5)'}">${esc(t)}</p>`).join('')}</div>
-        <div class="ef-stats">${stats.map(s => s.vs ? '<div class="ef-stat vs"><b>vs</b></div>' : `<div class="ef-stat"><small>${esc(s.label)}</small><b>${esc(s.value)}</b></div>`).join('')}</div>
-        <button class="ef-skip">スキップ ▶</button>`;
+      // 暗くなっている間は、黒い幕とスキップボタンだけ
+      el.innerHTML = `<div class="ef-main" style="position:absolute;inset:0;opacity:0;transition:opacity 1s ease"></div><button class="ef-skip">スキップ ▶</button>`;
       document.body.appendChild(el);
       const timers = [];
       cur = { el, done: resolve, timers, scene: opt.scene, noAch: !!opt.noAch };   // noAch：観賞モード（実績は解除しない）
       el.querySelector('.ef-skip').addEventListener('click', e => { e.stopPropagation(); finish(true); });
       const at = (ms, fn) => timers.push(setTimeout(fn, ms));
-      requestAnimationFrame(() => el.classList.add('on'));
-      at(400, () => el.querySelector('.ef-tag').classList.add('on'));
-      (SCENE_SFX[opt.scene] || []).forEach(([ms, name]) => at(ms, () => sceneSfx(name)));   // 🔊 場面ごとの効果音
-      // 🔉 エンディングの効果音が聞こえやすいように、曲を少し小さくする（勝利演出のあと、結果画面で元に戻す）
+      requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
+      // 🔉 エンディングの効果音が聞こえやすいように、暗くなり始めると同時に曲を少し小さくする（結果画面で元に戻す）
       try { if (window.LwAudio && LwAudio.duck) LwAudio.duck(0.35); } catch (e) { /* 無視 */ }
-      el.querySelectorAll('.ef-lines p').forEach((p, i) => at(LINE_START + i * LINE_GAP, () => p.classList.add('on')));
-      const statsAt = LINE_START + sc.lines.length * LINE_GAP;
-      if (stats.length) at(statsAt, () => el.querySelector('.ef-stats').classList.add('on'));
-      at(statsAt + HOLD_AFTER_STATS, () => { if (cur) cur.watched = true; finish(true); });   // 全体で約9秒（最後まで見た）
+      // 真っ暗になってから、エンディングの中身を入れて浮かび上がらせる（背景の動きも、ここから始まる）
+      at(PRE, () => {
+        const main = el.querySelector('.ef-main');
+        main.innerHTML = `<div class="ef-bg" style="background:${sc.bg}"></div><div class="ef-deco">${sc.deco()}</div>
+          <div class="ef-tag" style="color:${sc.color}">${esc(sc.tag)}</div>
+          <div class="ef-lines">${sc.lines.map((t, i) => `<p style="color:${i === sc.hl ? sc.hlc : sc.color};${i === sc.hl ? `font-weight:800;text-shadow:0 0 18px ${sc.hlc}` : 'text-shadow:0 2px 10px rgba(0,0,0,.5)'}">${esc(t)}</p>`).join('')}</div>
+          <div class="ef-stats">${stats.map(s => s.vs ? '<div class="ef-stat vs"><b>vs</b></div>' : `<div class="ef-stat"><small>${esc(s.label)}</small><b>${esc(s.value)}</b></div>`).join('')}</div>`;
+        requestAnimationFrame(() => requestAnimationFrame(() => { main.style.opacity = '1'; }));
+        const lines = main.querySelectorAll('.ef-lines p');
+        at(400, () => main.querySelector('.ef-tag').classList.add('on'));
+        (SCENE_SFX[opt.scene] || []).forEach(([ms, name]) => at(ms, () => sceneSfx(name)));   // 🔊 場面ごとの効果音
+        lines.forEach((p, i) => at(LINE_START + i * LINE_GAP, () => p.classList.add('on')));
+        const statsAt = LINE_START + sc.lines.length * LINE_GAP;
+        if (stats.length) at(statsAt, () => main.querySelector('.ef-stats').classList.add('on'));
+        at(statsAt + HOLD_AFTER_STATS, () => { if (cur) cur.watched = true; finish(true); });   // 暗くなる時間を入れて、全体で約11秒（最後まで見た）
+      });
     });
   }
 
