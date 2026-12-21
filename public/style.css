@@ -45,7 +45,7 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 #role-config-body{display:none;margin-top:10px}
 #role-config-body.open{display:block}
 .role-summary{display:flex;align-items:center;justify-content:space-between;background:#0a0c18;border-radius:8px;padding:9px 13px;margin-bottom:10px;font-size:13px}
-.ok{color:#40d070}.ng{color:#e05050}
+.ok{color:#40d070}.ng{color:#e05050}.hint{color:#f0c040}
 .preset-btns{display:flex;gap:6px;flex-wrap:wrap}
 
 .team-section{margin-bottom:14px}
