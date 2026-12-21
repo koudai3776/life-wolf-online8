@@ -3523,7 +3523,9 @@ socket.on('lw:dawnResult', ({ victims, pct, room }) => {
          <div class="res-sub">昨夜は何も起きませんでした。<br>誰も資産を奪われませんでした。</div>`;   // 脱落ありの「平和な朝」と同じ見た目
   G._stolenAmount = null;
   // 何も起きなかった時の演出は、脱落ありと同じ（朝日がのぼる）
-  lwDramaDawn(names.length ? { victim: true, names, survive: true } : { victim: false })
+  // 🐺 人狼陣営の画面：「人狼に襲われ、資産を奪われた」の夜明けは出さず、すぐに自分たちの「暗殺成功」（爪痕）の演出へ
+  const wolfSide = G.myRoleTeam === 'wolf' && names.length > 0;
+  (wolfSide ? Promise.resolve(true) : lwDramaDawn(names.length ? { victim: true, names, survive: true } : { victim: false }))
     .then(ok => lwAfterMyDeath(ok, false))
     .then(ok => { if (ok) lwShowResultModal('night', '🌙 夜が明けました', html, ok === 'late'); });
   const panel = $('lwp-action');
