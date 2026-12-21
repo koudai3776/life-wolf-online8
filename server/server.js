@@ -251,7 +251,7 @@ function wwAttach(socket, room, rid, p) {
     }
     if (room._over) {
         socket.emit('resync', wwResyncPayload(room, rid, p));
-        if (room._overPayload) socket.emit('gameOver', room._overPayload);
+        if (room._overPayload) socket.emit('gameOver', Object.assign({}, room._overPayload, { replay: true }));   // replay：エンディングを流し直さず・実績を2回数えない
         return;
     }
     socket.emit('resync', wwResyncPayload(room, rid, p));
@@ -277,13 +277,19 @@ function wwResyncPayload(room, rid, p) {
         remain: room._tm ? Math.max(0, Math.ceil((room._tm.deadline - Date.now()) / 1000)) : 0,
         total: room._tm ? room._tm.total : 0,
         myVote: (room.engine.votes || {})[p.id] || null,
-        myNightTarget: (na.attackVotes || {})[p.id] || (na.protectVotes || {})[p.id] || null,
+        myNightTarget: (na.attackVotes || {})[p.id] || (na.protectVotes || {})[p.id] || (na.divineBy || {})[p.id] || null,   // 🔮 占い師：今夜占った相手も戻す
         seerUsed: !!(room.engine.seerUsedBy && room.engine.seerUsedBy.has(p.id)),
         potionUsed: !!(room.engine.potionUsedBy && room.engine.potionUsedBy.has(p.id)),   // 🧪 薬師の薬を使ったか
         knightUsed: !!p.knightUsed,
         extended: !!(room._tm && room._tm.extended),
         memo: { seer: Object.values(memoOf(room, p.id).seer || {}), medium: memoOf(room, p.id).medium || [] },
+        ack: wwAckInfo(room, p.id),   // 結果ウィンドウの途中で戻ってきた時：残り時間・確認した人数・自分が確認済みか
     };
+}
+/** 結果ウィンドウ（確認待ち）の状態。確認待ちでなければ null（人狼ONLINE・ライフウルフ共通） */
+function wwAckInfo(room, pid) {
+    if (!room._ackSet || !room._ackVoters || !room._ackEnd) return null;
+    return { left: Math.max(1, Math.ceil((room._ackEnd - Date.now()) / 1000)), total: room._ackVoters.size, done: room._ackSet.size, mine: room._ackSet.has(pid), canAck: room._ackVoters.has(pid) };
 }
 
 /* ── フェーズ遷移 ── */
@@ -508,6 +514,7 @@ function wwResultGate(rid, next, justDied) {
     room._ackFinish = finish;
     io.to(rid).emit('resultAckStart', { seconds: WW_RESULT_ACK_SEC, total: voters.length });
     room._ackTimer = setTimeout(finish, (voters.length ? WW_RESULT_ACK_SEC : 4) * 1000);
+    room._ackEnd = Date.now() + (voters.length ? WW_RESULT_ACK_SEC : 4) * 1000;   // 再接続した人に、結果ウィンドウの残り時間を教えるため
 }
 /** 生きている人の一覧を名前で（処刑・襲撃の前後を比べて、死亡した人を求めるため） */
 function wwAliveIds(room) { return new Set(room.players.filter(p => p.alive).map(p => p.id)); }
@@ -2306,6 +2313,7 @@ function lwResultGate(room, roomId, next, justDied) {
     room._ackFinish = finish;
     io.to('lw:' + roomId).emit('lw:resultAckStart', { seconds: LW_RESULT_ACK_SEC, total: voters.length });
     room._ackTimer = setTimeout(finish, (voters.length ? LW_RESULT_ACK_SEC : 3) * 1000);
+    room._ackEnd = Date.now() + (voters.length ? LW_RESULT_ACK_SEC : 3) * 1000;   // 再接続した人に、結果ウィンドウの残り時間を教えるため
 }
 
 /** 人狼行動フェーズの終了後、規定ラウンドに達していればゲーム終了、そうでなければ次ラウンドへ */
@@ -2877,13 +2885,14 @@ function lwResync(socket, room, roomId, pid) {
         roomId, room: room.sanitize(), isHost: room.host === pid, myId: pid, myName: me.name, myToken: me.token,
         info, allies, inventory: (me.inventory || []).slice(), phase: room.phase,
         memo: { abilities: memoOf(room, pid).abilities || [], priest: memoOf(room, pid).priest || [] },
+        ack: room.phase === 'resultAck' ? wwAckInfo(room, pid) : null,   // 結果ウィンドウの途中で戻ってきた時
     });
     if (room.phase === 'roleReveal') {
         socket.emit('lw:roleReveal', info);
         if (allies) socket.emit('lw:teamReveal', allies);
         return;
     }
-    if (room.phase === 'gameover') { if (room._pub && room._pub.over) socket.emit('lw:gameOver', room._pub.over); return; }
+    if (room.phase === 'gameover') { if (room._pub && room._pub.over) socket.emit('lw:gameOver', Object.assign({}, room._pub.over, { replay: true })); return; }   // replay：エンディングを流し直さず・実績を2回数えない
     const live = ['rolling', 'moving', 'event', 'advancing', 'shop', 'ability', 'council', 'voting', 'wolfAction'];
     if (!live.includes(room.phase)) return;   // フェーズの切り替え中・結果表示中は、次のフェーズの通知を待つ
     const m = room._pub && room._pub.main;
@@ -3573,6 +3582,7 @@ io.on('connection', socket => {
     socket.on('lw:eventAck', ({ roomId }) => {
         const room = lwRooms[roomId];
         if (!room) return;
+        if (room.phase !== 'event') return;   // イベント中だけ（連打で、ラッキーマスの振り直しや次の手番を飛ばさないように）
         const cur = room.currentPlayer();
         if (!cur || cur.id !== lwSid(socket)) return;
         if (room._eventTimer) { clearTimeout(room._eventTimer); room._eventTimer = null; }
@@ -3748,8 +3758,12 @@ io.on('connection', socket => {
                 const room = rooms[rid];
                 const p = room.players.find(q => q.id === wwPid);
                 if (!p) continue;
-                if (room.started && room._over) { wwRemovePlayer(rid, wwPid); continue; } // 終了画面のまま切断した人は外す
                 p.connected = false;
+                if (room.started && room._over) {
+                    // 終了画面のまま切断した人：8秒以内に戻らなければ外す（再読み込み・一瞬の通信切れなら結果画面に戻れる）
+                    p._dropTimer = setTimeout(() => { p._dropTimer = null; if (p.connected === false && rooms[rid] === room && (room._over || !room.started)) wwRemovePlayer(rid, wwPid); }, 8000);
+                    continue;
+                }
                 if (!room.started) {
                     // ロビー：8秒以内に戻らなければ部屋から外す（再読み込みなら戻ってこられる）
                     p._dropTimer = setTimeout(() => { p._dropTimer = null; if (p.connected === false) wwRemovePlayer(rid, wwPid); }, 8000);
@@ -3772,8 +3786,12 @@ io.on('connection', socket => {
             const room = lwRooms[rid];
             const p = room.players.find(q => q.id === lwPid);
             if (!p) continue;
-            if (room.phase === 'gameover') { lwRemovePlayerById(rid, lwPid); continue; } // 終了画面のまま切断した人は部屋から外す
             p.connected = false;
+            if (room.phase === 'gameover') {
+                // 終了画面のまま切断した人：8秒以内に戻らなければ部屋から外す（再読み込み・一瞬の通信切れなら結果画面に戻れる）
+                p._dropTimer = setTimeout(() => { p._dropTimer = null; if (p.connected === false && lwRooms[rid] === room && (room.phase === 'gameover' || !room.started)) lwRemovePlayerById(rid, lwPid); }, 8000);
+                continue;
+            }
             if (!room.started) {
                 // ロビー：8秒以内に戻らなければ部屋から外す（再読み込みなら戻ってこられる）
                 p._dropTimer = setTimeout(() => { p._dropTimer = null; if (p.connected === false) lwRemovePlayerById(rid, lwPid); }, 8000);

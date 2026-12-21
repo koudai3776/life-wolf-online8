@@ -28,6 +28,7 @@
     (d.breakdown || []).forEach(b => { if (b.targetName === G.myName) T.votedMe += b.count || 0; });
   });
   socket.on('gameOver', d => {
+    if (d && d.replay) return;   // 🔌 結果画面で再読み込みして、もう一度届いた分は数えない
     ensure();
     const ps = d.players || [], w = d.winner;
     const me = ps.find(p => p.name === G.myName);

@@ -772,6 +772,7 @@ const phaseLabels = {
   voting     : '🗳 投票フェーズ',
   wolfAction : '🐺 人狼行動フェーズ',
   gameover   : '🏆 ゲーム終了',
+  resultAck  : '📋 結果確認中',
 };
 
 /* 能力の種類ごとの表示設定（人狼ONLINEの夜フェーズ表示に準拠） */
@@ -873,7 +874,7 @@ function renderGameHeader() {
   $('g-my-asset').textContent  = fmt(typeof G.myAsset === 'number' ? G.myAsset : 1000000);
   const cur = G.players[G.currentTurn];
   if (cur) $('g-turn-name').textContent = cur.name;
-  $('g-phase').textContent = phaseLabels[G.phase] || G.phase;
+  $('g-phase').textContent = phaseLabels[G.phase] || '⏳ まもなく次のフェーズ';
 }
 
 /* 仲間の人狼かどうか（G.allies は人狼本人にしか届かないため、村人陣営では常に false） */
@@ -2058,6 +2059,18 @@ socket.on('lw:resync', (d) => {
   renderPlayerList();
   showBoardView();
   addLog(sameGame ? '🔌 再接続しました' : '🔌 ゲームに復帰しました', 'log-sys');
+  // フェーズの切り替え中・結果確認中に戻ってきた時も、上の表示が「lobby」にならないように
+  if (d.phase && !['rolling', 'moving', 'event', 'advancing', 'shop', 'ability', 'council', 'voting', 'wolfAction'].includes(d.phase)) { G.phase = d.phase; renderGameHeader(); }
+  // 🔌 結果ウィンドウ（投票・夜明けの結果）の途中で戻ってきた：覚えておいた結果を、演出なしでもう一度出す
+  if (d.phase === 'resultAck' && d.ack) {
+    lwAckInfo = { endAt: Date.now() + d.ack.left * 1000, total: d.ack.total, done: d.ack.done };
+    let saved = null; try { saved = JSON.parse(sessionStorage.getItem('lwLastResult') || 'null'); } catch (e) { /* 無視 */ }
+    if (saved && saved.roomId === d.roomId && saved.round === G.round) {
+      G.ackMe = !!d.ack.canAck; G._resRestoring = true; lwShowResultModal(saved.kind, saved.header, saved.html, false); G._resRestoring = false;
+      if (!d.ack.canAck) $('res-btn').style.display = 'none';
+      if (d.ack.mine) { $('res-btn').disabled = true; $('res-btn').textContent = '✅ 確認済み'; }
+    }
+  }
 });
 socket.on('lw:resyncVote', ({ targetId }) => {
   G.myVoted = true;
@@ -3379,7 +3392,10 @@ async function lwDramaRichfox(tk, L, { stolenFrom, foxName }) {
   return true;
 }
 
+/** 🔌 結果ウィンドウの中身を覚えておく（再読み込みで戻ってきた時に、もう一度出すため） */
+function lwSaveResult(kind, header, html) { try { sessionStorage.setItem('lwLastResult', JSON.stringify({ roomId: G.roomId, round: G.round, kind, header, html })); } catch (e) { /* 無視 */ } }
 function lwShowResultModal(kind, header, html, late) {
+  if (!late && !G._resRestoring) lwSaveResult(kind, header, html);
   const card = $('res-card');
   card.className = 'role-modal-card res-card ' + kind;
   card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
@@ -3471,6 +3487,7 @@ socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => 
          <div class="res-sub">${none ? '昨夜は襲撃がありませんでした。' : '何者かが襲撃を防ぎました。'}<br>誰も脱落しませんでした。</div>`
       : `<div class="res-icon">🐺</div><div class="res-main"><b>${lwEsc(victimName)}</b> が<br>人狼に襲撃され、脱落しました</div>
          <div class="res-sub">夜が明けました…</div>${isMe ? '<div class="res-me">☠️ あなたは脱落しました</div>' : ''}`;
+    lwSaveResult('night', '🌙 夜が明けました', html);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
     lwDramaDawn({ victim: !(none || blocked) })
       .then(ok => lwAfterMyDeath(ok, isMe))
       .then(ok => { if (ok) lwShowResultModal('night', '🌙 夜が明けました', html, ok === 'late'); });
@@ -3580,6 +3597,7 @@ socket.on('lw:dawnResult', ({ victims, pct, room }) => {
   // 何も起きなかった時の演出は、脱落ありと同じ（朝日がのぼる）
   // 🐺 人狼陣営の画面：「人狼に襲われ、資産を奪われた」の夜明けは出さず、すぐに自分たちの「暗殺成功」（爪痕）の演出へ
   const wolfSide = G.myRoleTeam === 'wolf' && names.length > 0;
+  lwSaveResult('night', '🌙 夜が明けました', html);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
   (wolfSide ? Promise.resolve(true) : lwDramaDawn(names.length ? { victim: true, names, survive: true } : { victim: false }))
     .then(ok => lwAfterMyDeath(ok, false))
     .then(ok => { if (ok) lwShowResultModal('night', '🌙 夜が明けました', html, ok === 'late'); });
@@ -3622,6 +3640,7 @@ socket.on('lw:voteStart', ({ players, duration, round }) => {
   G.voteGuardInfo       = null;
   G.myVoteGuardTargetId = null; G.myGuardSkipped = false;
   hideTimer();
+  showPhaseView('ph-voting');   // 再読み込みで戻ってきた時も、投票画面を出す（ふだんは会議の画面からそのまま）
   $('g-phase').textContent = phaseLabels.voting;
   $('lw-game-header').className = 'game-header ph-voting';
   renderVotePanel();
@@ -3727,6 +3746,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
     // 脱落なし：罰則の演出（全員の画面。結果ウィンドウの前に流す）
     if (executed && penalty && window.RoleFx) lwQueueResFx(() => RoleFx.penalty(Object.assign({}, penalty, { name: targetName, isMe, lost: isMe ? G._penaltyLost : null })));
     const resHtml = `<div class="res-icon">${icon}</div><div class="res-main">${main}</div><div class="res-sub">${sub}</div>${meLine}${rows}`;
+    lwSaveResult('vote', '🗳️ 投票結果', resHtml);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
     lwDramaExecute({ executed, blocked: blockedByLawyer || blockedByCharm, name: targetName, survive: elimination === 'survive', penalty })
       .then(ok => lwAfterMyDeath(ok, isMe && elimination !== 'survive'))
       .then(ok => { if (ok) lwShowResultModal('vote', '🗳️ 投票結果', resHtml, ok === 'late'); });
@@ -3738,7 +3758,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
 });
 
 /* ===== ⑥ ゲーム終了 ===== */
-socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movies, stolenFrom, foxName, foxNote }) => {
+socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movies, stolenFrom, foxName, foxNote, replay }) => {
   G._wolfSteals = null;   // 夜明け前に決着した時の暗殺の記録を、次のゲームに持ち越さない
   lwStopHowls();
   lwHideResultModal();
@@ -3750,6 +3770,8 @@ socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movi
   addLogSep(`${emoji} ゲーム終了！`);
   if (reasonText) addLog(reasonText, teamWinner === 'wolf' ? 'log-wolf' : 'log-sys');
   lwNightAmbience(false);
+  // 🔌 結果画面で再読み込みして戻ってきた時（replay）：エンディング・勝利演出は流し直さず、結果画面だけ出す
+  if (replay) { showGameOver(results, { teamWinner, reason, reasonText, foxNote }); return; }
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
   lwPlayEnding(teamWinner, results, stats, movies).then(go => {
     if (!go || G.phase !== 'gameover') return;

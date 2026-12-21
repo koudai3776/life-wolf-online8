@@ -415,6 +415,8 @@ function updateGameScreen(){
   if(sp==="night")   { pl.textContent=G.dawn?"🌅 夜明け前…":`🌙 第${G.round}夜`; pl.className="night"; }
   if(sp==="discuss") { pl.textContent=`💬 第${G.round}日目 議論中`; pl.className="discuss"; }
   if(sp==="vote")    { pl.textContent=`🗳️ 第${G.round}日目 投票中`; pl.className="vote"; }
+  // 🔌 フェーズの切り替え中・結果確認中に再読み込みして戻ってきた時の表示（次のフェーズが始まれば消える）
+  if(!G.transitioning) G._waitLabel=null; else if(G._waitLabel) pl.textContent=G._waitLabel;
 
   // ホストボタン
   if(G.isHost){
@@ -574,7 +576,7 @@ function renderAction(){
       }).join("");
       const tgt2=G.myNightTarget?G.players.find(p=>p.id===G.myNightTarget):null;
       h=`<div class="ap-title ap-seer">🔮 占い — 誰を占いますか？</div>
-         <div class="ap-status">${tgt2?`🔮 <b>${tgt2.name}</b> を占いました`:"← 左のプレイヤーを選んでください"}</div>
+         <div class="ap-status">${tgt2?`🔮 <b>${tgt2.name}</b> を占いました`:G.seerDivineUsed?"🔮 今夜はもう占いました":"← 左のプレイヤーを選んでください"}</div>
          ${res?`<div style="margin-top:6px"><b style="font-size:11px;color:#5060a0">占い結果メモ</b>${res}</div>`:""}`;
     }else if(r==="guard"&&G.round>1){
       h=`<div class="ap-title ap-guard">🛡️ 護衛 — 誰を守りますか？</div>
@@ -912,7 +914,10 @@ async function wwDramaVictory(winner,d){
   wwDramaClear(); return true;
 }
 /* 結果ウィンドウ */
+/** 🔌 結果ウィンドウの中身を覚えておく（再読み込みで戻ってきた時に、もう一度出すため） */
+function wwSaveResult(kind,header,html){ try{ sessionStorage.setItem("wwLastResult",JSON.stringify({roomId:G.roomId,round:G.round,kind,header,html})); }catch(e){} }
 function wwShowResultModal(kind,header,html,late){
+  if(!late&&!G._resRestoring) wwSaveResult(kind,header,html);
   let m=$("ww-result-modal");
   if(!m){ m=document.createElement("div"); m.id="ww-result-modal";
     m.innerHTML='<div class="res-card" id="res-card"><div class="res-header" id="res-header"></div><div id="res-body"></div><button class="rr-btn" id="res-btn" onclick="wwResultAck()">✅ 確認しました</button><div class="rr-prog" id="res-prog"></div><div class="rr-timer">自動で進むまで <b id="res-sec"></b> 秒</div></div>';
@@ -1017,6 +1022,8 @@ socket.on("resync",d=>{
   const sp=d.subphase;
   G.subphase=["night","discuss","vote"].includes(sp)?sp:(sp==="night-wait"?"vote":(G.subphase||"night"));
   G.transitioning=!["night","discuss","vote"].includes(sp);
+  G.dawn=sp==="dawn";
+  G._waitLabel=sp==="resultAck"?"📋 結果確認中":sp==="dawn"?null:G.transitioning?"⏳ まもなく次のフェーズ":null;
   G.myVote=d.myVote; G.myNightTarget=d.myNightTarget; G.knightUsed=d.knightUsed;
   wwHideRoleModal(); wwHideResultModal(); wwHideTransition();
   showScreen("s-game");
@@ -1030,6 +1037,16 @@ socket.on("resync",d=>{
   addLog(same?"🔌 再接続しました":"🔌 ゲームに復帰しました","sys");
   // 占い結果は届いた後に今夜の使用状況を反映する
   setTimeout(()=>{ G.seerDivineUsed=d.seerUsed; G.potionUsed=!!d.potionUsed; renderAction(); renderPlayers(); },50);
+  // 🔌 結果ウィンドウ（投票・夜明けの結果）の途中で戻ってきた：覚えておいた結果を、演出なしでもう一度出す
+  if(sp==="resultAck"&&d.ack){
+    _ackInfo={end:Date.now()+d.ack.left*1000,total:d.ack.total,done:d.ack.done};
+    let saved=null; try{ saved=JSON.parse(sessionStorage.getItem("wwLastResult")||"null"); }catch(e){}
+    if(saved&&saved.roomId===d.roomId&&saved.round===G.round){
+      G._ackMe=!!d.ack.canAck; G._resRestoring=true; wwShowResultModal(saved.kind,saved.header,saved.html,false); G._resRestoring=false;
+      if(!d.ack.canAck) $("res-btn").style.display="none";
+      if(d.ack.mine){ const b=$("res-btn"); b.disabled=true; b.textContent="✅ 確認済み"; }
+    }
+  }
 });
 
 
@@ -1551,6 +1568,7 @@ socket.on("dayStart",d=>{ wwFirstNightSound(false); G.dawn=false; wwPotionClose(
   let cursedHtml="";
   if(d.cursed&&!died.length) html=`<div class="res-icon">🧿</div><div class="res-main">昨夜、誰かが<br>人狼に変身しました</div><div class="res-sub">犠牲者はいませんでした</div>`;
   else if(d.cursed) cursedHtml=`<div class="res-me" style="background:#1a0a20;border-color:#7a3a90;color:#e0b0ff">🧿 昨夜、誰かが人狼に変身しました</div>`;
+  wwSaveResult("night","🌙 夜が明けました",html+cursedHtml);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
   wwDramaDawn(died.length>0)
     .then(ok=>wwAfterDeaths(ok,died))
     .then(ok=>{ if(ok) wwShowResultModal("night","🌙 夜が明けました",html+cursedHtml,ok==="late"); });
@@ -1627,6 +1645,7 @@ socket.on("voteResult",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
       +(others.length?`<div class="res-sub">さらに ${others.map(o=>escHtml(o.name)).join("、")} も命を落としました</div>`:`<div class="res-sub">　</div>`)
     : `<div class="res-icon">🤝</div><div class="res-main">本日の処刑はありません</div><div class="res-sub">${skipWon?"スキップが最多票だったため、処刑を見送りました":"　"}</div>`;
   const me=meDied?`<div class="res-me">☠️ あなたは死亡しました</div>`:"";
+  wwSaveResult("vote","🗳️ 投票結果",html+me+rows);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
   wwDramaExecute(ex?ex.name:null)
     .then(ok=>wwAfterDeaths(ok,d.died||[]))
     .then(ok=>{ if(ok) wwShowResultModal("vote","🗳️ 投票結果",html+me+rows,ok==="late"); });
@@ -1683,6 +1702,8 @@ socket.on("knightResult",d=>{
 socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat,d.isVampChat));
 socket.on("gameOver",d=>{ G._over=true; wwFirstNightSound(false); wwHideRoleModal(); wwHideResultModal(); if(window.RoleFx) RoleFx.skip(); G.transitioning=false; wwHideTransition(); wwNight(false);
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
+  // 🔌 結果画面で再読み込みして戻ってきた時（replay）：エンディング・勝利演出は流し直さず、結果画面だけ出す
+  if(d.replay){ showGameOver(d); return; }
   wwPlayEnding(d).then(go=>{ if(!go||!G._over) return; wwDramaVictory(d.winner,d).then(ok=>{ if(ok) showGameOver(d); }); }); });
 
 /* ボタンを押した時のクリック音（🔊の音量操作そのものでは鳴らさない） */

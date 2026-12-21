@@ -47,7 +47,7 @@
   socket.on('lw:voteResult', d => { if (d && d.executed && d.targetId === G.myId) ensure().penalized = true; });   // 処刑・罰則を受けた
   socket.on('lw:gameOver', d => {
     playing = false;   // 結果画面の資産（脱落した人は0円になる）では「どん底」にしない
-    if (!d) return;
+    if (!d || d.replay) return;   // 🔌 結果画面で再読み込みして、もう一度届いた分は数えない
     ensure();
     const res = d.results || [], tw = d.teamWinner;
     const me = res.find(p => p.id === G.myId);
