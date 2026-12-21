@@ -860,7 +860,7 @@ function wwCpuAttackPick(room, cpu) {
     if (lv === 'easy') return wwRand(pool);
     const tally = room.engine.getAttackTally();
     const voted = pool.filter(p => tally[p.id]);
-    if (voted.length && Math.random() < 0.8) return voted.sort((a, b) => tally[b.id] - tally[a.id])[0];
+    if (voted.length) return voted.sort((a, b) => tally[b.id] - tally[a.id])[0];   // 仲間の票がもう入っていれば、いちばん票の多い人にそろえる（票が割れないように）
     const claims = room._claims || [];
     const isAllyId = id => room.players.some(q => q.id === id && isWolfRole(q.role));
     const blocked = room._wwLastBlocked;   // 前の夜に守られた人（狩人がまた守るかもしれない）
@@ -1609,6 +1609,13 @@ function lwCpuPickInfoTarget(actor, pool, room) {
 }
 
 /** CPU用（投票）：すでに票が集まっている人に70%の確率で乗る（バンドワゴン） */
+/** いちばん票の多い人（票が入っていなければ null） */
+function lwCpuTopVoted(pool, votes) {
+    const tally = {};
+    Object.values(votes || {}).forEach(id => { if (id) tally[id] = (tally[id] || 0) + 1; });
+    const withVotes = pool.filter(p => tally[p.id]).sort((a, b) => tally[b.id] - tally[a.id]);
+    return withVotes[0] || null;
+}
 function lwCpuBandwagonPick(pool, votes) {
     if (!pool.length) return null;
     const tally = {};
@@ -2357,7 +2364,9 @@ function lwWolfActionPhaseImpl(room, roomId) {
                     // 襲撃は必ず投票。すでに票が入っている相手に乗る（人間の仲間と足並みをそろえる）
                     const queued = Object.values(room._wolfQueue || {}).some(Boolean);
                     const smart = !queued && lwCpuHardWolfTarget(room, p, targetPlayers, true);
-                    const t = smart || lwCpuBandwagonPick(targetPlayers, room._wolfQueue) || lwCpuPickRichestPlayer(targetPlayers);
+                    // 仲間の票がもう入っていれば、いちばん票の多い人にそろえる（票が割れて、狙いが外れないように）。かんたんのCPUは今までどおり、ときどき外す
+                    const top = queued && lwLv(p) !== 'easy' && lwCpuTopVoted(targetPlayers, room._wolfQueue);
+                    const t = smart || top || lwCpuBandwagonPick(targetPlayers, room._wolfQueue) || lwCpuPickRichestPlayer(targetPlayers);
                     if (t) lwQueueWolfAbility(room, roomId, p.id, t.id);
                 } else if (targetPlayers.length && lwCpuNightAct(room, p)) {
                     // 人狼/ギャンブラーは仲間を狙わない、警備員も仲間を守っても仕方ないので村人陣営を優先
