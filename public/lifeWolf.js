@@ -1059,7 +1059,9 @@ function renderPhasePlayerList() {
     if (markOn && p.alive && !isMe && ((tally[p.id] || 0) > 0 || G.myWolfAbilityTargetId === p.id)) {
       nowMarked.add(p.id);
       mk = ' wolf-marked' + (prevMarked.has(p.id) ? '' : ' wolf-slash');
-      if (tally[p.id]) cnt = `<span class="wolf-count" title="この人を狙っている仲間の数">🎯${tally[p.id]}</span>`;
+      // 誰が狙っているか（CPUの人狼も）を名前で出す
+      const who = (G.wolfTallyBy || {})[p.id];
+      if (tally[p.id]) cnt = `<span class="wolf-count" title="この人を狙っている仲間">🎯${who && who.length ? who.map(escapeHtml).join('・') : tally[p.id]}</span>`;
     }
     return `<div class="lwp-pc${!p.alive ? ' dead' : ''}${isMe ? ' me' : ''}${mk}${!p.alive && lwHasMark(p) ? ' res' : ''}">
       ${!p.cpu && p.avatar ? `<span class="gp-av lwp-av" style="--pc:${p.color}">${lwAv(p, 32, '')}</span>` : `<div class="lwp-pc-dot" style="background:${p.color}"></div>`}
@@ -2934,7 +2936,7 @@ socket.on('lw:wolfPhaseStart', ({ round, duration }) => {
   lwStartHowls();
   G.phase = 'wolfAction';
   G.wolfAbilityInfo = null;
-  G.wolfTally = {}; G._wolfMarked = new Set();
+  G.wolfTally = {}; G.wolfTallyBy = {}; G._wolfMarked = new Set();
   G.myWolfAbilityLocked = false;
   G.myWolfAbilityTargetId = null; G.myWolfSkipped = false;
   hideTimer();
@@ -2961,8 +2963,8 @@ socket.on('lw:wolfPhase', (info) => {
 });
 
 /* 人狼陣営のみ受信：仲間の襲撃先の集計（襲撃先の印に使う） */
-socket.on('lw:wolfTally', ({ tally }) => {
-  G.wolfTally = tally || {};
+socket.on('lw:wolfTally', ({ tally, by }) => {
+  G.wolfTally = tally || {}; G.wolfTallyBy = by || {};
   if (G.phase === 'wolfAction') renderPhasePlayerList();
 });
 

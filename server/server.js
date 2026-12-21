@@ -2377,6 +2377,15 @@ function lwQueueWolfAbility(room, roomId, actorId, targetId) {
     if (!room._wolfQueue) room._wolfQueue = {};
     room._wolfQueue[actorId] = targetId;
     lwPriv(room, actorId, 'lw:wolfAbilitySelected', { targetId });
+    // 脱落なし：暗殺の狙いも人狼陣営の仲間にだけ共有（CPUの人狼の狙いも見えるように）
+    if (room.elimination !== 'elim' && (room.roles[actor.role] || {}).ability === 'steal') {
+        room.players
+            .filter(w => (room.roles[w.role] || {}).team === 'wolf' && !w.cpu && w.id !== actorId)
+            .forEach(w => io.to(w.id).emit('lw:phaseChatMsg', {
+                name: '📣 暗殺の狙い', color: actor.color, isWolfChat: true,
+                message: `${actor.name} が ${target.name} を狙っています`,
+            }));
+    }
     // 脱落あり：襲撃投票は人狼陣営の仲間にだけ共有（人狼チャット欄に表示）
     if (room.elimination === 'elim' && (room.roles[actor.role] || {}).ability !== 'guardAttack') {
         room.players
@@ -2400,15 +2409,15 @@ function lwSkipWolfAbility(room, roomId, actorId) {
 
 /** 脱落あり：人狼陣営の襲撃先の集計を、人狼陣営（人間）にだけ送る（襲撃先の印に使う） */
 function lwSendWolfTally(room) {
-    if (room.elimination !== 'elim') return;
-    const tally = {};
+    const tally = {}, by = {};   // by：誰が狙っているか（名前。CPUの人狼の狙いも仲間に見えるように）
     Object.entries(room._wolfQueue || {}).forEach(([aid, tid]) => {
         const a = room.players.find(p => p.id === aid);
         if (!a || (room.roles[a.role] || {}).ability === 'guardAttack') return; // 警備員の護衛は含めない
         tally[tid] = (tally[tid] || 0) + 1;
+        (by[tid] = by[tid] || []).push(a.name);
     });
     room.players.filter(w => (room.roles[w.role] || {}).team === 'wolf' && !w.cpu)
-        .forEach(w => io.to(w.id).emit('lw:wolfTally', { tally }));
+        .forEach(w => io.to(w.id).emit('lw:wolfTally', { tally, by }));
 }
 
 /** 全員の行動が出揃った後、優先順位（警備員の護衛 → 人狼/ギャンブラーの攻撃）でまとめて解決する */
