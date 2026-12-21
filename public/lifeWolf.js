@@ -3041,6 +3041,7 @@ socket.on('lw:abilityResult', (result) => {
     lwQueueResFx(() => RoleFx.blocked({ name: result.targetName }));   // 夜明けの演出のあと、結果ウィンドウの前に流す
   } else if (typeof result.amount === 'number') {
     addLog(`🐺 暗殺成功：${result.targetName} から ${fmt(result.amount)}円 を奪いました`, 'log-wolf');
+    (G._wolfSteals = G._wolfSteals || []).push({ by: null, target: result.targetName, amount: result.amount });   // 夜明けの結果ウィンドウ（人狼向け）用
     lwQueueResFx(() => RoleFx.assassinate({ name: result.targetName, amount: result.amount }));
   }
   if (G.phase === 'ability') renderAbilityPanel();
@@ -3447,6 +3448,7 @@ socket.on('lw:allySteal', ({ byName, targetName, amount, blocked }) => {
     lwQueueResFx(() => RoleFx.blocked({ name: targetName }));
   } else {
     addLog(`🐺 仲間の ${byName} が ${targetName} から ${fmt(amount)}円 を奪いました`, 'log-wolf');
+    (G._wolfSteals = G._wolfSteals || []).push({ by: byName, target: targetName, amount });   // 夜明けの結果ウィンドウ（人狼向け）用
     lwQueueResFx(() => RoleFx.assassinate({ name: targetName, amount, by: byName }));
   }
 });
@@ -3515,7 +3517,14 @@ socket.on('lw:dawnResult', ({ victims, pct, room }) => {
   const meHit = (victims || []).some(v => v.id === G.myId);
   if (names.length) addLog(`🐺 昨晩、${names.join('・')} が人狼に暗殺され、資産を奪われました`, 'log-wolf');
   else addLog('🌙 昨晩は何も起きませんでした', 'log-sys');
-  const html = names.length
+  const steals = G._wolfSteals || []; G._wolfSteals = null;
+  const wolfHtml = G.myRoleTeam === 'wolf' && names.length && steals.length
+    // 🐺 人狼陣営の画面：「襲われた」側の言い方ではなく、自分たちが奪った結果（仲間の分もまとめて）
+    ? `<div class="res-icon">🐺</div><div class="res-main">暗殺成功</div>
+       <div class="res-sub" style="line-height:1.9">${steals.map(s => `${s.by ? `<span style="opacity:.75">${lwEsc(s.by)}：</span>` : ''}<b>${lwEsc(s.target)}</b> から <b style="color:#ffd76a">${fmt(s.amount)}円</b> を奪った`).join('<br>')}</div>
+       ${steals.length > 1 ? `<div class="res-me" style="color:#ffd76a">合計 ${fmt(steals.reduce((a, s) => a + (s.amount || 0), 0))}円</div>` : ''}`
+    : null;
+  const html = wolfHtml ? wolfHtml : names.length
     ? `<div class="res-icon">🐺</div><div class="res-main"><b>${names.map(lwEsc).join('</b> と <b>')}</b> が<br>人狼に襲われ、資産を奪われた</div>
        <div class="res-sub">奪われたのは資産の${pct || 10}%。夜が明けました…</div>
        ${meHit ? `<div class="res-me">💸 あなたは ${fmt(G._stolenAmount || 0)}円 を奪われました</div>` : ''}`
@@ -3684,6 +3693,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
 
 /* ===== ⑥ ゲーム終了 ===== */
 socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movies, stolenFrom, foxName }) => {
+  G._wolfSteals = null;   // 夜明け前に決着した時の暗殺の記録を、次のゲームに持ち越さない
   lwStopHowls();
   lwHideResultModal();
   if (window.RoleFx) RoleFx.skip();
