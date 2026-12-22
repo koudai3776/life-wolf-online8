@@ -691,12 +691,22 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .rs-mode-btn.active span { color:#7060a0; }
 .rs-mode-view-text { font-size:13px; color:#8898cc; padding:10px 14px; background:#0a0d1e; border:1px solid #1c2040; border-radius:10px; }
 
-/* 最大ラウンド数 */
-.rs-rounds-row {
-  display:flex; align-items:center; justify-content:center; gap:12px;
-  background:#0a0d1e; border:1px solid #1c2040; border-radius:10px;
-  padding:12px 14px;
+/* 「脱落なし」だけの設定（最大ラウンド数・奪う割合）：ボタンのすぐ下に、線でつないで出す */
+.sv-box { margin:-2px 0 0 16px; padding:4px 14px 6px; border-left:3px solid #7a3fd0; border-radius:0 10px 10px 0; background:rgba(110,60,200,.10); }
+.sv-row { display:flex; align-items:center; gap:10px; padding:8px 0; }
+.sv-row + .sv-row { border-top:1px solid rgba(130,100,220,.18); }
+.sv-t { flex:1; min-width:0; font-size:13px; font-weight:700; color:#d8ccff; }
+.sv-t small { display:block; margin-top:2px; font-size:11px; font-weight:400; color:#8f8ac0; }
+.sv-c { display:flex; align-items:center; gap:7px; flex-shrink:0; }
+.sv-c .rs-rounds-unit { width:52px; }
+.sv-glow { animation:svGlow 1.5s ease-out; }
+@keyframes svGlow {
+  0%   { opacity:0; transform:translateY(-8px); box-shadow:0 0 0 1px transparent; }
+  18%  { opacity:1; transform:none; background:rgba(130,70,230,.26); box-shadow:0 0 0 1px #a56bff, 0 0 22px rgba(150,90,255,.65); }
+  55%  { background:rgba(130,70,230,.22); box-shadow:0 0 0 1px #a56bff, 0 0 18px rgba(150,90,255,.5); }
+  100% { background:rgba(110,60,200,.10); box-shadow:0 0 0 1px transparent; }
 }
+@media (prefers-reduced-motion:reduce) { .sv-glow { animation:none; } }
 .rs-rounds-btn {
   width:32px; height:32px; border-radius:8px;
   background:#14172e; border:1px solid #2a3060;
@@ -707,7 +717,6 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .rs-rounds-btn:hover { background:#1e2240; }
 .rs-rounds-val { min-width:34px; text-align:center; font-size:19px; font-weight:700; color:#c0d0f0; }
 .rs-rounds-unit { font-size:12px; color:#8898cc; }
-.rs-rounds-hint { font-size:10px; color:#404c6a; margin-top:6px; text-align:center; }
 
 /* 待機メッセージ */
 .rs-waiting { text-align:center; font-size:12px; color:#3a4060; margin-top:4px; }

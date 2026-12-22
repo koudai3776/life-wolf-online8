@@ -291,12 +291,33 @@
       <div id="rs-elim-section">
         <div class="rs-mode-label">☠️ 脱落設定</div>
         <div class="rs-mode-btns">
-          <button class="rs-mode-btn active" id="rm-elim" onclick="setElimination('elim')">
+          <button class="rs-mode-btn active" id="rm-elim" onclick="lwPickElimination(this,'elim')">
             🔴 脱落あり<span>処刑・襲撃で脱落。人数で決着（ラウンド制限なし）</span>
           </button>
-          <button class="rs-mode-btn" id="rm-survive" onclick="setElimination('survive')">
+          <button class="rs-mode-btn" id="rm-survive" onclick="lwPickElimination(this,'survive')">
             🟡 脱落なし<span>誰も脱落しない・投票で罰則（前科が増えるほど重くなる）・規定ラウンドで資産平均勝負</span>
           </button>
+          <!-- 「脱落なし」だけの設定：ボタンのすぐ下に出す（ホストのみ） -->
+          <div class="sv-box" id="rs-survive-box" style="display:none">
+            <div class="sv-row">
+              <div class="sv-t">🔁 最大ラウンド数<small>3〜30ラウンド</small></div>
+              <div class="sv-c">
+                <button class="rs-rounds-btn" onclick="changeMaxRounds(-1)">－</button>
+                <span class="rs-rounds-val" id="rs-rounds-val">10</span>
+                <span class="rs-rounds-unit">ラウンド</span>
+                <button class="rs-rounds-btn" onclick="changeMaxRounds(+1)">＋</button>
+              </div>
+            </div>
+            <div class="sv-row">
+              <div class="sv-t">🐺 暗殺で奪う割合<small>5〜40%（人狼が奪う資産の割合）</small></div>
+              <div class="sv-c">
+                <button class="rs-rounds-btn" onclick="changeStealPct(-5)">－</button>
+                <span class="rs-rounds-val" id="rs-steal-val">10</span>
+                <span class="rs-rounds-unit">%</span>
+                <button class="rs-rounds-btn" onclick="changeStealPct(+5)">＋</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -337,30 +358,6 @@
             ⏭ なし<span>オープニングもエンディングも流さない</span>
           </button>
         </div>
-      </div>
-
-      <!-- 最大ラウンド数設定（ホストのみ） -->
-      <div id="rs-rounds-section" style="display:none">
-        <div class="rs-mode-label">🔁 最大ラウンド数</div>
-        <div class="rs-rounds-row">
-          <button class="rs-rounds-btn" onclick="changeMaxRounds(-1)">－</button>
-          <span class="rs-rounds-val" id="rs-rounds-val">10</span>
-          <span class="rs-rounds-unit">ラウンド</span>
-          <button class="rs-rounds-btn" onclick="changeMaxRounds(+1)">＋</button>
-        </div>
-        <div class="rs-rounds-hint">3〜30ラウンドの範囲で設定できます</div>
-      </div>
-
-      <!-- 奪う割合設定（ホストのみ・脱落なしのみ） -->
-      <div id="rs-steal-section" style="display:none">
-        <div class="rs-mode-label">🐺 暗殺で奪う割合</div>
-        <div class="rs-rounds-row">
-          <button class="rs-rounds-btn" onclick="changeStealPct(-5)">－</button>
-          <span class="rs-rounds-val" id="rs-steal-val">10</span>
-          <span class="rs-rounds-unit">%</span>
-          <button class="rs-rounds-btn" onclick="changeStealPct(+5)">＋</button>
-        </div>
-        <div class="rs-rounds-hint">5〜40%の範囲で設定できます（人狼の暗殺で奪う資産の割合）</div>
       </div>
       </div>
     </div>

@@ -354,12 +354,24 @@ function setTeamChat(m, noEmit) {
   if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setTeamChat', { roomId: G.roomId, teamChat: G.teamChat });
 }
 
-/* 最大ラウンド数は「脱落なし」のときだけ選べる（脱落ありはラウンド制限なし・人数で決着） */
+/* 最大ラウンド数・奪う割合は「脱落なし」のときだけ、ボタンのすぐ下に出す（脱落ありはラウンド制限なし・人数で決着） */
 function renderLwRoundsVisibility() {
-  const stealBox = $('rs-steal-section');
-  if (stealBox) stealBox.style.display = G.isHost && G.elimination === 'survive' ? '' : 'none';
-  const hostBox = $('rs-rounds-section');
-  if (hostBox && G.isHost) hostBox.style.display = G.elimination === 'survive' ? '' : 'none';
+  const box = $('rs-survive-box');
+  if (box) box.style.display = G.isHost && G.elimination === 'survive' ? '' : 'none';
+}
+/* 脱落あり／なしを押した時：上の「いまの設定」カードの行数が変わっても、押したボタンが画面の同じ場所に残るようにする */
+function lwPickElimination(btn, e) {
+  const y = btn.getBoundingClientRect().top;
+  const keep = () => { const d = btn.getBoundingClientRect().top - y; if (Math.abs(d) > 1) window.scrollBy({ top: d, behavior: 'instant' }); };
+  setElimination(e);
+  if (e === 'survive') lwGlowSurviveBox();
+  keep(); setTimeout(keep, 0);   // カードの描き直しは setTimeout で行われるので、そのすぐ後にもう一度
+}
+/* 「脱落なし」を押した時：専用の設定が下に出たことに気づくよう、ふわっと開いて一瞬だけ光らせる */
+function lwGlowSurviveBox() {
+  const box = $('rs-survive-box');
+  if (!box) return;
+  box.classList.remove('sv-glow'); void box.offsetWidth; box.classList.add('sv-glow');
 }
 
 /* ===== タイムリミット設定 ===== */
