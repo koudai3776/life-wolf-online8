@@ -197,7 +197,7 @@
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const sfx = n => { try { if (window.LwAudio) window.LwAudio.sfx(n); } catch (e) { /* 無視 */ } };
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  let queue = Promise.resolve(), skip = null;
+  let queue = Promise.resolve(), skip = null, stopped = false;
   try { (new Image()).src = 'image/crystal_ball.webp'; } catch (e) { /* 先に読み込んでおく */ }
 
   /* 処刑・夜明けの演出、フェーズ切替のカウントダウン、役職確認などが出ている間は待つ */
@@ -205,7 +205,7 @@
     const on = sel => { const el = document.querySelector(sel); return !!el && getComputedStyle(el).display !== 'none'; };
     return ['#lw-drama.on', '#ww-drama.on', '#lw-transition', '#ww-transition', '#ww-role-modal', '#role-modal', '#rules-modal'].some(on);
   }
-  async function untilFree() { for (let i = 0; i < 60 && busy(); i++) await wait(250); }
+  async function untilFree() { for (let i = 0; i < 60 && busy() && !stopped; i++) await wait(250); }
 
   function css() {
     if (document.getElementById('rfx-style')) return;
@@ -218,6 +218,7 @@
     css();
     for (let attempt = 0; attempt < 3; attempt++) {
       if (!now || attempt > 0) await untilFree();
+      if (stopped) return;
       const el = document.createElement('div');
       el.id = 'rfx'; el.className = cls;
       el.innerHTML = html + '<div class="rfx-hint">クリックで閉じる</div>';
@@ -624,5 +625,12 @@
       }));
     },
     skip() { if (skip) skip(); },
+    /** 再生中の演出も、順番待ちの演出も、すべて取り消す（ルームに戻った時） */
+    stop() {
+      stopped = true;
+      const el = document.getElementById('rfx'); if (el) el.style.display = 'none';
+      if (skip) skip();
+      queue = queue.catch(() => {}).then(() => { stopped = false; });
+    },
   };
 })();

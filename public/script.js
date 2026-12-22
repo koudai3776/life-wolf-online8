@@ -1152,6 +1152,7 @@ socket.on("playerQuit",({name,room})=>{
 });
 socket.on("gameAborted",({room})=>{
   if(window.EndingFx) EndingFx.stop(); wwFirstNightSound(false);
+  wwResFx.length=0; if(window.RoleFx) RoleFx.stop();   // 途中の演出がルーム画面に残らないように
   stopCountdown(); wwHideRoleModal(); wwHideResultModal(); wwHideTransition(); wwNight(false);
   G.transitioning=false; G.players=room.players; G.isHost=room.hostId===G.myId;
   if(window.LwAudio) LwAudio.scene("lobby",true);

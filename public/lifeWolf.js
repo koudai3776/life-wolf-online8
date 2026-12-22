@@ -774,7 +774,7 @@ function renderPieces(players) {
 async function animateMove(playerId, oldPos, newPos) {
   if (document.hidden) return;   // 見ていないウィンドウでは1マスずつの移動を省く（最後にまとめて配置し直す）
   // 1マスずつ順番に移動するアニメーション
-  const steps = ((newPos - oldPos + 30) % 30);
+  const steps = ((newPos - oldPos + 30) % 30), gen = G.gameGen;
   for (let i = 1; i <= steps; i++) {
     const pos = (oldPos + i) % 30;
     // 旧マスから削除
@@ -784,6 +784,7 @@ async function animateMove(playerId, oldPos, newPos) {
       const oldPiece = prevContainer.querySelector(`#piece-${playerId}`);
       if (oldPiece) oldPiece.remove();
     }
+    if (G.gameGen !== gen) return;   // 途中でルームに戻った
     if (window.LwAudio) LwAudio.sfx('step');
     // 新マスに追加
     const container = $(`pieces-${pos}`);
@@ -1790,9 +1791,22 @@ function lwBackToTitle() {
   else location.href = '/';
 }
 
+/* ゲーム中の演出（サイコロ・マスのイベント・能力など）を、途中でもすべて止めて消す。
+ * ルームに戻った時に、演出がルーム画面の上に重なって残らないようにするため。 */
+function lwStopGameFx() {
+  G.gameGen = (G.gameGen || 0) + 1;       // 前のゲームのサイコロ・マスイベントの続きを無効にする
+  G.turnToken = (G.turnToken || 0) + 1;
+  lwDicePromise = Promise.resolve();
+  if (lwTransTimer) { clearInterval(lwTransTimer); lwTransTimer = null; }
+  lwResFx.length = 0;
+  if (window.RoleFx) RoleFx.stop();
+  document.querySelectorAll('#lw-dice-overlay, body > .lw-police-fx, body > .lw-parasite-fx, body > .lw-parasite-toast, body > .lw-doc-fx, body > .lw-burst, body > [class^="evx-"]').forEach(e => e.remove());
+  const mt = document.getElementById('lw-myturn'); if (mt) mt.getAnimations().forEach(a => a.cancel());
+}
 /* 新しいゲームを始める前に、前のゲームの画面・状態を片付ける（ページ再読み込みなしで再戦するため） */
 function lwResetGameClient() {
   hideTimer();
+  lwStopGameFx();
   ['g-log', 'lwp-log', 'lwp-chat-messages'].forEach(id => { const e = $(id); if (e) e.innerHTML = ''; });
   lwHideResultModal();
   lwNightAmbience(false);
@@ -2022,9 +2036,10 @@ async function lwShowDice(dice, fromRect) {
   ], { duration: 300, delay: FLY_MS - 120, easing: 'ease-out', fill: 'forwards' });
 
   // 効果音：転がる音は出だしに、2回目の弾みに小さなコツッ
-  if (window.LwAudio) { LwAudio.sfx('dice'); setTimeout(() => LwAudio.sfx('click'), FLY_MS * 0.72); }
+  if (window.LwAudio) { LwAudio.sfx('dice'); setTimeout(() => { if (ov.isConnected) LwAudio.sfx('click'); }, FLY_MS * 0.72); }
 
   await lwSleep(FLY_MS + HOLD_MS);
+  if (!ov.isConnected) return;   // 途中でルームに戻った
   const out = ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: OUT_MS, fill: 'forwards' });
   await lwSleep(OUT_MS);
   ov.remove();
@@ -2505,6 +2520,7 @@ socket.on('lw:diceResult', (d) => {
 });
 async function lwHandleDiceResult({ playerId, dice, moveResult }) {
   const myToken = G.turnToken; // この時点の手番を記録しておく
+  const gen = G.gameGen;
   const p = G.players.find(q => q.id === playerId);
   addLog(`🎲 ${p?.name || '?'} → ${dice} の目`, 'log-sys');
 
@@ -2527,6 +2543,7 @@ async function lwHandleDiceResult({ playerId, dice, moveResult }) {
   // コマを1マスずつ動かすアニメーション
   if (moveResult) {
     await animateMove(playerId, moveResult.oldPos, moveResult.newPos);
+    if (G.gameGen !== gen) return;   // 途中でルームに戻った
     // ローカルのプレイヤー状態を更新
     const lp = G.players.find(q => q.id === playerId);
     if (lp) lp.position = moveResult.newPos;
@@ -2556,9 +2573,10 @@ socket.on('lw:roundEnd', ({ round }) => {
 socket.on('lw:squareEvent', (d) => {
   // サイコロの演出とコマの移動が終わってから、止まったマスのイベントを処理する
   const tk = G.turnToken;   // 届いた時点の手番。処理するまでに次の手番が始まっていたら、画面は上書きしない
-  lwDicePromise = lwDicePromise.then(() => lwHandleSquareEvent(d, tk)).catch(err => console.error(err));
+  const gen = G.gameGen;    // 処理するまでにルームへ戻っていたら、何もしない
+  lwDicePromise = lwDicePromise.then(() => { if (G.gameGen === gen) lwHandleSquareEvent(d, tk); }).catch(err => console.error(err));
   // 🐀 寄生虫に取りつかれていると、収入が少し減る（本人にだけ「体がだるい」とだけ知らせる）
-  if (d && d.playerId === G.myId && d.event && d.event.drained) lwDicePromise = lwDicePromise.then(() => addLog('🤢 なんだか体がだるい…（いつもより稼ぎが少ない気がする）', 'log-happen'));
+  if (d && d.playerId === G.myId && d.event && d.event.drained) lwDicePromise = lwDicePromise.then(() => G.gameGen === gen && addLog('🤢 なんだか体がだるい…（いつもより稼ぎが少ない気がする）', 'log-happen'));
 });
 /* ================= ボード上の演出（お金・GOAL/START・自分の番） ================= */
 function lwRectCenter(el) {
@@ -2725,6 +2743,7 @@ const LW_TRANSITION_LABELS = {
 };
 let lwTransTimer = null;
 socket.on('lw:phaseTransition', ({ next, seconds }) => {
+  hideTimer();   // 前のフェーズの残り時間を止める（残り5秒の音と「3・2・1」の音が重ならないように）
   if (window.LogMax) LogMax.collapse();  // フェーズが変わったらログの拡大を戻す
   if (lwResFx.length) lwPlayResFx();   // 結果の演出が途中で打ち切られた時など、残っていれば（切替の後に）流す
   lwNightAmbience(false);
@@ -2967,7 +2986,7 @@ socket.on('lw:shopPhaseStart', ({ round, duration }) => {
   if (duration) startTimerUI(duration, '#d9a441');
   lwShopOpenFx();
 });
-socket.on('lw:shopClosed', () => { if (G.phase === 'shop') { lwShopCloseFx(); G.phase = 'shopClosed'; renderLwHostBtns(); } });
+socket.on('lw:shopClosed', () => { if (G.phase === 'shop') { hideTimer(); lwShopCloseFx(); G.phase = 'shopClosed'; renderLwHostBtns(); } });
 
 socket.on('lw:shopProgress', (pr) => { G.shopProgress = pr; if (G.phase === 'shop') lwRenderShopFoot(); });
 
