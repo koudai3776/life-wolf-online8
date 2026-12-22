@@ -529,7 +529,7 @@ function wwDiedSince(room, before, events, primaryId) {
     // 死に方（演出用）。役職そのものは伏せ、ログで公開されている範囲の死因だけを送る
     const CAUSE = { night_kill: 'attack', pup_bonus_kill: 'attack', joker_win: 'attack', pup_died: 'attack',
                     fox_seer_kill: 'curse', executed: 'execute', saint_executed: 'execute', angel_win: 'execute',
-                    cat_drag: 'cat', avenger_drag: 'avenger', tatari_curse: 'tatari', lover_follow: 'mystery' };
+                    cat_drag: 'cat', avenger_drag: 'avenger', tatari_curse: 'tatari', lover_follow: 'lover' };
     const causeOf = {};
     (events || []).forEach(e => {
         if (!e.id || !CAUSE[e.type] || causeOf[e.id]) return;
@@ -962,7 +962,7 @@ function wwKnightAccuse(room, roomId, me, targetId) {
         : `⚔️ ${result.targetName} は人狼ではありませんでした。騎士 ${p.name} が死亡`);
     io.to(roomId).emit('knightResult', { result: result.result, dead: result.dead.map(p => p.id), logs, room: sanitize(room), accuserId: me.id,
         targetName: result.targetName, knightName: me.name,
-        died: result.dead.map((p, i) => ({ id: p.id, name: p.name, cause: i === 0 ? 'shown' : 'mystery' })) });
+        died: result.dead.map((p, i) => ({ id: p.id, name: p.name, cause: i === 0 ? 'shown' : 'lover' })) });
     const winner = room.engine.checkWinner();
     if (winner) {
         // 断罪で勝負が決まった：全員の画面で断罪の演出（＋騎士本人の死亡の演出）が終わってから勝敗の画面へ

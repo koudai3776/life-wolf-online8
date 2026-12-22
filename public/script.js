@@ -235,16 +235,18 @@ const WW_WOLFISH=t=>t==="village"?"":t==="wolf"?"w":"t";
 function wwSetupState(){
   const n=(G.room&&G.room.n)||G.players.length, sec=s=>s?s+"秒":"無制限", tc=G.timeConfig, im=G.infoMode||"full";
   const empty=!Object.values(G.rolePool||{}).some(x=>x>0);
-  const pool=empty?(n>=3?wwDefaultPool(n):{}):G.rolePool;   // 何も選んでいなければ、開始時に人数に合わせたデフォルトが入る
-  let title=empty?`デフォルト（${n}人）`:`${G.deckLabel||"✏️ カスタム"}（${n}人）`, chips=[];
-  if(!G.isHost&&im==="hidden"){ title=`🙈 役職は秘密（${n}人）`; }
+  const pool=empty?{}:G.rolePool;   // 何も選んでいない間は、ゲームを始められない
+  let title=empty?`役職はまだ選ばれていません（${n}人）`:`${G.deckLabel||"✏️ カスタム"}（${n}人）`, chips=[];
+  if(empty){ /* 未選択：役職の札は出さない */ }
+  else if(!G.isHost&&im==="hidden"){ title=`🙈 役職は秘密（${n}人）`; }
   else if(!G.isHost&&im==="faction"){
     title=`🏳️ 陣営だけ公開（${n}人）`;
     const F={village:"🏘️ 村人陣営",wolf:"🐺 人狼陣営",fox:"🦊 妖狐陣営",lover:"💕 恋人陣営",other:"✨ 第三陣営"}, c={};
     Object.entries(pool).forEach(([id,k])=>{ const r=ROLE_MAP[id]; if(r&&k){ const t=F[r.team]?r.team:"other"; c[t]=(c[t]||0)+k; } });
     chips=Object.keys(F).filter(t=>c[t]).map(t=>({t:`${F[t]} ${c[t]}人`,cls:WW_WOLFISH(t)}));
   }else chips=ROLES.filter(r=>pool[r.id]>0).map(r=>({t:`${r.icon} ${r.name}${pool[r.id]>1?"×"+pool[r.id]:""}`,cls:WW_WOLFISH(r.team),d:r.desc}));
-  return { title, chips, rules:[
+  const warn=!empty?"":G.isHost?"👇 デッキか役職を選ぶと、ゲームを始められます":"⏳ ホストが役職を選んでいます…";
+  return { title, chips, warn, rules:[
     {t:`⏱ 夜 ${sec(tc.night)}・議論 ${sec(tc.discuss)}・投票 ${sec(tc.vote)}`,d:"それぞれのフェーズの制限時間です"},
     {t:{full:"🔍 役職構成を表示",faction:"🏳️ 陣営ごとに表示",hidden:"🙈 役職構成は非表示"}[im],d:INFO_MODE_HINTS[im]},
     {t:G.voteMode==="count"?"🔢 票数のみ":"📝 記名投票",d:VOTE_MODE_HINTS[G.voteMode==="count"?"count":"open"]},

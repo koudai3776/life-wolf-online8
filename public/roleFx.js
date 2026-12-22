@@ -129,6 +129,22 @@
 @keyframes ecg{to{stroke-dashoffset:0}}
 #rfx.t-gray .dead-title{font-size:30px;font-weight:900;color:#f0f0f4;letter-spacing:4px;margin-top:14px;animation:rfxUp .8s 1.6s ease-out both}
 #rfx.t-gray .dead-sub{font-size:13px;color:#9a9aae;margin-top:8px;animation:rfxUp .8s 1.9s ease-out both}
+/* 💔 恋人の後追い：ハートが脈打つ → ひびが入る → 2つに割れて落ち、桜の花びらが散る */
+#rfx.t-love{--glow:rgba(255,130,175,.6);--tc:#ffe3ee;--sc:#ff9fc2;background:radial-gradient(ellipse at 50% 42%,rgba(74,18,46,.96) 0%,rgba(24,6,18,.98) 55%,rgba(6,2,6,.99) 100%)}
+#rfx .lh{position:relative;width:170px;height:156px;margin:10px 0 4px;animation:lhIn .7s cubic-bezier(.2,1.4,.4,1) both,lhBeat .7s .7s ease-in-out both}
+#rfx .lh svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 22px rgba(255,90,150,.85))}
+#rfx .lh .l{animation:lhL 1.7s 1.75s cubic-bezier(.4,0,.8,.6) both;transform-origin:30% 100%}
+#rfx .lh .r{animation:lhR 1.7s 1.75s cubic-bezier(.4,0,.8,.6) both;transform-origin:70% 100%}
+#rfx .lh .ck path{fill:none;stroke:#fff;stroke-width:3.5;stroke-linejoin:round;stroke-dasharray:160;stroke-dashoffset:160;animation:lhCk .3s 1.4s ease-in forwards,lhOut .2s 1.8s forwards}
+#rfx .lh .w{animation:lhOut .05s 1.72s forwards}
+@keyframes lhIn{from{opacity:0;transform:translateY(40px) scale(.5)}to{opacity:1;transform:none}}
+@keyframes lhBeat{0%,60%,100%{scale:1}25%{scale:1.13}80%{scale:1.07}}
+@keyframes lhCk{to{stroke-dashoffset:0}}
+@keyframes lhOut{to{opacity:0}}
+@keyframes lhL{25%{opacity:1;transform:translateX(-16px) rotate(-9deg)}100%{opacity:0;transform:translate(-44px,70px) rotate(-34deg)}}
+@keyframes lhR{25%{opacity:1;transform:translateX(16px) rotate(9deg)}100%{opacity:0;transform:translate(44px,70px) rotate(34deg)}}
+#rfx .lpetal{position:absolute;top:-5%;width:13px;height:10px;border-radius:80% 0 80% 0;background:linear-gradient(135deg,#ffd9e8,#ff9fc4);opacity:0;animation:lpFall 3.4s linear both}
+@keyframes lpFall{0%{opacity:0;transform:translate(0,0) rotate(0)}12%{opacity:.95}85%{opacity:.8}100%{opacity:0;transform:translate(var(--dx),108vh) rotate(620deg)}}
 #rfx .cateyes{display:flex;gap:46px}
 #rfx .cateyes i{width:34px;height:20px;border-radius:50%;background:radial-gradient(ellipse at center,#111 0 18%,#ffe24a 22%,#ffb000 70%);
   box-shadow:0 0 22px 6px rgba(255,210,60,.8);animation:blink 1.6s ease-in-out both}
@@ -264,6 +280,21 @@
       case 'avenger': return simple({ theme: 't-red', tag: '💀 復讐者の道連れ', icon: '💀', now: true,
         title: `${nm} は<br>復讐者の呪いに巻き込まれた`, sub: '処刑された者の怨念が、最後に一人を道連れにした', ms: 2800,
         run: el => { sfx('execute'); burst(el, { n: 14, chars: ['⛓️'], dist: 200 }); } });
+      case 'lover': {
+        const H = 'M85 150 C20 100 5 70 5 45 C5 18 26 5 46 5 C64 5 78 15 85 30 C92 15 106 5 124 5 C144 5 165 18 165 45 C165 70 150 100 85 150Z', Z = [[85, 30], [73, 56], [96, 80], [76, 106], [85, 150]];
+        const zig = Z.map(q => q.join(' ')).join(' L'), id = 'lh' + Math.random().toString(36).slice(2, 7);
+        const half = (c, x) => `<svg class="${c}" viewBox="0 0 170 156"><defs><clipPath id="${id}${c}"><path d="M${zig} L${x} 160 L${x} -5 L85 -5Z"/></clipPath></defs><path d="${H}" fill="#ff5a95" clip-path="url(#${id}${c})"/></svg>`;
+        const petals = Array.from({ length: 26 }, () => `<i class="lpetal" style="left:${(Math.random() * 100).toFixed(1)}%;--dx:${Math.round(Math.random() * 160 - 80)}px;animation-delay:${(1.6 + Math.random() * 1.4).toFixed(2)}s"></i>`).join('');
+        return stage('t-love', `${petals}
+          <div class="rfx-tag" style="color:var(--sc)">💔 後追い</div>
+          <div class="lh">${half('l', -5)}${half('r', 175)}<svg class="w" viewBox="0 0 170 156"><path d="${H}" fill="#ff5a95"/></svg><svg class="ck" viewBox="0 0 170 156"><path d="M${zig}"/></svg></div>
+          <div class="fx-title" style="animation-delay:1.9s">${nm} は<br>恋人の後を追った</div>
+          <div class="fx-sub" style="animation-delay:2.4s">あなたのいない朝は、いらない……</div>`, 4800, el => {
+          sfx('heartbeat'); setTimeout(() => sfx('heartbeat'), 750);
+          setTimeout(() => sfx('impact'), 1450);
+          setTimeout(() => { sfx('endBells'); burst(el, { n: 18, color: '#ffb3cf', glow: 'rgba(255,120,170,.9)', dist: 190 }); }, 1800);
+        }, true);
+      }
       case 'mystery': return simple({ theme: 't-gray', tag: '🥀 謎の死', icon: '🥀', now: true,
         title: `${nm} は<br>静かに息を引き取った`, sub: '後を追うように……', ms: 2800,
         run: el => { sfx('night'); burst(el, { n: 12, chars: ['🌹'], dist: 180, up: 120 }); } });
