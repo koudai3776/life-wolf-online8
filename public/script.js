@@ -1552,7 +1552,7 @@ socket.on("gameStarted",room=>{ G._over=false; if(window.EndingFx) EndingFx.stop
   const specBox=$("spec-messages"); if(specBox) specBox.innerHTML="";
   // 再戦時に前のゲームのログ・チャット・状態を残さない
   ["game-logs","chat-messages"].forEach(id=>{ const e=$(id); if(e) e.innerHTML=""; });
-  G.knightUsed=false; wwHideResultModal(); wwDramaClear();
+  G.knightUsed=false; G.potionUsed=false; wwHideResultModal(); wwDramaClear();
   if(window.LwMemo) LwMemo.reset();   // 新しいゲーム：推理メモを空にする   // ※仲間情報(teamReveal)はこのイベントより先に届くので、ここでは消さない
   showScreen("s-game"); updateGameScreen();
   // 第1夜の表示は直後に発火するnightStartに任せる（重複防止）

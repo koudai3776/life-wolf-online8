@@ -563,6 +563,7 @@ class LifeWolfRoom {
     const gen = (this._gen || 0) + 1;   // 進行中だった遅延処理を無効にするための世代番号
     Object.keys(this).forEach(k => { if (k.startsWith('_') && k !== '_lastStart') delete this[k]; });
     this._gen = gen;
+    if (this.chosenRounds) this.maxRounds = this.chosenRounds;   // 脱落ありの内部用の上限（30）を、次の設定に残さない
     this.started          = false;
     this.phase            = 'lobby';
     this.currentTurn      = 0;

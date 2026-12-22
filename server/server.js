@@ -396,7 +396,7 @@ function wwResetRoom(room) {
     if (room._ackTimer) { clearTimeout(room._ackTimer); room._ackTimer = null; }
     if (room._rrTimer)  { clearTimeout(room._rrTimer);  room._rrTimer  = null; }
     if (room._opTimer)  { clearTimeout(room._opTimer);  room._opTimer  = null; }
-    room.players.forEach(p => { p.alive = true; p.role = null; });
+    room.players.forEach(p => { p.alive = true; p.role = null; p.knightUsed = false; });   // 騎士の断罪の記録も消す
     room.engine       = new GameEngine(room);
     room.started      = false;
     room.subphase     = 'waiting';
@@ -2898,6 +2898,8 @@ function lwStartGame(socket, room, roomId, params) {
     }
     if (maxRounds !== undefined) room.maxRounds = lwParseMaxRounds(maxRounds, room.maxRounds);
     // 脱落あり：ラウンド数の設定は無く、人数で決着がつくまで続く（無限ループ防止の上限だけ内部で持つ）
+    // ホストが選んだラウンド数は別に覚えておき、ゲームが終わったら戻す（resetForNewGame）
+    room.chosenRounds = room.maxRounds;
     if (room.elimination === 'elim') room.maxRounds = LW_ELIM_SAFETY_MAX_ROUNDS;
     // CT設定（能力を持つ役職のみ・0〜5）と奪う割合（脱落なしのみ・5〜40%）を反映
     room.ctSettings = {};

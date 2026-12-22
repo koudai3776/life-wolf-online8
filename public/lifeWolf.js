@@ -1893,7 +1893,7 @@ socket.on('lw:returnedToRoom', ({ room, aborted }) => {
   G.players = room.players;
   G.elimination = room.elimination || G.elimination;
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
-  if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
+  if (room.maxRounds) { G.lwMaxRounds = room.maxRounds; renderLwRoundsVal(); }
   if (room.voteMode) setVoteMode(room.voteMode, true);
   if (room.teamChat) setTeamChat(room.teamChat, true);
   if (typeof room.ending === 'boolean') setEnding(room.ending, true);
@@ -2199,7 +2199,7 @@ socket.on('lw:roomCreated', ({ roomId, room, myToken, myId }) => {
   G.isHost      = true;
   G.players     = room.players;
   G.elimination = room.elimination || 'elim';
-  if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
+  if (room.maxRounds) { G.lwMaxRounds = room.maxRounds; renderLwRoundsVal(); }
   if (room.voteMode) setVoteMode(room.voteMode, true);
   if (room.teamChat) setTeamChat(room.teamChat, true);
 
@@ -2231,7 +2231,7 @@ socket.on('lw:roomJoined', ({ roomId, room, myToken, myId }) => {
   G.players    = room.players;
   G.elimination = room.elimination || 'elim';
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
-  if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
+  if (room.maxRounds) { G.lwMaxRounds = room.maxRounds; renderLwRoundsVal(); }
   if (room.voteMode) setVoteMode(room.voteMode, true);
   if (room.teamChat) setTeamChat(room.teamChat, true);
 
@@ -2254,7 +2254,7 @@ socket.on('lw:roomUpdate', ({ room }) => {
   G.elimination = room.elimination || G.elimination;
   renderRoleDescriptions();
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
-  if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
+  if (room.maxRounds) { G.lwMaxRounds = room.maxRounds; renderLwRoundsVal(); }
   if (room.voteMode) setVoteMode(room.voteMode, true);
   if (room.teamChat) setTeamChat(room.teamChat, true);
   if (typeof room.ending === 'boolean') setEnding(room.ending, true);
