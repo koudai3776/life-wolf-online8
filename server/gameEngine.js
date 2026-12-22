@@ -190,7 +190,12 @@ class GameEngine {
         }
     }
 
-    /* プレイヤーを殺す（恋人連鎖あり）→ 死者配列を返す */
+    /** _kill の結果をイベントに積む：1人目は typeOf(p) の死因、後を追った恋人は "lover_follow"（死因を取り違えないように） */
+    _pushDead(dead, typeOf) {
+        dead.forEach((p, i) => this.events.push({type: i === 0 ? typeOf(p) : "lover_follow", id: p.id, name: p.name}));
+    }
+
+    /* プレイヤーを殺す（恋人連鎖あり）→ 死者配列を返す（先頭が本人、2人目は後を追った恋人） */
     _kill(playerId) {
         const p = this.room.players.find(p=>p.id===playerId);
         if (!p||!p.alive) return [];
@@ -230,7 +235,7 @@ class GameEngine {
             const t = this.room.players.find(p=>p.id===divineId);
             if (t&&t.alive&&t.role==="fox") {
                 const dead = this._kill(divineId);
-                dead.forEach(p=>this.events.push({type:"fox_seer_kill",id:p.id,name:p.name}));
+                this._pushDead(dead, () => "fox_seer_kill");
             }
         });
 
@@ -256,13 +261,7 @@ class GameEngine {
                     this.events.push({type:"cursed_wolf",id:t.id,name:t.name});
                 } else {
                     const dead = this._kill(attack);
-                    dead.forEach(p=>{
-                        if (p.role==="joker") {
-                            this.events.push({type:"joker_win",id:p.id,name:p.name});
-                        } else {
-                            this.events.push({type:"night_kill",id:p.id,name:p.name});
-                        }
-                    });
+                    this._pushDead(dead, p => p.role === "joker" ? "joker_win" : "night_kill");
                 }
             }
         }
@@ -270,7 +269,7 @@ class GameEngine {
         // ── ☠️ 祟り狼：祟り狼を占った占い師は、祟りによって命を落とす ──
         Object.entries(this.nightActions.divineBy || {}).forEach(([seerId, tid]) => {
             const t = this.room.players.find(p => p.id === tid), s = this.room.players.find(p => p.id === seerId);
-            if (t && t.role === "tatari" && s && s.alive) this._kill(seerId).forEach(p => this.events.push({type:"tatari_curse", id:p.id, name:p.name}));
+            if (t && t.role === "tatari" && s && s.alive) this._pushDead(this._kill(seerId), () => "tatari_curse");
         });
 
         // ── 🐶 子狼特殊：追加の自動襲撃（相手はランダム。ふつうの襲撃と同じルール：護衛で失敗・妖狐は不死・呪い師は人狼に・ジョーカーは勝利） ──
@@ -283,10 +282,7 @@ class GameEngine {
                 else if (t2.role === "fox")    this.events.push({type:"pup_bonus_blocked", id:t2.id, name:t2.name, fox:true});
                 else if (t2.role === "cursed") { t2.role = "wolf"; this.events.push({type:"cursed_wolf", id:t2.id, name:t2.name}); }
                 else {
-                    this._kill(t2.id).forEach(p => {
-                        if (p.role === "joker") this.events.push({type:"joker_win", id:p.id, name:p.name});
-                        else this.events.push({type:"pup_bonus_kill", id:p.id, name:p.name});
-                    });
+                    this._pushDead(this._kill(t2.id), p => p.role === "joker" ? "joker_win" : "pup_bonus_kill");
                 }
             }
         }
@@ -365,7 +361,7 @@ class GameEngine {
 
         // 通常処刑（恋人連鎖あり）
         const dead = this._kill(exId);
-        dead.forEach(p=>this.events.push({type:"executed",id:p.id,name:p.name}));
+        this._pushDead(dead, () => "executed");
 
         // 猫又 → 投票者を道連れ
         if (ex.role==="cat") {
@@ -376,7 +372,7 @@ class GameEngine {
                 const vp = this.room.players.find(p=>p.id===v&&p.alive);
                 if (vp) {
                     const cd = this._kill(v);
-                    cd.forEach(p=>this.events.push({type:"cat_drag",id:p.id,name:p.name}));
+                    this._pushDead(cd, () => "cat_drag");
                 }
             }
         }
@@ -386,7 +382,7 @@ class GameEngine {
             if (alive2.length) {
                 const v2=alive2[Math.floor(Math.random()*alive2.length)];
                 const ad=this._kill(v2.id);
-                ad.forEach(p=>this.events.push({type:"avenger_drag",id:p.id,name:p.name}));
+                this._pushDead(ad, () => "avenger_drag");
             }
         }
         return this.events;

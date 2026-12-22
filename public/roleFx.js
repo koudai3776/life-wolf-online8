@@ -253,6 +253,9 @@
       case 'curse': return simple({ theme: 't-purple', tag: '🔮 呪殺', icon: '🔮', iconCls: 'crack', now: true,
         title: `${nm} は<br>占いの力で命を落とした`, sub: '水晶の光に焼かれ、その身は霧のように消えた', ms: 2800,
         run: el => { sfx('reveal'); setTimeout(() => { sfx('attack'); burst(el, { n: 26, color: '#e0b8ff', glow: 'rgba(190,110,255,.9)', dist: 220 }); }, 900); } });
+      case 'tatari': return simple({ theme: 't-purple', tag: '☠️ 祟り', icon: '☠️', iconCls: 'crack', now: true,
+        title: `${nm} は<br>祟りによって命を落とした`, sub: '触れてはならないものを、占ってしまった……', ms: 2800,
+        run: el => { sfx('night'); setTimeout(() => { sfx('attack'); burst(el, { n: 26, color: '#c890ff', glow: 'rgba(130,40,170,.9)', dist: 220 }); }, 900); } });
       case 'cat': return stage('t-orange', `
         <div class="rfx-tag" style="color:var(--sc)">🐱 猫又の道連れ</div>
         <div class="cateyes"><i></i><i></i></div>
@@ -409,19 +412,19 @@
       }));
     },
     /** ⛪ 神父：処刑された人が人狼だったかどうか（役職名は出さない） */
-    priest({ name, isWolf }) {
+    priest({ name, isWolf, survive }) {
       const wolf = !!isWolf;
       return enqueue(() => stage('t-gold', `<div class="beam"></div>
         <div class="rfx-tag" style="color:var(--sc)">⛪ 懺悔</div>
         <div class="fx-icon">🕯️</div>
-        <div class="fx-title">処刑された ${esc(name)} は……</div>
+        <div class="fx-title">${survive ? '罰則を受けた' : '処刑された'} ${esc(name)} は……</div>
         <div class="fx-big" style="animation-delay:1.1s;${wolf ? 'color:#ff6070;text-shadow:0 0 18px rgba(255,40,60,.8)' : ''}">${wolf ? '🐺 人狼だった' : '🕊️ 人狼ではなかった'}</div>`, 3600, () => {
         sfx('night'); setTimeout(() => sfx('reveal'), 1000);
       }));
     },
     /** ⚖️ 弁護士：処刑を阻止した */
-    lawyer({ name }) {
-      return enqueue(() => simple({ theme: 't-gold', tag: '⚖️ 弁護成功', icon: '🔨', iconCls: 'gavel', title: `${esc(name)} の処刑を阻止した！`,
+    lawyer({ name, survive }) {
+      return enqueue(() => simple({ theme: 't-gold', tag: '⚖️ 弁護成功', icon: '🔨', iconCls: 'gavel', title: `${esc(name)} の${survive ? '罰則' : '処刑'}を阻止した！`,
         sub: 'あなたの弁護が、判決をくつがえしました', run: el => { setTimeout(() => { sfx('execute'); burst(el, { n: 16, color: '#ffe9b0', glow: 'rgba(255,210,110,.9)' }); }, 500); } }));
     },
     /** 🎭 詐欺師：偽装の準備 */
@@ -572,11 +575,11 @@
     myDeath(opt) { try { return document.hidden ? Promise.resolve() : myDeath(opt); } catch (e) { return Promise.resolve(); } },
 
     /** 🛡️ 護衛成功：盾が襲撃を弾く */
-    guard({ name }) {
+    guard({ name, survive }) {
       return enqueue(() => stage('guard', `
         <div class="rfx-tag">🛡️ 護衛成功</div>
         <div class="shield">🛡️</div>
-        <div class="gd-text">${esc(name)} を<br>襲撃から守り抜いた！</div>
+        <div class="gd-text">${esc(name)} を<br>${survive ? '暗殺' : '襲撃'}から守り抜いた！</div>
         <div class="gd-sub">あなたの護衛が、人狼の牙を弾き返しました</div>`, 3200, el => {
         sfx('guard');
         const sh = el.querySelector('.shield');

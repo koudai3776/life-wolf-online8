@@ -57,7 +57,7 @@ const ROLES = {
     desc        : '正体を隠しながら村人の資産を狙え！人狼仲間とは秘密裏に連携できる。',
     ability     : 'steal',
     abilityName : '暗殺',
-    abilityDesc : '対象プレイヤーの資産の20%を奪う（2ターンCT）',
+    abilityDesc : '対象プレイヤーの資産の20%を奪う（2ラウンドCT）',
     cooldown    : 2,   // 脱落なし：CPU対戦で人狼が強すぎたので 1→2（76%→67%）
     resolveOrder: 2,
     lockable    : false,
@@ -71,7 +71,7 @@ const ROLES = {
     desc        : '星の導きで人々の本質を見抜く。能力で誰かが人狼かどうかを判定できる。',
     ability     : 'divine',
     abilityName : '占い',
-    abilityDesc : '対象プレイヤーが人狼かどうかを占う（2ターンCT）',
+    abilityDesc : '対象プレイヤーが人狼かどうかを占う（2ラウンドCT）',
     cooldown    : 2,
     resolveOrder: 3,
     lockable    : true,
@@ -99,7 +99,7 @@ const ROLES = {
     desc        : '法の力で無実の人を守る。能力で誰かを罰則（投票）から守れる。',
     ability     : 'guardExecution',
     abilityName : '弁護',
-    abilityDesc : '対象プレイヤーをこのラウンドの罰則（投票）から守る（2ターンCT）',
+    abilityDesc : '対象プレイヤーをこのラウンドの罰則（投票）から守る（2ラウンドCT）',
     cooldown    : 2,
     resolveOrder: 1,
     lockable    : false,
@@ -113,7 +113,7 @@ const ROLES = {
     desc        : '鍛えた身体で村を守る。能力で誰かを人狼の暗殺から守れる。',
     ability     : 'guardAssassination',
     abilityName : '護衛',
-    abilityDesc : '対象プレイヤーをこのラウンドの暗殺から守る（2ターンCT）',
+    abilityDesc : '対象プレイヤーをこのラウンドの暗殺から守る（2ラウンドCT）',
     cooldown    : 2,
     resolveOrder: 1,
     lockable    : false,
@@ -139,7 +139,7 @@ const ROLES = {
     desc        : '嘘で塗り固めた正体を隠す。能力を使うと、次に占われた際の結果を偽装できる。',
     ability     : 'disguise',
     abilityName : '偽装',
-    abilityDesc : '自分自身に使用。次に占われた時、判定が「人狼ではない」に偽装される（2ターンCT・使うと消費）',
+    abilityDesc : '自分自身に使用。次に占われた時、判定が「人狼ではない」に偽装される（2ラウンドCT・使うと消費）',
     cooldown    : 2,
     resolveOrder: 1,
     lockable    : true,
@@ -153,7 +153,7 @@ const ROLES = {
     desc        : '一攫千金を狙う勝負師。能力は大きなリターンとリスクが半々。',
     ability     : 'gamble',
     abilityName : '賭け',
-    abilityDesc : '対象プレイヤーに勝負を仕掛ける。50%で相手の資産30%を奪い、50%で自分の資産15%を失う（2ターンCT）',
+    abilityDesc : '対象プレイヤーに勝負を仕掛ける。50%で相手の資産30%を奪い、50%で自分の資産15%を失う（2ラウンドCT）',
     lockable    : true,   // 選んだ瞬間に勝負する（結果の演出がフェーズ切替と重ならないように）
     cooldown    : 2,
     resolveOrder: 2,
@@ -168,7 +168,7 @@ const ROLES = {
     desc        : '人々の暮らしを支える名医。ついてない仲間に手を差しのべよう。',
     ability     : 'treat',
     abilityName : '治療',
-    abilityDesc : '1人を選び、前のラウンドから今までに罰則やマスのできごとで失ったお金の半分を取り戻してあげる（2ターンCT・自分には使えない）',
+    abilityDesc : '1人を選び、前のラウンドから今までに罰則やマスのできごとで失ったお金の半分を取り戻してあげる（2ラウンドCT・自分には使えない）',
     cooldown    : 2,
     resolveOrder: 3,
     lockable    : true,
@@ -184,7 +184,7 @@ const ROLES = {
     desc        : '町の平和を守るおまわりさん。怪しい人を張り込みして、悪事の現場をおさえよう。',
     ability     : 'stakeout',
     abilityName : '張り込み',
-    abilityDesc : '1人を張り込みして、その夜にその人が誰かのお金を奪おうとしたか（暗殺・スリ・賭け・寄生）を、夜明けにこっそり知る（2ターンCT）',
+    abilityDesc : '1人を張り込みして、その夜にその人が誰かのお金を奪おうとしたか（暗殺・スリ・賭け・寄生）を、夜明けにこっそり知る（2ラウンドCT）',
     cooldown    : 2,
     resolveOrder: 3,
     lockable    : false,
@@ -200,7 +200,7 @@ const ROLES = {
     desc        : 'こっそり人に取りつき、その人の稼ぎを少しずつ吸い取る。人狼陣営だが、襲撃には加わらない。占いでは「人狼」と出る。',
     ability     : 'parasite',
     abilityName : '寄生',
-    abilityDesc : '1人に取りつき、次の2ラウンドの間、その人がマスでもらうお金の10%を自分のものにする（取りつかれた人は少しだるくなるだけで、誰の仕業かはわからない）（2ターンCT）',
+    abilityDesc : '1人に取りつき、次の2ラウンドの間、その人がマスでもらうお金の10%を自分のものにする（取りつかれた人は少しだるくなるだけで、誰の仕業かはわからない）（2ラウンドCT）',
     cooldown    : 2,
     resolveOrder: 3,
     lockable    : true,
@@ -254,18 +254,18 @@ function buildElimRoles() {
   r.guard.cooldown       = 0;
   r.detective.ability     = 'inspectItems';
   r.detective.abilityName = '持ち物調査';
-  r.detective.abilityDesc = '対象プレイヤーの持ち物バッグの中身を調査する（1ターンCT）';
+  r.detective.abilityDesc = '対象プレイヤーの持ち物バッグの中身を調査する（1ラウンドCT）';
   r.detective.desc        = '鋭い洞察力で真実を追う。能力で誰かの持ち物を調査できる。';
   r.detective.cooldown    = 1;
   r.lawyer.desc          = '法の力で無実の人を守る。能力で誰かを処刑（投票）から守れる。';
-  r.lawyer.abilityDesc   = '対象プレイヤーをこのラウンドの処刑（投票）から守る（2ターンCT）';
+  r.lawyer.abilityDesc   = '対象プレイヤーをこのラウンドの処刑（投票）から守る（2ラウンドCT）';
   r.priest.desc          = '死者の声に耳を傾ける。処刑されたプレイヤーが人狼だったかどうかを、こっそり教えてもらえる。';
   r.doctor.ability       = 'revive';
   r.doctor.abilityName   = '蘇生';
   r.doctor.abilityDesc   = '脱落した人を1人、復活させる（ゲーム中に1回だけ・自分には使えない）';
   r.doctor.desc          = '人々の命を救う名医。倒れた仲間を、一度だけよみがえらせることができる。';
   r.doctor.cooldown      = 0;
-  r.police.abilityDesc   = '1人を張り込みして、その夜にその人が人狼の襲撃に参加したか（寄生していたかも）を、夜明けにこっそり知る（2ターンCT）';
+  r.police.abilityDesc   = '1人を張り込みして、その夜にその人が人狼の襲撃に参加したか（寄生していたかも）を、夜明けにこっそり知る（2ラウンドCT）';
   r.richfox.desc         = 'お金がすべての成金ギツネ。最後まで生き残り、生き残った人の中で資産1位（2位と10万円以上の差）なら、どの陣営が勝っていても勝利を横取りする。能力なし。占いでは「人狼ではない」と出る。';
   return r;
 }
@@ -287,8 +287,8 @@ function buildRolesWithSettings(elim, ctSettings, stealPct) {
     if (!def) return;
     if (ctSettings && ctSettings[id] !== undefined) def.cooldown = clampInt(ctSettings[id], 0, 5, def.cooldown);
     if (def.abilityDesc) {
-      const label = def.cooldown > 0 ? `${def.cooldown}ターンCT` : 'CTなし';
-      def.abilityDesc = def.abilityDesc.replace(/\d+ターンCT|CTなし/, label);
+      const label = def.cooldown > 0 ? `${def.cooldown}ラウンドCT` : 'CTなし';
+      def.abilityDesc = def.abilityDesc.replace(/\d+ラウンドCT|CTなし/, label);
     }
   });
   if (!elim && roles.werewolf.abilityDesc) {

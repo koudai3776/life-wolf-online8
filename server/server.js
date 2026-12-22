@@ -176,6 +176,7 @@ function eventsToLogs(events) {
             case 'vampire_bite':     return '🦇 昨夜、誰かが吸血鬼に噛まれたようだ…';   // 誰が噛まれたかは伏せる
             case 'vampire_bite_fail': return null;
             case 'vampire_bite_lover': return null;   // 恋人の相方も眷属に（全体には「誰かが噛まれた」の1行だけ）
+            case 'lover_follow':     return `💔 ${e.name} が恋人の後を追って命を落としました`;
             case 'night_kill':       return `🌙 ${e.name} が人狼に襲撃されました`;
             case 'fox_seer_kill':    return `🔮 ${e.name} が占いの影響で命を落としました`;
             case 'fox_immune':       return null;
@@ -528,7 +529,7 @@ function wwDiedSince(room, before, events, primaryId) {
     // 死に方（演出用）。役職そのものは伏せ、ログで公開されている範囲の死因だけを送る
     const CAUSE = { night_kill: 'attack', pup_bonus_kill: 'attack', joker_win: 'attack', pup_died: 'attack',
                     fox_seer_kill: 'curse', executed: 'execute', saint_executed: 'execute', angel_win: 'execute',
-                    cat_drag: 'cat', avenger_drag: 'avenger' };
+                    cat_drag: 'cat', avenger_drag: 'avenger', tatari_curse: 'tatari', lover_follow: 'mystery' };
     const causeOf = {};
     (events || []).forEach(e => {
         if (!e.id || !CAUSE[e.type] || causeOf[e.id]) return;
@@ -956,9 +957,9 @@ function wwKnightAccuse(room, roomId, me, targetId) {
     const result = room.engine.knightAccuse(targetId, me.id);
     if (!result.ok) return false;
     me.knightUsed = true;
-    const logs = result.dead.map(p => result.result === 'wolf_died'
-        ? `⚔️ ${result.targetName}は人狼でした！討伐成功`
-        : `⚔️ ${result.targetName}は人狼ではありません。騎士 ${p.name} が死亡`);
+    const logs = result.dead.map((p, i) => i > 0 ? `💔 ${p.name} が恋人の後を追って命を落としました` : result.result === 'wolf_died'
+        ? `⚔️ ${result.targetName} は人狼でした！討伐成功`
+        : `⚔️ ${result.targetName} は人狼ではありませんでした。騎士 ${p.name} が死亡`);
     io.to(roomId).emit('knightResult', { result: result.result, dead: result.dead.map(p => p.id), logs, room: sanitize(room), accuserId: me.id,
         targetName: result.targetName, knightName: me.name,
         died: result.dead.map((p, i) => ({ id: p.id, name: p.name, cause: i === 0 ? 'shown' : 'mystery' })) });
@@ -1050,7 +1051,6 @@ function phaseFinishNight(rid) {
     // 呪い師の変身：全員には「誰かが変身した」とだけ知らせ、名前は本人と人狼仲間にだけ知らせる
     const logs            = eventsToLogs(events);
     const cursedCount     = events.filter(e => e.type === 'cursed_wolf').length;
-    const killedIds       = events.filter(e => ['night_kill', 'pup_bonus_kill', 'joker_win', 'tatari_curse'].includes(e.type)).map(e => e.id);
 
      // startDay()でリセットされる前に、結果通知用の情報を確保しておく
     const resolvedAttack  = room.engine.lastResolvedAttack;
@@ -1063,6 +1063,7 @@ function phaseFinishNight(rid) {
 
     room.engine.startDay();
     const died = wwDiedSince(room, aliveBefore, events, resolvedAttack);
+    const killedIds = died.map(d => d.id);   // この夜に死んだ人みんな（占いで死んだ妖狐なども含む）
     io.to(rid).emit('dayStart', { killedIds, logs, firstNightSafe: wasFirst, died, cursed: cursedCount, room: sanitize(room) });
     // 呪い師の変身は夜明けの通知のあとに送る（本人の変身の演出が、夜明けの演出が終わってから出るように）
     events.filter(e => e.type === 'cursed_wolf').forEach(e => wwCursedTurned(room, e.id));
@@ -1661,6 +1662,9 @@ function lwUseItem(room, roomId, actorId, itemId, targetId) {
         if (itemId === 'pickpocket' && target && result.amount) { target._stolenRound = room.round; target._pickedRound = room.round; }
     }
     if (actor && !actor.cpu) io.to(actorId).emit('lw:itemResult', result);
+    if (actor && !actor.cpu && result && result.revealRole) {   // 🔭 双眼鏡の結果も、結果メモに残す（再接続しても戻す）
+        const m = memoOf(room, actorId); (m.bino = m.bino || []).push({ round: room.round, targetName: result.targetName, revealRole: result.revealRole, revealRoleIcon: result.revealRoleIcon });
+    }
     if (!result || result.error || !target || target.cpu) return result;
     if (itemId === 'pickpocket') {
         if (result.blocked) io.to(target.id).emit('lw:lockSaved', { inventory: (target.inventory || []).slice() });     // 資産ロックが守った
@@ -2890,7 +2894,7 @@ function lwResync(socket, room, roomId, pid) {
     socket.emit('lw:resync', {
         roomId, room: room.sanitize(), isHost: room.host === pid, myId: pid, myName: me.name, myToken: me.token,
         info, allies, inventory: (me.inventory || []).slice(), phase: room.phase,
-        memo: { abilities: memoOf(room, pid).abilities || [], priest: memoOf(room, pid).priest || [] },
+        memo: { abilities: memoOf(room, pid).abilities || [], priest: memoOf(room, pid).priest || [], bino: memoOf(room, pid).bino || [] },
         ack: room.phase === 'resultAck' ? wwAckInfo(room, pid) : null,   // 結果ウィンドウの途中で戻ってきた時
     });
     if (room.phase === 'roleReveal') {
@@ -3262,6 +3266,7 @@ io.on('connection', socket => {
         if (me.role === 'seer' && ok) {
             const res = room.engine.getSeerResult(targetId);
             if (res) {
+                res.night = room.engine.round;   // 結果メモに「○夜目」と出す
                 const sm = memoOf(room, me.id); (sm.seer = sm.seer || {})[targetId] = res;
                 wwPriv(room, wwSid(socket), 'seerResult', res);
             }

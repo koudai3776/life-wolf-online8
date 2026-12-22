@@ -74,6 +74,7 @@ const G = {
   myAbilityLocked   : false,
   myAbilityTargetId : null,
   abilityMemo       : [],
+  binoMemo          : [],   // 🔭 双眼鏡の結果
   turnToken         : 0,
   abilityInfo : null,
   timerInterval: null,
@@ -948,12 +949,15 @@ function lwResultMark(p) {
 function lwHasMark(p) { return !!lwResultMark(p); }
 /** 占い・探偵の結果1件を、結果メモの1行にする（届いた時も、復帰した時も同じ書き方にする） */
 function lwMemoText(result) {
-  if (typeof result.isWolf === 'boolean') return `${result.targetName}：${result.isWolf ? '🐺 人狼' : '🕊️ 人狼ではない'}`;
-  if (Array.isArray(result.revealItems)) return `${result.targetName}：${result.revealItems.map(i => `${i.icon}${i.name}`).join('、') || '何も持っていない'}`;
-  if (typeof result.revealAsset === 'number') return `${result.targetName}：${fmt(result.revealAsset)}円`;
-  if (result.stakeoutResult) return `${result.round ? `R${result.round} ` : ''}${result.targetName}：${result.caught ? '🚨 ' + lwStakeoutWhat(result) : '怪しい動きなし（休みの夜かも）'}`;
+  const r = result.round ? `R${result.round} ` : '';   // 何ラウンド目の結果か
+  if (typeof result.isWolf === 'boolean') return `${r}${result.targetName}：${result.isWolf ? '🐺 人狼' : '🕊️ 人狼ではない'}`;
+  if (Array.isArray(result.revealItems)) return `${r}${result.targetName}：${result.revealItems.map(i => `${i.icon}${i.name}`).join('、') || '何も持っていない'}`;
+  if (typeof result.revealAsset === 'number') return `${r}${result.targetName}：${fmt(result.revealAsset)}円`;
+  if (result.stakeoutResult) return `${r}${result.targetName}：${result.caught ? '🚨 ' + lwStakeoutWhat(result) : '怪しい動きなし（休みの夜かも）'}`;
   return null;
 }
+/** 🔭 双眼鏡で見た役職（役職に関係なく、使った人の結果メモに残る） */
+function lwBinoMemoText(r) { return `${r.round ? `R${r.round} ` : ''}🔭 ${r.targetName}：${r.revealRoleIcon} ${r.revealRole}`; }
 function lwPriestMemoText(r) { return `${r.round ? `R${r.round} ` : ''}${r.targetName}：${r.isWolf ? '🐺 人狼だった' : '🕊️ 人狼ではなかった'}`; }
 
 /* ===== 脱落なし：罰則（前科）まわりの小道具 ===== */
@@ -1696,7 +1700,7 @@ function renderVotePanel() {
     </div>
     <div class="ap-info" style="margin-top:10px">左のプレイヤー一覧から投票してください</div>
     <button class="lw-action-btn${skipped ? ' voted-skip' : ''}" style="margin-top:10px" onclick="castVote(null)">${skipped ? '✅ スキップ済' : '⏭ 投票をスキップ'}</button>
-    <div class="ap-info" style="font-size:11px">スキップが一番多い票数と同じか多いと、今回の追放は見送りになります（投票しなかった人は数えません）</div>
+    <div class="ap-info" style="font-size:11px">スキップが一番多い票数と同じか多いと、今回の${lwExecWord()}は見送りになります（投票しなかった人は数えません）</div>
     ${guardHtml}`;
 }
 
@@ -1797,7 +1801,7 @@ function lwResetGameClient() {
   Object.assign(G, {
     phase: 'lobby', round: 0, currentTurn: 0, myAsset: 1000000, rolling: false, councilMsgs: [],
     myVoted: false, myVoteTargetId: null, voteProgress: null,
-    myAbilityLocked: false, myAbilityTargetId: null, myAbilitySkipped: false, abilityMemo: [], abilityInfo: null,
+    myAbilityLocked: false, myAbilityTargetId: null, myAbilitySkipped: false, abilityMemo: [], binoMemo: [], abilityInfo: null,
     seerMarks: {}, priestMarks: {}, priestMemo: [],
     myWolfAbilityLocked: false, myWolfAbilityTargetId: null, myWolfSkipped: false, wolfAbilityInfo: null,
     voteGuardInfo: null, myVoteGuardTargetId: null, myGuardSkipped: false,
@@ -2091,6 +2095,7 @@ socket.on('lw:resync', (d) => {
   {
     const mm = d.memo || {};
     G.abilityMemo = (mm.abilities || []).map(lwMemoText).filter(Boolean);
+    G.binoMemo = (mm.bino || []).map(lwBinoMemoText);
     G.seerMarks = {}; (mm.abilities || []).forEach(r => { if (typeof r.isWolf === 'boolean') G.seerMarks[r.targetId] = r.isWolf; });
     G.priestMarks = {}; G.priestMemo = [];
     (mm.priest || []).forEach(r => { G.priestMarks[r.targetId] = r; G.priestMemo.push(lwPriestMemoText(r)); });
@@ -2354,6 +2359,11 @@ function fillLwRoleTooltip() {
     memo.style.display = 'block';
   } else {
     memo.style.display = 'none';
+  }
+  if (G.binoMemo.length) {   // 🔭 双眼鏡のメモは、どの役職でも下に足す
+    const own = memo.style.display === 'block';
+    if (!own) { $('lw-rt-memo-label').textContent = '🔭 双眼鏡メモ'; list.innerHTML = ''; memo.style.display = 'block'; }
+    list.innerHTML += `${own ? '<div class="lw-rt-memo-label" style="margin-top:8px">🔭 双眼鏡メモ</div>' : ''}${G.binoMemo.map(m => `<div class="seer-row">${lwEsc(m)}</div>`).join('')}`;
   }
 }
 
@@ -3094,16 +3104,16 @@ socket.on('lw:abilityResult', (result) => {
     const label = result.isWolf ? '🐺 人狼' : '🕊️ 人狼ではない';
     addLog(`🔮 占い結果：${result.targetName} は「${label}」でした`, 'log-fate');
     if (window.RoleFx) RoleFx.seer({ name: result.targetName, isWolf: result.isWolf });
-    G.abilityMemo.push(lwMemoText(result));
+    G.abilityMemo.push(lwMemoText(Object.assign({ round: G.round }, result)));
     G.seerMarks[result.targetId] = result.isWolf; renderPlayerList(); renderPhasePlayerList();
   } else if (Array.isArray(result.revealItems)) {
     const names = result.revealItems.map(i => `${i.icon}${i.name}`).join('、') || '何も持っていない';
     addLog(`🧳 持ち物調査：${result.targetName} の持ち物は ${names}`, 'log-fate');
-    G.abilityMemo.push(lwMemoText(result));
+    G.abilityMemo.push(lwMemoText(Object.assign({ round: G.round }, result)));
     if (window.RoleFx) RoleFx.detectiveItems({ name: result.targetName, items: result.revealItems });
   } else if (typeof result.revealAsset === 'number') {
     addLog(`🕵️ 調査結果：${result.targetName} の現在の資産は ${fmt(result.revealAsset)}円 でした`, 'log-fate');
-    G.abilityMemo.push(lwMemoText(result));
+    G.abilityMemo.push(lwMemoText(Object.assign({ round: G.round }, result)));
     if (window.RoleFx) RoleFx.detective({ name: result.targetName, amount: result.revealAsset });
   } else if (result.protected) {
     addLog(`🛡 ${result.targetName} を今ラウンド守りました`, 'log-sys');
@@ -3221,7 +3231,7 @@ socket.on('lw:priestReveal', (pv) => {
   G.priestMarks[pv.targetId] = pv; G.priestMemo.push(lwPriestMemoText(pv));   // プレイヤー欄の印・役職バッジの懺悔メモに残す
   renderPlayerList(); renderPhasePlayerList();
   addLog(`⛪ 懺悔：${lwExecWord()}を受けた ${targetName} は ${isWolf ? '🐺 人狼でした' : '🕊️ 人狼ではありませんでした'}`, 'log-fate');
-  lwQueueResFx(() => RoleFx.priest({ name: targetName, isWolf }));   // 夜明け・処刑の演出のあと、結果ウィンドウの前に流す
+  lwQueueResFx(() => RoleFx.priest({ name: targetName, isWolf, survive: G.elimination === 'survive' }));   // 夜明け・処刑の演出のあと、結果ウィンドウの前に流す
 });
 
 /* ショップ：アイテム購入結果（本人のみ受信。誰が何を買ったかは他人には非公開） */
@@ -3260,9 +3270,12 @@ socket.on('lw:itemResult', (result) => {
     lwUpdateShopGlow();
     if (G.phase === 'shop') lwShopPurchaseFx(result.itemId, prevAsset, G.myAsset);
     addLog(`${result.itemIcon} ${result.itemName} を購入し、持ち物バッグに入れました`, 'log-sys');
-    msgHtml = `✅ ${result.itemName} を購入しました（持ち物バッグから好きな時に使えます）`;
+    const bought = LW_SHOP_ITEMS.find(i => i.id === result.itemId) || {};
+    msgHtml = `✅ ${result.itemName} を購入しました（${bought.passive ? '持っているだけで効果があります' : `持ち物バッグから使えます。使えるフェーズ：${lwItemPhaseText(bought)}`}）`;
   } else if (result.revealRole) {
     addLog(`${result.itemIcon} ${result.itemName}：${result.targetName} の役職は「${result.revealRoleIcon} ${result.revealRole}」でした`, 'log-fate');
+    G.binoMemo.push(lwBinoMemoText(Object.assign({ round: G.round }, result)));
+    { const t = $('lw-role-tooltip'); if (t && t.style.display === 'block') fillLwRoleTooltip(); }
     if (window.RoleFx) { closeShopModal(); RoleFx.binoculars({ name: result.targetName, roleIcon: result.revealRoleIcon, roleName: result.revealRole }); }
     msgHtml = `✅ ${result.targetName} の役職は「${result.revealRoleIcon} ${result.revealRole}」でした`;
   } else if (result.itemId === 'pickpocket') {
@@ -3322,7 +3335,7 @@ async function lwDramaExecute({ executed, blocked, name, survive, penalty }) {
   if (window.LwAudio) LwAudio.sfx('phase');
   await lwWait(900); if (tk !== lwDramaToken) return false;
   const nameEl = document.getElementById('ld-name');
-  const text = name || '追放者なし';
+  const text = name || (survive ? '罰則なし' : '処刑なし');
   for (const ch of [...text]) {
     nameEl.textContent += ch;
     if (window.LwAudio) LwAudio.sfx('tick');
@@ -3331,7 +3344,7 @@ async function lwDramaExecute({ executed, blocked, name, survive, penalty }) {
   await lwWait(250); if (tk !== lwDramaToken) return false;
   const v = document.getElementById('ld-verdict');
   if (executed) {
-    v.textContent = survive ? `罰則 ── 前科${penalty ? penalty.level : ''}` : '処刑 ── 追放';
+    v.textContent = survive ? `罰則 ── 前科${penalty ? penalty.level : ''}` : '処刑 ── 脱落';
     v.className = 'ld-verdict bad';
     L.classList.add('flash');
     lwShake(12);
@@ -3341,7 +3354,7 @@ async function lwDramaExecute({ executed, blocked, name, survive, penalty }) {
     v.className = 'ld-verdict good';
     if (window.LwAudio) LwAudio.sfx('guard');
   } else {
-    v.textContent = '今回は追放なし';
+    v.textContent = survive ? '今回は誰も罰則を受けなかった' : '今回は誰も処刑されなかった';
     v.className = 'ld-verdict';
     if (window.LwAudio) LwAudio.sfx('neutral');
   }
@@ -3369,7 +3382,7 @@ async function lwDramaDawn({ victim, names, survive }) {
     L.innerHTML = `<div class="ld-sun"></div>${victim ? '' : '<div class="ld-rays"></div>'}<div class="ld-coins">${coins}</div><div class="ld-birds">${birds}</div>
       <div class="ld-center"><div class="ld-pre">夜が明けました……</div>${victim
         ? `<div class="ld-name" style="font-size:30px">${(names || []).map(lwEsc).join('・')}</div><div class="ld-verdict bad">人狼に襲われ、資産を奪われた</div>`
-        : '<div class="ld-verdict good">昨晩は何も起きなかった</div>'}</div>`;
+        : '<div class="ld-verdict good">昨夜は何も起きなかった</div>'}</div>`;
     if (window.LwAudio) LwAudio.sfx(victim ? 'steal' : 'guard');
     await lwWait(victim ? 2300 : 2100); if (tk !== lwDramaToken) return false;
     lwDramaClear();
@@ -3570,7 +3583,7 @@ socket.on('lw:charmSaved', (d) => {
 /* 弁護士：処刑を阻止した（本人のみ受信） */
 socket.on('lw:lawyerSuccess', ({ targetName }) => {
   addLog(`⚖️ 弁護成功：${targetName} の${lwExecWord()}を阻止しました！`, 'log-fate');
-  lwQueueResFx(() => RoleFx.lawyer({ name: targetName }));
+  lwQueueResFx(() => RoleFx.lawyer({ name: targetName, survive: G.elimination === 'survive' }));
 });
 
 /* スリにあった（本人のみ受信） */
@@ -3588,7 +3601,7 @@ socket.on('lw:lockSaved', ({ inventory }) => {
 /* 偽装（詐欺師の能力・偽造パスポート）で、正体を見破られずに済んだ（本人のみ受信） */
 socket.on('lw:disguiseUsed', (d) => {
   addLog(d && d.passport ? '🛂 偽造パスポートが役に立ちました：何者かに調べられましたが、「市民」に見せかけました（1個使いました・このゲームではもう効きません）'
-                         : '🛂 偽装が役に立ちました：何者かに調べられましたが、「市民」に見せかけました', 'log-fate');
+                         : '🎭 偽装が役に立ちました：何者かに調べられましたが、「市民」に見せかけました', 'log-fate');
   if (window.RoleFx) RoleFx.disguiseUsed();
 });
 /* お守りなどで持ち物が減った（本人のみ受信） */
@@ -3597,8 +3610,8 @@ socket.on('lw:inventoryUpdate', ({ inventory }) => { if (Array.isArray(inventory
 /* 警備員：護衛が成功した（本人のみ受信） */
 socket.on('lw:guardSuccess', ({ targetName }) => {
   // 夜明けの演出のあと、結果ウィンドウの前に流す（脱落あり・なし共通）
-  lwQueueResFx(() => RoleFx.guard({ name: targetName }));
-  addLog(`💂 護衛成功：${targetName} への襲撃を防ぎました！`, 'log-fate');
+  lwQueueResFx(() => RoleFx.guard({ name: targetName, survive: G.elimination === 'survive' }));
+  addLog(`💂 護衛成功：${targetName} への${G.elimination === 'survive' ? '暗殺' : '襲撃'}を防ぎました！`, 'log-fate');
 });
 
 /* 自分の資産が何者かに奪われた（暗殺の被害） */
@@ -3617,8 +3630,8 @@ socket.on('lw:dawnResult', ({ victims, pct, room }) => {
   lwStopHowls(); lwNightAmbience(false);
   const names = (victims || []).map(v => v.name);
   const meHit = (victims || []).some(v => v.id === G.myId);
-  if (names.length) addLog(`🐺 昨晩、${names.join('・')} が人狼に暗殺され、資産を奪われました`, 'log-wolf');
-  else addLog('🌙 昨晩は何も起きませんでした', 'log-sys');
+  if (names.length) addLog(`🐺 昨夜、${names.join('・')} が人狼に暗殺され、資産を奪われました`, 'log-wolf');
+  else addLog('🌙 昨夜は何も起きませんでした', 'log-sys');
   const steals = G._wolfSteals || []; G._wolfSteals = null;
   const wolfHtml = G.myRoleTeam === 'wolf' && names.length && steals.length
     // 🐺 人狼陣営の画面：「襲われた」側の言い方ではなく、自分たちが奪った結果（仲間の分もまとめて）
@@ -3738,9 +3751,9 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
   } else if (blockedByCharm) {
     addLog(`🍀 ${targetName} が最多票でしたが、お守りの効果で${EW}を免れました！`, 'log-fate');
   } else if (skipWin) {
-    addLog('⚖️ スキップが最多票のため、今回は追放を見送りました', 'log-sys');
+    addLog(`⚖️ スキップが最多票のため、今回は${EW}を見送りました`, 'log-sys');
   } else {
-    addLog('⚖️ 誰も投票しなかったため、今回は処理なし', 'log-sys');
+    addLog(`⚖️ 誰も投票しなかったため、今回は${EW}なし`, 'log-sys');
   }
   {
     let rows = '';
@@ -3767,14 +3780,14 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
         sub += `<div class="res-seize">${penalty.items.map(it => `<span>${lwEsc(it.icon)} ${lwEsc(it.name)}</span>`).join('')}</div>`;
     } else if (executed) {
       icon = '⚖️';
-      main = `<b>${lwEsc(targetName)}</b> が追放されました`;
-      sub  = '処刑の効果：脱落しました';
+      main = `<b>${lwEsc(targetName)}</b> が処刑されました`;
+      sub  = '脱落しました';
     } else if (blockedByLawyer || blockedByCharm) {
       icon = blockedByCharm ? '🍀' : '🛡️';
       main = `<b>${lwEsc(targetName)}</b> は${EW}を免れました`;
       sub  = blockedByCharm ? 'お守りの効果で守られました' : '何者かに守られました';
     } else {
-      icon = '🤝'; main = '今回は追放なし'; sub = skipWin ? 'スキップが最多票だったため、追放を見送りました' : '誰も投票しませんでした';
+      icon = '🤝'; main = `今回は${EW}なし`; sub = skipWin ? `スキップが最多票だったため、${EW}を見送りました` : '誰も投票しませんでした';
     }
     const meText = !isMe ? '' : elimination !== 'survive' ? '☠️ あなたは脱落しました'
       : !penalty ? '' : penalty.kind === 'jail' ? '🚔 あなたは収監されました（今夜と次のラウンドは行動できません）'
@@ -3790,9 +3803,9 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
       .then(ok => lwAfterMyDeath(ok, isMe && elimination !== 'survive'))
       .then(ok => { if (ok) lwShowResultModal('vote', '🗳️ 投票結果', resHtml, ok === 'late'); });
   }
-  const blockedMsg = blockedByLawyer ? `${targetName} は${EW}を免れました` : blockedByCharm ? `${targetName} はお守りで${EW}を免れました` : '今回は処理なし';
+  const blockedMsg = blockedByLawyer ? `${targetName} は${EW}を免れました` : blockedByCharm ? `${targetName} はお守りで${EW}を免れました` : `今回は${EW}なし`;
   $('lwp-action').innerHTML = `<div class="ap-title lwp-title-voting">⚖️ 投票結果</div>
-    <div class="ap-info">${executed ? (penalty ? `${targetName} に罰則：${penalty.title}` : `${targetName} が処理されました`) : blockedMsg}</div>
+    <div class="ap-info">${executed ? (penalty ? `${targetName} に罰則：${penalty.title}` : `${targetName} が処刑されました`) : blockedMsg}</div>
     <div class="ap-info" style="margin-top:6px">次のラウンドへ進みます…</div>`;
 });
 

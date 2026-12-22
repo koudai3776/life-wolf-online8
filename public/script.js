@@ -3,24 +3,24 @@
 ══════════════════════════════════ */
 const ROLES=[
   {id:"villager",name:"村人",    team:"village",icon:"🏘️",desc:"特殊能力なし。昼の議論で人狼を見つけよう。"},
-  {id:"seer",    name:"占い師",  team:"village",icon:"🔮",desc:"毎夜1人を占い、人狼かどうかだけを知る（大狼・狂人・狂信者・妖狐は「人狼ではない」と出る）。妖狐を占うと、その妖狐はひそかに死亡する。"},
+  {id:"seer",    name:"占い師",  team:"village",icon:"🔮",desc:"毎夜1人を占い、人狼かどうかだけを知る（大狼・狂人・狂信者・妖狐は「人狼ではない」と出る）。妖狐を占うと、その妖狐は死亡する。"},
   {id:"medium",  name:"霊媒師",  team:"village",icon:"👁️",desc:"処刑された人が人狼だったかどうかが夜明けにわかる。"},
-  {id:"guard",   name:"狩人",    team:"village",icon:"🛡️",desc:"毎夜1人を狼の襲撃から守る。"},
+  {id:"guard",   name:"狩人",    team:"village",icon:"🛡️",desc:"毎夜1人を人狼の襲撃から守る。"},
   {id:"knight",  name:"騎士",    team:"village",icon:"⚔️",desc:"昼に1度だけ断罪できる。人狼なら討伐、外れなら自分が死亡。"},
   {id:"cat",     name:"猫又",    team:"village",icon:"🐱",desc:"投票で処刑されると投票者1人を道連れにする。"},
-  {id:"shared",  name:"共有者",  team:"village",icon:"🤝",desc:"もう1人の共有者を知っている。2枚以上選択。"},
-  {id:"cursed",  name:"呪い師",  team:"village",icon:"🧿",desc:"狼に噛まれると死なず人狼に変身する。"},
+  {id:"shared",  name:"共有者",  team:"village",icon:"🤝",desc:"もう1人の共有者を知っている。2人以上選択。"},
+  {id:"cursed",  name:"呪い師",  team:"village",icon:"🧿",desc:"人狼に噛まれると死なず人狼に変身する。"},
   {id:"wolf",    name:"人狼",    team:"wolf",   icon:"🐺",desc:"毎夜1人を襲撃。人狼同士はお互いを知っている。"},
   {id:"madman",  name:"狂人",    team:"wolf",   icon:"🤪",desc:"人狼陣営。仲間の人狼は知らない。占いでは「人狼ではない」と出る。"},
   {id:"fanatic", name:"狂信者",  team:"wolf",   icon:"😤",desc:"人狼が誰かを知っている。占いでは「人狼ではない」と出る。夜の行動なし。"},
   {id:"alpha",   name:"大狼",    team:"wolf",   icon:"🦁",desc:"占いでは「人狼ではない」と出る強力な人狼。毎夜1人を襲撃できる。"},
-  {id:"pup",     name:"子狼",    team:"wolf",   icon:"🐶",desc:"通常の人狼。死亡した翌夜は追加で1人が自動的に襲われる。"},
+  {id:"pup",     name:"子狼",    team:"wolf",   icon:"🐶",desc:"通常の人狼。死亡した翌夜は、追加で1人が自動的に襲われる（相手はランダム）。"},
   {id:"tatari",  name:"祟り狼",team:"wolf",   icon:"☠️",unlock:60,desc:"人狼の1人。占い師に占われると、その占い師は祟りで死ぬ（占いでは「人狼」と出る）。"},
-  {id:"fox",     name:"妖狐",    team:"fox",    icon:"🦊",desc:"狼の襲撃無効。占いでは「人狼ではない」と出るが、占われるとひそかに死亡する。ゲーム終了時生存で勝利。"},
+  {id:"fox",     name:"妖狐",    team:"fox",    icon:"🦊",desc:"人狼の襲撃無効。占いでは「人狼ではない」と出るが、占われると死亡する。ゲーム終了時生存で勝利。"},
   {id:"heretic", name:"背徳者",  team:"fox",    icon:"🎭",desc:"妖狐と共に勝利。開始時に妖狐が誰かを知る。"},
-  {id:"joker",   name:"ジョーカー",team:"other",icon:"🃏",desc:"狼に殺されると単独勝利。処刑されると負け。"},
+  {id:"joker",   name:"ジョーカー",team:"other",icon:"🃏",desc:"人狼に殺されると単独勝利。処刑されると負け。"},
   {id:"angel",   name:"てるてる坊主",team:"other",icon:"⛩️",desc:"1日目の投票で処刑されると単独勝利。それ以外は負け。"},
-  {id:"lover",   name:"恋人",    team:"lover",icon:"💕",desc:"開始時にもう1人の恋人を知る。一方が死ぬと他方も死亡。ゲーム終了時にペアが2人とも生存していれば、他の陣営の勝利条件が成立していても恋人陣営が勝つ（複数ペアいる場合は生き残ったペアが勝利）。2枚以上選択。"},
+  {id:"lover",   name:"恋人",    team:"lover",icon:"💕",desc:"開始時にもう1人の恋人を知る。一方が死ぬと他方も死亡。ゲーム終了時にペアが2人とも生存していれば、他の陣営の勝利条件が成立していても恋人陣営が勝つ（複数ペアいる場合は生き残ったペアが勝利）。2人以上選択。"},
   {id:"avenger", name:"復讐者",  team:"village",icon:"💀",desc:"投票で処刑されると他プレイヤー1人をランダムに道連れにする。"},
   {id:"saint",   name:"聖女",    team:"village",icon:"👸",desc:"投票で処刑されると人狼陣営が即勝利する。"},
   {id:"apothecary",name:"薬師", team:"village",icon:"🧪",unlock:20,desc:"1回だけ、夜明け前に人狼に襲われた人を薬で助けられる（自分には使えない）。"},
@@ -577,7 +577,7 @@ function renderPlayers(){
     if(G.myRole==="seer"&&G.seerResults[p.id]){
       const r=G.seerResults[p.id];
       const col=r.isWolf?"#ff7070":"#70e890";
-      const lbl=r.isWolf?"🐺人狼":"⚪人狼でない";
+      const lbl=r.isWolf?"🐺人狼":"🕊️人狼でない";
       tags+=`<span class="pc-tag" style="color:${col}">${lbl}</span>`;
     }
 
@@ -629,13 +629,13 @@ function renderAction(){
       h=`<div class="ap-title ap-wolf">🐺 夜の行動 — 誰を襲いますか？</div>
          ${teamBox}
          <div class="ap-status">${tgt?`🎯 <b>${tgt.name}</b> を狙っています`:"← 左のプレイヤーを選んでください"}</div>
-         <div class="ap-info">💬 チャット欄で仲間の狼と話せます</div>`;
+         <div class="ap-info">💬 チャット欄で仲間の人狼と話せます</div>`;
     }else if(r==="seer"){
       const res=Object.entries(G.seerResults).map(([id,sr])=>{
         const p=G.players.find(p=>p.id===id);if(!p)return"";
         const cls=sr.isWolf?"seer-wolf":"seer-vill";
-        const lbl=sr.isWolf?"🐺 人狼でした":"⚪ 人狼ではありませんでした";
-        return `<div class="seer-row ${cls}">${p.name}：${lbl}</div>`;
+        const lbl=sr.isWolf?"🐺 人狼でした":"🕊️ 人狼ではありませんでした";
+        return `<div class="seer-row ${cls}">${sr.night?`${sr.night}夜目 `:""}${escHtml(p.name)}：${lbl}</div>`;
       }).join("");
       const tgt2=G.myNightTarget?G.players.find(p=>p.id===G.myNightTarget):null;
       h=`<div class="ap-title ap-seer">🔮 占い — 誰を占いますか？</div>
@@ -1314,8 +1314,8 @@ function fillRoleTooltip(roleId, showSeerHistory){
     Object.entries(G.seerResults).forEach(([id,r])=>{
       const p=G.players.find(p=>p.id===id); if(!p) return;
       const col=r.isWolf?"#ff7070":"#70e890";
-      const lbl=r.isWolf?"🐺 人狼でした":"⚪ 人狼ではありませんでした";
-      h+=`<div style="font-size:12px;color:${col};margin:3px 0">${p.name}：${lbl}</div>`;
+      const lbl=r.isWolf?"🐺 人狼でした":"🕊️ 人狼ではありませんでした";
+      h+=`<div style="font-size:12px;color:${col};margin:3px 0">${r.night?`${r.night}夜目 `:""}${escHtml(p.name)}：${lbl}</div>`;
     });
     list.innerHTML=h; hist.style.display="block";
   } else {
@@ -1720,8 +1720,7 @@ socket.on("voteResult",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
 socket.on("seerResult",d=>{
   G.seerDivineUsed=true;  // 今夜の占いを使用済みにする
   G.seerResults[d.targetId]=d; sfx("ability");
-  const lbl=d.isWolf?"🐺 人狼":"⚪ 人狼ではない";
-  addLog(`🔮【占い結果】${d.name} は ${lbl} でした`,"sys");
+  addLog(`🔮【占い結果】${d.name} は ${d.isWolf?"🐺 人狼でした":"🕊️ 人狼ではありませんでした"}`,"sys");
   if(window.RoleFx&&!wwReplaying()) RoleFx.seer({name:d.name,isWolf:d.isWolf});
   renderAction();
 });
