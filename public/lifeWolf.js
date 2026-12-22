@@ -212,9 +212,26 @@ const LW_CT_DEFAULTS = {
 G.ctByMode = { elim: { ...LW_CT_DEFAULTS.elim }, survive: { ...LW_CT_DEFAULTS.survive } };
 G.stealPct = 10;   // 脱落なし：人狼の暗殺で奪う割合の初期値（CPU同士の検証で、20%だと人狼がほぼ必ず勝つため10%に）
 
+/* ⚖️ 奪う割合と人狼のCTは、役職がスタンダードのままなら人数に合ったおすすめに自動で合わせる（中身は balance.js）。
+   ほかの構成（別のデッキ・手で変えた役職）の時は、元の初期値（10%・CT は LW_CT_DEFAULTS）。ホストが手で変えた項目は、そのまま残す */
+G.stealManual = false;
+G.wolfCtManual = { elim: false, survive: false };
+function lwAutoBalance() {
+  if (!G.isHost || !window.Balance) return;
+  const mode = G.elimination === 'survive' ? 'survive' : 'elim', n = G._lwN || G.players.length;
+  const b = Balance.lw(n, mode), pool = G.rolePool || {};
+  const std = [...new Set([...Object.keys(pool), ...Object.keys(b.pool)])].every(k => (pool[k] || 0) === (b.pool[k] || 0));
+  if (!G.stealManual) G.stealPct = std ? b.steal : 10;
+  if (!G.wolfCtManual[mode]) G.ctByMode[mode].werewolf = std ? b.ct : LW_CT_DEFAULTS[mode].werewolf;
+  const note = $('rs-steal-auto');
+  if (note) note.textContent = G.stealManual ? '✏️ 手で変えた割合' : std ? `⚖️ ${n}人のおすすめに自動で合わせています` : '⚖️ スタンダード以外の役職なので、いつもの10%です';
+  renderStealPct();
+}
+
 function setRoleCt(role, value) {
   const mode = G.elimination === 'survive' ? 'survive' : 'elim';
   G.ctByMode[mode][role] = Math.max(0, Math.min(5, parseInt(value, 10) || 0));
+  if (role === 'werewolf') { G.wolfCtManual[mode] = true; lwAutoBalance(); }
   if (window.SetupUI) SetupUI.refresh('lw');
 }
 
@@ -248,7 +265,8 @@ function renderCtControls() {
 
 function changeStealPct(delta) {
   G.stealPct = Math.min(40, Math.max(5, G.stealPct + delta));
-  renderStealPct();
+  G.stealManual = true;
+  lwAutoBalance();
 }
 function renderStealPct() {
   const el = $('rs-steal-val');
@@ -465,6 +483,7 @@ function lwRenderLocks() {
 G.rolePool = { werewolf:1, seer:0, detective:0, lawyer:0, guard:0, priest:0, scammer:0, gambler:0, spy:0, villager:0 };
 
 function renderRoleCounters() {
+  lwAutoBalance();
   LW_ROLE_IDS.forEach(r => {
     const el = $('rc-'+r);
     if (el) el.textContent = G.rolePool[r] || 0;
@@ -518,23 +537,9 @@ function lwUnlBadge(players) {
   if (!el) { el = document.createElement('div'); el.id = 'lw-unl-badge'; el.className = 'lw-unl-badge'; const b = document.querySelector('.rs-id-bar'); if (b) b.insertAdjacentElement('afterend', el); }
   el.innerHTML = `<span class="lw-unl-pill">♾️ 制限解除ルーム <small>（上限 ${u.maxPlayers}人）</small></span><span class="lw-unl-n">👥 ${players.length}人</span>`;
 }
-function defaultRolePool(n) {
-  const pool = { werewolf:1, seer:0, detective:0, lawyer:0, guard:0, priest:0, scammer:0, gambler:0, spy:0, villager:0 };
-  if (n > 8) {   // 9人以上（♾️ 人数制限解除の部屋）：8人の構成を人数に合わせて増やす
-    pool.werewolf = Math.round(n / 4); pool.seer = Math.ceil(n / 10); pool.detective = Math.ceil(n / 12); pool.guard = Math.ceil(n / 12); pool.lawyer = Math.ceil(n / 16);
-    const sp = Object.keys(pool).filter(r => r !== 'villager').reduce((a, r) => a + pool[r], 0);
-    pool.villager = Math.max(0, n - sp);
-    return pool;
-  }
-  if (n >= 4) pool.seer = 1;
-  if (n >= 5) pool.detective = 1;
-  // 脱落ありの6〜7人は人狼1人（CPU同士の対戦で、人狼2人だと人狼側が9割近く勝ったため）。脱落なしは6人から2人
-  if (G.elimination === 'survive' ? n >= 6 : n >= 8) pool.werewolf = 2;
-  if (n >= 7) pool.guard = 1;
-  if (n >= 8) pool.lawyer = 1;
-  const specials = Object.keys(pool).filter(r => r !== 'villager').reduce((a, r) => a + pool[r], 0);
-  pool.villager = Math.max(0, n - specials);
-  return pool;
+function defaultRolePool(n) {   // 中身は balance.js
+  return Object.assign({ werewolf:1, seer:0, detective:0, lawyer:0, guard:0, priest:0, scammer:0, gambler:0, spy:0, villager:0 },
+    Balance.lw(n, G.elimination === 'survive' ? 'survive' : 'elim').pool);
 }
 
 /** n人用のデフォルトを入れる。手動で調整した後（G.rolesCustom）は人数が変わっても上書きしない */
@@ -550,6 +555,7 @@ function setRoleDefault(n) {
 function lwResetRoleDefaults() {
   const mode = G.elimination === 'survive' ? 'survive' : 'elim';
   G.ctByMode[mode] = { ...LW_CT_DEFAULTS[mode] };
+  G.stealManual = false; G.wolfCtManual[mode] = false;   // 奪う割合と人狼のCTも、人数に合ったおすすめに戻す
   setRoleDefault();
   renderCtControls();  // CT欄の表示も初期値に戻す
 }

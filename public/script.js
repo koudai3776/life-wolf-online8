@@ -364,21 +364,8 @@ function updateRoleSummary(){
   else{warn.textContent=" ✅ OK";warn.className="ok";}
   if(window.SetupUI) SetupUI.refresh("ww");
 }
-/* 人数ごとの初期の役職（サーバーの gameEngine.js の defaultPool と同じ。CPU どうしの検証で人狼の勝率が4〜6割くらいになる構成） */
-const WW_DEFAULT_ROLES={
-  3:{wolf:1,seer:1}, 4:{wolf:1,seer:1,guard:1}, 5:{wolf:1,madman:1,seer:1}, 6:{wolf:1,madman:1,seer:1,medium:1},
-  7:{wolf:2,seer:1,guard:1,medium:1},
-  8:{wolf:2,madman:1,seer:1,guard:1,medium:1}, 9:{wolf:2,madman:1,seer:1,guard:1,medium:1},
-  10:{wolf:2,madman:1,seer:1,guard:1,medium:1}, 11:{wolf:2,madman:1,seer:1,guard:1,medium:1},
-  12:{wolf:2,madman:1,seer:1,guard:1,medium:1,shared:2}, 13:{wolf:2,madman:1,seer:1,guard:1,medium:1,shared:2},
-  14:{wolf:2,madman:1,seer:1,guard:1,medium:1,shared:2}, 15:{wolf:2,madman:1,seer:1,guard:1,medium:1,shared:2},
-};
-function wwDefaultPool(n){
-  const k=n/15;   // 16人以上（♾️ 人数制限解除の部屋）は15人の構成を人数に合わせて増やす（サーバーと同じ式）
-  const p=n>15?{wolf:Math.round(2*k),madman:Math.round(k),seer:Math.round(k),guard:Math.round(k),medium:Math.round(k),shared:2}:{...WW_DEFAULT_ROLES[Math.max(3,n)]};
-  p.villager=Math.max(0,n-Object.values(p).reduce((a,b)=>a+b,0));
-  return p;
-}
+/* 人数ごとの初期の役職（中身は balance.js。サーバーと同じ） */
+function wwDefaultPool(n){ const p=Balance.ww(n); p.villager=p.villager||0; return p; }
 function setDefaultRoles(){
   G.rolePool=wwDefaultPool(G.players.length);
   socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool});

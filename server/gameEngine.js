@@ -1,3 +1,5 @@
+const Balance = require('../public/balance.js');   // 人数ごとの役職の構成
+
 class GameEngine {
     constructor(room) {
         this.room  = room;
@@ -19,31 +21,11 @@ class GameEngine {
 
     /* ── デフォルト役職構成 ── */
     defaultPool(n) {
-        // CPU（ふつう）どうしの検証で、人狼の勝率が4〜6割くらいになるように決めた構成（3〜15人）
-        const T = {
-            3:  { wolf:1, seer:1 },
-            4:  { wolf:1, seer:1, guard:1 },
-            5:  { wolf:1, madman:1, seer:1 },
-            6:  { wolf:1, madman:1, seer:1, medium:1 },
-            7:  { wolf:2, seer:1, guard:1, medium:1 },
-            8:  { wolf:2, madman:1, seer:1, guard:1, medium:1 },
-            9:  { wolf:2, madman:1, seer:1, guard:1, medium:1 },
-            10: { wolf:2, madman:1, seer:1, guard:1, medium:1 },
-            11: { wolf:2, madman:1, seer:1, guard:1, medium:1 },
-            12: { wolf:2, madman:1, seer:1, guard:1, medium:1, shared:2 },
-            13: { wolf:2, madman:1, seer:1, guard:1, medium:1, shared:2 },
-            14: { wolf:2, madman:1, seer:1, guard:1, medium:1, shared:2 },
-            15: { wolf:2, madman:1, seer:1, guard:1, medium:1, shared:2 },
-        };
-        // 16人以上（♾️ 人数制限解除の部屋）：15人の構成を人数に合わせて増やす
-        const k = n / 15;
-        const t = n > 15 ? { wolf: Math.round(2 * k), madman: Math.round(k), seer: Math.round(k), guard: Math.round(k), medium: Math.round(k), shared: 2 } : T[Math.max(3, n)];
-        const b = Object.entries(t).flatMap(([id, c]) => Array(c).fill(id));
-        while (b.length < n) b.push("villager");
+        // 人数ごとの構成は public/balance.js（画面とサーバーで同じものを使う）
+        const b = Object.entries(Balance.ww(n)).flatMap(([id, c]) => Array(c).fill(id));
         return b.slice(0, n);
     }
 
-    /* ── 役職割り当て ── */
     assignRoles() {
         const players = this.room.players;
         // room.rolePool が { id: count } 形式か配列かを許容

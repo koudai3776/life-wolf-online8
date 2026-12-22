@@ -19,12 +19,7 @@
     { id: 'first', cat: 'first', icon: '🔰', name: 'はじめての人狼', sub: '役職少なめ。ルールを覚えるのにぴったり', min: 4, bal: 5, diff: 1,
       build: n => ({ wolf: n >= 8 ? 2 : 1, seer: 1, guard: ge(n, 5) }) },
     { id: 'std', cat: 'bal', icon: '⚖️', name: 'スタンダード', sub: 'いつもの構成。迷ったらこれ', min: 3, bal: 5, diff: 2, tag: 'rec',
-      build: n => {
-        const T = { 3: { wolf: 1, seer: 1 }, 4: { wolf: 1, seer: 1, guard: 1 }, 5: { wolf: 1, madman: 1, seer: 1 }, 6: { wolf: 1, madman: 1, seer: 1, medium: 1 }, 7: { wolf: 2, seer: 1, guard: 1, medium: 1 } };
-        if (n <= 7) return { ...T[Math.max(3, n)] };
-        if (n <= 15) return { wolf: 2, madman: 1, seer: 1, guard: 1, medium: 1, shared: n >= 12 ? 2 : 0 };
-        const k = n / 15; return { wolf: Math.round(2 * k), madman: Math.round(k), seer: Math.round(k), guard: Math.round(k), medium: Math.round(k), shared: 2 };
-      } },
+      build: n => { const p = Balance.ww(n); delete p.villager; return p; } },   // 中身は balance.js
     { id: 'curse', cat: 'bal', icon: '☠️', name: '祟りの村', sub: '祟り狼・薬師・村長。占いも命がけ', min: 8, bal: 4, diff: 2,
       build: n => ({ wolf: 1, tatari: 1, madman: ge(n, 11), seer: 1, guard: n < 11 ? 1 : 0, medium: ge(n, 11), apothecary: 1, mayor: 1 }) },
     { id: 'fox', cat: 'fun', icon: '🦊', name: 'キツネのいたずら', sub: '妖狐が勝ちを横取り。3つの陣営で三つどもえ', min: 10, bal: 4, diff: 2,
@@ -40,10 +35,7 @@
     { id: 'first', cat: 'first', icon: '🔰', name: 'はじめての人生', sub: '人狼・占い師・警備員だけのシンプル構成', min: 4, bal: 4, diff: 1,
       build: (n, m) => ({ werewolf: (m === 'survive' ? n >= 6 : n >= 8) ? 2 : 1, seer: 1, guard: ge(n, 5) }) },
     { id: 'std', cat: 'bal', icon: '⚖️', name: 'スタンダード', sub: 'いつもの構成。迷ったらこれ', min: 3, bal: 4, diff: 2, tag: 'rec',
-      build: (n, m) => {
-        if (n > 8) return { werewolf: Math.round(n / 4), seer: Math.ceil(n / 10), detective: Math.ceil(n / 12), guard: Math.ceil(n / 12), lawyer: Math.ceil(n / 16) };
-        return { werewolf: (m === 'survive' ? n >= 6 : n >= 8) ? 2 : 1, seer: ge(n, 4), detective: ge(n, 5), guard: ge(n, 7), lawyer: ge(n, 8) };
-      } },
+      build: (n, m) => { const p = Balance.lw(n, m).pool; delete p.villager; return p; } },   // 中身は balance.js
     { id: 'help', cat: 'bal', icon: '🏥', name: '頼れる仲間', sub: '医者と警察官が村を支える', min: 5, bal: 4, diff: 2,
       build: n => ({ werewolf: n >= 8 ? 2 : 1, seer: 1, doctor: 1, police: ge(n, 6), guard: ge(n, 8) }) },
     { id: 'trick', cat: 'fun', icon: '🎭', name: 'だまし合い', sub: '詐欺師が占いをすり抜ける。神父と探偵で見抜け', min: 6, bal: 3, diff: 3,
