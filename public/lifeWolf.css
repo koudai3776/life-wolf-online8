@@ -1034,6 +1034,15 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 #lw-drama.lawyer .ld-name { font-size:clamp(34px,6vw,62px); }
 #lw-drama.lawyer .ld-verdict.good { color:#ffe3a0; text-shadow:0 0 20px rgba(255,200,90,.7); }
 #lw-drama .ld-sub { margin-top:10px; font-size:clamp(13px,1.7vw,18px); font-weight:700; letter-spacing:1px; color:#e6d3a0; animation:ldFadeIn .5s .25s ease both; }
+/* お守りで免れた時：四つ葉が光って、かけらが飛び散る */
+#lw-drama.exec.charm { background:radial-gradient(ellipse at center,rgba(10,46,26,.95),rgba(2,10,6,.98) 72%); }
+#lw-drama.charm .ld-name { font-size:clamp(34px,6vw,62px); }
+#lw-drama.charm .ld-sub { color:#a8e8c0; }
+#lw-drama .ld-charm { position:relative; width:130px; height:130px; margin:6px auto 0; display:flex; align-items:center; justify-content:center; }
+#lw-drama .ld-charm i { font-style:normal; font-size:100px; line-height:1; filter:drop-shadow(0 0 24px rgba(110,255,160,.9)); animation:lcPop 1.5s ease both; }
+#lw-drama .ld-charm b { position:absolute; left:50%; top:50%; width:8px; height:8px; margin:-4px; border-radius:50%; background:#c8ffd9; box-shadow:0 0 12px 4px rgba(110,255,160,.8); opacity:0; animation:lcBit 1s .55s ease-out both; }
+@keyframes lcPop { 0% { transform:scale(2); opacity:0; } 25% { transform:scale(1); opacity:1; } 35% { transform:translateX(-6px) rotate(-6deg); } 42% { transform:translateX(6px) rotate(6deg); } 50%,100% { transform:none; opacity:1; } }
+@keyframes lcBit { 0% { opacity:1; transform:rotate(var(--a)) translateX(20px); } 100% { opacity:0; transform:rotate(var(--a)) translateX(130px) scale(.4); } }
 .lw-scales { display:block; width:min(200px,44vw); margin:6px auto 0; filter:drop-shadow(0 0 20px rgba(255,205,100,.75)); }
 .lw-scales .sc-beam { transform-origin:100px 34px; animation:scBeam 1.5s ease-in-out both; }
 .lw-scales .sc-l { animation:scPanL 1.5s ease-in-out both; }

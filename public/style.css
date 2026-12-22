@@ -620,6 +620,9 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 @keyframes vpBat{0%{transform:translate(0,0) scale(.8)}25%{transform:translate(30vw,-6vh) scale(1)}50%{transform:translate(60vw,4vh) scale(.9)}75%{transform:translate(85vw,-8vh) scale(1.05)}100%{transform:translate(115vw,0) scale(.8)}}
 #ww-bite-fx{position:fixed;inset:0;z-index:9600;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(circle at 50% 45%,rgba(90,8,24,.95),rgba(6,0,4,.96) 65%);animation:wpfIn .3s ease;transition:opacity .5s;overflow:hidden}
 #ww-bite-fx.out{opacity:0}
+/* 結果ウィンドウ：死因の小さな札と、夜の出来事の1行 */
+.res-why{display:inline-block;margin:0 2px 0 6px;padding:1px 8px;border-radius:999px;background:rgba(150,110,220,.2);border:1px solid rgba(170,130,240,.45);color:#d6c4ff;font-size:11px;font-weight:700;vertical-align:middle;white-space:nowrap}
+.res-note{margin:10px 0 12px;padding:7px 12px;border-radius:9px;background:#14122c;border:1px solid #3c3570;color:#cfc4f4;font-size:13px;font-weight:700}
 #ww-bite-fx span{position:absolute;left:-60px;animation:vpBat linear both}
 #ww-bite-fx .wbf-fang{font-size:96px;filter:drop-shadow(0 0 30px #ff2a4a);animation:wpfPop .6s cubic-bezier(.2,1.6,.4,1)}
 #ww-bite-fx h2{margin:22px 0 0;color:#ffd0d8;font-size:22px;text-shadow:0 0 14px #ff2a4a}

@@ -1182,7 +1182,9 @@ function phaseFinishNight(rid) {
     room.engine.startDay();
     const died = wwDiedSince(room, aliveBefore, events, resolvedAttack);
     const killedIds = died.map(d => d.id);   // この夜に死んだ人みんな（占いで死んだ妖狐なども含む）
-    io.to(rid).emit('dayStart', { killedIds, logs, firstNightSafe: wasFirst, died, cursed: cursedCount, room: sanitize(room) });
+    // ログだけでなく、夜明けの結果ウィンドウにも出す出来事（誰のことかは伏せたまま）
+    const notes = eventsToLogs(events.filter(e => ['potion_saved', 'vampire_bite', 'pup_bonus_blocked'].includes(e.type)));
+    io.to(rid).emit('dayStart', { killedIds, logs, notes, firstNightSafe: wasFirst, died, cursed: cursedCount, room: sanitize(room) });
     // 呪い師の変身は夜明けの通知のあとに送る（本人の変身の演出が、夜明けの演出が終わってから出るように）
     events.filter(e => e.type === 'cursed_wolf').forEach(e => wwCursedTurned(room, e.id));
     // 🦇 吸血鬼の噛みつきの結果：噛んだ吸血鬼に知らせ、噛まれた人は眷属に
@@ -1199,7 +1201,7 @@ function phaseFinishNight(rid) {
     if (!wasFirst && wasBlocked) {
         const bt = room.players.find(p => p.id === resolvedAttack);
         room.players.filter(p => isWolfRole(p.role) && !p.cpu && p.alive).forEach(w => {
-            io.to(w.id).emit('wolfTargetLog', { text: '襲撃を防がれました。', blocked: true, name: bt ? bt.name : '' });
+            io.to(w.id).emit('wolfTargetLog', { text: `🐺 襲撃失敗：${bt ? bt.name : '獲物'} は何者かに守られていました`, blocked: true, name: bt ? bt.name : '' });
         });
     }
 
@@ -1209,7 +1211,7 @@ function phaseFinishNight(rid) {
         const ft = room.players.find(p => p.id === foxImmuneEvent.id);
         room.players.filter(p => isWolfRole(p.role) && !p.cpu && p.alive).forEach(w => {
             // 狐の不死も護衛と見分けがつかないよう、同じ演出にする
-            io.to(w.id).emit('wolfTargetLog', { text: '襲撃を防がれました。', blocked: true, name: ft ? ft.name : '' });
+            io.to(w.id).emit('wolfTargetLog', { text: `🐺 襲撃失敗：${ft ? ft.name : '獲物'} は何者かに守られていました`, blocked: true, name: ft ? ft.name : '' });
         });
         // ── 妖狐本人へ：襲撃を受けたが無傷だったことを個別通知 ──
         const fox = room.players.find(p => p.id === foxImmuneEvent.id && !p.cpu);
@@ -1232,10 +1234,13 @@ function phaseFinishNight(rid) {
             const protectedPlayer = room.players.find(p => p.id === myTarget);
             if (!protectedPlayer) return;
             const succeeded = myTarget === resolvedAttack || events.some(e => e.type === 'pup_bonus_blocked' && !e.fox && e.id === myTarget);   // 🐶 子狼の追加襲撃を防いだ時も成功
+            // 🦇 吸血鬼の噛みつきを防いだ時（吸血鬼が生きていて、守っていた人が噛まれなかった）
+            const bitten = !succeeded && events.some(e => e.type === 'vampire_bite_fail' && e.id === myTarget && room.players.some(p => p.id === e.by && p.alive));
             const msg = succeeded
                 ? `🛡️ ${protectedPlayer.name} を襲撃から守りました！`
+                : bitten ? `🛡️ ${protectedPlayer.name} を何者かから守りました！`
                 : '🛡️ 守った対象は襲撃されませんでした。';
-            wwPriv(room, guard.id, 'guardResult', { success: succeeded, message: msg, targetName: protectedPlayer.name });
+            wwPriv(room, guard.id, 'guardResult', { success: succeeded || bitten, bite: bitten, message: msg, targetName: protectedPlayer.name });
         });
     }
 
@@ -2187,6 +2192,8 @@ function lwApplyAbility(room, roomId, actorId, targetId) {
             if (t && !t.cpu) io.to(targetId).emit('lw:treated', { amount: result.refund, asset: t.asset });
         }
 
+        // 🎰 賭けでお金を奪われた本人にだけ知らせる（誰がギャンブラーかは伏せる）
+        if (result.win && result.amount && tgt && !tgt.cpu) io.to(tgt.id).emit('lw:gambled', { amount: result.amount, asset: tgt.asset });
         // 暗殺（資産を奪われた）場合は対象本人にだけ気づきを通知
         if (result.amount && room.roles[actor.role].ability !== 'gamble') {
             const target = room.players.find(p => p.id === targetId);
@@ -2341,7 +2348,7 @@ function lwFinishVote(room, roomId) {
 
     const result = room.resolveVotes();
     room.votes = {}; // 集計済みの投票をクリア（次ラウンドまでの間の二重集計を防止）
-    let payload;
+    let payload, saveCharm = null;
 
     if (result) {
         const target = room.players.find(p => p.id === result.targetId);
@@ -2358,7 +2365,7 @@ function lwFinishVote(room, roomId) {
                 };
             } else if (room.consumeItem(target, 'charm')) {
                 // お守りを持っていて処刑を免れた（お守りはここで1個消える）
-                if (!target.cpu) io.to(target.id).emit('lw:inventoryUpdate', { inventory: target.inventory.slice() });
+                if (!target.cpu) saveCharm = target;   // 結果のあとに、本人へ知らせる
                 payload = {
                     executed      : false,
                     blockedByCharm: true,
@@ -2419,6 +2426,8 @@ function lwFinishVote(room, roomId) {
     }
     if (payload) payload.elimination = room.elimination;   // 守られた時・見送りの時も「処刑」か「罰則」かを正しく出すため
     io.to('lw:' + roomId).emit('lw:voteResult', payload);
+    // 🍀 お守りが処刑・罰則の身代わりになった：持ち主に知らせて、持ち物を減らす
+    if (saveCharm) io.to(saveCharm.id).emit('lw:charmSaved', { mode: 'vote', inventory: saveCharm.inventory.slice() });
     // 弁護士：自分の弁護で処刑を阻止できた時だけ本人に知らせる
     if (payload && payload.blockedByLawyer && result) {
         room.players.filter(p => p.lawyerGuardingId === result.targetId && !p.cpu)

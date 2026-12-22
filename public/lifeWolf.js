@@ -1854,7 +1854,7 @@ function lwResetGameClient() {
   if (typeof closeShopModal === 'function') closeShopModal();
   Object.assign(G, {
     phase: 'lobby', round: 0, currentTurn: 0, myAsset: 1000000, rolling: false, councilMsgs: [],
-    myVoted: false, myVoteTargetId: null, voteProgress: null,
+    myVoted: false, myVoteTargetId: null, voteProgress: null, _gambledAmount: 0,
     myAbilityLocked: false, myAbilityTargetId: null, myAbilitySkipped: false, abilityMemo: [], binoMemo: [], abilityInfo: null,
     seerMarks: {}, priestMarks: {}, priestMemo: [],
     myWolfAbilityLocked: false, myWolfAbilityTargetId: null, myWolfSkipped: false, wolfAbilityInfo: null,
@@ -3184,7 +3184,7 @@ socket.on('lw:abilityResult', (result) => {
     G.abilityMemo.push(lwMemoText(Object.assign({ round: G.round }, result)));
     if (window.RoleFx) RoleFx.detective({ name: result.targetName, amount: result.revealAsset });
   } else if (result.protected) {
-    addLog(`🛡 ${result.targetName} を今ラウンド守りました`, 'log-sys');
+    addLog(G.myRole === 'lawyer' ? `⚖️ ${result.targetName} を弁護しました` : `💂 ${result.targetName} を護衛しました`, 'log-sys');   // 実際に防いだ時は、別に「弁護成功」「護衛成功」が届く
   } else if (result.revived) {
     addLog(`🏥 ${result.targetName} を復活させました`, 'log-fate');
   } else if (result.treated) {
@@ -3284,14 +3284,17 @@ function lwDoctorFx({ title, sub, who }) {
 /* 🏥 蘇生：全員の画面に演出（誰が医者かは伏せる） */
 socket.on('lw:revived', ({ targetId, name }) => {
   const p = (G.players || []).find(q => q.id === targetId); if (p) p.alive = true;
-  addLog(`✨ 奇跡の生還！ ${name} が復活しました`, 'log-fate');
-  lwDoctorFx({ title: '✨ 奇跡の生還！', sub: '医者の治療で、脱落した仲間が戻ってきた', who: `${name} さんが復活しました` });
+  const me = targetId === G.myId;
+  addLog(me ? '✨ 奇跡の生還！ あなたは復活しました。もう一度ゲームに参加できます' : `✨ 奇跡の生還！ ${name} が復活しました`, 'log-fate');
+  if (me) lwDoctorFx({ title: '✨ あなたは復活した！', sub: '医者の治療で、霊界から戻ってきた', who: 'もう一度、ゲームに参加できます' });
+  else lwDoctorFx({ title: '✨ 奇跡の生還！', sub: '医者の治療で、脱落した仲間が戻ってきた', who: `${name} さんが復活しました` });
   renderPlayerList(); renderPhasePlayerList();
 });
 /* 🏥 治療された本人にだけ届く */
 socket.on('lw:treated', ({ amount, asset }) => {
   addLog(`🏥 誰かの治療で、失ったお金のうち ${fmt(amount)}円 が戻ってきた`, 'log-fate');
   if (typeof asset === 'number') G._pendingAsset = asset;
+  lwDoctorFx({ title: '🏥 治療を受けた！', sub: '誰かが、失ったお金の一部を取り戻してくれた', who: `+${fmt(amount)}円` });
 });
 /* 神父：処刑された直後、その人が人狼かどうかをこっそり教えてもらえる（本人のみ受信） */
 socket.on('lw:priestReveal', (pv) => {
@@ -3395,7 +3398,7 @@ function lwShake(strength) {
 }
 
 /** ① 処刑の瞬間：暗転 →「投票の結果…」→ 名前を1文字ずつ → 揺れと重い音 */
-async function lwDramaExecute({ executed, blocked, lawyer, name, survive, penalty }) {
+async function lwDramaExecute({ executed, blocked, lawyer, charm, name, survive, penalty }) {
   const tk = ++lwDramaToken;
   const L = lwDramaLayer();
   L.className = 'on exec';
@@ -3426,6 +3429,15 @@ async function lwDramaExecute({ executed, blocked, lawyer, name, survive, penalt
     v.insertAdjacentHTML('afterend', '<div class="ld-sub">弁護士の弁護が認められました</div>');
     if (window.LwAudio) LwAudio.sfx('guard');
     await lwWait(900); if (tk !== lwDramaToken) return false;   // 天秤がゆれ終わるまで少し長く見せる
+  } else if (blocked && charm) {
+    // お守りで免れた：四つ葉のお守りが光って砕ける
+    L.classList.add('charm');
+    v.insertAdjacentHTML('beforebegin', '<div class="ld-charm"><i>🍀</i>' + Array.from({ length: 10 }, (_, i) => `<b style="--a:${i * 36}deg"></b>`).join('') + '</div>');
+    v.textContent = survive ? '……罰則を免れた！' : '……処刑を免れた！';
+    v.className = 'ld-verdict good';
+    v.insertAdjacentHTML('afterend', '<div class="ld-sub">お守りが身代わりになりました</div>');
+    if (window.LwAudio) LwAudio.sfx('guard');
+    await lwWait(900); if (tk !== lwDramaToken) return false;
   } else if (blocked) {
     v.textContent = survive ? '……罰則を免れた！' : '……処刑を免れた！';
     v.className = 'ld-verdict good';
@@ -3603,17 +3615,20 @@ socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => 
   if (none) {
     addLog('🌙 昨夜は襲撃がありませんでした', 'log-sys');
   } else if (blocked) {
-    addLog('🌙 襲撃は阻止されました。誰も脱落しませんでした', 'log-fate');
+    addLog('🌙 襲撃は防がれました。誰も脱落しませんでした', 'log-fate');
   } else {
     addLog(`🌙 襲撃の犠牲者：${victimName} が脱落しました`, 'log-wolf');
   }
-  const msg = none ? '昨夜は襲撃がありませんでした' : blocked ? '襲撃は阻止されました' : `${victimName} が襲撃され、脱落しました`;
+  const msg = none ? '昨夜は襲撃がありませんでした' : blocked ? '襲撃は防がれました' : `${victimName} が襲撃され、脱落しました`;
   {
     const isMe = victimId === G.myId && !none && !blocked;
     G.ackMe = isMe; // 脱落したばかりの本人も結果ウィンドウで確認できる
-    const html = (none || blocked)
+    const html = blocked   // 防いだのが護衛かお守りかは出さない（見た目も同じにする）
+      ? `<div class="res-icon">🛡️</div><div class="res-main">襲撃は防がれました</div>
+         <div class="res-sub">誰も脱落しませんでした。</div>`
+      : none
       ? `<div class="res-icon">🌅</div><div class="res-main">平和な朝でした</div>
-         <div class="res-sub">${none ? '昨夜は襲撃がありませんでした。' : '何者かが襲撃を防ぎました。'}<br>誰も脱落しませんでした。</div>`
+         <div class="res-sub">昨夜は襲撃がありませんでした。<br>誰も脱落しませんでした。</div>`
       : `<div class="res-icon">🐺</div><div class="res-main"><b>${lwEsc(victimName)}</b> が<br>人狼に襲撃され、脱落しました</div>
          <div class="res-sub">夜が明けました…</div>${isMe ? '<div class="res-me">☠️ あなたは脱落しました</div>' : ''}`;
     lwSaveResult('night', '🌙 夜が明けました', html);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
@@ -3647,6 +3662,13 @@ socket.on('lw:allySteal', ({ byName, targetName, amount, blocked }) => {
 /* お守りが襲撃の身代わりになった（本人のみ受信） */
 socket.on('lw:charmSaved', (d) => {
   if (d && Array.isArray(d.inventory)) { G.myInventory = d.inventory; lwRefreshInventory(); }
+  if (d && d.mode === 'vote') {
+    // 処刑・罰則の身代わり（投票の演出のあと、結果ウィンドウの前に流す）
+    const survive = G.elimination === 'survive';
+    lwQueueResFx(() => RoleFx.charm({ vote: true, survive }));
+    addLog(`🍀 お守りが身代わりになり、${survive ? '罰則' : '処刑'}を免れました！（お守りを1個使いました）`, 'log-fate');
+    return;
+  }
   if (d && d.mode === 'survive') {
     // 脱落なし：暗殺の身代わり（夜明けの演出のあと、結果ウィンドウの前に流す）
     if (window.RoleFx) lwQueueResFx(() => RoleFx.charm({ survive: true })); else if (window.LwAudio) LwAudio.sfx('guard');
@@ -3697,6 +3719,14 @@ socket.on('lw:guardSuccess', ({ targetName }) => {
   addLog(`💂 護衛成功：${targetName} への${G.elimination === 'survive' ? '暗殺' : '襲撃'}を防ぎました！`, 'log-fate');
 });
 
+/* 🎰 ギャンブラーの賭けで、お金を奪われた（やられた本人のみ受信） */
+socket.on('lw:gambled', ({ amount, asset }) => {
+  addLog(`🎰 ギャンブラーの賭けで ${fmt(amount)}円 を奪われました…`, 'log-happen');
+  const show = () => { G.myAsset = asset; renderGameHeader(); renderPlayerList(); return RoleFx.gambled({ amount }); };
+  if (G.phase === 'wolfAction') { G._gambledAmount = (G._gambledAmount || 0) + amount; lwQueueResFx(show); }   // 夜の間は、夜明けの演出のあとに流す
+  else show();
+});
+
 /* 自分の資産が何者かに奪われた（暗殺の被害） */
 socket.on('lw:assetStolen', ({ amount, asset }) => {
   G._stolenAmount = amount;
@@ -3713,8 +3743,8 @@ socket.on('lw:dawnResult', ({ victims, pct, room }) => {
   lwStopHowls(); lwNightAmbience(false);
   const names = (victims || []).map(v => v.name);
   const meHit = (victims || []).some(v => v.id === G.myId);
-  if (names.length) addLog(`🐺 昨夜、${names.join('・')} が人狼に暗殺され、資産を奪われました`, 'log-wolf');
-  else addLog('🌙 昨夜は何も起きませんでした', 'log-sys');
+  if (names.length) addLog(`🐺 昨夜、${names.join('・')} が人狼に襲われ、資産を奪われました`, 'log-wolf');
+  else addLog('🌙 昨夜、人狼に資産を奪われた人はいませんでした', 'log-sys');
   const steals = G._wolfSteals || []; G._wolfSteals = null;
   const wolfHtml = G.myRoleTeam === 'wolf' && names.length && steals.length
     // 🐺 人狼陣営の画面：「襲われた」側の言い方ではなく、自分たちが奪った結果（仲間の分もまとめて）
@@ -3727,18 +3757,20 @@ socket.on('lw:dawnResult', ({ victims, pct, room }) => {
        <div class="res-sub">奪われたのは資産の${pct || 10}%。夜が明けました…</div>
        ${meHit ? `<div class="res-me">💸 あなたは ${fmt(G._stolenAmount || 0)}円 を奪われました</div>` : ''}`
     : `<div class="res-icon">🌅</div><div class="res-main">平和な朝でした</div>
-         <div class="res-sub">昨夜は何も起きませんでした。<br>誰も資産を奪われませんでした。</div>`;   // 脱落ありの「平和な朝」と同じ見た目
+         <div class="res-sub">昨夜、人狼に資産を奪われた人はいませんでした。</div>`;   // 脱落ありの「平和な朝」と同じ見た目
   G._stolenAmount = null;
+  const gambleHtml = G._gambledAmount ? `<div class="res-me">🎰 あなたは賭けで ${fmt(G._gambledAmount)}円 を奪われました</div>` : '';   // 本人の画面だけ
+  G._gambledAmount = 0;
   // 何も起きなかった時の演出は、脱落ありと同じ（朝日がのぼる）
   // 🐺 人狼陣営の画面：「人狼に襲われ、資産を奪われた」の夜明けは出さず、すぐに自分たちの「暗殺成功」（爪痕）の演出へ
   const wolfSide = G.myRoleTeam === 'wolf' && names.length > 0;
-  lwSaveResult('night', '🌙 夜が明けました', html);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
+  lwSaveResult('night', '🌙 夜が明けました', html + gambleHtml);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
   (wolfSide ? Promise.resolve(true) : lwDramaDawn(names.length ? { victim: true, names, survive: true } : { victim: false }))
     .then(ok => lwAfterMyDeath(ok, false))
-    .then(ok => { if (ok) lwShowResultModal('night', '🌙 夜が明けました', html, ok === 'late'); });
+    .then(ok => { if (ok) lwShowResultModal('night', '🌙 夜が明けました', html + gambleHtml, ok === 'late'); });
   const panel = $('lwp-action');
   if (panel) panel.innerHTML = `<div class="ap-title lwp-title-wolf">🌅 夜明け</div>
-    <div class="ap-info">${names.length ? `${names.join('・')} が人狼に襲われた` : '平和な朝でした（昨夜は何も起きませんでした）'}</div><div class="ap-info" style="margin-top:6px">次のラウンドへ進みます…</div>`;
+    <div class="ap-info">${names.length ? `${names.join('・')} が人狼に襲われた` : '平和な朝でした'}</div><div class="ap-info" style="margin-top:6px">次のラウンドへ進みます…</div>`;
 });
 
 /* ===== ③ 会議フェーズ（画面切替・全員参加） ===== */
@@ -3883,7 +3915,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
     if (executed && penalty && window.RoleFx) lwQueueResFx(() => RoleFx.penalty(Object.assign({}, penalty, { name: targetName, isMe, lost: isMe ? G._penaltyLost : null })));
     const resHtml = `<div class="res-icon">${icon}</div><div class="res-main">${main}</div><div class="res-sub">${sub}</div>${meLine}${rows}`;
     lwSaveResult('vote', '🗳️ 投票結果', resHtml);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
-    lwDramaExecute({ executed, blocked: blockedByLawyer || blockedByCharm, lawyer: blockedByLawyer, name: targetName, survive: elimination === 'survive', penalty })
+    lwDramaExecute({ executed, blocked: blockedByLawyer || blockedByCharm, lawyer: blockedByLawyer, charm: blockedByCharm, name: targetName, survive: elimination === 'survive', penalty })
       .then(ok => lwAfterMyDeath(ok, isMe && elimination !== 'survive'))
       .then(ok => { if (ok) lwShowResultModal('vote', '🗳️ 投票結果', resHtml, ok === 'late'); });
   }

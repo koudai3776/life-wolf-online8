@@ -910,10 +910,13 @@ function wwAfterDeaths(ok,died){
   // 演出の間に次のフェーズへ進んでいたら「遅れて表示」（数秒で自動で閉じる）。ゲーム終了なら出さない
   return wwDeathFx(died).then(()=>wwPlayResFx()).then(()=>s===_resSeq?true:(G._over||document.querySelector("#s-gameover.active")?false:"late"));
 }
-/* 襲撃の爪あと → 夜明け */
-async function wwDramaDawn(victim){
+/* 死因の短い言い方（結果ウィンドウで名前の横に出す。ログで全員に公開されている範囲だけ） */
+const WW_CAUSE={curse:"占いの力",tatari:"祟り",cat:"猫又の道連れ",avenger:"復讐者の道連れ",lover:"恋人の後追い",heretic:"妖狐の後追い"};
+const wwDiedName=x=>`<b>${escHtml(x.name)}</b>${WW_CAUSE[x.cause]?`<span class="res-why">${WW_CAUSE[x.cause]}</span>`:""}`;
+/* 襲撃の爪あと（人狼に襲われた人がいる時だけ） → 夜明け。victim：犠牲者がいるか、claw：人狼の襲撃があったか */
+async function wwDramaDawn(victim,claw){
   const tk=++wwDramaToken, L=wwLayer();
-  if(victim){
+  if(claw){
     L.className="on night"; L.innerHTML='<div class="ld-claw"><i></i><i></i><i></i></div>';
     sfx("attack"); wwShake(14);
     await wwWait(1000); if(tk!==wwDramaToken) return false;
@@ -1564,7 +1567,7 @@ socket.on("gameStarted",room=>{ G._over=false; if(window.EndingFx) EndingFx.stop
 });
 
 /* 🦇 噛みつきの結果（噛んだ吸血鬼だけ） */
-socket.on("biteResult",({ok,name,mate,round})=>{ G.lastBiteRound=round; addLog(ok?`🦇 ${name} を噛み、眷属にしました${mate?`（恋人の ${mate} も一緒に眷属になりました）`:""}`:`🦇 ${name} を噛めませんでした（守られていたか、噛めない相手でした）`,"kill"); if(ok&&!wwReplaying()) wwQueueResFx(()=>mate?wwLoverBiteFx([name,mate]):wwBiteFx(name)); try{ renderPlayers(); renderAction(); }catch(e){} });
+socket.on("biteResult",({ok,name,mate,round})=>{ G.lastBiteRound=round; addLog(ok?`🦇 ${name} を噛み、眷属にしました${mate?`（恋人の ${mate} も一緒に眷属になりました）`:""}`:`🦇 ${name} を噛めませんでした（守られていたか、噛めない相手でした）`,"kill"); if(!wwReplaying()) wwQueueResFx(()=>!ok?RoleFx.biteFail({name}):mate?wwLoverBiteFx([name,mate]):wwBiteFx(name)); try{ renderPlayers(); renderAction(); }catch(e){} });
 /* 💕🦇 恋人の2人が一緒に眷属になった：ハートが2つ寄りそって浮かび、牙が刺さると赤黒く染まってひび割れ、コウモリに包まれて闇に落ちる */
 function wwLoverBiteFx(pair){
   return new Promise(res=>{
@@ -1669,18 +1672,20 @@ socket.on("dayStart",d=>{ wwFirstNightSound(false); G.dawn=false; wwPotionClose(
   const died=d.died||[];
   if(d.firstNightSafe&&!died.length) return;
   const meDied=died.some(x=>x.name===G.myName);
+  const attacked=died.some(x=>x.cause==="attack");   // 占い・祟り・後追いだけの夜は、人狼の爪あとと🐺を出さない
+  const notes=(d.notes||[]).map(t=>`<div class="res-note">${escHtml(t)}</div>`).join("");
   let html=died.length
-    ? `<div class="res-icon">🐺</div><div class="res-main">昨夜の犠牲者<br>${died.map(x=>`<b>${escHtml(x.name)}</b>`).join("、")}</div><div class="res-sub">夜が明けました…</div>`
+    ? `<div class="res-icon">${attacked?"🐺":"🥀"}</div><div class="res-main">昨夜の犠牲者<br>${died.map(wwDiedName).join("、")}</div><div class="res-sub">夜が明けました…</div>`
       +(meDied?`<div class="res-me">☠️ あなたは死亡しました</div>`:"")
-    : `<div class="res-icon">🌅</div><div class="res-main">平和な朝でした</div><div class="res-sub">昨夜の犠牲者はいませんでした</div>`;
+    : `<div class="res-icon">🌅</div><div class="res-main">${notes?"夜が明けました":"平和な朝でした"}</div><div class="res-sub">昨夜の犠牲者はいませんでした</div>`;
   // 呪い師の変身があった朝は、名前を伏せて全員に知らせる
   let cursedHtml="";
   if(d.cursed&&!died.length) html=`<div class="res-icon">🧿</div><div class="res-main">昨夜、誰かが<br>人狼に変身しました</div><div class="res-sub">犠牲者はいませんでした</div>`;
   else if(d.cursed) cursedHtml=`<div class="res-me" style="background:#1a0a20;border-color:#7a3a90;color:#e0b0ff">🧿 昨夜、誰かが人狼に変身しました</div>`;
-  wwSaveResult("night","🌙 夜が明けました",html+cursedHtml);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
-  wwDramaDawn(died.length>0)
+  wwSaveResult("night","🌙 夜が明けました",html+cursedHtml+notes);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
+  wwDramaDawn(died.length>0,attacked)
     .then(ok=>wwAfterDeaths(ok,died))
-    .then(ok=>{ if(ok) wwShowResultModal("night","🌙 夜が明けました",html+cursedHtml,ok==="late"); });
+    .then(ok=>{ if(ok) wwShowResultModal("night","🌙 夜が明けました",html+cursedHtml+notes,ok==="late"); });
   // subphase は discussStart / timerStart で更新されるが事前にセット済み
 });
 
@@ -1752,7 +1757,7 @@ socket.on("voteResult",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
   const meDied=(d.died||[]).some(x=>x.name===G.myName);
   const html=ex
     ? `<div class="res-icon">⚖️</div><div class="res-main"><b>${escHtml(ex.name)}</b> が処刑されました</div>`
-      +(others.length?`<div class="res-sub">さらに ${others.map(o=>escHtml(o.name)).join("、")} も命を落としました</div>`:`<div class="res-sub">　</div>`)
+      +(others.length?`<div class="res-sub">さらに ${others.map(wwDiedName).join("、")} も命を落としました</div>`:`<div class="res-sub">　</div>`)
     : `<div class="res-icon">🤝</div><div class="res-main">本日の処刑はありません</div><div class="res-sub">${skipWon?"スキップが最多票だったため、処刑を見送りました":"　"}</div>`;
   const me=meDied?`<div class="res-me">☠️ あなたは死亡しました</div>`:"";
   wwSaveResult("vote","🗳️ 投票結果",html+me+rows);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
@@ -1790,7 +1795,7 @@ socket.on("specChatMsg",d=>{
 
 /* 狩人専用：護衛の結果（村側には届かない） */
 socket.on("guardResult",d=>{
-  if(d.success&&!wwReplaying()){ if(window.RoleFx) wwQueueResFx(()=>RoleFx.guard({name:d.targetName||""})); else sfx("guard"); }
+  if(d.success&&!wwReplaying()){ if(window.RoleFx) wwQueueResFx(()=>RoleFx.guard({name:d.targetName||"",bite:!!d.bite})); else sfx("guard"); }
   addLog(d.message, d.success?"guard-ok":"sys");
 });
 

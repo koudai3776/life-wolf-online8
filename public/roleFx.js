@@ -531,9 +531,22 @@
         setTimeout(() => clearInterval(iv), 2400);
       }));
     },
-    /** 🍀 お守りが襲撃の身代わりになった（本人だけ） */
+    /** 🎰 ギャンブラーの賭けで、お金を奪われた（やられた側。誰がギャンブラーかは出さない） */
+    gambled({ amount }) {
+      return enqueue(() => simple({ theme: 't-red', tag: '🎰 ギャンブル', icon: '🎰', title: 'ギャンブラーの賭けで、お金を奪われた……', big: '-' + fmtYen(amount || 0),
+        sub: '誰の仕業かは分かりません', run: el => { sfx('dice'); setTimeout(() => { sfx('steal'); burst(el, { n: 18, chars: ['🪙', '💴'], dist: 200, up: 160 }); }, 600); } }));
+    },
+    /** 🦇 吸血鬼：噛みつきに失敗した（守られていたか、噛めない相手だったかは区別しない） */
+    biteFail({ name }) {
+      return enqueue(() => simple({ theme: 't-purple', tag: '🦇 噛みつき失敗', icon: '🦇', iconCls: 'crack', title: '牙は届かなかった……',
+        sub: `${esc(name)} を眷属にできなかった（守られていたか、噛めない相手だった）`, run: el => { sfx('attack'); setTimeout(() => { sfx('guard'); burst(el, { n: 14, chars: ['🦇'], dist: 220 }); }, 700); } }));
+    },
+    /** 🍀 お守りが襲撃・処刑の身代わりになった（本人だけ） */
     charm(opt) {
       const survive = opt && opt.survive;
+      if (opt && opt.vote) return enqueue(() => simple({ theme: 't-green', tag: '🍀 お守り', icon: '🍀', iconCls: 'crack', title: 'お守りが身代わりになった！',
+        sub: `あなたへの${survive ? '罰則' : '処刑'}を、お守りが砕けて防いだ（お守りを1個使いました）`, run: el => {
+          sfx('execute'); setTimeout(() => { sfx('guard'); burst(el, { n: 22, color: '#b8ffcf', glow: 'rgba(110,255,160,.9)', dist: 200 }); }, 900); } }));
       return enqueue(() => simple({ theme: 't-green', tag: '🍀 お守り', icon: '🍀', iconCls: 'crack', title: 'お守りが身代わりになった！',
         sub: survive ? '暗殺されかけたが、お守りが砕けてあなたの資産を守った' : '襲撃を受けたが、お守りが砕けてあなたを守った', run: el => {
           sfx('attack'); setTimeout(() => { sfx('guard'); burst(el, { n: 22, color: '#b8ffcf', glow: 'rgba(110,255,160,.9)', dist: 200 }); }, 900); } }));
@@ -659,12 +672,12 @@
     myDeath(opt) { try { return document.hidden ? Promise.resolve() : myDeath(opt); } catch (e) { return Promise.resolve(); } },
 
     /** 🛡️ 護衛成功：盾が襲撃を弾く */
-    guard({ name, survive }) {
+    guard({ name, survive, bite }) {   // bite：吸血鬼の噛みつきを防いだ（相手が何者かは出さない）
       return enqueue(() => stage('guard', `
         <div class="rfx-tag">🛡️ 護衛成功</div>
         <div class="shield">🛡️</div>
-        <div class="gd-text">${esc(name)} を<br>${survive ? '暗殺' : '襲撃'}から守り抜いた！</div>
-        <div class="gd-sub">あなたの護衛が、人狼の牙を弾き返しました</div>`, 3200, el => {
+        <div class="gd-text">${esc(name)} を<br>${bite ? '何者か' : survive ? '暗殺' : '襲撃'}から守り抜いた！</div>
+        <div class="gd-sub">あなたの護衛が、${bite ? '闇から伸びた' : '人狼の'}牙を弾き返しました</div>`, 3200, el => {
         sfx('guard');
         const sh = el.querySelector('.shield');
         for (let i = 0; i < 3; i++) { const r = document.createElement('div'); r.className = 'ring'; r.style.animationDelay = (0.15 + i * 0.2) + 's'; sh.appendChild(r); }
