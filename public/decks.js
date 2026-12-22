@@ -15,6 +15,40 @@
   /* ── デッキの中身（村人／市民は、残りの人数で自動的に入る） ──
      min: 何人から遊べるか ／ bal: バランス（★5がいちばん五分五分） ／ diff: むずかしさ（★1〜3）
      勝率は画面には出さない（CPU同士の対戦で測って、★と中身の調整にだけ使う） */
+  /* ♾️ 大人数（人狼ONLINE 16人〜・ライフウルフ 9人〜）の中身。20人・30人のところを CPU どうしで試して決めた
+     WW: s = 16〜24人 ／ l = 25〜59人。60人からは l を少しずつ増やす（人狼はゆっくり、村人側の役職は少し速く、1人勝ちの役職は増やさない） */
+  const WW_BIG = {
+    first: { s: { wolf: 2, seer: 1, guard: 1 }, l: { wolf: 3, seer: 2, guard: 2 } },
+    curse: { s: { wolf: 1, tatari: 1, madman: 2, seer: 1, guard: 1, medium: 1, apothecary: 1, mayor: 1 },
+      l: { wolf: 2, tatari: 1, madman: 1, seer: 3, guard: 2, medium: 2, apothecary: 2, mayor: 1 } },
+    fox: { s: { wolf: 2, madman: 1, seer: 2, guard: 1, medium: 1, shared: 2, fox: 1 }, l: { wolf: 3, madman: 1, seer: 3, guard: 3, medium: 2, shared: 3, fox: 1 } },
+    night: { s: { wolf: 2, seer: 1, guard: 1, medium: 1, apothecary: 1, vampire: 1, lover: 2 }, l: { wolf: 3, seer: 2, guard: 2, medium: 2, apothecary: 2, vampire: 2, lover: 4 } },
+    chaos: { s: { alpha: 1, pup: 1, fanatic: 1, seer: 2, knight: 1, cat: 2, cursed: 1, avenger: 1, fox: 1, joker: 1, angel: 1, shared: 2 },
+      l: { wolf: 1, alpha: 1, pup: 1, fanatic: 1, seer: 3, medium: 1, guard: 2, knight: 2, cat: 2, cursed: 1, avenger: 2, fox: 1, joker: 1, angel: 1, shared: 3 } },
+  };
+  const WW_GROW = ['seer', 'medium', 'guard', 'knight', 'cat', 'shared', 'apothecary', 'avenger'], WW_ATK = ['wolf', 'alpha', 'pup', 'tatari'];
+  function wwBig(id, n) {
+    const p = { ...WW_BIG[id][n < 25 ? 's' : 'l'] };
+    if (n >= 60) {
+      const k = n / 30;
+      WW_GROW.forEach(r => { if (p[r]) p[r] = Math.round(p[r] * Math.sqrt(k)); });
+      if (p.lover) p.lover = 2 * Math.round(p.lover / 2 * Math.sqrt(k));   // 恋人は必ず2人1組
+      const atk = WW_ATK.reduce((a, r) => a + (p[r] || 0), 0);
+      p.wolf = (p.wolf || 0) + Math.round(atk * Math.pow(k, 0.3)) - atk;
+    }
+    return p;
+  }
+  /* ライフウルフ：W = 人狼陣営の人数、c = 占い師の人数、d = そのほかの役職の人数 */
+  function lwBig(id, n, m) {
+    const sv = m === 'survive', c = Math.ceil(n / 10), d = n < 16 ? 1 : c;
+    const W = sv ? 2 : n <= 11 ? 2 : n <= 14 ? 3 : n >= 29 ? 9 : n >= 25 ? 7 : Math.floor((n + 1) / 4);
+    if (id === 'first') return { werewolf: Math.min(W, 8), seer: c, guard: d };
+    if (id === 'help') return { werewolf: W, seer: c, doctor: sv ? d : 1, police: d, guard: d };   // 脱落ありは、医者が多いと生き返りすぎる
+    if (id === 'trick' && !sv && n >= 29) return { werewolf: 5, scammer: 2, seer: 4, detective: 3, guard: 4, priest: 2, lawyer: 3 };   // 詐欺師2人の分、見抜く側と守る側も増やす
+    if (id === 'trick') { const w = sv ? 2 : Math.min(6, Math.max(2, W - 1)); return { werewolf: w - 1, scammer: 1, seer: c, detective: d, guard: d, priest: Math.min(2, d), lawyer: Math.min(sv && n < 25 ? 1 : 2, d) }; }
+    const par = !sv && n >= 25 ? 2 : 1;   // rich
+    return { werewolf: W - par, parasite: par, richfox: 1, seer: c, police: d, guard: d };
+  }
   const WW = [
     { id: 'first', cat: 'first', icon: '🔰', name: 'はじめての人狼', sub: '役職少なめ。ルールを覚えるのにぴったり', min: 4, bal: 5, diff: 1,
       build: n => ({ wolf: n >= 8 ? 2 : 1, seer: 1, guard: ge(n, 5) }) },
@@ -29,6 +63,8 @@
     { id: 'chaos', cat: 'fun', icon: '🌀', name: 'なんでもアリ', sub: '特殊役職てんこ盛り。何が起きるかわからない！', min: 11, bal: 1, diff: 3, tag: 'chaos',
       build: n => ({ alpha: 1, pup: 1, fanatic: 1, seer: 1, knight: 1, cat: 1, cursed: 1, fox: 1, joker: 1, angel: 1, shared: n >= 13 ? 2 : 0 }) },
   ];
+  /* 大人数の時は、上の wwBig の中身を使う（スタンダードは balance.js） */
+  WW.forEach(d => { if (WW_BIG[d.id]) { const small = d.build; d.build = n => n > 15 ? wwBig(d.id, n) : small(n); } });
   /* ライフウルフ：mode は 'elim'（脱落あり）／'survive'（脱落なし）。
      CPU同士の対戦で、脱落ありの6〜7人に人狼陣営が2人いると人狼側が9割近く勝つので、脱落ありの少人数は人狼陣営を1人にしている */
   const LW = [
@@ -43,6 +79,7 @@
     { id: 'rich', cat: 'fun', icon: '💰', name: '成金パニック', sub: '成金キツネと寄生虫で、お金の奪い合い', min: 6, bal: 3, diff: 3,
       build: n => ({ werewolf: 1, richfox: 1, seer: 1, police: 1, parasite: ge(n, 8), guard: ge(n, 8) }) },
   ];
+  LW.forEach(d => { if (d.id !== 'std') { const small = d.build; d.build = (n, m) => n > 8 ? lwBig(d.id, n, m) : small(n, m); } });
   const CATS = [['all', 'すべて'], ['first', '🔰 はじめて'], ['bal', '⚖️ バランス'], ['fun', '🌀 わいわい'], ['my', '⭐ マイデッキ']];
 
   /* ── ⭐ マイデッキ（このブラウザに保存） ── */
