@@ -313,6 +313,19 @@
         </div>
       </div>
 
+      <!-- 🤫 仲間（人狼陣営）のチャット（ホストのみ） -->
+      <div id="rs-teamchat-section">
+        <div class="rs-mode-label">🤫 仲間のチャット（人狼陣営）</div>
+        <div class="rs-mode-btns">
+          <button class="rs-mode-btn active" id="rtc-night" onclick="setTeamChat('night')">
+            🌙 人狼行動フェーズだけ<span>おすすめ：人狼陣営が仲間だけで話せるのは、人狼行動フェーズの間だけ</span>
+          </button>
+          <button class="rs-mode-btn" id="rtc-always" onclick="setTeamChat('always')">
+            ☀️ いつでも<span>能力・会議・投票の間も、人狼陣営だけでこっそり話せる（人狼側がかなり有利になりやすい）</span>
+          </button>
+        </div>
+      </div>
+
       <!-- OP・ED（ホストのみ） -->
       <div id="rs-ending-section">
         <div class="rs-mode-label">🎬 OP・ED（オープニング・エンディング）</div>
@@ -564,6 +577,7 @@
 <script src="memo.js"></script>
 <script src="roleFx.js"></script>
 <script src="logMax.js"></script>
+<script src="stickScroll.js"></script>
 <script src="lwEventFx.js"></script>
 <script src="endingFx.js"></script>
 <script src="lwDialog.js"></script>
@@ -571,6 +585,7 @@
 <script src="roomIdInput.js"></script>
 <script src="setupUI.js"></script>
 <script src="decks.js"></script>
+<script src="teamChat.js"></script>
 <script src="lifeWolf.js"></script>
 <script src="phoneUI.js"></script>
 <script src="achLW.js"></script>

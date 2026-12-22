@@ -52,6 +52,7 @@ const G={
   rolePool:{},
   timeConfig:{night:60,discuss:90,vote:30},
   infoMode:"full",  // "full" | "faction" | "hidden"
+  teamChat:"night", // 仲間だけのチャット："night"（夜だけ）| "always"（昼もいつでも）
   voteMode:"open",  // 投票の公開："open"（記名）| "count"（票数のみ）
   ending:true       // OP・ED（オープニング・エンディングのムービー）あり／なし。OPはルームの最初のゲームだけ、EDは毎回
 };
@@ -250,6 +251,7 @@ function wwSetupState(){
     {t:`⏱ 夜 ${sec(tc.night)}・議論 ${sec(tc.discuss)}・投票 ${sec(tc.vote)}`,d:"それぞれのフェーズの制限時間です"},
     {t:{full:"🔍 役職構成を表示",faction:"🏳️ 陣営ごとに表示",hidden:"🙈 役職構成は非表示"}[im],d:INFO_MODE_HINTS[im]},
     {t:G.voteMode==="count"?"🔢 票数のみ":"📝 記名投票",d:VOTE_MODE_HINTS[G.voteMode==="count"?"count":"open"]},
+    {t:G.teamChat==="always"?"🤫 仲間のチャット：いつでも":"🌙 仲間のチャット：夜だけ",d:TEAM_CHAT_HINTS[G.teamChat==="always"?"always":"night"]},
     {t:G.ending!==false?"🎬 OP・ED あり":"⏭ OP・ED なし",d:G.ending!==false?"オープニングはルームの最初のゲームだけ、エンディングは毎回流れます":"オープニングもエンディングも流しません"},
   ]};
 }
@@ -419,6 +421,19 @@ function setVoteMode(mode,noEmit){
   const hint=$("vm-hint"); if(hint) hint.textContent=VOTE_MODE_HINTS[G.voteMode];
   if(window.SetupUI) SetupUI.refresh("ww");
 }
+/* 🤫 仲間のチャット（ホストの設定）：夜だけ／いつでも */
+const TEAM_CHAT_HINTS={
+  night: "人狼・吸血鬼・妖狐・恋人・共有者が仲間だけで話せるのは、夜の間だけです",
+  always:"昼の議論・投票中も、仲間だけでこっそり話せます（人狼側が有利になりやすい）"
+};
+function setTeamChat(mode,noEmit){
+  G.teamChat=mode==="always"?"always":"night";
+  if(!noEmit) socket.emit("setTeamChat",{roomId:G.roomId, teamChat:G.teamChat});
+  const c=$("tcb-teamchat");
+  if(c) c.querySelectorAll(".tc-btn").forEach(btn=>btn.classList.toggle("sel", btn.dataset.val===G.teamChat));
+  const hint=$("tm-hint"); if(hint) hint.textContent=TEAM_CHAT_HINTS[G.teamChat];
+  if(window.SetupUI) SetupUI.refresh("ww");
+}
 /* OP・ED（ホストの設定）：あり／なし。「あり」なら、OPはルームの最初のゲームだけ、EDは毎回流れる */
 function setEnding(on,noEmit){
   G.ending=on!==false;
@@ -513,6 +528,8 @@ function updateGameScreen(){
     sp==="night"   ? (isWolfRole(G.myRole)?"🐺 狼チャット（仲間のみ）":wwVampChat()?"🦇 吸血鬼陣営チャット（仲間のみ）":wwFoxChat()?"🦊 妖狐チャット（妖狐同士のみ）":wwMateChat("lover")?"💕 恋人チャット（2人だけ）":wwMateChat("shared")?"🤝 共有者チャット（共有者のみ）":"💤 夜は眠っています…")
     :sp==="discuss"? (isAlive()?"💬 自由に話し合ってください":"💀 発言できません")
     :                (isAlive()?"🗳️ 投票フェーズです（チャット可）":"💀 発言できません");
+
+  if(window.TeamChat) TeamChat.refresh();
 
   // 観戦チャット：死亡者のみ表示
   const dead=!isAlive();
@@ -771,7 +788,7 @@ function sendChat(){
   if(!msg||!isAlive())return;
   if(G.subphase==="night"&&!wwNightChat())return;   // 夜は人狼・🦇吸血鬼陣営・🦊妖狐陣営のチャットだけ
   if(!chatGuard(inp))return;
-  socket.emit("chat",{roomId:G.roomId,message:msg}); inp.value=""; chatCount(inp);
+  socket.emit("chat",{roomId:G.roomId,message:msg,team:wwTeamFlag()}); inp.value=""; chatCount(inp);
 }
 
 /* 観戦チャット（死亡者のみ送信可。生存者には届かない） */
@@ -787,7 +804,7 @@ let _reactionCooldown=false;
 function sendReaction(emoji){
   if(_reactionCooldown||!isAlive())return;
   if(G.subphase==="night"&&!wwNightChat())return;
-  socket.emit("chat",{roomId:G.roomId,message:emoji});
+  socket.emit("chat",{roomId:G.roomId,message:emoji,team:wwTeamFlag()});
   _reactionCooldown=true;
   setTimeout(()=>{_reactionCooldown=false;},800); // 連打防止
 }
@@ -1093,6 +1110,7 @@ socket.on("resync",d=>{
   wwSaveSession(d);
   G.roomId=d.roomId; G.isHost=d.isHost; G.players=d.room.players; G.round=d.room.round; G.lastBiteRound=d.lastBiteRound??null;
   if(typeof d.room.ending==="boolean") G.ending=d.room.ending;
+  if(d.room.teamChat) G.teamChat=d.room.teamChat;
   const r=d.role||{}; G.myRole=r.role; G.myRoleName=r.roleName; G.myRoleIcon=r.roleIcon; G.myTeam=r.team; G.myRoleDesc=r.desc||"";
   G.allies=d.allies||{};
   if(!same){ ["game-logs","chat-messages","spec-messages"].forEach(id=>{ const e=$(id); if(e) e.innerHTML=""; }); }
@@ -1199,8 +1217,9 @@ socket.on("rematchError",msg=>{ const e=$("go-err"); e.textContent=msg; e.style.
    演出（フェーズ切替・夜の雰囲気・日数バナー）
 ══════════════════════════════════ */
 /* ログやチャットに1行足す。読み返すためにスクロールしている間は、最下部へ戻さない */
+["log-area","chat-messages"].forEach(id=>StickScroll.watch($(id)));   // 📜 高さが変わっても最新の行についていく
 function wwAppend(scroller, box, el){
-  const atBottom=scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight<40;
+  const atBottom=StickScroll.atBottom(scroller);
   box.appendChild(el);
   if(atBottom) scroller.scrollTop=scroller.scrollHeight;
 }
@@ -1284,7 +1303,7 @@ function wwChatIcon(name){
 }
 function addChat(name,msg,isWolf,isVamp,teamCls){
   const el=document.createElement("div");
-  el.className="cm cm-av "+(isWolf?"wolf-chat":isVamp?"vamp-chat":(teamCls||""));
+  el.className="cm cm-av "+(isWolf?"wolf-chat":isVamp?"vamp-chat":(teamCls||""))+(isWolf||isVamp||teamCls?" tmc-m":"");
   const ic=document.createElement("span"); ic.className="cm-ic"; ic.innerHTML=wwChatIcon(name); el.appendChild(ic);
   const body=document.createElement("span"); body.className="cm-body"; el.appendChild(body);
   const nm=document.createElement("b"); nm.textContent=(name||"")+"："; body.appendChild(nm);
@@ -1299,10 +1318,11 @@ function addChat(name,msg,isWolf,isVamp,teamCls){
     body.appendChild(document.createTextNode(msg||""));
   }
   wwAppend($("chat-messages"),$("chat-messages"),el);
+  if(name===G.myName) StickScroll.down($("chat-messages"));   // 自分の発言は必ず見せる
 }
 function addSysChat(text){
   const el=document.createElement("div");
-  el.className="cm sys"; el.textContent=text;
+  el.className="cm sys tmc-sep"; el.textContent=text;
   wwAppend($("chat-messages"),$("chat-messages"),el);
 }
 
@@ -1431,6 +1451,7 @@ socket.on("updateRoom",d=>{
     if(was!==G.isHost&&$("s-gameover").classList.contains("active")) wwRenderGameOverBtns(); }
   if(d.room.timeConfig){ G.timeConfig=d.room.timeConfig; renderTimerButtons(); }
   if(d.room.voteMode) setVoteMode(d.room.voteMode,true);
+  if(d.room.teamChat) setTeamChat(d.room.teamChat,true);
   if(typeof d.room.ending==="boolean") setEnding(d.room.ending,true);
   if($("s-lobby").classList.contains("active")) renderLobby(d.room);
 });
@@ -1538,6 +1559,8 @@ socket.on("gameStarted",room=>{ G._over=false; if(window.EndingFx) EndingFx.stop
   addLog("🎮 ゲーム開始！役職を確認してください","sys");
   if(room.roleSummary) addRoleSummaryBlock(room.roleSummary, room.totalPlayers||room.players.length, room.infoMode||"full");
   addLog(room.voteMode==="count"?"🗳️ 投票：票数のみ（誰が誰に入れたかは公開されません）":"🗳️ 投票：記名投票（誰が誰に入れたかが公開されます）","sys");
+  G.teamChat=room.teamChat||"night"; if(window.TeamChat) TeamChat.reset();
+  if(G.teamChat==="always") addLog("🤫 仲間のチャット：いつでも（昼も仲間だけで話せます）","sys");
 });
 
 /* 🦇 噛みつきの結果（噛んだ吸血鬼だけ） */
@@ -1785,6 +1808,25 @@ socket.on("knightResult",d=>{
   }else sfx("execute");
 });
 
+/** 仲間だけに送るつもりか（夜はいつも true。昼は切り替えボタンしだい） */
+const wwTeamFlag=()=>window.TeamChat?TeamChat.flag():G.subphase==="night";
+/** 🤫 設定が「いつでも」で、仲間が生きている間だけ、その仲間の色・絵文字・呼び名 */
+function wwTeamInfo(){
+  if(G.teamChat!=="always"||!isAlive()||!$("s-game").classList.contains("active")) return null;
+  const mates=(G.allies&&G.allies.members||[]).filter(m=>m.name!==G.myName&&(G.players.find(p=>p.id===m.id)||{}).alive);
+  if(!mates.length) return null;
+  if(isWolfRole(G.myRole)&&G.allies.type==="wolf") return {cls:"wolf",ic:"🐺",who:"仲間の人狼"};
+  if(wwVampChat()) return {cls:"vamp",ic:"🦇",who:"吸血鬼陣営"};
+  if(wwFoxChat()) return {cls:"fox",ic:"🦊",who:"仲間の妖狐"};
+  if(wwMateChat("lover")) return {cls:"love",ic:"💕",who:"恋人"};
+  if(wwMateChat("shared")) return {cls:"share",ic:"🤝",who:"共有者"};
+  return null;
+}
+if(window.TeamChat) TeamChat.init({ row:$("chat-row"), input:$("chat-input"), send:$("btn-send"), area:$("chat-area"), box:$("chat-messages"), header:$("game-header"),
+  info:wwTeamInfo, night:()=>G.subphase==="night", key:()=>G.subphase+"|"+G.round, me:()=>G.myName,
+  busy:()=>!!document.querySelector("#rfx,#ww-drama.on,#ww-lbite-fx")||G.transitioning||(($("ww-result-modal")||{style:{display:"none"}}).style.display!=="none") });
+socket.on("teamChatClosed",d=>{ if(window.TeamChat) TeamChat.closed(REACTION_EMOJIS.includes(d&&d.message)?"":d&&d.message); });
+socket.on("chat",d=>{ if(window.TeamChat&&(d.isWolfChat||d.isVampChat||d.isFoxChat||d.isLoverChat||d.isSharedChat)) TeamChat.incoming(d.name,d.message); else if(window.TeamChat) TeamChat.incomingAll(d.name); });
 socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat,d.isVampChat,d.isFoxChat?"fox-chat":d.isLoverChat?"love-chat":d.isSharedChat?"share-chat":""));
 socket.on("gameOver",d=>{ G._over=true; $("role-tooltip").style.display="none"; wwFirstNightSound(false); wwHideRoleModal(); wwHideResultModal(); wwResFx.length=0; if(window.RoleFx){ RoleFx.cutDeaths(); RoleFx.skip(); } G.transitioning=false; wwHideTransition(); wwNight(false);
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面

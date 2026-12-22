@@ -516,6 +516,7 @@ class LifeWolfRoom {
     this.maxRounds           = 10;
     this._eliminationSeq     = 0;   // 脱落順カウンター（脱落ありモードで処刑された順に採番）
     this.votes               = {};
+    this.teamChat            = 'night'; // 人狼陣営だけのチャット：'night'（人狼行動フェーズだけ）| 'always'（いつでも）
     this.voteMode            = 'open';  // 投票の公開：'open'（記名）| 'count'（票数のみ）
     this.ending              = true;    // 勝敗が決まった時のエンディングムービー（あり／なし）
     this._roleConfirmed      = new Set();
@@ -1321,6 +1322,7 @@ class LifeWolfRoom {
       round       : this.round,
       elimination : this.elimination,
       maxRounds   : this.maxRounds,
+      teamChat    : this.teamChat || 'night',
       voteMode    : this.voteMode || 'open',
       ending      : this.ending !== false,
       timeConfig  : this.lwTimeConfig || { ability:60, council:90, vote:60, wolf:60 },

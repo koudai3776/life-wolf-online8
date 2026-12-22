@@ -120,6 +120,7 @@ function sanitize(room) {
         timeConfig: room.timeConfig || { night: 60, discuss: 90, vote: 30 },
         infoMode:   room.infoMode   || 'full',   // 開始時の役職情報：'full' | 'faction' | 'hidden'
         deckLabel:  room.deckLabel  || '',       // 📋 いまの設定カードに出すデッキ名
+        teamChat:   room.teamChat   || 'night',  // 仲間だけのチャット：'night'（夜だけ）| 'always'（昼もいつでも）
         voteMode:   room.voteMode   || 'open',   // 投票の公開：'open'（記名）| 'count'（票数のみ）
         ending:     room.ending !== false,        // OP・ED（オープニング・エンディングのムービー）あり／なし
         hostAch:    room.hostAch || 0,            // 🔓 ホストの解除した実績の数（実績で解放される役職に使う）
@@ -1028,6 +1029,38 @@ function wwCpuFollowWolf(room, rid, target) {
 }
 function wwCpuFlushNight(room, rid) {
     room.players.filter(p => p.cpu && p.alive).forEach(cpu => wwCpuNightAct(room, rid, cpu));
+}
+/** 🤫 仲間だけのチャット（人狼・吸血鬼陣営・妖狐同士・恋人・共有者）：同じ仲間の人にだけ届ける */
+function wwTeamSay(room, me, message) {
+    // 🦇 吸血鬼陣営チャット：お互いを知っている吸血鬼と眷属だけ
+    if (isVampRole(me.role)) {
+        const known = me._vampKnown;
+        if (!known || known.size < 2) return;
+        room.players.filter(p => known.has(p.id) && isVampRole(p.role) && !p.cpu)
+            .forEach(v => io.to(v.id).emit('chat', { name: me.name, message, isVampChat: true }));
+        return;
+    }
+    // 🦊 妖狐チャット：生きている妖狐が2人以上いる時、妖狐同士だけ（背徳者は使えない・見えない）
+    if (me.role === 'fox') {
+        const mates = room.players.filter(p => p.role === 'fox');
+        if (mates.filter(p => p.alive).length < 2) return;
+        mates.filter(p => !p.cpu).forEach(p => io.to(p.id).emit('chat', { name: me.name, message, isFoxChat: true }));
+        return;
+    }
+    // 💕 恋人チャット（自分の相手とだけ）・🤝 共有者チャット（共有者全員）：最初に知らされた仲間のうち、2人以上が生きている間だけ
+    //    吸血鬼に噛まれて役職が変わった人には届かない（残った人にも、噛まれたことは知らせない）
+    if (['lover', 'shared'].includes(me.role)) {
+        const team = (room._team || {})[me.id];
+        const ids = new Set(team && team.type === me.role ? team.members.map(m => m.id) : []);
+        const mates = room.players.filter(p => ids.has(p.id));
+        if (mates.filter(p => p.alive).length < 2) return;
+        mates.filter(p => p.role === me.role && !p.cpu)
+            .forEach(p => io.to(p.id).emit('chat', { name: me.name, message, [me.role === 'lover' ? 'isLoverChat' : 'isSharedChat']: true }));
+        return;
+    }
+    if (!isWolfRole(me.role)) return;
+    room.players.filter(p => isWolfRole(p.role) && !p.cpu)
+        .forEach(w => io.to(w.id).emit('chat', { name: me.name, message, isWolfChat: true }));
 }
 /** 新しいゲームの開始：CPUの記憶をリセット */
 function wwCpuReset(room) {
@@ -3200,6 +3233,14 @@ io.on('connection', socket => {
         broadcast(roomId);
     });
 
+    /* 🤫 仲間のチャット（ホストのみ）：'night' 夜だけ ／ 'always' いつでも */
+    socket.on('setTeamChat', ({ roomId, teamChat } = {}) => {
+        const room = rooms[roomId];
+        if (!room || room.host !== wwSid(socket) || room.started) return;
+        room.teamChat = teamChat === 'always' ? 'always' : 'night';
+        broadcast(roomId);
+    });
+
     /* OP・ED（オープニング・エンディングのムービー）（ホストのみ）：あり／なし */
     socket.on('setEnding', ({ roomId, ending }) => {
         const room = rooms[roomId];
@@ -3404,7 +3445,7 @@ io.on('connection', socket => {
     socket.on('finishVote',    rid => { const r = rooms[rid]; if (r?.host === wwSid(socket) && r.subphase === 'vote')    phaseFinishVote(rid); });
 
     /* チャット */
-    socket.on('chat', ({ roomId, message } = {}) => {
+    socket.on('chat', ({ roomId, message, team } = {}) => {
         const room = rooms[roomId];
         if (!room) return;
         const me = room.players.find(p => p.id === wwSid(socket));
@@ -3413,35 +3454,11 @@ io.on('connection', socket => {
         if (!message || !chatAllowed(me)) return;           // ✏️ 空・連続投稿は送らない
         const nightChat = room.subphase === 'night' || room.subphase === 'dawn' || (room.subphase === 'transition' && ['night', 'dawn'].includes(room._wwFrom));
         if (nightChat) {
-            // 🦇 吸血鬼陣営チャット：お互いを知っている吸血鬼と眷属だけ
-            if (isVampRole(me.role)) {
-                const known = me._vampKnown;
-                if (!known || known.size < 2) return;
-                room.players.filter(p => known.has(p.id) && isVampRole(p.role) && !p.cpu)
-                    .forEach(v => io.to(v.id).emit('chat', { name: me.name, message, isVampChat: true }));
-                return;
-            }
-            // 🦊 妖狐チャット：生きている妖狐が2人以上いる時、妖狐同士だけ（背徳者は使えない・見えない）
-            if (me.role === 'fox') {
-                const mates = room.players.filter(p => p.role === 'fox');
-                if (mates.filter(p => p.alive).length < 2) return;
-                mates.filter(p => !p.cpu).forEach(p => io.to(p.id).emit('chat', { name: me.name, message, isFoxChat: true }));
-                return;
-            }
-            // 💕 恋人チャット（自分の相手とだけ）・🤝 共有者チャット（共有者全員）：最初に知らされた仲間のうち、2人以上が生きている間だけ
-            //    吸血鬼に噛まれて役職が変わった人には届かない（残った人にも、噛まれたことは知らせない）
-            if (['lover', 'shared'].includes(me.role)) {
-                const team = (room._team || {})[me.id];
-                const ids = new Set(team && team.type === me.role ? team.members.map(m => m.id) : []);
-                const mates = room.players.filter(p => ids.has(p.id));
-                if (mates.filter(p => p.alive).length < 2) return;
-                mates.filter(p => p.role === me.role && !p.cpu)
-                    .forEach(p => io.to(p.id).emit('chat', { name: me.name, message, [me.role === 'lover' ? 'isLoverChat' : 'isSharedChat']: true }));
-                return;
-            }
-            if (!isWolfRole(me.role)) return;
-            room.players.filter(p => isWolfRole(p.role) && !p.cpu)
-                .forEach(w => io.to(w.id).emit('chat', { name: me.name, message, isWolfChat: true }));
+            wwTeamSay(room, me, message);
+        } else if (team) {
+            // 昼に「仲間だけ」のつもりで送られた発言：設定が「いつでも」の時だけ仲間に届ける。だめな時も、決して全員には流さない
+            if (room.teamChat === 'always' && ['discuss', 'vote'].includes(room.subphase)) wwTeamSay(room, me, message);
+            else socket.emit('teamChatClosed', { message });
         } else {
             io.to(roomId).emit('chat', { name: me.name, message, isWolfChat: false });
         }
@@ -3559,6 +3576,14 @@ io.on('connection', socket => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || room.started) return;
         room.voteMode = voteMode === 'count' ? 'count' : 'open';
+        io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+    });
+
+    /* 🤫 仲間のチャット（ホストのみ）：'night' 人狼行動フェーズだけ ／ 'always' いつでも */
+    socket.on('lw:setTeamChat', ({ roomId, teamChat } = {}) => {
+        const room = lwRooms[roomId];
+        if (!room || room.host !== lwSid(socket) || room.started) return;
+        room.teamChat = teamChat === 'always' ? 'always' : 'night';
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
 
@@ -3826,9 +3851,10 @@ io.on('connection', socket => {
     /* フェーズチャット（能力・会議・投票・人狼行動フェーズ共通）
      * 人狼行動フェーズだけは特別扱い：人狼陣営(人狼・ギャンブラー・詐欺師・スパイ)にしか届かない、
      * 人狼ONLINEの「夜チャット」と同じ仕様のこっそりチャット。 */
-    socket.on('lw:phaseChat', ({ roomId, message } = {}) => {
+    socket.on('lw:phaseChat', ({ roomId, message, team } = {}) => {
         const room = lwRooms[roomId];
-        if (!room || !['ability', 'council', 'voting', 'wolfAction'].includes(room.phase)) return;
+        if (!room) return;
+        if (!['ability', 'council', 'voting', 'wolfAction'].includes(room.phase)) { if (team) socket.emit('lw:teamChatClosed', { message: cleanChat(message) }); return; }
         const me = room.players.find(p => p.id === lwSid(socket));
         if (!me) return;
         const msg = cleanChat(message);                     // ✏️ 100文字まで・改行なし
@@ -3841,7 +3867,9 @@ io.on('connection', socket => {
             return;
         }
 
-        if (room.phase === 'wolfAction') {
+        // 能力・会議・投票の間に「仲間だけ」のつもりで送られた発言：設定が「いつでも」の時だけ届ける。だめな時も、決して全員には流さない
+        if (team && room.phase !== 'wolfAction' && room.teamChat !== 'always') { socket.emit('lw:teamChatClosed', { message: msg }); return; }
+        if (room.phase === 'wolfAction' || team) {
             if ((room.roles[me.role] || {}).team !== 'wolf') return; // 村人陣営はここでは発言できない
             room.players
                 .filter(p => (room.roles[p.role] || {}).team === 'wolf' && !p.cpu)

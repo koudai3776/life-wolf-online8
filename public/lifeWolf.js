@@ -59,6 +59,7 @@ const G = {
   elimination : 'elim',  // 'elim' | 'survive'
   lwTimeConfig: { ability: 60, council: 90, vote: 60, wolf: 60 }, // 秒（0=無制限）
   lwMaxRounds : 10, // 3〜30
+  teamChat    : 'night', // 人狼陣営だけのチャット：'night'（人狼行動フェーズだけ）| 'always'（いつでも）
   voteMode    : 'open', // 投票の公開：'open'（記名）| 'count'（票数のみ）
   ending      : true,   // OP・ED（オープニング・エンディングのムービー）あり／なし。OPはルームの最初のゲームだけ、EDは毎回
   players   : [],
@@ -345,6 +346,14 @@ function setVoteMode(m, noEmit) {
   if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setVoteMode', { roomId: G.roomId, voteMode: G.voteMode });
 }
 
+/* 🤫 仲間（人狼陣営）のチャット：人狼行動フェーズだけ／いつでも */
+function setTeamChat(m, noEmit) {
+  G.teamChat = m === 'always' ? 'always' : 'night';
+  ['night', 'always'].forEach(id => { const el = $('rtc-' + id); if (el) el.classList.toggle('active', id === G.teamChat); });
+  if (window.SetupUI) SetupUI.refresh('lw');
+  if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setTeamChat', { roomId: G.roomId, teamChat: G.teamChat });
+}
+
 /* 最大ラウンド数は「脱落なし」のときだけ選べる（脱落ありはラウンド制限なし・人数で決着） */
 function renderLwRoundsVisibility() {
   const stealBox = $('rs-steal-section');
@@ -593,6 +602,7 @@ function lwSetupState() {
     : { t: '🔴 脱落あり', d: '処刑・襲撃で脱落。人数で決着がつきます（ラウンド制限なし）' }];
   if (survive) rules.push({ t: `🔁 ${G.lwMaxRounds}ラウンド`, d: 'このラウンド数が終わったら、ゲーム終了です' }, { t: `🐺 奪う割合 ${(lb && lb.stealPct) || 10}%`, d: '人狼の暗殺で奪う資産の割合です' });
   rules.push(G.voteMode === 'count' ? { t: '🔢 票数のみ', d: '誰が誰に入れたかは公開されません' } : { t: '📝 記名投票', d: '誰が誰に投票したかが、全員に公開されます' });
+  rules.push(G.teamChat === 'always' ? { t: '🤫 仲間のチャット：いつでも', d: '能力・会議・投票の間も、人狼陣営だけでこっそり話せます' } : { t: '🌙 仲間のチャット：人狼行動フェーズだけ', d: '人狼陣営が仲間だけで話せるのは、人狼行動フェーズの間だけです' });
   rules.push(G.ending !== false ? { t: '🎬 OP・ED あり', d: 'オープニングはルームの最初のゲームだけ、エンディングは毎回流れます' } : { t: '⏭ OP・ED なし', d: 'オープニングもエンディングも流しません' });
   rules.push({ t: `⏱ 能力 ${sec(tc.ability)}・会議 ${sec(tc.council)}・投票 ${sec(tc.vote)}・人狼 ${sec(tc.wolf)}`, d: 'それぞれのフェーズの制限時間です' });
   return { title: `${(lb && lb.label) || 'デフォルト'}（${n}人）`, chips, rules };
@@ -1039,9 +1049,10 @@ function renderAction() {
 
 /* ===== ログ追加 ===== */
 /* ログに1行足す。読み返すためにスクロールしている最中は、勝手に最下部へ戻さない（最下部付近にいる時だけ追従） */
+['lwp-chat-messages', 'lwp-log'].forEach(id => StickScroll.watch($(id)));   // 📜 高さが変わっても最新の行についていく
 function lwAppendLog(box, el) {
   if (!box) return;
-  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  const atBottom = StickScroll.atBottom(box);
   box.appendChild(el);
   if (atBottom) box.scrollTop = box.scrollHeight;
 }
@@ -1585,7 +1596,7 @@ function sendPhaseChat() {
   const input = $('lwp-chat-input');
   if (!input || !input.value.trim()) return;
   if (!chatGuard(input)) return;
-  socket.emit('lw:phaseChat', { roomId: G.roomId, message: input.value.trim() });
+  socket.emit('lw:phaseChat', { roomId: G.roomId, message: input.value.trim(), team: window.TeamChat ? TeamChat.flag() : G.phase === 'wolfAction' });
   input.value = ''; chatCount(input);
 }
 
@@ -1606,6 +1617,7 @@ function updatePhaseChatAccess() {
     note.style.display = '';
     note.textContent   = '👻 霊界チャット：脱落したプレイヤーどうしだけで話せます（生きている人には見えません）';
     if (input) input.placeholder = '👻 霊界のみんなに話しかけよう';
+    if (window.TeamChat) TeamChat.refresh();
     return;
   }
   if (G.phase === 'wolfAction' && G.myRoleTeam !== 'wolf') {
@@ -1625,20 +1637,33 @@ function updatePhaseChatAccess() {
       input.placeholder = placeholders[G.phase] || 'メッセージ…';
     }
   }
+  if (window.TeamChat) TeamChat.refresh();
 }
+
+/** 🤫 仲間のチャットを分けて見せる時だけ（設定が「いつでも」で、ほかの人狼陣営が生きている時） */
+function lwTeamInfo() {
+  if (G.teamChat !== 'always' || G.myRoleTeam !== 'wolf' || !['ability', 'council', 'voting', 'wolfAction'].includes(G.phase)) return null;
+  const alive = id => { const p = G.players.find(q => q.id === id); return !!p && p.alive && !p.quit; };
+  if (!alive(G.myId) || !((G.allies && G.allies.members) || []).some(m => m.id !== G.myId && alive(m.id))) return null;
+  return { cls: 'wolf', ic: '🐺', who: '人狼陣営' };
+}
+if (window.TeamChat) TeamChat.init({ row: $('lwp-chat-row'), input: $('lwp-chat-input'), send: document.querySelector('.lwp-chat-send'), area: document.querySelector('.lwp-chat-area'), box: $('lwp-chat-messages'), header: $('lw-game-header'),
+  info: lwTeamInfo, night: () => G.phase === 'wolfAction', key: () => G.phase + '|' + G.round, me: () => G.myName,
+  busy: () => !!document.querySelector('#rfx,#lw-drama.on,body > .lw-police-fx,body > .lw-parasite-fx,body > .lw-doc-fx') || $('result-modal').style.display !== 'none' });
+socket.on('lw:teamChatClosed', d => { if (window.TeamChat) TeamChat.closed(d && d.message); });
 
 function addPhaseChatMsg(msg) {
   const box = $('lwp-chat-messages');
   if (!box) return;
   const el = document.createElement('div');
-  el.className = 'lwp-cm lwp-cm-av' + (msg.isWolfChat ? ' lwp-cm-wolf' : '') + (msg.ghost ? ' lwp-cm-ghost' : '');
+  el.className = 'lwp-cm lwp-cm-av' + (msg.isWolfChat ? ' lwp-cm-wolf tmc-m' : '') + (msg.ghost ? ' lwp-cm-ghost' : '');
   // 左のアイコン：アバター／CPUは🤖／アバターなしはその人の色の丸
   const p = (G.players || []).find(q => q.name === msg.name);
   const dot = `<span class="lwp-cm-dot" style="background:${(p && p.color) || msg.color || '#888'}"></span>`;
   const icon = p && p.cpu ? '<span class="lwp-cm-ic-e">🤖</span>' : (p && p.avatar ? lwAv(p, 24, dot) : dot);
   el.innerHTML = `<span class="lwp-cm-ic">${icon}</span><span class="lwp-cm-body">${msg.ghost ? '<span class="lwp-cm-tag">👻霊界</span>' : ''}<span class="lwp-cm-name" style="color:${msg.color}">${escapeHtml(msg.name)}：</span>${escapeHtml(msg.message)}</span>`;
-  box.appendChild(el);
-  box.scrollTop = box.scrollHeight;
+  lwAppendLog(box, el);   // 読み返している最中は動かさない
+  if (msg.name === G.myName) StickScroll.down(box);
 }
 /* チャット欄そのものに区切り線を書き込む（人狼ONLINEのaddSysChatと同一仕様）。
  * チャットは一切クリアされず、ゲーム開始からゲーム終了までずっと積み上がっていく。 */
@@ -1646,7 +1671,7 @@ function addPhaseChatSep(text) {
   const box = $('lwp-chat-messages');
   if (!box) return;
   const el = document.createElement('div');
-  el.className = 'lwp-cm lwp-cm-sys';
+  el.className = 'lwp-cm lwp-cm-sys tmc-sep';
   el.textContent = `── ${text} ──`;
   box.appendChild(el);
   box.scrollTop = box.scrollHeight;
@@ -1858,6 +1883,7 @@ socket.on('lw:returnedToRoom', ({ room, aborted }) => {
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
   if (room.voteMode) setVoteMode(room.voteMode, true);
+  if (room.teamChat) setTeamChat(room.teamChat, true);
   if (typeof room.ending === 'boolean') setEnding(room.ending, true);
   if (window.EndingFx) EndingFx.stop();
   showScreen('s-room');
@@ -2103,6 +2129,7 @@ socket.on('lw:resync', (d) => {
   if (d.room.timeConfig) G.lwTimeConfig = d.room.timeConfig;
   if (d.room.maxRounds) G.lwMaxRounds = d.room.maxRounds;
   if (d.room.voteMode) setVoteMode(d.room.voteMode, true);
+  if (d.room.teamChat) setTeamChat(d.room.teamChat, true);
   const info = d.info || {};
   Object.assign(G, {
     myRole: info.role, myRoleName: info.roleName, myRoleIcon: info.roleIcon, myRoleColor: info.roleColor,
@@ -2162,6 +2189,7 @@ socket.on('lw:roomCreated', ({ roomId, room, myToken, myId }) => {
   G.elimination = room.elimination || 'elim';
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
   if (room.voteMode) setVoteMode(room.voteMode, true);
+  if (room.teamChat) setTeamChat(room.teamChat, true);
 
   $('room-code-display').textContent = roomId;
 
@@ -2193,6 +2221,7 @@ socket.on('lw:roomJoined', ({ roomId, room, myToken, myId }) => {
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
   if (room.voteMode) setVoteMode(room.voteMode, true);
+  if (room.teamChat) setTeamChat(room.teamChat, true);
 
   $('room-code-display').textContent = roomId;
 
@@ -2215,6 +2244,7 @@ socket.on('lw:roomUpdate', ({ room }) => {
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
   if (room.voteMode) setVoteMode(room.voteMode, true);
+  if (room.teamChat) setTeamChat(room.teamChat, true);
   if (typeof room.ending === 'boolean') setEnding(room.ending, true);
   renderRoomPlayers(room.players, room);
 });
@@ -2227,6 +2257,7 @@ socket.on('lw:gameStarted', ({ room, opening }) => {
   lwResetGameClient();
   if (window.EndingFx) EndingFx.stop();
   if (typeof room.ending === 'boolean') G.ending = room.ending;
+  if (window.TeamChat) TeamChat.reset();
   if (window.LwMemo) LwMemo.reset();   // 新しいゲーム：推理メモを空にする
   G.players    = room.players;
   G.round      = room.round;
@@ -2431,6 +2462,7 @@ function confirmRules() {
   addLog(`全員に初期資産 1,000,000円 が配布されました`, 'log-sys');
   addLog(`あなたの役職：${G.myRoleName}`, 'log-sys');
   addLog(G.voteMode === 'count' ? '🗳️ 投票：票数のみ（誰が誰に入れたかは公開されません）' : '🗳️ 投票：記名投票（誰が誰に入れたかが公開されます）', 'log-sys');
+  if (G.teamChat === 'always') addLog('🤫 仲間のチャット：いつでも（会議中も、人狼陣営だけで話せます）', 'log-sys');
   addLog(`最初の手番: ${G.players[0]?.name}`, 'log-sys');
 }
 
@@ -3701,6 +3733,7 @@ socket.on('lw:councilStart', ({ round, duration }) => {
 
 socket.on('lw:phaseChatMsg', (msg) => {
   addPhaseChatMsg(msg);
+  if (window.TeamChat && !msg.ghost) { if (msg.isWolfChat) TeamChat.incoming(msg.name, msg.message); else TeamChat.incomingAll(msg.name); }
 });
 
 /* ===== ④ 投票フェーズ（画面切替・全員参加） ===== */
