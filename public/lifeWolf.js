@@ -2526,6 +2526,8 @@ function lwApplyPendingAsset() {
   }
 }
 
+/* 新しいラウンドの始まり：収監中・減給中などの印を最新にする（この直後に届く lw:turnStart で描き直す） */
+socket.on('lw:roundBegin', ({ players }) => { if (players) G.players = players; });
 socket.on('lw:turnStart', ({ currentTurn, round, player, extraRoll, jailSkip }) => {
   setTimeout(lwApplyPendingAsset, 0);
   if (jailSkip) {

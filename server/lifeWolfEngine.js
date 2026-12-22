@@ -1141,7 +1141,7 @@ class LifeWolfRoom {
       p.jailedThroughRound = this.round + 1;
       Object.assign(pen, { kind: 'jail', title: '🚔 収監', text: '今夜と次のラウンドは、サイコロ・能力・アイテム・ショップが使えない' });
     } else if (level === 2) {
-      p.paycutThroughRound = this.round + 3;
+      p.paycutFromRound = this.round + 1; p.paycutThroughRound = this.round + 3;
       Object.assign(pen, { kind: 'paycut', title: '📉 減給', text: '次の3ラウンドの間、仕事マスの収入が半分・ハプニングマスで減る額が2倍' });
     } else if (level === 3) {
       const items = (p.inventory || []).map(id => ITEMS[id]).filter(Boolean).map(it => ({ id: it.id, name: it.name, icon: it.icon }));
@@ -1172,8 +1172,8 @@ class LifeWolfRoom {
 
   /** 脱落なし：収監中か（収監された夜と、次のラウンドの間） */
   isJailed(p) { return this.elimination === 'survive' && !!p && (p.jailedThroughRound || 0) >= this.round; }
-  /** 脱落なし：減給中か */
-  isPaycut(p) { return this.elimination === 'survive' && !!p && (p.paycutThroughRound || 0) >= this.round; }
+  /** 脱落なし：減給中か（罰則を受けた次のラウンドから3ラウンドの間。収監中と印が重ならないように、受けた夜はまだ始まらない） */
+  isPaycut(p) { return this.elimination === 'survive' && !!p && (p.paycutThroughRound || 0) >= this.round && this.round >= (p.paycutFromRound || 0); }
 
   /* ===== プレイヤーが「活動中」かどうか（脱落設定により判定方法が異なる） =====
      elim    : 生存している（alive === true）

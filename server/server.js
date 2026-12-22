@@ -2463,6 +2463,8 @@ function lwAfterVotePhase(room, roomId) {
         setTimeout(() => {
             lwCountdown(room, roomId, 'move', () => {
                 room.advanceRound(); // ここで初めてラウンド番号を進める
+                // 新しいラウンドの状態（出所した・減給が始まった／終わった など）を、移動フェーズの画面に変わる時に届ける
+                io.to('lw:' + roomId).emit('lw:roundBegin', { players: room.sanitize().players });
                 lwStartRoundTurn(room, roomId);
             });
         }, 1500);
