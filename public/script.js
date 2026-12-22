@@ -200,10 +200,29 @@ function renderLobby(room){
   $("lobby-players").classList.toggle("many",room.players.length>WW_MAX_PLAYERS);
   $("lobby-host-area").style.display=G.isHost?"block":"none";
   $("rc-players").textContent=room.players.length;
-  if(G.isHost) updateRoleSummary();
+  if(G.isHost){ wwInitRoles(room); updateRoleSummary(); }
   wwSetupMount(room);
   // 🃏 人数が変わった：デッキのまま（手で変えていない）なら、新しい人数に合わせて入れ直す
-  if(G.isHost&&window.Decks) Decks.playersChanged("ww");
+  if(G.isHost){ const byDeck=window.Decks&&Decks.playersChanged("ww"); if(!byDeck&&!G.rolesCustom) wwAutoRoles(room.players.length); }
+}
+/* 📋 役職を手で変えていない（デッキでもない）間は、人数に合ったデフォルト（スタンダードと同じ）を自動で入れておく。ライフウルフと同じ動き */
+const wwSamePool=(a,b)=>[...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>(a[k]||0)===(b[k]||0));
+/** その部屋でホストとして最初に待合室を開いた時（再読み込み・ホスト交代もここ）：部屋の役職を引きつぐ。デフォルトのままかどうかは中身で見分ける */
+function wwInitRoles(room){
+  if(G._rolesRoom===G.roomId) return;
+  G._rolesRoom=G.roomId;
+  const p=room.rolePool||{}, sum=Object.values(p).reduce((a,b)=>a+(b||0),0);
+  G.rolePool={...p};
+  G.rolesCustom=sum>0&&!wwSamePool(p,wwDefaultPool(sum));
+  if(!sum&&window.Decks) Decks.changed("ww",true);
+}
+function wwAutoRoles(n){
+  const p=wwDefaultPool(n);
+  if(wwSamePool(p,G.rolePool)) return;
+  G.rolePool=p;
+  socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool});
+  renderRoleGrid();
+  if(window.Decks) Decks.changed("ww");
 }
 
 /* ── 役職設定 ── */
@@ -224,7 +243,7 @@ function wwDecksMount(){
   Decks.mount("ww",$("ww-decks"),{
     players:()=>(G.room&&G.room.n)||G.players.length,
     pool:()=>G.rolePool,
-    setPool:p=>{ G.rolePool=p; socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool}); renderRoleGrid(); },
+    setPool:p=>{ G.rolesCustom=true; G.rolePool=p; socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool}); renderRoleGrid(); },
     need:id=>{ const r=ROLE_MAP[id]; return r&&wwRoleLocked(r)?r.unlock:0; },
     ach:()=>(G.room&&G.room.hostAch)||0,
     roleName:id=>(ROLE_MAP[id]||{}).name||id, roleIcon:id=>(ROLE_MAP[id]||{}).icon||"❔",
@@ -267,7 +286,7 @@ function wwSetupMount(room){
   }
   SetupUI.mount("ww",{ card:()=>$("ww-setup-card"), state:wwSetupState, send(){
     if(!G.isHost||!window.Decks) return;
-    G.deckLabel=Decks.label("ww");
+    G.deckLabel=Decks.label("ww")||(G.rolesCustom?"":"📋 デフォルト");
     if(G.deckLabel!==G._sentLabel){ G._sentLabel=G.deckLabel; socket.emit("setDeckLabel",{roomId:G.roomId,label:G.deckLabel}); }
   }});
   SetupUI.refresh("ww");
@@ -322,6 +341,7 @@ function chRole(id,delta){
   // 役職の合計は、部屋の最大人数（ふつう15人・人数制限解除は200人）まで
   const total=Object.values(G.rolePool).reduce((s,n)=>s+n,0), cap=wwMaxPlayers();
   if(delta>0&&total>=cap){ if(window.LwDialog) LwDialog.toast(`役職は最大人数の${cap}人までしか選べません`); return; }
+  G.rolesCustom=true;   // 手で変えたら、人数が変わっても自動では上書きしない
   if(next===0) delete G.rolePool[id]; else G.rolePool[id]=next;
   const el=$("rc-"+id); if(el) el.textContent=next;
   updateRoleSummary();
@@ -350,6 +370,7 @@ function updateRoleSummary(){
   const sharedOne=G.rolePool.shared===1;
   const hereticAlone=G.rolePool.heretic>0&&!(G.rolePool.fox>0);
   if(total===0){warn.textContent="";warn.className="ok";}
+  else if(players<3){warn.textContent=" 👥 3人から遊べます";warn.className="hint";}
   else if(total!==players){warn.textContent=` ⚠️ プレイヤー数と合っていません`;warn.className="ng";}
   else if(!hasWolf){warn.textContent=" ⚠️ 人狼系の役職が必要です";warn.className="ng";}
   else if(loverOdd){warn.textContent=` ⚠️ 恋人は2人1組で選択してください（現在${G.rolePool.lover}人）`;warn.className="ng";}
@@ -367,12 +388,13 @@ function updateRoleSummary(){
 /* 人数ごとの初期の役職（中身は balance.js。サーバーと同じ） */
 function wwDefaultPool(n){ const p=Balance.ww(n); p.villager=p.villager||0; return p; }
 function setDefaultRoles(){
+  G.rolesCustom=false;
   G.rolePool=wwDefaultPool(G.players.length);
   socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool});
   renderRoleGrid();
   if(window.Decks) Decks.changed("ww",true);   // デフォルトに戻したら、デッキはやめる
 }
-function clearRoles(){ G.rolePool={}; socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool}); renderRoleGrid(); if(window.Decks) Decks.changed("ww",true); }
+function clearRoles(){ G.rolesCustom=true; G.rolePool={}; socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool}); renderRoleGrid(); if(window.Decks) Decks.changed("ww",true); }
 
 /* ── タイマー設定 ── */
 function setTimer(phase, seconds){
