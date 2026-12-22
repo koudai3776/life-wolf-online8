@@ -1795,7 +1795,7 @@ function lwCpuShopWants(room, cpu) {
 function lwCpuTryShopping(room, roomId, cpu) {
     if (room.phase !== 'shop' || !room.isActive(cpu) || room.isJailed(cpu)) return;
     if (lwLv(cpu) === 'easy') {   // かんたん：買えるものからランダム
-        const aff = Object.values(LW_ITEMS).filter(it => (!it.elimOnly || room.elimination === 'elim') && cpu.asset >= it.price);
+        const aff = Object.values(LW_ITEMS).filter(it => (!it.elimOnly || room.elimination === 'elim') && cpu.asset >= it.price && !room.holdsMax(cpu, it.id));
         if (aff.length) room.buyItem(cpu.id, aff[Math.floor(Math.random() * aff.length)].id);
         return;
     }

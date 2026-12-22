@@ -1393,7 +1393,7 @@ const LW_SHOP_ITEMS = [
   { id: 'forgedPassport', name: '偽造パスポート', icon: '🛂', price: 350000, desc: '持っているだけで効果：占いや双眼鏡で調べられても「市民（人狼ではない）」に見える（ごまかした時に1個消える・ごまかせるのは1ゲーム1回まで）', category: 'black', passive: true },
   { id: 'binoculars',     name: '双眼鏡',         icon: '🔭', price: 500000, desc: '指定した相手の役職を知ることができる', needsTarget: true, category: 'item', phases: LW_ITEM_ANY },
   { id: 'assetLock',      name: '資産ロック',     icon: '🔒', price: 150000, desc: '持っているだけで効果：他人から受けるスリを1回無効化する（使うと消える）', category: 'item', passive: true },
-  { id: 'charm',          name: 'お守り',         icon: '🍀', price: 400000, desc: '持っているだけで効果：処刑（罰則）か襲撃（暗殺）を1回だけ防ぐ', descByMode: { elim: '持っているだけで効果：処刑か人狼の襲撃を1回だけ防いで、生き残れる', survive: '持っているだけで効果：罰則か暗殺を1回だけ防ぐ。罰則なら前科も付かず、暗殺なら資産を奪われない' }, category: 'item', passive: true },
+  { id: 'charm',          name: 'お守り',         icon: '🍀', price: 400000, single: true, desc: '持っているだけで効果：処刑（罰則）か襲撃（暗殺）を1回だけ防ぐ', descByMode: { elim: '持っているだけで効果：処刑か人狼の襲撃を1回だけ防いで、生き残れる（持てるのは1個まで）', survive: '持っているだけで効果：罰則か暗殺を1回だけ防ぐ。罰則なら前科も付かず、暗殺なら資産を奪われない（持てるのは1個まで）' }, category: 'item', passive: true },
   { id: 'savingsPlan',    name: '積立プラン',     icon: '💰', price: 100000, desc: '次に仕事マスに止まった時の収入を1.5倍にする', category: 'item', phases: ['rolling', 'moving', 'waiting', 'event'] }  // 画面上の移動フェーズ（サーバーでは rolling / event）,
 ];
 /** アイテムが使えるフェーズの表示名 */
@@ -1465,7 +1465,7 @@ function renderShopBuyBody(isActive) {
     item.category === G_shopCategory && (!item.elimOnly || G.elimination === 'elim'));
 
   const itemsHtml = visibleItems.map(item => {
-    const affordable = isActive && !usedUp && typeof G.myAsset === 'number' && G.myAsset >= item.price;
+    const affordable = isActive && !usedUp && !lwHoldsMax(item) && typeof G.myAsset === 'number' && G.myAsset >= item.price;
     return `
       <div class="lwp-shop-item">
         <div class="lwp-shop-item-head">
@@ -1474,7 +1474,7 @@ function renderShopBuyBody(isActive) {
         </div>
         <div class="lwp-shop-item-desc">${lwItemDesc(item)}</div>
         <div class="lwp-shop-row">
-          <button class="lwp-shop-buy-btn" ${affordable ? '' : 'disabled'} onclick="buyShopItem('${item.id}')">購入</button>
+          <button class="lwp-shop-buy-btn" ${affordable ? '' : 'disabled'} onclick="buyShopItem('${item.id}')">${lwHoldsMax(item) ? '所持中' : '購入'}</button>
         </div>
       </div>`;
   }).join('');
@@ -2801,6 +2801,8 @@ function lwSetShopMode(on) {
   const box = $('lwp-shop'); if (box) box.style.display = on ? '' : 'none';
   if (!on) G.shopOpen = false;
 }
+/** 持てるのは1個までのアイテム（お守り）を、もう持っているか */
+const lwHoldsMax = item => !!item.single && (G.myInventory || []).includes(item.id);
 /** 買えない理由（買えるなら空文字） */
 function lwShopCantBuy(item) {
   const me = (G.players || []).find(p => p.id === G.myId);
@@ -2809,6 +2811,7 @@ function lwShopCantBuy(item) {
   if (lwAmIJailed()) return '収監中のため買い物できません';
   if (G.shopDone) return '買い物を終えています';
   if (G.shopUsedThisRound) return '今ラウンドはすでに購入済みです（1ラウンド1回まで）';
+  if (lwHoldsMax(item)) return `${item.name}はもう持っています（持てるのは1個まで）`;
   if (typeof G.myAsset !== 'number' || G.myAsset < item.price) return '資産が足りません';
   return '';
 }
@@ -2823,7 +2826,7 @@ function lwRenderShop() {
         <div class="sh-ic">${it.icon}</div>
         <div class="sh-body"><div class="sh-nm">${it.name}</div><div class="sh-desc">${lwItemDesc(it)}</div></div>
         <div class="sh-side"><div class="sh-price">${fmt(it.price)}<small>円</small></div>
-          <button class="sh-buy" onclick="buyShopItem('${it.id}')">購入</button></div>
+          <button class="sh-buy" onclick="buyShopItem('${it.id}')">${lwHoldsMax(it) ? '所持中' : '購入'}</button></div>
         <div class="sh-sold">SOLD</div>
       </div>`;
     }).join('');
@@ -3230,6 +3233,7 @@ socket.on('lw:itemResult', (result) => {
       invalid_actor: '今は行動できません',
       invalid_item: 'このルールでは利用できません',
       purchase_limit: '今ラウンドはすでに購入済みです（1ラウンド1回まで）',
+      already_owned: 'もう持っています（持てるのは1個まで）',
       not_owned: 'そのアイテムは持っていません',
       wrong_phase: '今のフェーズでは使えません',
       passive_item: 'このアイテムは持っているだけで効果があります（使う必要はありません）',

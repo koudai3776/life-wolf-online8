@@ -333,8 +333,9 @@ const ITEMS = {
     name    : 'お守り',
     icon    : '🍀',
     price   : 400000,
+    single  : true,   // 持てるのは1個まで（使ってなくなれば、また手に入る）
     desc    : '持っているだけで効果：処刑（罰則）か襲撃（暗殺）を1回だけ防ぐ。脱落あり：生還できる／脱落なし：罰則を受けない（前科も付かない）・暗殺で資産を奪われない',
-    descByMode: { elim: '持っているだけで効果：処刑か人狼の襲撃を1回だけ防いで、生き残れる', survive: '持っているだけで効果：罰則か暗殺を1回だけ防ぐ。罰則なら前科も付かず、暗殺なら資産を奪われない' },   // モードごとの説明（ショップ・縁マスのプレゼントで使う）
+    descByMode: { elim: '持っているだけで効果：処刑か人狼の襲撃を1回だけ防いで、生き残れる（持てるのは1個まで）', survive: '持っているだけで効果：罰則か暗殺を1回だけ防ぐ。罰則なら前科も付かず、暗殺なら資産を奪われない（持てるのは1個まで）' },   // モードごとの説明（ショップ・縁マスのプレゼントで使う）
     passive : true,
   },
   savingsPlan: {
@@ -758,7 +759,7 @@ class LifeWolfRoom {
     let giftItem = null;
     if (ev.gift) {
       const p = this.players.find(q => q.id === playerId);
-      const ids = Object.keys(ITEMS);
+      const ids = Object.keys(ITEMS).filter(id => !this.holdsMax(p, id));   // もう持っているお守りは出ない（ほかのアイテムになる）
       const it  = ITEMS[ids[Math.floor(Math.random() * ids.length)]];
       if (p) {
         if (!Array.isArray(p.inventory)) p.inventory = [];
@@ -901,6 +902,7 @@ class LifeWolfRoom {
     const item = ITEMS[itemId];
     if (!item) return { error: 'invalid_item' };
     if (item.elimOnly && this.elimination !== 'elim') return { error: 'invalid_item' };
+    if (this.holdsMax(actor, itemId)) return { error: 'already_owned' };
     if (actor.asset < item.price) return { error: 'insufficient_funds' };
     if ((actor.itemPurchasesThisRound || 0) >= 1) return { error: 'purchase_limit' };
 
@@ -913,6 +915,11 @@ class LifeWolfRoom {
       itemId, itemName: item.name, itemIcon: item.icon,
       asset: actor.asset, inventory: actor.inventory.slice(), purchased: true,
     };
+  }
+
+  /** 持てるのは1個までのアイテム（お守り）を、もう持っているか */
+  holdsMax(p, itemId) {
+    return !!(ITEMS[itemId] && ITEMS[itemId].single && p && (p.inventory || []).includes(itemId));
   }
 
   /** 持ち物に itemId があれば1個消費して true（お守り・資産ロックなど「持っているだけで効果」のアイテム用） */
