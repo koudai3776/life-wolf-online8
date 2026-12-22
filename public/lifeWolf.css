@@ -1026,6 +1026,26 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 /* 記名投票：得票数の下に投票した人の名前 */
 .res-voters{margin:-3px 0 9px;font-size:11px;line-height:1.5;color:#7f8ac0;word-break:break-all}
 .res-voters b{color:#5a6498;font-weight:400;margin-right:4px}
+.res-voters span{display:inline-block;max-width:100%}   /* 名前の途中で行が変わらないように */
+.res-voters .more{color:#c0a8ff;font-weight:700;white-space:nowrap}
+/* 結果ウィンドウ：画面からはみ出さない（得票数の所だけスクロール。確認ボタンはいつも見える） */
+#res-card { max-height:calc(100vh - 16px); max-height:calc(100dvh - 16px); overflow:auto; box-sizing:border-box; padding:20px 26px 14px; }
+#res-card .rmc-header { margin-bottom:10px; }
+#res-card .res-sub { margin-bottom:12px; }
+#res-card .res-tally { margin-bottom:12px; }
+#res-card .res-tally.has-voters { max-height:34vh; }
+#res-card .rmc-btn { position:sticky; bottom:4px; z-index:1; opacity:1; margin-bottom:8px; }
+#res-card .rmc-btn:disabled { filter:brightness(.6); }
+#res-card .rmc-progress { margin-bottom:2px; }
+@media (min-width:769px) { .lwp-players { padding-bottom:66px; } }   /* 一番下の人が、左下の☰と📝にかくれないように */
+/* ♾️ 9人以上：能力・会議・投票の一覧を2列にする */
+#lwp-player-list.many { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; align-items:start; }
+#lwp-player-list.many .lwp-pc { margin:0; padding:5px 7px; gap:5px; min-width:0; flex-wrap:wrap; }
+#lwp-player-list.many .lwp-pc > div:nth-child(2) { flex:1 1 60px !important; }
+#lwp-player-list.many .lwp-pc-name { font-size:11.5px; line-height:1.35; overflow-wrap:anywhere; }
+#lwp-player-list.many .lwp-pc-tag { font-size:9.5px; }
+#lwp-player-list.many .lwp-vote-btn { padding:4px 7px; font-size:10.5px; }
+#lwp-player-list.many .lwp-av, #lwp-player-list.many .lwp-av img { width:24px !important; height:24px !important; }
 .res-tally.has-voters{max-height:46vh;overflow-y:auto}
 .res-me { background:#2a0a10; border:1px solid #803040; color:#ffb0b8; border-radius:10px; padding:10px; font-size:14px; font-weight:700; margin-bottom:16px; }
 
@@ -1383,8 +1403,6 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .sq-pieces:has(.piece:nth-child(5)) { gap:1px; }
 .sq-pieces:has(.piece:nth-child(5)) .piece { width:12px; height:12px; font-size:6px; border-width:1px; }
 .sq-pieces:has(.piece:nth-child(5)) .piece.av { width:26px; height:26px; }
-.sq-pieces:has(.piece:nth-child(12)) .piece { width:9px; height:9px; font-size:0; }
-.sq-pieces:has(.piece:nth-child(12)) .piece.av { width:20px; height:20px; }
 /* 🧑 アバターのコマ：2人ずつ並べて、輪の内側へのばす（隣のマスをかくさない）。向きは lwInward() */
 .sq:has(> .sq-pieces .piece.av) { z-index:20; }
 .sq:has(> .sq-pieces .piece.av.current-turn), .sq:has(> .sq-pieces .piece.av.moving) { z-index:21; }   /* 手番の人は、いつも一番手前 */
@@ -1399,10 +1417,33 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .sq-pieces:has(.piece:nth-child(2)) .piece.av { width:clamp(24px,2.5vw,48px); height:clamp(24px,2.5vw,48px); }
 .sq-pieces:has(.piece:nth-child(5)) .piece.av { width:clamp(21px,2.1vw,40px); height:clamp(21px,2.1vw,40px); }
 .sq-pieces:has(.piece.av) .piece:not(.av) { width:clamp(15px,1.3vw,24px); height:clamp(15px,1.3vw,24px); font-size:clamp(8px,.8vw,13px); border-width:2px; margin:5px 0; z-index:1; }   /* 一緒にいるCPUの丸：アバターにかくれない大きさ */
-/* ♾️ 9人以上：3人ずつ並べて、小さくする */
-.sq-pieces:has(.piece.av):has(.piece:nth-child(9)) { grid-template-columns:repeat(3,auto); }
-.sq-pieces.in-right:has(.piece.av):has(.piece:nth-child(9)), .sq-pieces.in-left:has(.piece.av):has(.piece:nth-child(9)) { grid-template-columns:none; grid-template-rows:repeat(3,auto); }
-.sq-pieces:has(.piece:nth-child(9)) .piece.av { width:clamp(18px,1.7vw,32px); height:clamp(18px,1.7vw,32px); }
+/* ♾️ 同じマスに9人以上：重ねて「×人数」。番の人・移動中の人は、マスから飛び出す（lwStackPieces） */
+.sq:has(> .sq-pieces.stk) { z-index:22; }
+.sq .sq-pieces.stk { display:block !important; width:0 !important; height:0 !important; left:50% !important; right:auto !important; top:62% !important; bottom:auto !important; transform:none !important; }
+.sq .sq-pieces.stk .piece { position:absolute; left:0; top:0; margin:0 !important; width:clamp(17px,1.6vw,26px); height:clamp(17px,1.6vw,26px); font-size:clamp(8px,.8vw,12px); border-width:2px; transform:translate(-50%,-70%); }
+.sq .sq-pieces.stk .piece.av { width:clamp(30px,3vw,50px); height:clamp(30px,3vw,50px); border:none; }
+.sq .sq-pieces.stk .stk-a { z-index:4; }
+.sq .sq-pieces.stk .stk-b { transform:translate(-78%,-80%); z-index:3; }
+.sq .sq-pieces.stk .stk-c { transform:translate(-22%,-80%); z-index:2; }
+.sq .sq-pieces.stk .stk-hid { display:none; }
+.stk-n { position:absolute; left:9px; top:-4px; z-index:6; padding:0 7px; border-radius:999px; background:#ffcf4a; border:2px solid #fff; color:#2a1a00; font-size:clamp(10px,.95vw,15px); font-weight:900; line-height:1.45; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,.6); }
+.sq .sq-pieces.stk .stk-pop { z-index:20; transform:translate(-50%,-175%) scale(1.4); animation:none; filter:drop-shadow(0 0 5px #fff) drop-shadow(0 0 12px #ffe08a); }
+.sq .sq-pieces.stk.in-down .stk-pop { transform:translate(-50%,95%) scale(1.4); }
+.sq .sq-pieces .stk-pop[data-who]::before { content:attr(data-who); position:absolute; left:50%; bottom:104%; transform:translateX(-50%); padding:1px 8px; border-radius:999px; background:rgba(110,55,215,.96); color:#fff; font-size:9px; font-weight:900; line-height:1.6; white-space:nowrap; }
+.sq:has(> .sq-pieces.spread) { z-index:22; }
+.sq .sq-pieces.spread { display:grid; grid-template-columns:repeat(4,auto); gap:1px; width:max-content; max-width:none; left:50%; right:auto; transform:translateX(-50%); }
+.sq-pieces.spread .piece:not(.stk-pop) { width:9px; height:9px; font-size:0; border-width:1px; margin:0; }
+.sq .sq-pieces.spread:has(.piece.av) { grid-template-columns:repeat(5,auto); gap:1px 2px; }
+.sq .sq-pieces.spread:has(.piece.av) .piece:not(.av):not(.stk-pop) { width:clamp(9px,.85vw,14px); height:clamp(9px,.85vw,14px); font-size:0; border-width:1px; margin:0; }
+.sq .sq-pieces.spread .piece.av:not(.stk-pop) { width:clamp(15px,1.6vw,28px); height:clamp(15px,1.6vw,28px); }
+.sq .sq-pieces.spread .stk-pop { position:absolute; left:50%; bottom:calc(100% + 6px); top:auto; margin:0; z-index:20; width:clamp(17px,1.6vw,26px); height:clamp(17px,1.6vw,26px); font-size:clamp(8px,.8vw,12px); border-width:2px; transform:translateX(-50%) scale(1.4); animation:none; filter:drop-shadow(0 0 5px #fff) drop-shadow(0 0 12px #ffe08a); }
+.sq .sq-pieces.spread .stk-pop.av { width:clamp(30px,3vw,50px); height:clamp(30px,3vw,50px); border:none; }
+.sq .sq-pieces.stk.in-down .stk-pop[data-who]::before { bottom:auto; top:104%; }   /* 上の段のマス：名前は下に出す（×人数にかぶらないように） */
+@media (max-width:768px) {
+  .sq .sq-pieces.spread, .sq .sq-pieces.spread:has(.piece.av) { grid-template-columns:repeat(6,auto); gap:1px; }
+  .sq .sq-pieces.spread .piece:not(.av):not(.stk-pop) { width:7px !important; height:7px !important; }
+}
+.lw-fast b { color:#e0e6ff; }
 
 /* ♾️ 大人数（9人以上）：右の欄のプレイヤー一覧だけをスクロールさせ、サイコロ・イベント・ログが押し出されないように */
 #g-player-list.many { max-height: 30vh; overflow-y: auto; scrollbar-width: thin; padding-right: 2px; }

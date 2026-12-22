@@ -1413,6 +1413,9 @@ function lwExtendVoters(room) {
 
 /** サイコロ〜移動〜マスイベント処理（人間・CPU 両対応） */
 const LW_DICE_ANIM_MS = 2500;   // クライアントのサイコロ演出の長さ(lifeWolf.js の FLY+HOLD+OUT)に合わせる
+/** ♾️ 9人以上の部屋では、CPUの番を早送りにする（大きいサイコロの演出を省き、コマもすばやく進める。人の番は今までどおり） */
+const LW_FAST_FROM = 9;
+function lwFastTurn(room, p) { return !!p && !!p.cpu && room.players.length >= LW_FAST_FROM; }
 function lwProcessTurn(room, roomId, playerId) {
     const cur = room.players.find(p => p.id === playerId);
     // 非活動プレイヤー（脱落・資産0でリタイア）に手番が回ってきた場合はゲームが停止しないよう
@@ -1423,10 +1426,11 @@ function lwProcessTurn(room, roomId, playerId) {
     room.phase  = 'moving';
     const dice  = room.rollDice();
     const move  = room.movePlayer(playerId, dice);
-    io.to('lw:' + roomId).emit('lw:diceResult', { playerId, dice, moveResult: move });
+    const fast  = lwFastTurn(room, cur);
+    io.to('lw:' + roomId).emit('lw:diceResult', { playerId, dice, moveResult: move, fast });
 
     // サイコロの演出(約2.5秒) → コマの移動(1マス220ms) → 止まってから少し間をおいてマスイベント
-    const animMs = LW_DICE_ANIM_MS + dice * 220 + 600;
+    const animMs = fast ? 350 + dice * 60 : LW_DICE_ANIM_MS + dice * 220 + 600;
     const gen = room._gen;
     setTimeout(() => {
         if (room._gen !== gen || room.phase !== 'moving') return;       // 中断・終了された
@@ -1480,7 +1484,8 @@ function lwProcessTurn(room, roomId, playerId) {
         if (lwCheckWinner(room, roomId)) return;
         
         // CPUは5秒、人間は12秒で自動ターン終了（人間は ackEvent で早期終了可）
-        const autoMs = cur.cpu ? (room.players.length > 8 ? 2200 : 5000) : 12000;   // 大人数（♾️）の部屋はCPUの番を速く
+        // 早送りの時も、全員のお金が動く社会マスだけは読めるくらい止める
+        const autoMs = !cur.cpu ? 12000 : fast ? (ev.isAll ? 2600 : 850) : 5000;
         room._eventTimer = setTimeout(() => lwAdvanceTurn(room, roomId), autoMs);
     }, animMs);
 }
@@ -1822,7 +1827,7 @@ function lwRoleTeamByName(room, name) {
 function lwCpuUseItems(room, roomId, kind) {
     room.players.filter(p => p.cpu && room.isActive(p) && !room.isJailed(p) && (p.inventory || []).length).forEach(cpu => {
         const has = id => (cpu.inventory || []).includes(id);
-        const delay = 600 + Math.random() * 2500;
+        const delay = kind === 'move' && lwFastTurn(room, room.currentPlayer()) ? 40 + Math.random() * 180 : 600 + Math.random() * 2500;   // 早送りの時は、サイコロを振る前に使い終える
         setTimeout(() => {
             if (!room.isActive(cpu) || room.isJailed(cpu)) return;
             const others = room.players.filter(q => room.isActive(q) && q.id !== cpu.id);
@@ -3109,7 +3114,7 @@ function lwStartRoundTurn(room, roomId) {
     room.phase   = 'rolling';
     lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: next });
     lwCpuUseItems(room, roomId, 'move');
-    if (next && next.cpu) setTimeout(() => lwProcessTurn(room, roomId, next.id), 1200);
+    if (next && next.cpu) setTimeout(() => lwProcessTurn(room, roomId, next.id), lwFastTurn(room, next) ? 300 : 1200);
     lwAutoRollIfOffline(room, roomId, next, 3000);
 }
 
@@ -3122,7 +3127,7 @@ function lwAdvanceTurn(room, roomId) {
         room._extraRollFor = null; room._extraRollUsed = cur0.id;
         room.phase = 'rolling';
         lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: cur0, extraRoll: true });
-        if (cur0.cpu) setTimeout(() => lwProcessTurn(room, roomId, cur0.id), 1600);
+        if (cur0.cpu) setTimeout(() => lwProcessTurn(room, roomId, cur0.id), lwFastTurn(room, cur0) ? 500 : 1600);
         lwAutoRollIfOffline(room, roomId, cur0, 3000);
         return;
     }

@@ -1752,7 +1752,7 @@ socket.on("voteResult",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
     rows=`<div class="res-tally${named?" has-voters":""}"><div class="res-tally-title">🗳️ 得票数${named?"（投票した人）":""}</div>${list.map(b=>`
       <div class="res-row${b.top?" top":""}"${b.skip?' style="opacity:.85"':""}><span class="nm">${b.nm}</span>
       <span class="bar"><i style="width:${Math.round(b.ct/max*100)}%${b.skip?";background:linear-gradient(90deg,#3a4a80,#6a80c8)":""}"></i></span><span class="ct">${b.ct}票</span></div>
-      ${named&&b.vs.length?`<div class="res-voters"><b>←</b>${b.vs.map(escHtml).join("、")}</div>`:""}`).join("")}</div>`;
+      ${named&&b.vs.length?`<div class="res-voters"><b>←</b>${b.vs.slice(0,10).map(n=>`<span>${escHtml(n)}</span>`).join("、")}${b.vs.length>10?`　<span class="more">ほか${b.vs.length-10}人</span>`:""}</div>`:""}`).join("")}</div>`;   // 名前は10人まで（全員分はログに残る）
   }
   const meDied=(d.died||[]).some(x=>x.name===G.myName);
   const html=ex

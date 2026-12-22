@@ -482,6 +482,9 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 /* 記名投票：得票数の下に投票した人の名前 */
 .res-voters{margin:-3px 0 9px;font-size:11px;line-height:1.5;color:#7f8ac0;word-break:break-all}
 .res-voters b{color:#5a6498;font-weight:400;margin-right:4px}
+.res-voters span{display:inline-block;max-width:100%}   /* 名前の途中で行が変わらないように */
+.res-voters .more{color:#c0a8ff;font-weight:700;white-space:nowrap}
+@media (min-width:769px){#players-panel{padding-bottom:66px}}   /* 一番下の人が、左下の☰と📝にかくれないように */
 .res-tally.has-voters{max-height:46vh;overflow-y:auto}
 
 /* ===== ゲーム終了画面のボタン ===== */

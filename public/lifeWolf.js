@@ -794,10 +794,39 @@ function renderPieces(players) {
     lwPieceFace(piece, p);
     container.appendChild(piece);
   });
+  SQUARES.forEach(sq => lwStackPieces($(`pieces-${sq.idx}`)));
 }
 
-/* ===== コマ移動アニメーション ===== */
-async function animateMove(playerId, oldPos, newPos) {
+/** 手番が変わった時に、光るコマを今の番の人に移す（全部は並べ直さない） */
+function lwMarkTurn() {
+  const cur = G.players[G.currentTurn], pc = cur && document.getElementById(`piece-${cur.id}`), boxes = new Set();
+  document.querySelectorAll('.piece.current-turn').forEach(e => { if (e !== pc) { e.classList.remove('current-turn'); boxes.add(e.parentElement); } });
+  if (pc) { pc.classList.add('current-turn'); boxes.add(pc.parentElement); }
+  boxes.forEach(lwStackPieces);
+}
+
+/** ♾️ 同じマスに9人以上いる時：コマを重ねて「×人数」を出す（START だけは重ねない）。番の人と移動中の人は、マスから飛び出して大きく見せる */
+const LW_STACK_FROM = 9;
+function lwStackPieces(box) {
+  if (!box) return;
+  const old = box.querySelector('.stk-n'); if (old) old.remove();
+  const all = [...box.querySelectorAll('.piece')], many = all.length >= LW_STACK_FROM;
+  const start = box.id === 'pieces-0', on = many && !start;   // START は最初に全員がいるので、重ねずに小さく並べる
+  box.classList.toggle('stk', on);
+  box.classList.toggle('spread', many && start);
+  all.forEach(e => { e.classList.remove('stk-pop', 'stk-a', 'stk-b', 'stk-c', 'stk-hid'); e.removeAttribute('data-who'); });
+  if (!many) return;
+  const pop = all.filter(e => e.classList.contains('current-turn') || e.classList.contains('moving'));
+  pop.forEach(e => { e.classList.add('stk-pop'); if (e.classList.contains('current-turn')) e.dataset.who = `${box.classList.contains('in-down') ? '▲' : '▼'} ${e.title} の番`; });
+  if (start) return;
+  const rest = all.filter(e => !pop.includes(e)).sort((a, b) => b.classList.contains('av') - a.classList.contains('av'));   // アバターの人を表に
+  rest.forEach((e, i) => e.classList.add(['stk-a', 'stk-b', 'stk-c'][i] || 'stk-hid'));
+  const n = document.createElement('div'); n.className = 'stk-n'; n.textContent = `×${rest.length}`;
+  box.appendChild(n);
+}
+
+/* ===== コマ移動アニメーション（stepMs：1マスの時間。早送りの時は短い） ===== */
+async function animateMove(playerId, oldPos, newPos, stepMs = 220) {
   if (document.hidden) return;   // 見ていないウィンドウでは1マスずつの移動を省く（最後にまとめて配置し直す）
   // 1マスずつ順番に移動するアニメーション
   const steps = ((newPos - oldPos + 30) % 30), gen = G.gameGen;
@@ -808,10 +837,10 @@ async function animateMove(playerId, oldPos, newPos) {
     const prevContainer = $(`pieces-${prevPos}`);
     if (prevContainer) {
       const oldPiece = prevContainer.querySelector(`#piece-${playerId}`);
-      if (oldPiece) oldPiece.remove();
+      if (oldPiece) { oldPiece.remove(); lwStackPieces(prevContainer); }
     }
     if (G.gameGen !== gen) return;   // 途中でルームに戻った
-    if (window.LwAudio) LwAudio.sfx('step');
+    if (window.LwAudio && (stepMs > 100 || i === steps)) LwAudio.sfx('step');   // 早送りの時は、止まった時だけ鳴らす
     // 新マスに追加
     const container = $(`pieces-${pos}`);
     if (container) {
@@ -821,8 +850,9 @@ async function animateMove(playerId, oldPos, newPos) {
       const p = G.players.find(q => q.id === playerId);
       if (p) lwPieceFace(piece, p);
       container.appendChild(piece);
+      lwStackPieces(container);
     }
-    await sleep(220);
+    await sleep(stepMs);
   }
 }
 
@@ -1114,6 +1144,7 @@ function renderPhasePlayerList() {
   const prevMarked = G._wolfMarked || new Set(), nowMarked = new Set();
   const tally = G.wolfTally || {};
 
+  el.classList.toggle('many', G.players.length > 8);   // ♾️ 大人数：2列にする
   el.innerHTML = G.players.map(p => {
     const isMe = p.id === G.myId;
     let actionBtn = '';
@@ -2536,7 +2567,7 @@ socket.on('lw:turnStart', ({ currentTurn, round, player, extraRoll, jailSkip }) 
     // 脱落なし：収監中の人は一回休み
     G.turnToken = (G.turnToken || 0) + 1;
     G.currentTurn = currentTurn; G.round = round; G.phase = 'jailSkip'; G.rolling = false;
-    showBoardView(); renderGameHeader(); renderPlayerList(); renderAction();
+    showBoardView(); renderGameHeader(); renderPlayerList(); renderAction(); lwMarkTurn();
     if (round >= 2 && G.bannerRound !== round) { addLogSep(`ラウンド ${round}`); lwShowRoundBanner(round); }
     addLog(`🚔 ${player.name} は収監中のため、一回休み`, 'log-wolf');
     lwScene('day', 'move');
@@ -2554,6 +2585,7 @@ socket.on('lw:turnStart', ({ currentTurn, round, player, extraRoll, jailSkip }) 
   renderGameHeader();
   renderPlayerList();
   renderAction();
+  lwMarkTurn();
   if (round >= 2 && G.bannerRound !== round) { addLogSep(`ラウンド ${round}`); lwShowRoundBanner(round); }
   if (extraRoll) addLog(`🍀 ${player.name} がもう一度サイコロを振ります`, 'log-fate');
   else addLog(`${player.name} の手番（ラウンド ${round}）`, 'log-sys');
@@ -2569,7 +2601,7 @@ socket.on('lw:diceResult', (d) => {
   // 万一演出が止まっても、8秒たったら次の処理（マスイベント）に進める
   lwDicePromise = Promise.race([lwHandleDiceResult(d), new Promise(r => setTimeout(r, 8000))]).catch(err => console.error(err));
 });
-async function lwHandleDiceResult({ playerId, dice, moveResult }) {
+async function lwHandleDiceResult({ playerId, dice, moveResult, fast }) {
   const myToken = G.turnToken; // この時点の手番を記録しておく
   const gen = G.gameGen;
   const p = G.players.find(q => q.id === playerId);
@@ -2588,12 +2620,14 @@ async function lwHandleDiceResult({ playerId, dice, moveResult }) {
   renderAction();
 
   // 画面の中央に、立体のサイコロが転がる演出（全員の画面で同じ出目を見せる）
-  await lwShowDice(dice, fromRect);
+  // ♾️ 大人数の部屋のCPUの番は早送り：大きいサイコロは出さず、出目は右の欄とログに出す
+  if (fast) { const ga = $('g-action'); if (ga) ga.innerHTML = `<div class="action-idle lw-fast">⏩ <b>${escapeHtml(p?.name || '?')}</b> ${DICE_FACES[dice - 1]} ${dice}</div>`; await sleep(150); }
+  else await lwShowDice(dice, fromRect);
   if (G.turnToken !== myToken) return;
 
   // コマを1マスずつ動かすアニメーション
   if (moveResult) {
-    await animateMove(playerId, moveResult.oldPos, moveResult.newPos);
+    await animateMove(playerId, moveResult.oldPos, moveResult.newPos, fast ? 50 : 220);
     if (G.gameGen !== gen) return;   // 途中でルームに戻った
     // ローカルのプレイヤー状態を更新
     const lp = G.players.find(q => q.id === playerId);
@@ -3885,7 +3919,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
       rows = `<div class="res-tally${named ? ' has-voters' : ''}"><div class="res-tally-title">🗳️ 得票数${named ? '（投票した人）' : ''}</div>${list.map(b => `
         <div class="res-row${b.ct === max && (b.skip ? skipWin : !skipWin) ? ' top' : ''}"><span class="nm">${b.nm}</span>
         <span class="bar"><i style="width:${Math.round(b.ct / max * 100)}%${b.skip ? ';background:linear-gradient(90deg,#3a4a80,#6a80c8)' : ''}"></i></span><span class="ct">${b.ct}票</span></div>
-        ${named && b.vs.length ? `<div class="res-voters"><b>←</b>${b.vs.map(lwEsc).join('、')}</div>` : ''}`).join('')}</div>`;
+        ${named && b.vs.length ? `<div class="res-voters"><b>←</b>${b.vs.slice(0, 10).map(n => `<span>${lwEsc(n)}</span>`).join('、')}${b.vs.length > 10 ? `　<span class="more">ほか${b.vs.length - 10}人</span>` : ''}</div>` : ''}`).join('')}</div>`;   // 名前は10人まで（全員分はログに残る）
     }
     const isMe = executed && targetId === G.myId;
     G.ackMe = isMe && elimination === 'elim'; // 脱落したばかりの本人も結果ウィンドウで確認できる
