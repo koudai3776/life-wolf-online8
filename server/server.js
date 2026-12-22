@@ -2490,7 +2490,8 @@ function lwWolfActionPhaseImpl(room, roomId) {
     const wolfDuration = room.lwTimeConfig ? (room.lwTimeConfig.wolf || 60) : 60;
     lwPub(room, roomId, 'lw:wolfPhaseStart', { round: room.round, duration: wolfDuration });
 
-    if (actors.length === 0) { lwResolveWolfPhase(room, roomId); return; }
+    // 行動できる人が1人もいなくても（収監中・クールタイム中など）、いつもと同じ時間だけ続ける。
+    // すぐ終わらせると「収監された人が人狼か警備員」と全員にばれてしまい、人狼陣営の内緒チャットの時間もなくなるため
 
     actors.forEach(p => {
         const def = room.roles[p.role];
