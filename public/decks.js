@@ -27,7 +27,7 @@
       } },
     { id: 'curse', cat: 'bal', icon: '☠️', name: '祟りの村', sub: '祟り狼・薬師・村長。占いも命がけ', min: 8, bal: 4, diff: 2,
       build: n => ({ wolf: 1, tatari: 1, madman: ge(n, 11), seer: 1, guard: n < 11 ? 1 : 0, medium: ge(n, 11), apothecary: 1, mayor: 1 }) },
-    { id: 'fox', cat: 'fun', icon: '🦊', name: 'キツネのいたずら', sub: '妖狐が勝ちを横取り。3つの陣営で三つどもえ', min: 8, bal: 3, diff: 2,
+    { id: 'fox', cat: 'fun', icon: '🦊', name: 'キツネのいたずら', sub: '妖狐が勝ちを横取り。3つの陣営で三つどもえ', min: 10, bal: 4, diff: 2,
       build: n => ({ wolf: 2, seer: 1, guard: 1, medium: ge(n, 12), shared: n >= 13 ? 2 : 0, fox: 1 }) },   // CPU同士で妖狐・村人・人狼が約3分の1ずつ（背徳者を入れると妖狐陣営が5割前後勝つので入れない）
     { id: 'night', cat: 'fun', icon: '🦇', name: '恋と闇の夜', sub: '吸血鬼と恋人が夜をかき回す', min: 10, bal: 3, diff: 3,
       build: n => ({ wolf: 2, seer: 1, guard: 1, apothecary: 1, vampire: 1, lover: 2, medium: ge(n, 12) }) },

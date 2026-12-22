@@ -790,6 +790,9 @@ function wwCpuVillageScore(room, cpu, p, tally) {
     });
     // 🦊 妖狐がいるうちは、まだ占われていない人を少し多めに疑う（妖狐を残したまま終わると、勝ちを横取りされるため）
     if (lv !== 'easy' && wwFoxAtLarge(room) && m.know[p.id] === undefined && !wwNotFox(claims, p) && !seerBy.includes(p.id) && !medBy.includes(p.id)) s += lv === 'hard' ? 22 : 14;
+    // 🦊 最後の人狼だと思う人は、妖狐を見つけるまで処刑を待つ
+    if (lv !== 'easy' && (m.know[p.id] === true || claims.some(c => c.kind === 'seer' && c.target === p.id && c.isWolf && trust(c.by) >= 0.7))
+        && wwHoldLastWolf(room, claims, by => claims.some(c => c.by === by && c.kind === 'medium') ? (trustedMed.includes(by) ? 1 : 0) : trust(by))) s -= m.know[p.id] === true ? 230 : 110;
     // 自分を人狼だと言った占い師は嘘つき
     if (claims.some(c => c.kind === 'seer' && c.by === p.id && c.target === cpu.id && c.isWolf)) s += 140;
     // 占い師・霊媒師を名乗っていて信じられている人は、処刑しない
@@ -805,8 +808,16 @@ function wwFoxHint(room, id) {
 }
 /** 🦊 妖狐がまだ生きているかもしれないゲームか（役職構成が公開されている時だけ。占いで命を落とした・背徳者が後を追った、で妖狐の死は全員にわかる） */
 function wwFoxAtLarge(room) { return (room.rolePool || {}).fox > 0 && (room.infoMode || 'full') === 'full' && !room._wwFoxGone; }
-/** 🦊 妖狐ではないとわかっている人：前の日までに「占って人狼ではなかった」と発表されて、まだ生きている人（妖狐なら占われた夜に死んでいる） */
-function wwNotFox(claims, p) { return claims.some(c => c.kind === 'seer' && c.target === p.id && !c.isWolf); }
+/** 🦊 妖狐ではないとわかっている人：2夜目からの占いで「人狼ではなかった」と発表されて、まだ生きている人（妖狐なら占われた夜に死んでいる）。
+ *  1夜目は妖狐を占っても死なないので、1日目の「人狼ではなかった」だけでは、妖狐の疑いは晴れない */
+function wwNotFox(claims, p) { return claims.some(c => c.kind === 'seer' && c.target === p.id && !c.isWolf && c.round >= 2); }
+/** 🦊 人狼が残り1人で、妖狐がまだ生きていそうな時：最後の人狼を処刑すると妖狐に勝ちを横取りされるので、余裕があれば（5人以上）先に妖狐を探す */
+function wwHoldLastWolf(room, claims, trust) {
+    if (!wwFoxAtLarge(room) || wwAlive(room).length < 5) return false;
+    const rp = room.rolePool || {}, total = (rp.wolf || 0) + (rp.alpha || 0) + (rp.pup || 0) + (rp.tatari || 0);
+    const gone = new Set(claims.filter(c => (c.kind === 'medium' || c.kind === 'seer') && c.isWolf && trust(c.by) >= 0.7 && room.players.some(q => q.id === c.target && !q.alive)).map(c => c.target));
+    return total - gone.size === 1;
+}
 /** 人狼陣営のCPU：仲間は避け、仲間を人狼だと言った人や本物らしい占い師・票が集まっている村人を狙う */
 function wwCpuWolfScore(room, cpu, p, tally) {
     const claims = room._claims || [];
@@ -820,8 +831,8 @@ function wwCpuWolfScore(room, cpu, p, tally) {
         return s;
     }
     const isAllyId = id => room.players.some(q => q.id === id && isWolfRole(q.role));
-    if (wwFoxAtLarge(room) && !wwNotFox(claims, p) && !claims.some(c => c.by === p.id)) s += hard ? 24 : 14;   // 🦊 妖狐を残したままだと人狼も勝てないので、占われていない人を処刑したい
-    if (isWolfRole(cpu.role)) s += wwFoxHint(room, p.id) * (hard ? 40 : 22);   // 🦊 襲っても死なない人は妖狐かもしれない → 襲撃では倒せないので、処刑を狙う
+    if (wwFoxAtLarge(room) && !wwNotFox(claims, p) && !claims.some(c => c.by === p.id)) s += hard ? 28 : 20;   // 🦊 妖狐を残したままだと人狼も勝てないので、占われていない人を処刑したい
+    if (isWolfRole(cpu.role)) s += wwFoxHint(room, p.id) * (hard ? 70 : 55);   // 🦊 襲っても死なない人は妖狐かもしれない → 襲撃では倒せないので、処刑を狙う
     if (claims.some(c => c.by === p.id && c.kind === 'seer' && c.isWolf && isAllyId(c.target))) s += 70;
     if (claims.some(c => c.by === p.id && (c.kind === 'seer' || c.kind === 'medium') && !c.fake)) s += 25;
     if (hard) {
@@ -894,7 +905,9 @@ function wwCpuFlushVotes(room, rid) {
 /** 占い師CPU：まだ占っていない人。疑いが出ている人や、名乗っていない人を優先 */
 function wwCpuDivinePick(room, cpu) {
     const m = wwMind(cpu);
-    const pool = wwAlive(room).filter(p => p.id !== cpu.id && m.know[p.id] === undefined);
+    // 🦊 1夜目に占って「人狼ではない」と出た人は、妖狐かもしれない（1夜目は占っても死なない）→ 妖狐がいるうちは、もう一度占う候補に入れる
+    const again = p => wwLv(cpu) !== 'easy' && wwFoxAtLarge(room) && room.engine.round >= 2 && m.know[p.id] === false && m.seer.filter(r => r.target === p.id).every(r => r.round === 1);
+    const pool = wwAlive(room).filter(p => p.id !== cpu.id && (m.know[p.id] === undefined || again(p)));
     if (!pool.length) return null;
     if (wwLv(cpu) === 'easy') return wwRand(pool);
     const claims = room._claims || [];
