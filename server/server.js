@@ -1984,7 +1984,7 @@ function lwCheckShopDone(room, roomId) {
     io.to('lw:' + roomId).emit('lw:shopProgress', { done, total: humans.length });
     if (done >= humans.length) lwEndShopPhase(room, roomId);
 }
-/** ショップを閉店して能力使用フェーズへ（能力を使える人がいなければ会議フェーズへ） */
+/** ショップを閉店して能力使用フェーズへ（このフェーズで動く役職が編成にいなければ会議フェーズへ） */
 function lwEndShopPhase(room, roomId) {
     if (room.phase !== 'shop') return;
     if (room._shopTimer) { clearTimeout(room._shopTimer); room._shopTimer = null; }
@@ -1995,10 +1995,10 @@ function lwEndShopPhase(room, roomId) {
     const gen = room._gen;
     setTimeout(() => {
         if (room._gen !== gen || room.phase !== 'shopClosed') return;
-        if (lwAbilityActors(room).length) {
+        if (lwHasAbilityRole(room)) {
             lwCountdown(room, roomId, 'ability', () => lwRoundAbilityPhaseImpl(room, roomId));
         } else {
-            // 能力を使える人がいない：能力使用フェーズは飛ばす（ラウンドごとの後片付けとCTの減算だけ行う）
+            // このフェーズで動く役職が、最初から編成にいない：能力使用フェーズは飛ばす（ラウンドごとの後片付けとCTの減算だけ行う）
             room.phase = 'ability';
             room.resetRoundProtections();
             room.players.forEach(p => { if (p.abilityCooldown > 0) p.abilityCooldown--; });
@@ -2006,12 +2006,21 @@ function lwEndShopPhase(room, roomId) {
         }
     }, LW_SHOP_CLOSE_MS);
 }
-/** 能力使用フェーズで行動できる人 */
-function lwAbilityActors(room) {
-    // 脱落なし：占い・調査・偽装 / 脱落あり：占い・持ち物調査・偽装・賭け（襲撃・護衛は人狼行動フェーズ）
-    const INFO_ABILITIES = room.elimination === 'elim'
+/** 能力使用フェーズで使う能力。脱落なし：占い・調査・偽装 / 脱落あり：占い・持ち物調査・偽装・賭け（襲撃・護衛は人狼行動フェーズ） */
+function lwInfoAbilities(room) {
+    return room.elimination === 'elim'
         ? ['divine', 'inspectItems', 'disguise', 'gamble', 'revive', 'stakeout', 'parasite']
         : ['divine', 'inspectAsset', 'disguise', 'treat', 'stakeout', 'parasite'];
+}
+/** 能力使用フェーズで動く役職が編成にいるか（脱落・収監・クールタイム中の人も数える）。
+ *  「いま使える人がいないから飛ばす」と、休んでいる人の正体のヒントになるため、全員が知っている編成だけで決める */
+function lwHasAbilityRole(room) {
+    const list = lwInfoAbilities(room);
+    return room.players.some(p => list.includes((room.roles[p.role] || {}).ability));
+}
+/** 能力使用フェーズで行動できる人 */
+function lwAbilityActors(room) {
+    const INFO_ABILITIES = lwInfoAbilities(room);
     return room.players.filter(
         p => room.isActive(p) && !room.isJailed(p) && INFO_ABILITIES.includes((room.roles[p.role] || {}).ability) && p.abilityCooldown === 0
             // 🏥 医者（脱落あり）：使用済み、または脱落した人がいなければ出番なし
