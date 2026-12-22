@@ -539,15 +539,19 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transform = 'translate(-50%,0)'; }));
     setTimeout(() => { el.style.transform = 'translate(-50%,-140%)'; setTimeout(() => el.remove(), 500); }, 3000);
   }
-  /** 🎬 エンディング観賞：11種類を続けて流す（スキップ＝次へ、Esc＝終了）。観賞では実績は解除されない */
+  /** 🎬 エンディング観賞：全種類を、下の一覧の順（人狼ONLINE → LIFE WOLF）に続けて流す（スキップ＝次へ、Esc＝終了）。観賞では実績は解除されない
+      数字や名前は見本。エンディングを足したら、ここにも1行足す */
   const GALLERY_STATS = {
     ww_village: [{ label: '生き残った村人', value: '5人' }, { label: '決着', value: '4日目' }], ww_wolf: [{ label: '生き残った人狼', value: '2人' }, { label: '決着', value: '3日目' }],
     ww_fox: [{ label: '最後まで化かしきった妖狐', value: 'CPU4' }], ww_lover: [{ label: '最後まで生き残った二人', value: 'CPU1＆CPU2' }],
     ww_joker: [{ label: 'ジョーカー', value: 'CPU3' }], ww_angel: [{ label: 'てるてる坊主', value: 'CPU5' }], ww_saint: [{ label: '処刑された聖女', value: 'CPU6' }],
+    ww_vampire: [{ label: '生き残った吸血鬼陣営', value: '3人' }, { label: '決着', value: '5日目' }],
     lw_village_elim: [{ label: '生き残った村人陣営', value: '4人' }, { label: '決着', value: 'ラウンド 7' }],
     lw_village_survive: [{ label: '村人陣営の平均資産', value: '1,284,000円' }, { vs: true }, { label: '人狼陣営の平均資産', value: '962,000円' }],
     lw_wolf_elim: [{ label: '生き残った人狼陣営', value: '2人' }, { label: '決着', value: 'ラウンド 5' }],
     lw_wolf_survive: [{ label: '人狼陣営の平均資産', value: '1,860,000円' }, { vs: true }, { label: '村人陣営の平均資産', value: '702,000円' }],
+    lw_fox_elim: [{ label: '成金キツネ', value: 'CPU2' }, { label: '資産', value: '2,450,000円' }],
+    lw_fox_survive: [{ label: '成金キツネ', value: 'CPU7' }, { label: '資産', value: '3,120,000円' }],
   };
   let galleryOn = false;
   async function galleryEndings() {
@@ -555,7 +559,8 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     galleryOn = true; notice('🎬 エンディング観賞', 'スキップで次へ ／ Esc で終わります');
     const esc2 = e => { if (e.key === 'Escape') { galleryOn = false; EndingFx.stop(); } };
     document.addEventListener('keydown', esc2);
-    for (const sc of EndingFx.scenes) { if (!galleryOn) break; const ok = await EndingFx.play({ scene: sc, stats: GALLERY_STATS[sc] || [], noAch: true }); if (!ok) break; await new Promise(r => setTimeout(r, 500)); }
+    const order = [...new Set([...Object.keys(GALLERY_STATS), ...EndingFx.scenes])].filter(sc => EndingFx.scenes.includes(sc));   // 一覧に書き忘れたものも、最後に流す
+    for (const sc of order) { if (!galleryOn) break; const ok = await EndingFx.play({ scene: sc, stats: GALLERY_STATS[sc] || [], noAch: true }); if (!ok) break; await new Promise(r => setTimeout(r, 500)); }
     document.removeEventListener('keydown', esc2); galleryOn = false;
   }
   /** 🎬 オープニング観賞：人狼ONLINE → LIFE WOLF（脱落あり）→ LIFE WOLF（脱落なし） */
