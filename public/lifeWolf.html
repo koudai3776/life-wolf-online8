@@ -23,7 +23,7 @@
     <a href="/" class="lb-back">← トップへ戻る</a>
     <div class="lb-card">
       <input id="lw-name"    class="lb-input" type="text" placeholder="プレイヤー名" maxlength="12">
-      <input id="lw-room-id" class="lb-input" type="text" placeholder="ルームID（参加する場合）" maxlength="6" style="text-transform:uppercase" oninput="this.value = this.value.toUpperCase()">
+      <input id="lw-room-id" class="lb-input" type="text" placeholder="ルームID（参加する場合）" maxlength="6" style="text-transform:uppercase" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <button class="lb-btn lb-btn-primary"   onclick="createRoom()">🏠 ルーム作成</button>
       <button class="lb-btn lb-btn-secondary" onclick="joinRoom()">📋 ルーム参加</button>
       <div id="lw-err" class="lw-err" style="margin-top:8px"></div>
@@ -567,6 +567,7 @@
 <script src="endingFx.js"></script>
 <script src="lwDialog.js"></script>
 <script src="myPage.js"></script>
+<script src="roomIdInput.js"></script>
 <script src="setupUI.js"></script>
 <script src="decks.js"></script>
 <script src="lifeWolf.js"></script>
