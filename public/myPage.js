@@ -413,6 +413,7 @@ html.lw-retro img{image-rendering:pixelated}`;
   /* ───────── 実績解除の知らせ（画面の上に小さく出る） ───────── */
   const TOAST_CSS = `#mp-toast{position:fixed;top:18px;left:50%;transform:translate(-50%,-140%);z-index:9800;display:flex;align-items:center;gap:12px;padding:10px 20px 10px 12px;border-radius:30px;
 background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 22px rgba(255,200,90,.3);font-family:inherit;transition:transform .5s cubic-bezier(.2,1.4,.4,1);pointer-events:none;max-width:92vw}
+@media (max-width:768px){#mp-toast{width:max-content;box-sizing:border-box;max-width:calc(100vw - 20px)}}
 #mp-toast.on{transform:translate(-50%,0)}
 #mp-toast .ic{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
 #mp-toast .ic.g{background:radial-gradient(#ffe48a,#c99a2e);box-shadow:0 0 12px rgba(255,210,90,.6)}
@@ -442,6 +443,11 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (def.rank === 'role') el.className = 'role';   // 🔓 役職の解放は少し長めに・緑の縁
     el.innerHTML = `<div class="ic ${def.rank}">${def.icon}</div><div><small>${def.head || `🏆 実績解除！ ${RANK[def.rank].medal}`}</small><b>${esc(def.name)}</b><span>${esc(def.desc)}</span></div>`;
     document.body.appendChild(el);
+    // スマホの結果画面では、「○○陣営の勝利！」にかぶらないよう、その下に出す
+    if (innerWidth <= 768) {
+      const h = [...document.querySelectorAll('#winner-banner, #winner-sub')].map(e => e.getBoundingClientRect()).filter(r => r.height && r.top < 130 && r.bottom > 18);
+      if (h.length) el.style.top = Math.round(Math.max(...h.map(r => r.bottom)) + 8) + 'px';
+    }
     try { if (window.LwAudio) LwAudio.sfx(def.rank === 'role' ? 'reveal' : def.rank === 'g' ? 'extend' : 'extendVote'); } catch (e) { /* 無視 */ }
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
     setTimeout(() => { el.classList.remove('on'); setTimeout(() => { el.remove(); showing = false; pump(); }, 550); }, def.rank === 'role' ? 5200 : 3600);

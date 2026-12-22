@@ -1,0 +1,84 @@
+/* =====================================================================
+ * 📱 スマホの縦画面だけの見た目（人狼ONLINE・LIFE WOLF 共通）
+ *   ・画面の一番下に細い帯を作り、☰ 📝 ⛶ 🔊 をその中に並べる（ログやボタンに重ならないように）
+ *   ・相手を選ぶ時はプレイヤー一覧を広げる。入りきらない人数は「▼ あと○人」で知らせる（phoneUI.js）
+ *   ・PC と、スマホの横画面には影響しない
+ * ===================================================================== */
+#phone-bar { display:none; }
+.dir-sp { display:none; }
+.pl-more { display:none; }
+
+/* 押せる範囲を広げる（見た目の大きさはそのまま） */
+.rt-close, .lw-rt-close { position:relative; }
+.rt-close::after, .lw-rt-close::after { content:''; position:absolute; inset:-14px; }
+.logmax-btn::after { content:''; position:absolute; inset:-5px -16px -14px -16px; }
+
+@media (max-width:768px) and (min-height:501px), (max-width:768px) and (orientation:portrait) {
+  :root { --pb:calc(48px + env(safe-area-inset-bottom, 0px)); }
+
+  /* ---- 下の帯 ---- */
+  #phone-bar { display:block; position:fixed; left:0; right:0; bottom:0; height:var(--pb); box-sizing:border-box; z-index:8700;
+    background:#0b0e1e; border-top:1px solid #1c2040; }
+  body .lw-sound-ui { right:10px; bottom:calc(5px + env(safe-area-inset-bottom, 0px)); }
+  body .lw-sound-ui .lw-sound-btn { width:38px; height:38px; font-size:17px; }
+  body .gm-menu { left:10px; bottom:calc(5px + env(safe-area-inset-bottom, 0px)); }
+  body .gm-toggle { width:38px; height:38px; font-size:17px; opacity:1; }
+  body .lw-memo-btn { left:56px !important; bottom:calc(5px + env(safe-area-inset-bottom, 0px)) !important; width:38px !important; height:38px !important; font-size:17px !important; }
+  body .lw-memo-panel { left:10px !important; bottom:calc(var(--pb) + 6px) !important; }
+
+  /* 帯の分だけ、下をあける */
+  body { padding-bottom:var(--pb); }
+  #s-game { box-sizing:border-box; }
+  body:has(> #s-game.active) { padding-bottom:0; }
+  #s-game:has(> #game-main) { padding-bottom:var(--pb); }
+  #lw-view-phase.game-main { height:calc(100vh - var(--lw-hh, 64px) - var(--pb)); height:calc(100dvh - var(--lw-hh, 64px) - var(--pb)); }
+  #log-area, .lwp-log { padding-left:14px; padding-right:48px; }
+  .sp-log { padding-bottom:12px; }
+  .log-max .logmax-log { padding-bottom:10px !important; }
+  #s-login .card, #s-lobby .card, #s-gameover .card { margin-bottom:18px; }
+  .role-tooltip { bottom:calc(var(--pb) + 6px); max-height:60vh; overflow-y:auto; }
+
+  /* ---- 「左のプレイヤー」→「上のプレイヤー」 ---- */
+  .dir-pc { display:none; }
+  .dir-sp { display:inline; }
+
+  /* ---- 相手を選ぶ時は、一覧を広げて1人分の行を細くする ---- */
+  #players-panel:has(.pb) { max-height:46vh; }
+  #players-panel:has(.pb) .pc { padding:3px 8px; margin-bottom:4px; min-height:36px; box-sizing:border-box; flex-wrap:nowrap; }
+  #players-panel:has(.pb) .pc .pb { min-height:30px; }
+  .lwp-players:has(.lwp-vote-btn) { max-height:46vh; }
+  .lwp-players:has(.lwp-vote-btn) .lwp-pc { padding:3px 8px; margin-bottom:4px; min-height:36px; box-sizing:border-box; }
+  .lwp-players:has(.lwp-vote-btn) .lwp-pc-tag { line-height:1.2; }
+  .lwp-players:has(.lwp-vote-btn) .lwp-vote-btn { min-height:30px; }
+  .lwp-players { padding:9px; }
+  .lwp-players h3 { margin-bottom:6px; }
+
+  /* 一覧を広げても、チャットの入力欄と新しい発言が必ず見えるように、チャットの高さを先に確保する（足りない時は一覧の方を縮める） */
+  #players-panel:has(.pb), .lwp-players:has(.lwp-vote-btn) { flex:0 1 auto; min-height:120px; }
+  #players-panel:has(.pb) + #right-panel, .lwp-players:has(.lwp-vote-btn) + .lwp-right { flex:1 0.001 auto; }
+  #players-panel:has(.pb) + #right-panel #chat-area { flex:1 1 158px; }
+  .lwp-players:has(.lwp-vote-btn) + .lwp-right .lwp-chat-area { flex:1 1 116px; }
+  #players-panel:has(.pb) + #right-panel:not(.log-max) #log-area, .lwp-players:has(.lwp-vote-btn) + .lwp-right:not(.log-max) .lwp-log { height:48px; }
+
+  /* 盤面の画面：プレイヤーの行を少し細くして、下のボタンが入りやすいように */
+  #g-player-list .gp-row { padding-top:2px; padding-bottom:2px; margin-bottom:0; }
+
+  /* ---- ▼ あと○人 ---- */
+  .pl-more { display:block; position:sticky; bottom:-9px; height:24px; margin:-4px -9px -9px; border:none; width:calc(100% + 18px); padding:0;
+    background:linear-gradient(180deg, rgba(16,19,42,0), #10132a 45%); color:#ffd36a; font-size:12px; font-weight:800; line-height:26px; text-align:center;
+    cursor:pointer; font-family:inherit; }
+  .pl-more.none { visibility:hidden; pointer-events:none; }
+}
+
+/* 背の低いスマホ（高さ740px以下）：選ぶ時間だけ、補足の文とログをたたんで、一覧に場所をゆずる */
+@media (max-width:768px) and (min-height:501px) and (max-height:740px) {
+  #players-panel:has(.pb) + #right-panel #action-panel .ap-info,
+  .lwp-players:has(.lwp-vote-btn) + .lwp-right .lwp-action > .ap-info { display:none; }
+  #players-panel:has(.pb) + #right-panel:not(.log-max) #log-area,
+  .lwp-players:has(.lwp-vote-btn) + .lwp-right:not(.log-max) .lwp-log { height:0; padding-top:0; padding-bottom:0; border:none; }
+  #players-panel:has(.pb) + #right-panel:not(.log-max) .logmax-btn,
+  .lwp-players:has(.lwp-vote-btn) + .lwp-right:not(.log-max) .logmax-btn { display:none; }
+  #players-panel:has(.pb) + #right-panel #chat-area { flex-basis:132px; }
+  .lwp-players:has(.lwp-vote-btn) + .lwp-right .lwp-chat-area { flex-basis:92px; }
+  #players-panel:has(.pb) + #right-panel #action-panel, .lwp-players:has(.lwp-vote-btn) + .lwp-right .lwp-action { padding-top:7px; padding-bottom:7px; min-height:0; }
+}

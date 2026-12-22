@@ -13,6 +13,7 @@
 <title>🐺 人狼 ONLINE</title>
 <script src="/socket.io/socket.io.js"></script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="phoneUI.css">
 </head>
 <body>
 
@@ -214,7 +215,7 @@
       <div id="rt-name" style="font-size:16px;font-weight:700"></div>
       <div id="rt-team" style="font-size:11px;color:#7080a0"></div>
     </div>
-    <button onclick="toggleRoleTooltip()" style="margin-left:auto;background:none;border:none;color:#7080a0;font-size:18px;line-height:1">✕</button>
+    <button class="rt-close" onclick="toggleRoleTooltip()" style="margin-left:auto;background:none;border:none;color:#7080a0;font-size:18px;line-height:1">✕</button>
   </div>
   <div id="rt-desc" style="font-size:13px;color:#a0b0c0;line-height:1.7"></div>
   <!-- 占い師：過去の占い結果も表示 -->
@@ -251,6 +252,7 @@
 <script src="setupUI.js"></script>
 <script src="decks.js"></script>
 <script src="script.js"></script>
+<script src="phoneUI.js"></script>
 <script src="achWW.js"></script>
 <script src="lanInvite.js"></script>
 <script>if (window.LanInvite) LanInvite.attach(document.querySelector('#lobby-room-banner button'), '🐺 人狼ONLINE', () => (document.getElementById('lobby-rid') || {}).textContent);</script>

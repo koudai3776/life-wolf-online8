@@ -1283,7 +1283,7 @@ function lwRenderAbilityPanelInner() {
   } else {
     statusLine = target
       ? `${cfg.actIcon || '🎯'} <b>${target.name}</b> ${cfg.actVerb || 'を対象にしました'}`
-      : '← 左のプレイヤーを選んでください';
+      : '<span class="dir-pc">← 左</span><span class="dir-sp">↑ 上</span>のプレイヤーを選んでください';
   }
 
   const changeHint = !info.lockable
@@ -1295,7 +1295,7 @@ function lwRenderAbilityPanelInner() {
     <div class="ap-status">${statusLine}</div>
     ${memoHtml}
     ${changeHint}
-    ${info.selfTargetable ? '<div class="ap-info">← 左のプレイヤー一覧、自分の行のボタンから発動できます</div>' : ''}
+    ${info.selfTargetable ? '<div class="ap-info"><span class="dir-pc">← 左</span><span class="dir-sp">↑ 上</span>のプレイヤー一覧、自分の行のボタンから発動できます</div>' : ''}
     <button class="lw-action-btn${G.myAbilitySkipped ? ' voted-skip' : ''}" style="margin-top:10px" onclick="skipAbility()">${G.myAbilitySkipped ? '✅ 能力を使わない（選択済）' : '⏭ 能力を使わない'}</button>`;
 }
 
@@ -1360,7 +1360,7 @@ function renderWolfAbilityPanel() {
 
   const statusLine = target
     ? `${cfg.actIcon || '🎯'} <b>${target.name}</b> ${cfg.actVerb || 'を対象にしました'}`
-    : '← 左のプレイヤーを選んでください';
+    : '<span class="dir-pc">← 左</span><span class="dir-sp">↑ 上</span>のプレイヤーを選んでください';
 
   panel.innerHTML = `
     <div class="ap-title lwp-title-wolf">${cfg.icon || '🐺'} ${info.ability.name}${cfg.question ? ` — ${cfg.question}` : ''}</div>
@@ -1699,7 +1699,7 @@ function renderVotePanel() {
       <span style="color:#7080a0"> / ${total}票</span>
       <span style="color:#a0b0c0;font-size:13px;margin-left:8px">あと${remain}人</span>
     </div>
-    <div class="ap-info" style="margin-top:10px">左のプレイヤー一覧から投票してください</div>
+    <div class="ap-info" style="margin-top:10px"><span class="dir-pc">左</span><span class="dir-sp">上</span>のプレイヤー一覧から投票してください</div>
     <button class="lw-action-btn${skipped ? ' voted-skip' : ''}" style="margin-top:10px" onclick="castVote(null)">${skipped ? '✅ スキップ済' : '⏭ 投票をスキップ'}</button>
     <div class="ap-info" style="font-size:11px">スキップが一番多い票数と同じか多いと、今回の${lwExecWord()}は見送りになります（投票しなかった人は数えません）</div>
     ${guardHtml}`;
@@ -1807,6 +1807,7 @@ function lwStopGameFx() {
 function lwResetGameClient() {
   hideTimer();
   lwStopGameFx();
+  { const tip = $('lw-role-tooltip'); if (tip) tip.style.display = 'none'; }
   ['g-log', 'lwp-log', 'lwp-chat-messages'].forEach(id => { const e = $(id); if (e) e.innerHTML = ''; });
   lwHideResultModal();
   lwNightAmbience(false);
@@ -2284,7 +2285,7 @@ socket.on('lw:roleReveal', (info) => {
 
   // 陣営バッジ
   const teamEl = $('rmc-team');
-  teamEl.textContent  = info.roleTeam === 'wolf' ? '🐺 人狼陣営' : info.roleTeam === 'fox' ? '💰 第三陣営' : '👥 市民陣営';
+  teamEl.textContent  = info.roleTeam === 'wolf' ? '🐺 人狼陣営' : info.roleTeam === 'fox' ? '💰 第三陣営' : '🏘 村人陣営';
   teamEl.className    = `rmc-team ${info.roleTeam === 'wolf' ? 'wolf' : info.roleTeam === 'fox' ? 'fox' : 'village'}`;
 
   // 説明
@@ -3834,6 +3835,7 @@ socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movi
   lwStopHowls();
   lwHideResultModal();
   if (window.RoleFx) RoleFx.skip();
+  $('lw-role-tooltip').style.display = 'none';
   G.phase = 'gameover';
   hideTimer();
   hideLwHostBtns();

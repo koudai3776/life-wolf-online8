@@ -373,8 +373,10 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .dice-hint{font-size:11px;color:#5060a0;margin-bottom:8px}
 .lw-action-btn{
   width:100%;padding:9px;border:none;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;transition:all .15s;margin-top:4px;
+  background:#141a36;color:#c8d4ff;border:1px solid #3a4a80;   /* 「能力を使わない」「投票をスキップ」など（人狼ONLINEと同じ暗い色） */
 }
-.lw-action-btn.primary{background:linear-gradient(135deg,#5533bb,#8844ee);color:#fff}
+.lw-action-btn:not(.primary):not(.voted-skip):hover{background:#1c2448}
+.lw-action-btn.primary{border:none;background:linear-gradient(135deg,#5533bb,#8844ee);color:#fff}
 .lw-action-btn.primary:hover{opacity:.9}
 .lw-action-btn:disabled{opacity:.35;cursor:not-allowed}
 /* 投票をスキップした状態（プレイヤー横の「投票済」と同じ配色） */

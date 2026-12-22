@@ -630,7 +630,7 @@ function renderAction(){
     }else if(isWolfRole(r)&&G.round>1){
       h=`<div class="ap-title ap-wolf">🐺 夜の行動 — 誰を襲いますか？</div>
          ${teamBox}
-         <div class="ap-status">${tgt?`🎯 <b>${tgt.name}</b> を狙っています`:"← 左のプレイヤーを選んでください"}</div>
+         <div class="ap-status">${tgt?`🎯 <b>${tgt.name}</b> を狙っています`:'<span class="dir-pc">← 左</span><span class="dir-sp">↑ 上</span>のプレイヤーを選んでください'}</div>
          <div class="ap-info">💬 チャット欄で仲間の人狼と話せます</div>`;
     }else if(r==="seer"){
       const res=Object.entries(G.seerResults).map(([id,sr])=>{
@@ -641,11 +641,11 @@ function renderAction(){
       }).join("");
       const tgt2=G.myNightTarget?G.players.find(p=>p.id===G.myNightTarget):null;
       h=`<div class="ap-title ap-seer">🔮 占い — 誰を占いますか？</div>
-         <div class="ap-status">${tgt2?`🔮 <b>${tgt2.name}</b> を占いました`:G.seerDivineUsed?"🔮 今夜はもう占いました":"← 左のプレイヤーを選んでください"}</div>
+         <div class="ap-status">${tgt2?`🔮 <b>${tgt2.name}</b> を占いました`:G.seerDivineUsed?"🔮 今夜はもう占いました":'<span class="dir-pc">← 左</span><span class="dir-sp">↑ 上</span>のプレイヤーを選んでください'}</div>
          ${res?`<div style="margin-top:6px"><b style="font-size:11px;color:#5060a0">占い結果メモ</b>${res}</div>`:""}`;
     }else if(r==="guard"&&G.round>1){
       h=`<div class="ap-title ap-guard">🛡️ 護衛 — 誰を守りますか？</div>
-         <div class="ap-status">${tgt?`🛡️ <b>${tgt.name}</b> を守っています`:"← 左のプレイヤーを選んでください"}</div>`;
+         <div class="ap-status">${tgt?`🛡️ <b>${tgt.name}</b> を守っています`:'<span class="dir-pc">← 左</span><span class="dir-sp">↑ 上</span>のプレイヤーを選んでください'}</div>`;
     }else if(r==="fanatic"){
       h=`<div class="ap-title ap-wolf">😤 狂信者</div>${teamBox}
          <div class="ap-info">人狼陣営の一員です。夜の行動はできません。</div>`;
@@ -655,7 +655,7 @@ function renderAction(){
     }else if(r==="vampire"){
       const can=wwCanBite();
       h=`<div class="ap-title" style="color:#ff6a85">🦇 吸血鬼</div>${teamBox}
-         <div class="ap-status">${can?(tgt?`🦇 <b>${tgt.name}</b> を噛みます`:"← 左のプレイヤーを選んで噛んでください"):(G.round<2?"今夜は噛めません（2夜目から）":"今夜は噛めません（2夜に1回）")}</div>
+         <div class="ap-status">${can?(tgt?`🦇 <b>${tgt.name}</b> を噛みます`:'<span class="dir-pc">← 左</span><span class="dir-sp">↑ 上</span>のプレイヤーを選んで噛んでください'):(G.round<2?"今夜は噛めません（2夜目から）":"今夜は噛めません（2夜に1回）")}</div>
          <div class="ap-info">噛んだ人は眷属（仲間）になります。生き残った全員が吸血鬼陣営になれば勝利です。</div>`;
     }else if(r==="thrall"){
       h=`<div class="ap-title" style="color:#ff6a85">🩸 眷属</div>${teamBox}
@@ -1152,6 +1152,7 @@ socket.on("playerQuit",({name,room})=>{
 });
 socket.on("gameAborted",({room})=>{
   if(window.EndingFx) EndingFx.stop(); wwFirstNightSound(false);
+  $("role-tooltip").style.display="none";
   wwResFx.length=0; if(window.RoleFx) RoleFx.stop();   // 途中の演出がルーム画面に残らないように
   stopCountdown(); wwHideRoleModal(); wwHideResultModal(); wwHideTransition(); wwNight(false);
   G.transitioning=false; G.players=room.players; G.isHost=room.hostId===G.myId;
@@ -1330,7 +1331,7 @@ function fillRoleTooltip(roleId, showSeerHistory){
 /* 左上の役職バッジ用：自分の役職＋（占い師なら）占い結果メモも表示 */
 function toggleRoleTooltip(){
   const tip=$("role-tooltip");
-  if(tip.style.display!=="none"){ tip.style.display="none"; return; }
+  if(tip.style.display==="block"){ tip.style.display="none"; return; }
   if(!fillRoleTooltip(G.myRole, true)) return;
   tip.style.display="block";
 }
@@ -1768,7 +1769,7 @@ socket.on("knightResult",d=>{
 });
 
 socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat,d.isVampChat));
-socket.on("gameOver",d=>{ G._over=true; wwFirstNightSound(false); wwHideRoleModal(); wwHideResultModal(); if(window.RoleFx) RoleFx.skip(); G.transitioning=false; wwHideTransition(); wwNight(false);
+socket.on("gameOver",d=>{ G._over=true; $("role-tooltip").style.display="none"; wwFirstNightSound(false); wwHideRoleModal(); wwHideResultModal(); if(window.RoleFx) RoleFx.skip(); G.transitioning=false; wwHideTransition(); wwNight(false);
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
   // 🔌 結果画面で再読み込みして戻ってきた時（replay）：エンディング・勝利演出は流し直さず、結果画面だけ出す
   if(d.replay){ showGameOver(d); return; }

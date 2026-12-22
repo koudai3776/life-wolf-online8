@@ -330,3 +330,10 @@ li{
     width: 100%;
     flex: none;
 }
+
+/* スマホ：上の3つのボタンを1列にきれいに収める（「閉じる」が縦書きにならないように） */
+@media (max-width:600px){
+    .tab-menu{gap:6px;}
+    .tab{padding:10px 10px;font-size:14px;white-space:nowrap;}
+    .back-btn{padding:10px 10px;font-size:14px;white-space:nowrap;}
+}

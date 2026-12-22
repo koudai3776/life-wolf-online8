@@ -127,8 +127,9 @@
 #rfx.t-gray .ecg{width:min(520px,86vw);height:90px}
 #rfx.t-gray .ecg path{fill:none;stroke:#ff4b5c;stroke-width:3;stroke-dasharray:1200;stroke-dashoffset:1200;animation:ecg 2s linear forwards;filter:drop-shadow(0 0 6px rgba(255,60,80,.9))}
 @keyframes ecg{to{stroke-dashoffset:0}}
-#rfx.t-gray .dead-title{font-size:30px;font-weight:900;color:#f0f0f4;letter-spacing:4px;margin-top:14px;animation:rfxUp .8s 1.6s ease-out both}
-#rfx.t-gray .dead-sub{font-size:13px;color:#9a9aae;margin-top:8px;animation:rfxUp .8s 1.9s ease-out both}
+#rfx.t-gray .dead-title{font-size:30px;font-weight:900;color:#f0f0f4;letter-spacing:4px;margin-top:14px;padding:0 16px;text-align:center;animation:rfxUp .8s 1.6s ease-out both}
+#rfx.t-gray .dead-sub{font-size:13px;color:#9a9aae;margin-top:8px;padding:0 20px;text-align:center;word-break:keep-all;overflow-wrap:anywhere;animation:rfxUp .8s 1.9s ease-out both}
+@media (max-width:480px){#rfx.t-gray .dead-title{font-size:min(24px,6.2vw);letter-spacing:1px;white-space:nowrap}}
 /* 💔 恋人の後追い：ハートが脈打つ → ひびが入る → 2つに割れて落ち、桜の花びらが散る */
 #rfx.t-love{--glow:rgba(255,130,175,.6);--tc:#ffe3ee;--sc:#ff9fc2;background:radial-gradient(ellipse at 50% 42%,rgba(74,18,46,.96) 0%,rgba(24,6,18,.98) 55%,rgba(6,2,6,.99) 100%)}
 #rfx .lh{position:relative;width:170px;height:156px;margin:10px 0 4px;animation:lhIn .7s cubic-bezier(.2,1.4,.4,1) both,lhBeat .7s .7s ease-in-out both}
@@ -306,7 +307,7 @@
   function myDeath({ title = 'あなたは死亡しました', sub = 'これからは霊界から見守りましょう（👻 霊界チャットで話せます）' } = {}) {
     return stage('t-gray', `
       <svg class="ecg" viewBox="0 0 520 90"><path d="M0 45 H90 L105 20 L120 70 L135 45 H200 L215 10 L232 80 L248 45 H300 L310 35 L320 52 L330 45 H520"/></svg>
-      <div class="dead-title">☠️ ${esc(title)}</div><div class="dead-sub">${esc(sub)}</div>`, 3600, () => {
+      <div class="dead-title">☠️ ${esc(title)}</div><div class="dead-sub">${esc(sub).replace('（', '<wbr>（').replace('👻 ', '👻&nbsp;')}</div>`, 3600, () => {
         sfx('heartbeat'); setTimeout(() => sfx('heartbeat'), 700); setTimeout(() => sfx('impact'), 1500);
       }, true);
   }
