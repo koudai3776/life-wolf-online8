@@ -95,6 +95,8 @@ function showPhaseView(phaseClass) {
   $('lw-view-board').style.display = 'none';
   $('lw-view-phase').style.display = '';
   $('lw-game-header').className = 'game-header ' + phaseClass;
+  // 盤面の画面の間に増えたログは、この欄がかくれているためスクロールされない → 開いた時に一番新しいログまで送る
+  requestAnimationFrame(() => { const lg = $('lwp-log'); if (lg) lg.scrollTop = lg.scrollHeight; });
 }
 
 /* ===== タイマー表示（フェーズ画面のカウントダウン） ===== */

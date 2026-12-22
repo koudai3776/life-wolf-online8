@@ -1303,7 +1303,10 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 
 /* ══ スマホの横画面（高さ500px以下）：盤面と右の欄を横に並べ、フェーズ画面も左右2列に ══ */
 @media (orientation: landscape) and (max-height: 500px) {
-  .game-header { padding: 4px 10px; gap: 4px 10px; }
+  .game-header { padding: 4px 10px; gap: 4px 10px; flex-wrap: wrap; }
+  .gh-round-phase, .gh-turn, .gh-myasset { white-space: nowrap; flex-shrink: 0; }
+  .gh-round-phase { flex-direction: row; gap: 6px; align-items: baseline; }
+  .gh-timer-bar-wrap { width: 50px; }
   .gh-right { width: auto; margin-left: auto; }
   .game-main { flex-direction: row; height: calc(100vh - var(--lw-hh, 44px)); height: calc(100dvh - var(--lw-hh, 44px)); min-height: 0; }
   .board-area { height: auto; padding: 4px; flex: 1; }
