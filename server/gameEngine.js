@@ -190,12 +190,23 @@ class GameEngine {
         }
     }
 
-    /** _kill の結果をイベントに積む：1人目は typeOf(p) の死因、後を追った恋人は "lover_follow"（死因を取り違えないように） */
+    /** _kill の結果をイベントに積む：1人目は typeOf(p) の死因、2人目からは後追い（恋人は "lover_follow"、背徳者は "heretic_follow"） */
     _pushDead(dead, typeOf) {
-        dead.forEach((p, i) => this.events.push({type: i === 0 ? typeOf(p) : "lover_follow", id: p.id, name: p.name}));
+        dead.forEach((p, i) => this.events.push({type: i === 0 ? typeOf(p) : p.role === "heretic" ? "heretic_follow" : "lover_follow", id: p.id, name: p.name}));
     }
 
-    /* プレイヤーを殺す（恋人連鎖あり）→ 死者配列を返す（先頭が本人、2人目は後を追った恋人） */
+    /** 🎭 背徳者の後追い：このゲームにいた妖狐が全員いなくなったら、生きている背徳者も死亡する → 後を追った人の配列 */
+    _hereticFollow() {
+        const foxes = this.room.players.filter(p => p.role === "fox");
+        if (!foxes.length || foxes.some(p => p.alive)) return [];
+        const dead = this.room.players.filter(p => p.role === "heretic" && p.alive);
+        dead.forEach(p => { p.alive = false; });
+        return dead;
+    }
+    /** 妖狐がゲームを抜けていなくなった場合など、まだ後を追っていない背徳者がいれば、夜明け・処刑の時に後を追う */
+    _hereticSweep() { this._hereticFollow().forEach(p => this.events.push({type:"heretic_follow", id:p.id, name:p.name})); }
+
+    /* プレイヤーを殺す（恋人・背徳者の後追いあり）→ 死者配列を返す（先頭が本人、2人目からは後を追った人） */
     _kill(playerId) {
         const p = this.room.players.find(p=>p.id===playerId);
         if (!p||!p.alive) return [];
@@ -205,6 +216,7 @@ class GameEngine {
             const lover = this.room.players.find(l=>l.id===p.loverId&&l.alive);
             if (lover) { lover.alive=false; dead.push(lover); }
         }
+        if (p.role === "fox") dead.push(...this._hereticFollow());   // 🎭 最後の妖狐が死んだら、背徳者も後を追う
         // 🐶 子狼は、どんな死に方でも（処刑・断罪・道連れ・襲撃）翌夜に追加の襲撃が起きる（死んだことは全員には知らせない）
         if (dead.some(d => d.role === "pup")) this.extraAttackNext = true;
         return dead;
@@ -310,6 +322,8 @@ class GameEngine {
             else if (t) this.events.push({type:"vampire_bite_fail", id:t.id, name:t.name, by:this.nightActions.biteBy});
         }
 
+        this._hereticSweep();
+
         // 🧪 薬で襲撃から助かった人が、同じ夜に別の理由（祟りなど）で死んでいたら「誰かが助かった」は出さない（薬は使ったことになる）
         this.events = this.events.filter(ev => {
             if (ev.type !== "potion_saved") return true;
@@ -385,6 +399,7 @@ class GameEngine {
                 this._pushDead(ad, () => "avenger_drag");
             }
         }
+        this._hereticSweep();
         return this.events;
     }
 
@@ -418,6 +433,7 @@ class GameEngine {
     /* 勝敗判定 */
     checkWinner() {
         let winner = null;
+        this.lastStolenFrom = null;   // 🦊 妖狐が勝利を横取りした時の、もとの勝者（'village' / 'wolf'）
         this.lastWinnerDetail = null; // 即時勝利を起こした「本人」を正確に記録（複数体いる場合の誤帰属を防ぐ）
 
         const jokerWinEvent = this.events.find(e=>e.type==="joker_win");
@@ -438,7 +454,6 @@ class GameEngine {
         } else {
             const alive      = this.room.players.filter(p=>p.alive);
             const wolves     = alive.filter(p=>this.isAttacker(p.role));
-            const foxes      = alive.filter(p=>p.role==="fox");
             const nonWolves  = alive.filter(p=>!this.isAttacker(p.role));
             const vamps      = alive.filter(p=>this.isVampireTeam(p.role));
 
@@ -449,7 +464,15 @@ class GameEngine {
                 if (v) this.lastWinnerDetail = { id:v.id, name:v.name };
             }
             else if (wolves.length>0 && wolves.length>=nonWolves.length) winner = "wolf";
-            else if (wolves.length===0) winner = foxes.length>0 ? "fox" : "village";
+            else if (wolves.length===0) winner = "village";
+        }
+
+        // 🦊 妖狐陣営：村人陣営か人狼陣営が勝った瞬間に妖狐が生きていれば、代わりに妖狐陣営の勝利になる
+        // （背徳者だけが生き残っていてもだめ。ジョーカー・てるてる坊主・吸血鬼の単独勝利は横取りできない）
+        if ((winner === "village" || winner === "wolf") && this.room.players.some(p=>p.alive&&p.role==="fox")) {
+            this.lastStolenFrom = winner;
+            this.lastWinnerDetail = null;
+            winner = "fox";
         }
 
         // 恋人陣営：ゲームが終了する瞬間にペアが2人とも生存していれば、

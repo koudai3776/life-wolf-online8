@@ -131,6 +131,20 @@
 #rfx.t-gray .dead-sub{font-size:13px;color:#9a9aae;margin-top:8px;padding:0 20px;text-align:center;word-break:keep-all;overflow-wrap:anywhere;animation:rfxUp .8s 1.9s ease-out both}
 @media (max-width:480px){#rfx.t-gray .dead-title{font-size:min(24px,6.2vw);letter-spacing:1px;white-space:nowrap}}
 /* 💔 恋人の後追い：ハートが脈打つ → ひびが入る → 2つに割れて落ち、桜の花びらが散る */
+#rfx.t-kitsune{--glow:rgba(255,160,70,.55);--tc:#ffeed4;--sc:#ffbe6a;background:radial-gradient(ellipse at 50% 42%,rgba(58,32,8,.96) 0%,rgba(18,10,4,.98) 55%,rgba(4,3,2,.99) 100%)}
+#rfx.t-kitsune .hm{position:relative;width:160px;height:168px;animation:rfxUp .7s ease-out both}
+#rfx.t-kitsune .hm svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 16px rgba(255,170,80,.45))}
+#rfx.t-kitsune .hm .w{animation:hmGone .01s 1.6s linear forwards}
+#rfx.t-kitsune .hm .ck path{fill:none;stroke:#3a1c08;stroke-width:3;stroke-linejoin:round;stroke-dasharray:230;stroke-dashoffset:230;animation:hmCrack .55s .95s ease-in forwards,hmGone .01s 1.6s linear forwards}
+#rfx.t-kitsune .hm .l,#rfx.t-kitsune .hm .r{opacity:0;animation:hmL 2.6s 1.6s cubic-bezier(.4,.05,.7,.6) forwards}
+#rfx.t-kitsune .hm .r{animation-name:hmR}
+#rfx.t-kitsune .kbi{position:absolute;width:26px;height:38px;margin:-19px 0 0 -13px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;background:radial-gradient(ellipse at 50% 72%,#fff 0,#bfe6ff 26%,#4aa8ff 56%,rgba(40,90,255,0) 78%);filter:drop-shadow(0 0 14px #58b4ff);opacity:0;animation:kbiOn 1.1s ease-in-out infinite alternate,kbiOff .7s ease-in forwards}
+@keyframes hmGone{to{opacity:0}}
+@keyframes hmCrack{to{stroke-dashoffset:0}}
+@keyframes hmL{0%{opacity:1;transform:none}25%{opacity:1;transform:translate(-14px,2px) rotate(-5deg)}100%{opacity:0;transform:translate(-46px,120px) rotate(-34deg)}}
+@keyframes hmR{0%{opacity:1;transform:none}25%{opacity:1;transform:translate(14px,2px) rotate(5deg)}100%{opacity:0;transform:translate(46px,120px) rotate(34deg)}}
+@keyframes kbiOn{0%{opacity:.55;transform:translateY(4px) scale(.9,.95)}100%{opacity:1;transform:translateY(-6px) scale(1.04,1.12)}}
+@keyframes kbiOff{to{opacity:0;transform:translateY(-26px) scale(.3)}}
 #rfx.t-love{--glow:rgba(255,130,175,.6);--tc:#ffe3ee;--sc:#ff9fc2;background:radial-gradient(ellipse at 50% 42%,rgba(74,18,46,.96) 0%,rgba(24,6,18,.98) 55%,rgba(6,2,6,.99) 100%)}
 #rfx .lh{position:relative;width:170px;height:156px;margin:10px 0 4px;animation:lhIn .7s cubic-bezier(.2,1.4,.4,1) both,lhBeat .7s .7s ease-in-out both}
 #rfx .lh svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 22px rgba(255,90,150,.85))}
@@ -295,6 +309,29 @@
           sfx('heartbeat'); setTimeout(() => sfx('heartbeat'), 750);
           setTimeout(() => sfx('impact'), 1450);
           setTimeout(() => { sfx('endBells'); burst(el, { n: 18, color: '#ffb3cf', glow: 'rgba(255,120,170,.9)', dist: 190 }); }, 1800);
+        }, true);
+      }
+      case 'heretic': {
+        // 🎭 背徳者の後追い：狐火がゆらめき、狐の面にひびが入って2つに割れ、落ちていく
+        const id = 'hm' + Math.random().toString(36).slice(2, 7);
+        const zig = '80 -6 L74 26 L88 52 L72 84 L86 112 L80 172';
+        const mask = `<path d="M24 6 L56 40 Q80 32 104 40 L136 6 Q144 44 134 78 Q124 122 80 160 Q36 122 26 78 Q16 44 24 6Z" fill="#fbf3e4" stroke="#b98a4a" stroke-width="2"/>
+          <path d="M31 22 L50 42 Q38 48 33 60 Q28 42 31 22Z M129 22 L110 42 Q122 48 127 60 Q132 42 129 22Z" fill="#d8452e"/>
+          <path d="M42 78 Q56 66 70 84 Q55 86 42 78Z M118 78 Q104 66 90 84 Q105 86 118 78Z" fill="#241408"/>
+          <path d="M40 72 Q56 58 72 78 M120 72 Q104 58 88 78" fill="none" stroke="#d8452e" stroke-width="3.5" stroke-linecap="round"/>
+          <path d="M74 132 L86 132 L80 140Z" fill="#241408"/><path d="M80 140 Q72 150 62 146 M80 140 Q88 150 98 146" fill="none" stroke="#241408" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M40 104 L58 108 M39 113 L57 114 M120 104 L102 108 M121 113 L103 114" stroke="#d8452e" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M80 44 Q74 54 80 64 Q86 54 80 44Z" fill="#e8a93a"/>`;
+        const half = (c, x) => `<svg class="${c}" viewBox="0 0 160 168"><defs><clipPath id="${id}${c}"><path d="M${zig} L${x} 172 L${x} -6Z"/></clipPath></defs><g clip-path="url(#${id}${c})">${mask}</g></svg>`;
+        const fires = [[14, 30], [84, 26], [8, 62], [90, 60], [26, 80], [74, 82]].map(([x, y], i) => `<i class="kbi" style="left:${x}%;top:${y}%;animation-delay:${(i * .13).toFixed(2)}s,${(2.1 + i * .14).toFixed(2)}s"></i>`).join('');
+        return stage('t-kitsune', `${fires}
+          <div class="rfx-tag" style="color:var(--sc)">🎭 背徳者の後追い</div>
+          <div class="hm">${half('l', -10)}${half('r', 170)}<svg class="w" viewBox="0 0 160 168">${mask}</svg><svg class="ck" viewBox="0 0 160 168"><path d="M${zig}"/></svg></div>
+          <div class="fx-title" style="animation-delay:1.9s">${nm} は<br>妖狐の後を追った</div>
+          <div class="fx-sub" style="animation-delay:2.4s">狐火は消え、割れた面だけが残った……</div>`, 4800, el => {
+          sfx('night'); setTimeout(() => sfx('foxWin'), 250);
+          setTimeout(() => sfx('impact'), 1450);
+          setTimeout(() => burst(el, { n: 20, color: '#ffc98a', glow: 'rgba(255,150,50,.9)', dist: 190 }), 1650);
         }, true);
       }
       case 'mystery': return simple({ theme: 't-gray', tag: '🥀 謎の死', icon: '🥀', now: true,

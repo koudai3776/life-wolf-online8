@@ -158,6 +158,7 @@ function gameOverPayload(room, winner) {
     const cause = (winner === 'wolf' && detail?.cause === 'saint') ? 'saint' : undefined;
     return {
         winner, specialName, cause,
+        stolenFrom: winner === 'fox' ? room.engine.lastStolenFrom : undefined,   // 🦊 どちらの陣営の勝利を横取りしたか
         movies: room.ending !== false,   // エンディングを流すか（OP・ED が「あり」なら毎回。オープニングはルームの最初のゲームだけ）
         players: room.players.map(p => {
             const r = ri(p.role);
@@ -177,6 +178,7 @@ function eventsToLogs(events) {
             case 'vampire_bite_fail': return null;
             case 'vampire_bite_lover': return null;   // 恋人の相方も眷属に（全体には「誰かが噛まれた」の1行だけ）
             case 'lover_follow':     return `💔 ${e.name} が恋人の後を追って命を落としました`;
+            case 'heretic_follow':   return `🎭 ${e.name} が妖狐の後を追って命を落としました`;
             case 'night_kill':       return `🌙 ${e.name} が人狼に襲撃されました`;
             case 'fox_seer_kill':    return `🔮 ${e.name} が占いの影響で命を落としました`;
             case 'fox_immune':       return null;
@@ -438,6 +440,9 @@ function wwStartGame(rid, socket) {
     if (pool.shared === 1) {
         socket.emit('errorMessage', '共有者は2人以上で選択してください（現在1人）'); return;
     }
+    if (pool.heretic > 0 && !(pool.fox > 0)) {
+        socket.emit('errorMessage', '背徳者は、妖狐がいる時だけ選べます。妖狐も1人以上選んでください'); return;
+    }
 
     room.engine.startGame();
     wwCpuReset(room);
@@ -461,7 +466,7 @@ function wwStartGame(rid, socket) {
         if (!p.cpu) { const d = { type: 'wolf', members: wolfInfo }; (room._team = room._team || {})[p.id] = d; io.to(p.id).emit('teamReveal', d); }
     });
 
-    // 妖狐チーム情報
+    // 妖狐の情報：妖狐同士と背徳者にだけ知らせる。背徳者が誰かは、妖狐にも別の背徳者にも知らせない
     const foxes   = room.players.filter(p => p.role === 'fox');
     const foxInfo = foxes.map(f => ({ id: f.id, name: f.name }));
     [...foxes, ...room.players.filter(p => p.role === 'heretic')].forEach(p => {
@@ -529,7 +534,7 @@ function wwDiedSince(room, before, events, primaryId) {
     // 死に方（演出用）。役職そのものは伏せ、ログで公開されている範囲の死因だけを送る
     const CAUSE = { night_kill: 'attack', pup_bonus_kill: 'attack', joker_win: 'attack', pup_died: 'attack',
                     fox_seer_kill: 'curse', executed: 'execute', saint_executed: 'execute', angel_win: 'execute',
-                    cat_drag: 'cat', avenger_drag: 'avenger', tatari_curse: 'tatari', lover_follow: 'lover' };
+                    cat_drag: 'cat', avenger_drag: 'avenger', tatari_curse: 'tatari', lover_follow: 'lover', heretic_follow: 'heretic' };
     const causeOf = {};
     (events || []).forEach(e => {
         if (!e.id || !CAUSE[e.type] || causeOf[e.id]) return;
@@ -702,6 +707,7 @@ function wwCpuDiscussTalk(room, rid) {
                 `【占い師】${target.name} を占ったら……${isWolf ? '🐺 人狼でした！' : '🕊️ 人狼ではありませんでした'}`, { kind: 'seer', target: target.id, isWolf, fake: true }));
         }
     }
+    cpus.filter(p => p.role === 'heretic' && wwLv(p) !== 'easy').forEach(h => wwCpuHereticTalk(room, rid, h, later));
     // 騎士：信じている占い師が「人狼」と言った相手を断罪する（1ゲーム1回）
     cpus.filter(p => p.role === 'knight' && !p.knightUsed && wwLv(p) !== 'easy').forEach(k => {
         later(() => {
@@ -710,6 +716,35 @@ function wwCpuDiscussTalk(room, rid) {
             if (t && Math.random() < (wwLv(k) === 'hard' ? 0.8 : 0.45)) wwKnightAccuse(room, rid, k, t.id);
         });
     });
+}
+
+/** 🎭 背徳者CPU：ときどき占い師になりすまして妖狐を守る（知っているのは妖狐が誰かだけ。人狼や別の背徳者は知らない）
+ *  ・妖狐を「人狼ではない」と言ってかばう  ・妖狐を人狼だと言った占い師には「人狼だ」と言い返す */
+function wwCpuHereticTalk(room, rid, h, later) {
+    const m = wwMind(h), claims = room._claims || [], hard = wwLv(h) === 'hard';
+    const foxes = wwAlive(room).filter(p => p.role === 'fox');
+    if (!foxes.length || m.herRound === room.engine.round) return;
+    m.herRound = room.engine.round;
+    const accuser = claims.find(c => c.kind === 'seer' && c.isWolf && c.by !== h.id && (c.target === h.id || foxes.some(f => f.id === c.target)) && room.players.some(p => p.id === c.by && p.alive));
+    if (!m.herFake) {
+        const others = wwClaimers(claims, 'seer').length;
+        const first = !m.herDecided; m.herDecided = true;
+        // 名乗るかどうかは最初の日に決める（占い師が何人も名乗っていると怪しまれるので控えめに）。妖狐が疑われたら、守るために名乗りやすい
+        const pr = accuser ? (hard ? 0.8 : 0.6) : first ? (hard ? 0.6 : 0.4) * (others >= 2 ? 0.3 : 1) : 0;
+        if (Math.random() >= pr) return;
+        m.herFake = true;
+    }
+    const said = m.herSaid = m.herSaid || new Set();
+    const rest = wwAlive(room).filter(p => p.id !== h.id && !said.has(p.id));
+    const others = rest.filter(p => p.role !== 'fox'), fx = rest.filter(p => p.role === 'fox');
+    let target = null, isWolf = false;
+    if (accuser && !said.has(accuser.by)) { target = room.players.find(p => p.id === accuser.by); isWolf = true; }
+    else if (fx.length && (accuser || Math.random() < (hard ? 0.5 : 0.65))) target = wwRand(fx);   // 妖狐をかばう
+    else if (others.length) { target = wwRand(others); isWolf = Math.random() < 0.4; }               // 本物らしく見せる
+    if (!target) return;
+    said.add(target.id);
+    later(() => wwCpuSay(room, rid, h,
+        `【占い師】${target.name} を占ったら……${isWolf ? '🐺 人狼でした！' : '🕊️ 人狼ではありませんでした'}`, { kind: 'seer', target: target.id, isWolf }));
 }
 
 /** 騎士CPU：確かな証拠がある相手だけを断罪する（ただ1人の占い師が「人狼」と言った人／霊媒と食い違う偽の占い師） */
@@ -753,6 +788,8 @@ function wwCpuVillageScore(room, cpu, p, tally) {
         if (c.target !== p.id) return;
         if (c.kind === 'seer') s += c.isWolf ? 75 * trust(c.by) : -30 * trust(c.by);
     });
+    // 🦊 妖狐がいるうちは、まだ占われていない人を少し多めに疑う（妖狐を残したまま終わると、勝ちを横取りされるため）
+    if (lv !== 'easy' && wwFoxAtLarge(room) && m.know[p.id] === undefined && !wwNotFox(claims, p) && !seerBy.includes(p.id) && !medBy.includes(p.id)) s += lv === 'hard' ? 22 : 14;
     // 自分を人狼だと言った占い師は嘘つき
     if (claims.some(c => c.kind === 'seer' && c.by === p.id && c.target === cpu.id && c.isWolf)) s += 140;
     // 占い師・霊媒師を名乗っていて信じられている人は、処刑しない
@@ -760,6 +797,16 @@ function wwCpuVillageScore(room, cpu, p, tally) {
     if (medBy.length === 1 && medBy[0] === p.id) s -= 50;
     return s;
 }
+/** 🦊 人狼から見た「妖狐かもしれない」度合い：襲撃が防がれた回数（狩人の護衛かもしれないので確実ではない）。
+ *  役職構成が公開されていて、妖狐がいるゲームの時だけ考える */
+function wwFoxHint(room, id) {
+    if (!((room.rolePool || {}).fox > 0) || (room.infoMode || 'full') !== 'full') return 0;
+    return Math.min(2, (room._wwBlockedCnt || {})[id] || 0);
+}
+/** 🦊 妖狐がまだ生きているかもしれないゲームか（役職構成が公開されている時だけ。占いで命を落とした・背徳者が後を追った、で妖狐の死は全員にわかる） */
+function wwFoxAtLarge(room) { return (room.rolePool || {}).fox > 0 && (room.infoMode || 'full') === 'full' && !room._wwFoxGone; }
+/** 🦊 妖狐ではないとわかっている人：前の日までに「占って人狼ではなかった」と発表されて、まだ生きている人（妖狐なら占われた夜に死んでいる） */
+function wwNotFox(claims, p) { return claims.some(c => c.kind === 'seer' && c.target === p.id && !c.isWolf); }
 /** 人狼陣営のCPU：仲間は避け、仲間を人狼だと言った人や本物らしい占い師・票が集まっている村人を狙う */
 function wwCpuWolfScore(room, cpu, p, tally) {
     const claims = room._claims || [];
@@ -773,6 +820,8 @@ function wwCpuWolfScore(room, cpu, p, tally) {
         return s;
     }
     const isAllyId = id => room.players.some(q => q.id === id && isWolfRole(q.role));
+    if (wwFoxAtLarge(room) && !wwNotFox(claims, p) && !claims.some(c => c.by === p.id)) s += hard ? 24 : 14;   // 🦊 妖狐を残したままだと人狼も勝てないので、占われていない人を処刑したい
+    if (isWolfRole(cpu.role)) s += wwFoxHint(room, p.id) * (hard ? 40 : 22);   // 🦊 襲っても死なない人は妖狐かもしれない → 襲撃では倒せないので、処刑を狙う
     if (claims.some(c => c.by === p.id && c.kind === 'seer' && c.isWolf && isAllyId(c.target))) s += 70;
     if (claims.some(c => c.by === p.id && (c.kind === 'seer' || c.kind === 'medium') && !c.fake)) s += 25;
     if (hard) {
@@ -794,17 +843,21 @@ function wwCpuVoteTarget(room, cpu) {
     const side = wwSide(cpu.role);
     const knows = wwKnowsWolves(cpu);
     const pool0 = knows ? others.filter(p => !isWolfRole(p.role)) : others;
-    const pool = pool0.length ? pool0 : others;
+    let pool = pool0.length ? pool0 : others;
     // 🦇 吸血鬼陣営：知っている仲間（噛んだ・噛まれた相手）にだけは入れない。本当の役職は見ない
     if (side === 'vampire') { const vk = cpu._vampKnown || new Set(); const vp = pool.filter(p => !vk.has(p.id)); if (vp.length) { const wv = vp.filter(p => tally[p.id]); return wv.length && Math.random() < 0.6 ? wv.sort((a, b) => tally[b.id] - tally[a.id])[0] : wwRand(vp); } }   // 🦇 吸血鬼陣営は仲間に入れない
+    // 🦊 妖狐陣営：妖狐の正体を知っている（妖狐同士・背徳者）ので、妖狐には入れない。誰が背徳者かは知らない
+    if (side === 'fox') { const fp = pool.filter(p => p.role !== 'fox'); if (fp.length) pool = fp; }
     if (wwLv(cpu) === 'easy' || side === 'other') {
         const withVotes = pool.filter(p => tally[p.id]);
         if (withVotes.length && Math.random() < 0.7) return withVotes.sort((a, b) => tally[b.id] - tally[a.id])[0];
         return wwRand(pool);
     }
     const score = side === 'wolf' ? (p => wwCpuWolfScore(room, cpu, p, tally)) : (p => wwCpuVillageScore(room, cpu, p, tally));
+    // 🎭 背徳者：妖狐に票が集まっていたら、ほかの人に票を重ねて妖狐を守る（妖狐が死ぬと自分も死ぬ）
+    const foxTop = cpu.role === 'heretic' ? Math.max(0, ...others.filter(p => p.role === 'fox').map(p => tally[p.id] || 0)) : 0;
     let best = null, bs = -Infinity;
-    pool.forEach(p => { const v = score(p); if (v > bs) { bs = v; best = p; } });
+    pool.forEach(p => { const v = score(p) + (foxTop ? (tally[p.id] || 0) * 14 : 0); if (v > bs) { bs = v; best = p; } });
     return best;
 }
 function wwCpuCastVote(room, rid, cpu) {
@@ -885,11 +938,12 @@ function wwCpuAttackPick(room, cpu) {
         if (mySeer.length) {
             // 嘘の結果を言っていれば狂人（仲間）なので残す（つよいだけが見抜く）
             const lying = mySeer.some(c => c.isWolf !== isAllyId(c.target));
-            s += lv === 'hard' ? (lying ? -40 : 70) : 45;
+            // 🦊 妖狐が生きているうちは、占い師に妖狐を見つけてもらいたいので、急いで襲わない
+            s += lv === 'hard' ? (lying ? -40 : wwFoxAtLarge(room) ? 5 : 70) : wwFoxAtLarge(room) ? 8 : 45;
             if (mySeer.some(c => c.isWolf && isAllyId(c.target))) s += 40;
         }
         if (claims.some(c => c.kind === 'medium' && c.by === p.id)) s += lv === 'hard' ? 45 : 30;
-        if (p.role === 'fox') s += 0;            // 誰が妖狐かはわからない
+        s -= wwFoxHint(room, p.id) * (lv === 'hard' ? 45 : 30);   // 🦊 前に襲って死ななかった人は、妖狐かもしれないので後回し
         if (lv === 'hard' && blocked === p.id) s -= 50;
         return s;
     };
@@ -948,7 +1002,7 @@ function wwCpuFlushNight(room, rid) {
 }
 /** 新しいゲームの開始：CPUの記憶をリセット */
 function wwCpuReset(room) {
-    room._claims = []; room._fakeSeerId = null; room._fakeDecided = false; room._wwLastBlocked = null; room._cpuVotePending = null;
+    room._claims = []; room._fakeSeerId = null; room._fakeDecided = false; room._wwLastBlocked = null; room._wwBlockedCnt = {}; room._wwFoxGone = false; room._cpuVotePending = null;
     room.players.forEach(p => { p._mind = null; p._nightDone = 0; p._fakeLastRound = 0; p._vampKnown = null; });
 }
 
@@ -957,12 +1011,12 @@ function wwKnightAccuse(room, roomId, me, targetId) {
     const result = room.engine.knightAccuse(targetId, me.id);
     if (!result.ok) return false;
     me.knightUsed = true;
-    const logs = result.dead.map((p, i) => i > 0 ? `💔 ${p.name} が恋人の後を追って命を落としました` : result.result === 'wolf_died'
+    const logs = result.dead.map((p, i) => i > 0 ? (p.role === 'heretic' ? `🎭 ${p.name} が妖狐の後を追って命を落としました` : `💔 ${p.name} が恋人の後を追って命を落としました`) : result.result === 'wolf_died'
         ? `⚔️ ${result.targetName} は人狼でした！討伐成功`
         : `⚔️ ${result.targetName} は人狼ではありませんでした。騎士 ${p.name} が死亡`);
     io.to(roomId).emit('knightResult', { result: result.result, dead: result.dead.map(p => p.id), logs, room: sanitize(room), accuserId: me.id,
         targetName: result.targetName, knightName: me.name,
-        died: result.dead.map((p, i) => ({ id: p.id, name: p.name, cause: i === 0 ? 'shown' : 'lover' })) });
+        died: result.dead.map((p, i) => ({ id: p.id, name: p.name, cause: i === 0 ? 'shown' : p.role === 'heretic' ? 'heretic' : 'lover' })) });
     const winner = room.engine.checkWinner();
     if (winner) {
         // 断罪で勝負が決まった：全員の画面で断罪の演出（＋騎士本人の死亡の演出）が終わってから勝敗の画面へ
@@ -1050,11 +1104,13 @@ function phaseFinishNight(rid) {
     const events          = room.engine.resolveNight();
     // 呪い師の変身：全員には「誰かが変身した」とだけ知らせ、名前は本人と人狼仲間にだけ知らせる
     const logs            = eventsToLogs(events);
+    if (!room.players.some(p => p.role === 'fox' && p.alive) && events.some(e => e.type === 'fox_seer_kill' || e.type === 'heretic_follow')) room._wwFoxGone = true;   // 🦊 妖狐がいなくなったことが、全員にわかった
     const cursedCount     = events.filter(e => e.type === 'cursed_wolf').length;
 
      // startDay()でリセットされる前に、結果通知用の情報を確保しておく
     const resolvedAttack  = room.engine.lastResolvedAttack;
     const wasBlocked      = events.some(e => e.type === 'attack_blocked' || e.type === 'potion_saved');   // 狩人・薬師どちらでも、人狼には「防がれた」と伝える
+    if (resolvedAttack && events.some(e => ['attack_blocked', 'potion_saved', 'fox_immune'].includes(e.type))) { const bc = room._wwBlockedCnt = room._wwBlockedCnt || {}; bc[resolvedAttack] = (bc[resolvedAttack] || 0) + 1; }   // 🦊 襲っても死ななかった人（人狼には護衛か妖狐か区別がつかない）
     room._wwLastBlocked   = wasBlocked ? resolvedAttack : null;   // CPU人狼が覚えておく（守られた人をまた狙わない）
 
     // 即時勝利判定は startDay() が this.events をリセットする前に行う
@@ -1205,6 +1261,7 @@ function phaseFinishVote(rid) {
     const events = room.engine.executeVote();
     const logs   = eventsToLogs(events);
 
+    if (events.some(e => e.type === 'heretic_follow')) room._wwFoxGone = true;
     // 処刑された人（てるてる坊主・聖女は専用のイベント名で記録されるので、それも処刑として扱う）
     const exEvent = events.find(e => ['executed', 'angel_win', 'saint_executed'].includes(e.type));
     if (exEvent) {
@@ -3332,6 +3389,13 @@ io.on('connection', socket => {
                 if (!known || known.size < 2) return;
                 room.players.filter(p => known.has(p.id) && isVampRole(p.role) && !p.cpu)
                     .forEach(v => io.to(v.id).emit('chat', { name: me.name, message, isVampChat: true }));
+                return;
+            }
+            // 🦊 妖狐チャット：生きている妖狐が2人以上いる時、妖狐同士だけ（背徳者は使えない・見えない）
+            if (me.role === 'fox') {
+                const mates = room.players.filter(p => p.role === 'fox');
+                if (mates.filter(p => p.alive).length < 2) return;
+                mates.filter(p => !p.cpu).forEach(p => io.to(p.id).emit('chat', { name: me.name, message, isFoxChat: true }));
                 return;
             }
             if (!isWolfRole(me.role)) return;

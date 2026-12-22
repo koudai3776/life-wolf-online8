@@ -42,7 +42,7 @@ function updateModeDescription(mode){
         area.innerHTML=`
         <h3>🟡 脱落なし</h3>
         <p>
-        処刑されても資産が半分になるだけで、全員が最後まで参加できます。<br>
+        投票で選ばれても罰則を受けるだけで、全員が最後まで参加できます。<br>
         規定ラウンドの終了時に、陣営の平均資産で勝敗が決まります。
         </p>
         `;
@@ -92,7 +92,7 @@ const carouselImages = [
     },
     {
         src: "image/online3.png",
-        caption: "3.ルームを作成・参加"
+        caption: "5.デッキか役職を選んで、6.ゲーム開始"
     }
 ];
 

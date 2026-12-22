@@ -16,8 +16,8 @@ const ROLES=[
   {id:"alpha",   name:"大狼",    team:"wolf",   icon:"🦁",desc:"占いでは「人狼ではない」と出る強力な人狼。毎夜1人を襲撃できる。"},
   {id:"pup",     name:"子狼",    team:"wolf",   icon:"🐶",desc:"通常の人狼。死亡した翌夜は、追加で1人が自動的に襲われる（相手はランダム）。"},
   {id:"tatari",  name:"祟り狼",team:"wolf",   icon:"☠️",unlock:60,desc:"人狼の1人。占い師に占われると、その占い師は祟りで死ぬ（占いでは「人狼」と出る）。"},
-  {id:"fox",     name:"妖狐",    team:"fox",    icon:"🦊",desc:"人狼の襲撃無効。占いでは「人狼ではない」と出るが、占われると死亡する。ゲーム終了時生存で勝利。"},
-  {id:"heretic", name:"背徳者",  team:"fox",    icon:"🎭",desc:"妖狐と共に勝利。開始時に妖狐が誰かを知る。"},
+  {id:"fox",     name:"妖狐",    team:"fox",    icon:"🦊",desc:"人狼の襲撃無効。占いでは「人狼ではない」と出るが、占われると死亡する。村人陣営か人狼陣営が勝った時に生きていれば、代わりに妖狐陣営の勝利になる。"},
+  {id:"heretic", name:"背徳者",  team:"fox",    icon:"🎭",desc:"妖狐を守る協力者。妖狐が誰かを知っているが、妖狐からは自分が背徳者だとわからない（別の背徳者もわからない）。占い師を名乗ったり、身代わりになったりして妖狐を守ろう。妖狐陣営が勝てば、自分が死亡していても勝利。妖狐が全員死亡すると、後を追って死亡する。妖狐がいる時だけ選べる。"},
   {id:"joker",   name:"ジョーカー",team:"other",icon:"🃏",desc:"人狼に殺されると単独勝利。処刑されると負け。"},
   {id:"angel",   name:"てるてる坊主",team:"other",icon:"⛩️",desc:"1日目の投票で処刑されると単独勝利。それ以外は負け。"},
   {id:"lover",   name:"恋人",    team:"lover",icon:"💕",desc:"開始時にもう1人の恋人を知る。一方が死ぬと他方も死亡。ゲーム終了時にペアが2人とも生存していれば、他の陣営の勝利条件が成立していても恋人陣営が勝つ（複数ペアいる場合は生き残ったペアが勝利）。2人以上選択。"},
@@ -346,11 +346,13 @@ function updateRoleSummary(){
   const hasWolf=["wolf","alpha","pup","tatari"].some(id=>G.rolePool[id]>0);
   const loverOdd=(G.rolePool.lover>0)&&(G.rolePool.lover%2!==0);
   const sharedOne=G.rolePool.shared===1;
+  const hereticAlone=G.rolePool.heretic>0&&!(G.rolePool.fox>0);
   if(total===0){warn.textContent="";warn.className="ok";}
   else if(total!==players){warn.textContent=` ⚠️ プレイヤー数と合っていません`;warn.className="ng";}
   else if(!hasWolf){warn.textContent=" ⚠️ 人狼系の役職が必要です";warn.className="ng";}
   else if(loverOdd){warn.textContent=` ⚠️ 恋人は2人1組で選択してください（現在${G.rolePool.lover}人）`;warn.className="ng";}
   else if(sharedOne){warn.textContent=" ⚠️ 共有者は2人以上で選択してください（現在1人）";warn.className="ng";}
+  else if(hereticAlone){warn.textContent=" ⚠️ 背徳者は、妖狐がいる時だけ選べます。妖狐も選んでください";warn.className="ng";}
   // 💡 バランスのヒント（エラーではないので、そのまま始められる）：少人数で薬師と村長を両方入れると村人陣営がかなり有利（CPU対戦で人狼の勝率34%）
   else if(players<=9&&G.rolePool.apothecary>0&&G.rolePool.mayor>0&&!(G.rolePool.tatari>0)){warn.textContent=" ✅ OK　💡 少人数で薬師と村長を両方入れると、村人陣営がかなり有利になります（祟り狼を入れるとちょうどよくなります）";warn.className="hint";}
   // 💡 村人陣営がかなり不利な構成（CPU対戦で、特殊役職てんこ盛りの13人だと村人の勝ちは4%）。村人陣営（呪い師は半分）より、人狼側＋第三陣営（大狼は1人分おまけ）が多い時に出す
@@ -462,6 +464,9 @@ function isAlive()  { const m=myPlayer(); return m?m.alive:false; }
 function isWolfRole(r){ return["wolf","alpha","pup","tatari"].includes(r); }
 const isVampRole=r=>["vampire","thrall"].includes(r);
 /* 🦇 吸血鬼陣営チャットが使えるか：自分が吸血鬼陣営で、お互いを知っている仲間がいる */
+/* 🦊 妖狐チャット：生きている妖狐が2人以上いる間、妖狐同士だけ（背徳者は使えない） */
+const wwFoxChat=()=>G.myRole==="fox"&&!!G.allies&&G.allies.type==="fox"&&(G.allies.members||[]).filter(m=>(G.players.find(p=>p.id===m.id)||{}).alive).length>=2;
+const wwNightChat=()=>isWolfRole(G.myRole)||wwVampChat()||wwFoxChat();   // 夜に仲間と話せるか
 const wwVampChat=()=>isVampRole(G.myRole)&&G.allies&&G.allies.type==="vampire"&&(G.allies.members||[]).length>=2;
 const wwCanBite=()=>G.myRole==="vampire"&&G.round>=2&&G.round-(G.lastBiteRound??-9)>=2;
 
@@ -492,15 +497,16 @@ function updateGameScreen(){
   }
 
   // チャット
-  const canChat=isAlive()&&(sp!=="night"||isWolfRole(G.myRole)||wwVampChat());
+  const canChat=isAlive()&&(sp!=="night"||wwNightChat());
   // 人狼チャット：夜の間、人狼の画面だけ赤い密談の雰囲気にする（第1夜は役職確認と待機が中心なので通常の見た目）
   $("chat-area").classList.toggle("wolf-den",sp==="night"&&G.round>1&&isAlive()&&isWolfRole(G.myRole));
   $("chat-area").classList.toggle("vamp-den",sp==="night"&&isAlive()&&wwVampChat());
+  $("chat-area").classList.toggle("fox-den",sp==="night"&&isAlive()&&wwFoxChat());
   $("chat-input").disabled=!canChat;
   $("btn-send").disabled=!canChat;
   document.querySelectorAll(".rxn-btn").forEach(b=>b.disabled=!canChat);
   $("chat-input").placeholder=
-    sp==="night"   ? (isWolfRole(G.myRole)?"🐺 狼チャット（仲間のみ）":wwVampChat()?"🦇 吸血鬼陣営チャット（仲間のみ）":"💤 夜は眠っています…")
+    sp==="night"   ? (isWolfRole(G.myRole)?"🐺 狼チャット（仲間のみ）":wwVampChat()?"🦇 吸血鬼陣営チャット（仲間のみ）":wwFoxChat()?"🦊 妖狐チャット（妖狐同士のみ）":"💤 夜は眠っています…")
     :sp==="discuss"? (isAlive()?"💬 自由に話し合ってください":"💀 発言できません")
     :                (isAlive()?"🗳️ 投票フェーズです（チャット可）":"💀 発言できません");
 
@@ -569,7 +575,7 @@ function renderPlayers(){
     if(isWolfAlly) tags+=`<span class="pc-tag" style="color:#ff8888">🐺仲間</span>`;
     else if(isAllyMember){
       const t=G.allies.type;
-      const label={wolf:"🐺仲間",fox:"🦊仲間",shared:"🤝共有",lover:"💕恋人"}[t]||"仲間";
+      const label={wolf:"🐺仲間",fox:"🦊妖狐",shared:"🤝共有",lover:"💕恋人"}[t]||"仲間";
       tags+=`<span class="pc-tag" style="color:#88ccff">${label}</span>`;
     }
     if(G.myRole==="medium"&&G.mediumResults[p.id]){
@@ -613,7 +619,7 @@ function renderAction(){
   if(G.allies&&G.allies.members&&G.allies.members.length){
     const t=G.allies.type;
     const icons={wolf:"🐺",fox:"🦊",shared:"🤝",fanatic_wolf_reveal:"😤",heretic_fox_reveal:"🎭",lover:"💕",vampire:"🦇"};
-    const labels={vampire:"吸血鬼陣営の仲間",wolf:"仲間の人狼",fox:"仲間の妖狐",shared:"共有者",
+    const labels={vampire:"吸血鬼陣営の仲間",wolf:"仲間の人狼",fox:r==="heretic"?"守る妖狐":"仲間の妖狐",shared:"共有者",
                   fanatic_wolf_reveal:"人狼（狂信者として把握）",heretic_fox_reveal:"妖狐（背徳者として把握）",lover:"恋人"};
     const members=G.allies.members.filter(m=>m.name!==G.myName).map(m=>m.name).join("、");
     if(members) teamBox=`<div class="team-reveal-box">${icons[t]||"👥"} ${labels[t]||"仲間"}：<b>${members}</b></div>`;
@@ -649,9 +655,12 @@ function renderAction(){
     }else if(r==="fanatic"){
       h=`<div class="ap-title ap-wolf">😤 狂信者</div>${teamBox}
          <div class="ap-info">人狼陣営の一員です。夜の行動はできません。</div>`;
+    }else if(r==="fox"){
+      h=`<div class="ap-title ap-fox" style="color:#ffc050">🦊 妖狐</div>${teamBox}
+         <div class="ap-info">人狼に襲われても死にませんが、占われると死亡します。村人陣営か人狼陣営が勝った時に生きていれば、代わりに妖狐陣営の勝利になります。${wwFoxChat()?"夜は下のチャットで妖狐同士で話せます。":""}</div>`;
     }else if(r==="heretic"){
       h=`<div class="ap-title ap-fox" style="color:#ffc050">🎭 背徳者</div>${teamBox}
-         <div class="ap-info">妖狐と共に勝利を目指しましょう。夜の行動はできません。</div>`;
+         <div class="ap-info">1人で妖狐を守りましょう。占い師を名乗る、身代わりになる、疑いをそらすなど。妖狐が生き残れば、あなたが死亡していても勝利です。妖狐が全員死亡すると、あなたも後を追って死亡します。</div>`;
     }else if(r==="vampire"){
       const can=wwCanBite();
       h=`<div class="ap-title" style="color:#ff6a85">🦇 吸血鬼</div>${teamBox}
@@ -755,7 +764,7 @@ document.addEventListener("input",e=>{ const t=e.target; if(t&&t.maxLength===CHA
 function sendChat(){
   const inp=$("chat-input"),msg=inp.value.trim();
   if(!msg||!isAlive())return;
-  if(G.subphase==="night"&&!isWolfRole(G.myRole)&&!wwVampChat())return;   // 夜は人狼チャット・🦇吸血鬼陣営チャットだけ
+  if(G.subphase==="night"&&!wwNightChat())return;   // 夜は人狼・🦇吸血鬼陣営・🦊妖狐陣営のチャットだけ
   if(!chatGuard(inp))return;
   socket.emit("chat",{roomId:G.roomId,message:msg}); inp.value=""; chatCount(inp);
 }
@@ -772,7 +781,7 @@ function sendSpecChat(){
 let _reactionCooldown=false;
 function sendReaction(emoji){
   if(_reactionCooldown||!isAlive())return;
-  if(G.subphase==="night"&&!isWolfRole(G.myRole))return;
+  if(G.subphase==="night"&&!wwNightChat())return;
   socket.emit("chat",{roomId:G.roomId,message:emoji});
   _reactionCooldown=true;
   setTimeout(()=>{_reactionCooldown=false;},800); // 連打防止
@@ -959,7 +968,7 @@ async function wwDramaVictory(winner,d){
   if(winner==="joker") return wwDramaJoker(tk,L,d&&d.specialName);
   if(winner==="angel") return wwDramaAngel(tk,L,d&&d.specialName);
   if(winner==="vampire") return wwDramaVampire(tk,L,d&&d.specialName);
-  const T={village:["🏘️ 村人陣営の勝利","village"],wolf:["🐺 人狼陣営の勝利","wolf"],fox:["🦊 妖狐の勝利","fox"],
+  const T={village:["🏘️ 村人陣営の勝利","village"],wolf:["🐺 人狼陣営の勝利","wolf"],fox:["🦊 妖狐陣営の勝利","fox"],
            lover:["💕 恋人陣営の勝利","lover"],joker:["🃏 ジョーカーの勝利","gold"],angel:["⛩️ てるてる坊主の勝利","gold"]};
   const [title,kind]=T[winner]||["ゲーム終了","gold"];
   if(kind==="wolf"||kind==="fox"){
@@ -1266,9 +1275,9 @@ function wwChatIcon(name){
   if(p&&p.cpu) return e("🤖");
   return p&&p.avatar?wwAv(p,24,e("😊")):e("😊");
 }
-function addChat(name,msg,isWolf,isVamp){
+function addChat(name,msg,isWolf,isVamp,isFox){
   const el=document.createElement("div");
-  el.className="cm cm-av "+(isWolf?"wolf-chat":isVamp?"vamp-chat":"");
+  el.className="cm cm-av "+(isWolf?"wolf-chat":isVamp?"vamp-chat":isFox?"fox-chat":"");
   const ic=document.createElement("span"); ic.className="cm-ic"; ic.innerHTML=wwChatIcon(name); el.appendChild(ic);
   const body=document.createElement("span"); body.className="cm-body"; el.appendChild(body);
   const nm=document.createElement("b"); nm.textContent=(name||"")+"："; body.appendChild(nm);
@@ -1354,13 +1363,13 @@ document.addEventListener("click", e=>{
 });
 
 function showGameOver(data){
-  const {winner,specialName,cause,players}=data;
+  const {winner,specialName,cause,players,stolenFrom}=data;
   const titles={village:"🏘️ 村人陣営の勝利！",wolf:"🐺 人狼陣営の勝利！",
-                fox:"🦊 妖狐の勝利！",joker:"🃏 ジョーカーの勝利！",angel:"⛩️ てるてる坊主の勝利！",
+                fox:"🦊 妖狐陣営の勝利！",joker:"🃏 ジョーカーの勝利！",angel:"⛩️ てるてる坊主の勝利！",
                 lover:"💕 恋人陣営の勝利！",vampire:"🦇 吸血鬼陣営の勝利！"};
   const subs={village:"村人たちが人狼を全て退けました！",
               wolf: cause==="saint" ? `${specialName} が処刑されてしまった！聖女の力が失われ、人狼陣営が即勝利しました…` : "闇が村を飲み込みました…",
-              fox:"狡猾な妖狐が生き延びました！",
+              fox: stolenFrom==="wolf" ? "人狼が村を支配した…と思いきや、妖狐が生きていた！勝利を横取りしました" : stolenFrom==="village" ? "人狼は全滅した…と思いきや、妖狐が生きていた！勝利を横取りしました" : "狡猾な妖狐が生き延びました！",
               joker:`${specialName} が人狼に殺され、単独勝利しました！`,
               angel:`${specialName} が1日目に処刑され、単独勝利しました！`,
               lover:`${specialName} が最後まで生き残り、愛を成就させました！`,
@@ -1768,7 +1777,7 @@ socket.on("knightResult",d=>{
   }else sfx("execute");
 });
 
-socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat,d.isVampChat));
+socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat,d.isVampChat,d.isFoxChat));
 socket.on("gameOver",d=>{ G._over=true; $("role-tooltip").style.display="none"; wwFirstNightSound(false); wwHideRoleModal(); wwHideResultModal(); if(window.RoleFx) RoleFx.skip(); G.transitioning=false; wwHideTransition(); wwNight(false);
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
   // 🔌 結果画面で再読み込みして戻ってきた時（replay）：エンディング・勝利演出は流し直さず、結果画面だけ出す
