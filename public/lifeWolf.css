@@ -1029,6 +1029,19 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 #lw-drama .ld-verdict:empty { display:none; }
 #lw-drama .ld-verdict.bad  { color:#ff4d5e; text-shadow:0 0 24px rgba(255,40,60,.7); }
 #lw-drama .ld-verdict.good { color:#8fe8a8; text-shadow:0 0 20px rgba(80,220,140,.6); }
+/* 弁護士の弁護で免れた時：金色の天秤 */
+#lw-drama.exec.lawyer { background:radial-gradient(ellipse at center,rgba(50,38,10,.95),rgba(8,6,2,.98) 72%); }
+#lw-drama.lawyer .ld-name { font-size:clamp(34px,6vw,62px); }
+#lw-drama.lawyer .ld-verdict.good { color:#ffe3a0; text-shadow:0 0 20px rgba(255,200,90,.7); }
+#lw-drama .ld-sub { margin-top:10px; font-size:clamp(13px,1.7vw,18px); font-weight:700; letter-spacing:1px; color:#e6d3a0; animation:ldFadeIn .5s .25s ease both; }
+.lw-scales { display:block; width:min(200px,44vw); margin:6px auto 0; filter:drop-shadow(0 0 20px rgba(255,205,100,.75)); }
+.lw-scales .sc-beam { transform-origin:100px 34px; animation:scBeam 1.5s ease-in-out both; }
+.lw-scales .sc-l { animation:scPanL 1.5s ease-in-out both; }
+.lw-scales .sc-r { animation:scPanR 1.5s ease-in-out both; }
+@keyframes scBeam { 0% { transform:rotate(9deg); } 35% { transform:rotate(-12deg); } 60% { transform:rotate(-5deg); } 80% { transform:rotate(-10deg); } 100% { transform:rotate(-9deg); } }
+@keyframes scPanL { 0% { transform:translateY(-11px); } 35% { transform:translateY(15px); } 60% { transform:translateY(6px); } 80% { transform:translateY(12px); } 100% { transform:translateY(11px); } }
+@keyframes scPanR { 0% { transform:translateY(11px); } 35% { transform:translateY(-15px); } 60% { transform:translateY(-6px); } 80% { transform:translateY(-12px); } 100% { transform:translateY(-11px); } }
+@media (prefers-reduced-motion:reduce) { .lw-scales * { animation-duration:.01s !important; } }
 @keyframes ldFadeIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 @keyframes ldPop { from { opacity:0; transform:scale(1.6); } to { opacity:1; transform:scale(1); } }
 

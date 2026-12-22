@@ -2423,6 +2423,9 @@ function lwFinishVote(room, roomId) {
     if (payload && payload.blockedByLawyer && result) {
         room.players.filter(p => p.lawyerGuardingId === result.targetId && !p.cpu)
             .forEach(p => io.to(p.id).emit('lw:lawyerSuccess', { targetName: payload.targetName }));
+        // 守られた本人にも知らせる（弁護士が誰かは送らない）
+        const saved = room.players.find(p => p.id === result.targetId);
+        if (saved && !saved.cpu) io.to(saved.id).emit('lw:lawyerSaved', {});
     }
 
     // 投票結果ウィンドウを全員が確認（or 10秒）→ 勝敗判定 → 人狼行動フェーズへ

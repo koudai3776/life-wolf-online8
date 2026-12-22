@@ -111,8 +111,6 @@
 #rfx .lens{animation:lensMove 1.6s ease-in-out both}
 @keyframes lensMove{0%{transform:translate(-60px,20px) rotate(-10deg)}35%{transform:translate(50px,-10px) rotate(8deg)}70%{transform:translate(-20px,-20px)}100%{transform:none}}
 /* 小槌 */
-#rfx .gavel{animation:gavel .9s .1s cubic-bezier(.5,0,.4,1) both;transform-origin:80% 80%}
-@keyframes gavel{0%{transform:rotate(-50deg)}55%{transform:rotate(12deg)}70%{transform:rotate(-4deg)}100%{transform:none}}
 /* 仮面 */
 #rfx .mask{animation:maskSpin 1.2s ease-in-out both}
 @keyframes maskSpin{0%{transform:rotateY(0) scale(.6);opacity:0}60%{transform:rotateY(540deg) scale(1.1);opacity:1}100%{transform:rotateY(720deg) scale(1)}}
@@ -350,7 +348,15 @@
   }
   const enqueue = fn => (queue = queue.then(fn).catch(() => {}));
 
+  /** ⚖️ 弁護士の天秤（左右にゆれてから、守る側へ傾いて止まる。動きは lifeWolf.css の lw-scales） */
+  const scalesSvg = () => `<svg class="lw-scales" viewBox="0 0 200 160" aria-hidden="true"><defs><linearGradient id="lwScalesG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".5" stop-color="#e8b84a"/><stop offset="1" stop-color="#9a6a14"/></linearGradient></defs>
+    <g fill="url(#lwScalesG)"><path d="M96 26h8v112h-8z"/><path d="M62 150c0-9 17-14 38-14s38 5 38 14v5H62z"/><circle cx="100" cy="22" r="9"/></g>
+    <path class="sc-beam" d="M28 31q72-10 144 0v6q-72-8-144 0z" fill="url(#lwScalesG)"/>
+    <g class="sc-l"><path d="M29 35L8 88M29 35L50 88" stroke="#e8c46a" stroke-width="2" fill="none"/><path d="M4 88h50q-4 20-25 20T4 88z" fill="url(#lwScalesG)"/></g>
+    <g class="sc-r"><path d="M171 35L150 88M171 35L192 88" stroke="#e8c46a" stroke-width="2" fill="none"/><path d="M146 88h50q-4 20-25 20t-25-20z" fill="url(#lwScalesG)"/></g></svg>`;
+
   window.RoleFx = {
+    scalesSvg,
     /** 🔮 占い結果：水晶玉が光り、カードが裏返って結果が出る（遠吠えはなし） */
     seer({ name, isWolf }) {
       return enqueue(() => stage('seer', `
@@ -492,9 +498,14 @@
         sfx('night'); setTimeout(() => sfx('reveal'), 1000);
       }));
     },
+    /** ⚖️ 弁護士に守られた（守られた本人だけ。弁護士が誰かは出さない） */
+    lawyerSaved({ survive }) {
+      return enqueue(() => simple({ theme: 't-gold', tag: '⚖️ 弁護', icon: scalesSvg(), iconCls: 'scales', title: '弁護士が、あなたを守ってくれた！',
+        sub: `あなたへの${survive ? '罰則' : '処刑'}は取り消されました`, run: el => { setTimeout(() => { sfx('guard'); burst(el, { n: 16, color: '#ffe9b0', glow: 'rgba(255,210,110,.9)' }); }, 700); } }));
+    },
     /** ⚖️ 弁護士：処刑を阻止した */
     lawyer({ name, survive }) {
-      return enqueue(() => simple({ theme: 't-gold', tag: '⚖️ 弁護成功', icon: '🔨', iconCls: 'gavel', title: `${esc(name)} の${survive ? '罰則' : '処刑'}を阻止した！`,
+      return enqueue(() => simple({ theme: 't-gold', tag: '⚖️ 弁護成功', icon: scalesSvg(), iconCls: 'scales', title: `${esc(name)} の${survive ? '罰則' : '処刑'}を阻止した！`,
         sub: 'あなたの弁護が、判決をくつがえしました', run: el => { setTimeout(() => { sfx('execute'); burst(el, { n: 16, color: '#ffe9b0', glow: 'rgba(255,210,110,.9)' }); }, 500); } }));
     },
     /** 🎭 詐欺師：偽装の準備 */

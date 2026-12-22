@@ -3395,7 +3395,7 @@ function lwShake(strength) {
 }
 
 /** ① 処刑の瞬間：暗転 →「投票の結果…」→ 名前を1文字ずつ → 揺れと重い音 */
-async function lwDramaExecute({ executed, blocked, name, survive, penalty }) {
+async function lwDramaExecute({ executed, blocked, lawyer, name, survive, penalty }) {
   const tk = ++lwDramaToken;
   const L = lwDramaLayer();
   L.className = 'on exec';
@@ -3417,6 +3417,15 @@ async function lwDramaExecute({ executed, blocked, name, survive, penalty }) {
     L.classList.add('flash');
     lwShake(12);
     if (window.LwAudio) LwAudio.sfx('execute');
+  } else if (blocked && lawyer && window.RoleFx) {
+    // 弁護士の弁護で免れた：天秤が守る側へ傾く（弁護士が誰かは出さない）
+    L.classList.add('lawyer');
+    v.insertAdjacentHTML('beforebegin', RoleFx.scalesSvg());
+    v.textContent = survive ? '……罰則を免れた！' : '……処刑を免れた！';
+    v.className = 'ld-verdict good';
+    v.insertAdjacentHTML('afterend', '<div class="ld-sub">弁護士の弁護が認められました</div>');
+    if (window.LwAudio) LwAudio.sfx('guard');
+    await lwWait(900); if (tk !== lwDramaToken) return false;   // 天秤がゆれ終わるまで少し長く見せる
   } else if (blocked) {
     v.textContent = survive ? '……罰則を免れた！' : '……処刑を免れた！';
     v.className = 'ld-verdict good';
@@ -3654,6 +3663,12 @@ socket.on('lw:lawyerSuccess', ({ targetName }) => {
   lwQueueResFx(() => RoleFx.lawyer({ name: targetName, survive: G.elimination === 'survive' }));
 });
 
+/* 弁護士に守られて、処刑・罰則を免れた（守られた本人のみ受信。弁護士が誰かは届かない） */
+socket.on('lw:lawyerSaved', () => {
+  addLog(`⚖️ 弁護士の弁護で、あなたへの${lwExecWord()}が取り消されました！`, 'log-fate');
+  lwQueueResFx(() => RoleFx.lawyerSaved({ survive: G.elimination === 'survive' }));
+});
+
 /* スリにあった（本人のみ受信） */
 socket.on('lw:pickpocketed', ({ amount, asset }) => {
   if (typeof asset === 'number') { G.myAsset = asset; renderGameHeader(); renderPlayerList(); }
@@ -3852,9 +3867,9 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
       main = `<b>${lwEsc(targetName)}</b> が処刑されました`;
       sub  = '脱落しました';
     } else if (blockedByLawyer || blockedByCharm) {
-      icon = blockedByCharm ? '🍀' : '🛡️';
+      icon = blockedByCharm ? '🍀' : '⚖️';
       main = `<b>${lwEsc(targetName)}</b> は${EW}を免れました`;
-      sub  = blockedByCharm ? 'お守りの効果で守られました' : '何者かに守られました';
+      sub  = blockedByCharm ? 'お守りの効果で守られました' : '弁護士の弁護によって守られました';
     } else {
       icon = '🤝'; main = `今回は${EW}なし`; sub = skipWin ? `スキップが最多票だったため、${EW}を見送りました` : '誰も投票しませんでした';
     }
@@ -3868,7 +3883,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
     if (executed && penalty && window.RoleFx) lwQueueResFx(() => RoleFx.penalty(Object.assign({}, penalty, { name: targetName, isMe, lost: isMe ? G._penaltyLost : null })));
     const resHtml = `<div class="res-icon">${icon}</div><div class="res-main">${main}</div><div class="res-sub">${sub}</div>${meLine}${rows}`;
     lwSaveResult('vote', '🗳️ 投票結果', resHtml);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
-    lwDramaExecute({ executed, blocked: blockedByLawyer || blockedByCharm, name: targetName, survive: elimination === 'survive', penalty })
+    lwDramaExecute({ executed, blocked: blockedByLawyer || blockedByCharm, lawyer: blockedByLawyer, name: targetName, survive: elimination === 'survive', penalty })
       .then(ok => lwAfterMyDeath(ok, isMe && elimination !== 'survive'))
       .then(ok => { if (ok) lwShowResultModal('vote', '🗳️ 投票結果', resHtml, ok === 'late'); });
   }
