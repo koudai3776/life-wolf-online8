@@ -1367,6 +1367,24 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .sq-pieces:has(.piece:nth-child(5)) .piece.av { width:26px; height:26px; }
 .sq-pieces:has(.piece:nth-child(12)) .piece { width:9px; height:9px; font-size:0; }
 .sq-pieces:has(.piece:nth-child(12)) .piece.av { width:20px; height:20px; }
+/* 🧑 アバターのコマ：2人ずつ並べて、輪の内側へのばす（隣のマスをかくさない）。向きは lwInward() */
+.sq:has(> .sq-pieces .piece.av) { z-index:20; }
+.sq:has(> .sq-pieces .piece.av.current-turn), .sq:has(> .sq-pieces .piece.av.moving) { z-index:21; }   /* 手番の人は、いつも一番手前 */
+.sq:has(> .sq-pieces .piece.av):hover { z-index:50; }
+.piece.current-turn { z-index:5; }
+.sq-pieces:has(.piece.av) { display:grid; grid-template-columns:auto; gap:0 2px; justify-items:center; align-items:center; width:max-content; max-width:none; left:50%; right:auto; bottom:-6px; transform:translateX(-50%); }
+.sq-pieces:has(.piece.av):has(.piece:nth-child(2)) { grid-template-columns:repeat(2,auto); }
+.sq-pieces.in-down:has(.piece.av):has(.piece:nth-child(3)) { top:-6px; bottom:auto; }
+.sq-pieces.in-right:has(.piece.av):has(.piece:nth-child(3)), .sq-pieces.in-left:has(.piece.av):has(.piece:nth-child(3)) { grid-template-columns:none; grid-template-rows:repeat(2,auto); grid-auto-flow:column; top:50%; bottom:auto; transform:translateY(-50%); }
+.sq-pieces.in-right:has(.piece.av):has(.piece:nth-child(3)) { left:-6px; }
+.sq-pieces.in-left:has(.piece.av):has(.piece:nth-child(3)) { left:auto; right:-6px; direction:rtl; }
+.sq-pieces:has(.piece:nth-child(2)) .piece.av { width:clamp(24px,2.5vw,48px); height:clamp(24px,2.5vw,48px); }
+.sq-pieces:has(.piece:nth-child(5)) .piece.av { width:clamp(21px,2.1vw,40px); height:clamp(21px,2.1vw,40px); }
+.sq-pieces:has(.piece.av) .piece:not(.av) { width:clamp(15px,1.3vw,24px); height:clamp(15px,1.3vw,24px); font-size:clamp(8px,.8vw,13px); border-width:2px; margin:5px 0; z-index:1; }   /* 一緒にいるCPUの丸：アバターにかくれない大きさ */
+/* ♾️ 9人以上：3人ずつ並べて、小さくする */
+.sq-pieces:has(.piece.av):has(.piece:nth-child(9)) { grid-template-columns:repeat(3,auto); }
+.sq-pieces.in-right:has(.piece.av):has(.piece:nth-child(9)), .sq-pieces.in-left:has(.piece.av):has(.piece:nth-child(9)) { grid-template-columns:none; grid-template-rows:repeat(3,auto); }
+.sq-pieces:has(.piece:nth-child(9)) .piece.av { width:clamp(18px,1.7vw,32px); height:clamp(18px,1.7vw,32px); }
 
 /* ♾️ 大人数（9人以上）：右の欄のプレイヤー一覧だけをスクロールさせ、サイコロ・イベント・ログが押し出されないように */
 #g-player-list.many { max-height: 30vh; overflow-y: auto; scrollbar-width: thin; padding-right: 2px; }

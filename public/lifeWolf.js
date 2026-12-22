@@ -751,6 +751,8 @@ function renderRoomPlayers(players, room) {
 }
 
 /* ===== ボード描画 ===== */
+/** コマが何人も重なった時に、のばす向き（輪の内側＝隣のマスがない方）。下のマスは上へ、左は右へ、上は下へ、右は左へ */
+function lwInward(idx) { return idx >= 5 && idx <= 10 ? 'right' : idx >= 11 && idx <= 19 ? 'down' : idx >= 20 && idx <= 25 ? 'left' : 'up'; }
 function buildBoard() {
   const board = $('lw-board');
   board.innerHTML = '';
@@ -768,7 +770,7 @@ function buildBoard() {
         <div class="sq-label">${sq.label}</div>
         ${sq.sub ? `<div class="sq-sub">${sq.sub}</div>` : ''}
       </div>
-      <div class="sq-pieces" id="pieces-${sq.idx}"></div>`;
+      <div class="sq-pieces in-${lwInward(sq.idx)}" id="pieces-${sq.idx}"></div>`;
     board.appendChild(cell);
   });
 }
