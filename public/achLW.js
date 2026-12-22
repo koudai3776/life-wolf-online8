@@ -44,7 +44,14 @@
   socket.on('lw:pickpocketed', d => { money(d && d.asset); });
   socket.on('lw:itemResult', r => { if (r && r.purchased && !r.error) MyPage.add('lw_buy'); });
   socket.on('lw:turnStart', d => { playing = true; if (d && d.jailSkip && d.player && d.player.id === G.myId) MyPage.unlock('lw_jail'); });
-  socket.on('lw:voteResult', d => { if (d && d.executed && d.targetId === G.myId) ensure().penalized = true; });   // 処刑・罰則を受けた
+  socket.on('lw:voteResult', d => {
+    if (!d) return;
+    if (d.executed && d.targetId === G.myId) {
+      ensure().penalized = true;   // 処刑・罰則を受けた
+      if (d.penalty && d.penalty.kind === 'jail') MyPage.unlock('lw_jail');   // 最後のラウンドで収監された時も数える
+    }
+    if (d.blockedByCharm && d.targetName === G.myName) MyPage.unlock('lw_charm');   // お守りで処刑・罰則を防いだ
+  });
   socket.on('lw:gameOver', d => {
     playing = false;   // 結果画面の資産（脱落した人は0円になる）では「どん底」にしない
     if (!d || d.replay) return;   // 🔌 結果画面で再読み込みして、もう一度届いた分は数えない

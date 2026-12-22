@@ -1397,7 +1397,7 @@ function showGameOver(data){
   stopCountdown();
   // 自分が勝ったか（役職・陣営が勝者と一致すれば勝ち）
   const me=players.find(p=>p.name===G.myName);
-  const won=!!me&&(winner===me.role||winner===me.team||(winner==="fox"&&["fox","heretic"].includes(me.role)));
+  const won=!!me&&(data.winnerIds?data.winnerIds.includes(me.id):winner===me.role||winner===me.team||(winner==="fox"&&["fox","heretic"].includes(me.role)));
   sfx(won?"win":"lose");
   try{ if(window.LwAudio&&LwAudio.duck) LwAudio.duck(1); }catch(e){}   // 🔉 エンディング中に小さくした曲の音量を戻す
   wwRenderGameOverBtns();

@@ -158,6 +158,9 @@ function gameOverPayload(room, winner) {
     const cause = (winner === 'wolf' && detail?.cause === 'saint') ? 'saint' : undefined;
     return {
         winner, specialName, cause,
+        // 同じ役職でも、勝ちになるのは条件を満たした本人だけ（恋人は生き残った組・ジョーカーとてるてる坊主は本人）
+        winnerIds: winner === 'lover' ? room.engine.getSurvivingLoverPairs().flat().map(p => p.id)
+                 : (winner === 'joker' || winner === 'angel') && detail ? [detail.id] : undefined,
         stolenFrom: winner === 'fox' ? room.engine.lastStolenFrom : undefined,   // 🦊 どちらの陣営の勝利を横取りしたか
         movies: room.ending !== false,   // エンディングを流すか（OP・ED が「あり」なら毎回。オープニングはルームの最初のゲームだけ）
         players: room.players.map(p => {
@@ -2359,6 +2362,7 @@ function lwFinishVote(room, roomId) {
             if (payload.breakdown) payload.breakdown = payload.breakdown.map(b => ({ targetName: b.targetName, voters: [], count: b.count }));
         }
     }
+    if (payload) payload.elimination = room.elimination;   // 守られた時・見送りの時も「処刑」か「罰則」かを正しく出すため
     io.to('lw:' + roomId).emit('lw:voteResult', payload);
     // 弁護士：自分の弁護で処刑を阻止できた時だけ本人に知らせる
     if (payload && payload.blockedByLawyer && result) {

@@ -65,7 +65,7 @@ class GameEngine {
             [pool[i],pool[j]]=[pool[j],pool[i]];
         }
 
-        players.forEach((p,i) => { p.role=pool[i]; p.alive=true; p.loverId=null; });
+        players.forEach((p,i) => { p.role=pool[i]; p.origRole=pool[i]; p.alive=true; p.loverId=null; });
 
         // 恋人ペア設定
         const lovers = players.filter(p=>p.role==="lover");

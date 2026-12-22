@@ -16,9 +16,9 @@
   socket.on('mediumResult', d => { if (d && d.isWolf) MyPage.unlock('ww_medium'); });
   socket.on('guardResult', d => { if (!d || !d.success) return; MyPage.unlock('ww_guard'); if (++ensure().guards >= 2) MyPage.unlock('ww_guard2'); });
   socket.on('knightResult', d => { if (d && d.result === 'wolf_died' && d.accuserId === G.myId) MyPage.unlock('ww_knight'); });
-  socket.on('cursedNotice', d => { if (d && d.self) ensure().cursed = true; });
-  // 最初の襲撃（2日目の朝）で自分が死んでいた
-  socket.on('dayStart', d => { if (d && (d.died || []).some(x => x.name === G.myName) && (G.round || 0) <= 2) MyPage.unlock('ww_firstvictim'); });
+  socket.on('cursedNotice', d => { if (d && d.self && !d.kind) ensure().cursed = true; });
+  // 最初の襲撃（2日目の朝）で自分が襲われて死んでいた（後追い・占い・祟りなどは数えない）
+  socket.on('dayStart', d => { if (d && (d.died || []).some(x => x.name === G.myName && x.cause === 'attack') && (G.round || 0) <= 2) MyPage.unlock('ww_firstvictim'); });
   socket.on('voteResult', d => {
     ensure();
     // 一網打尽：自分が投票した人が処刑された（人狼だったかはゲームの終わりに答え合わせ）
@@ -33,11 +33,12 @@
     const ps = d.players || [], w = d.winner;
     const me = ps.find(p => p.name === G.myName);
     if (!me) return;   // 観戦など
-    const won = w === me.role || w === me.team || (w === 'fox' && ['fox', 'heretic'].includes(me.role));
+    const won = d.winnerIds ? d.winnerIds.includes(me.id) : w === me.role || w === me.team || (w === 'fox' && ['fox', 'heretic'].includes(me.role));
     const friends = ps.filter(p => p !== me && !p.cpu && p.name).map(p => ({ name: p.name, team: p.team }));   // 🤝 一緒に遊んだ人（CPU以外）
     const first = MyPage.recordGame('ww', { key: T.key, role: me.role, roleName: me.roleName, roleIcon: me.roleIcon, team: me.team, won, alive: me.alive, players: ps.length, friends, host: !!G.isHost });
     if (!first) return;   // 同じゲームを2回数えない（再接続でもう一度届いた時など）
     MyPage.unlock('ww_first');
+    if (me.origRole) MyPage.collect('ww_roles', me.origRole);   // 最初に配られた役職（呪い師・噛まれた人など、途中で変わっても数える）
     MyPage.collect('ww_roles', me.role);
     if (ps.length >= 12) MyPage.unlock('ww_big');
     if (T.execByMe.some(id => ps.some(p => p.id === id && isWolf(p.role)))) MyPage.unlock('ww_votewolf');
@@ -51,7 +52,7 @@
       if (me.role === 'saint' && me.alive) MyPage.unlock('ww_saint');
       if (T.cursed) MyPage.unlock('ww_cursed');
       if (T.hasHard) MyPage.unlock('ww_hardcpu');
-      if (w === 'fox') MyPage.unlock('ww_fox');
+      if (w === 'fox' && me.role === 'fox') MyPage.unlock('ww_fox');
       if (w === 'lover') MyPage.unlock('ww_lover');
       if (w === 'joker') MyPage.unlock('ww_joker');
       if (w === 'angel') MyPage.unlock('ww_angel');
