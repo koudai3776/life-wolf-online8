@@ -884,7 +884,9 @@ let _resSeq=0;
  * 夜明けと死に方の演出のあと、結果ウィンドウの前に流す（本人が確認するまでサーバーは待つ） */
 let wwResFx=[];
 function wwQueueResFx(fn){ wwResFx.push(fn); }
-async function wwPlayResFx(){ while(wwResFx.length){ const f=wwResFx.shift(); try{ await f(); }catch(e){} } }
+/* 順番待ちの演出を1つずつ流す（2か所から同時に呼ばれても、2つ同時には流さない） */
+let _resPlay=null;
+function wwPlayResFx(){ return _resPlay||(_resPlay=(async()=>{ while(wwResFx.length){ const f=wwResFx.shift(); try{ await f(); }catch(e){} } _resPlay=null; })()); }
 function wwAfterDeaths(ok,died){
   if(!ok) return false;
   const s=_resSeq;
@@ -1256,7 +1258,7 @@ function wwBanner(text,night){
   ov.animate([{opacity:0,transform:"scale(1.4)"},{opacity:1,transform:"scale(1)",offset:.18},{opacity:1,transform:"scale(1)",offset:.78},{opacity:0,transform:"scale(.96)"}],{duration:1900,easing:"ease-out"});
 }
 socket.on("phaseTransition",({next,seconds})=>{
-  G.dawn=false;
+  G.dawn=false; if(window.RoleFx) RoleFx.cutDeaths();
   if(window.LogMax) LogMax.collapse();  // フェーズが変わったらログの拡大を戻す
   G.transitioning=true; wwHideResultModal(); const eb=$("ww-extend-btn"); if(eb) eb.style.display="none";
   stopCountdown();
@@ -1660,6 +1662,7 @@ socket.on("dayStart",d=>{ wwFirstNightSound(false); G.dawn=false; wwPotionClose(
 });
 
 socket.on("discussStart",room=>{
+  if(window.RoleFx) RoleFx.cutDeaths();
   if(wwResFx.length) wwPlayResFx();
   G.subphase="discuss"; G.transitioning=false; wwHideResultModal();
   if(room){ G.players=room.players; }
@@ -1783,7 +1786,7 @@ socket.on("knightResult",d=>{
 });
 
 socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat,d.isVampChat,d.isFoxChat?"fox-chat":d.isLoverChat?"love-chat":d.isSharedChat?"share-chat":""));
-socket.on("gameOver",d=>{ G._over=true; $("role-tooltip").style.display="none"; wwFirstNightSound(false); wwHideRoleModal(); wwHideResultModal(); if(window.RoleFx) RoleFx.skip(); G.transitioning=false; wwHideTransition(); wwNight(false);
+socket.on("gameOver",d=>{ G._over=true; $("role-tooltip").style.display="none"; wwFirstNightSound(false); wwHideRoleModal(); wwHideResultModal(); wwResFx.length=0; if(window.RoleFx){ RoleFx.cutDeaths(); RoleFx.skip(); } G.transitioning=false; wwHideTransition(); wwNight(false);
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
   // 🔌 結果画面で再読み込みして戻ってきた時（replay）：エンディング・勝利演出は流し直さず、結果画面だけ出す
   if(d.replay){ showGameOver(d); return; }

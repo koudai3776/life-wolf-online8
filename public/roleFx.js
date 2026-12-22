@@ -212,7 +212,7 @@
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const sfx = n => { try { if (window.LwAudio) window.LwAudio.sfx(n); } catch (e) { /* 無視 */ } };
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  let queue = Promise.resolve(), skip = null, stopped = false;
+  let queue = Promise.resolve(), skip = null, stopped = false, deathTok = 0, dying = false;
   try { (new Image()).src = 'image/crystal_ball.webp'; } catch (e) { /* 先に読み込んでおく */ }
 
   /* 処刑・夜明けの演出、フェーズ切替のカウントダウン、役職確認などが出ている間は待つ */
@@ -637,10 +637,13 @@
     async deaths(list, opt = {}) {
       try {
         if (document.hidden) return;
-        for (const d of (list || [])) await deathScene(d);
+        const tk = ++deathTok; dying = true;
+        for (const d of (list || [])) { await deathScene(d); if (tk !== deathTok) return; }
         if ((list || []).some(d => d.me)) await myDeath(opt);
-      } catch (e) { /* 無視 */ }
+      } catch (e) { /* 無視 */ } finally { dying = false; }
     },
+    /** 死者の演出の途中で次の画面へ進んだ時：今の演出を閉じて、残りも流さない（次の演出と重ならないように） */
+    cutDeaths() { if (!dying) return; deathTok++; if (skip) skip(); },
     /** 自分だけの死亡演出（LIFE WOLF の脱落など） */
     myDeath(opt) { try { return document.hidden ? Promise.resolve() : myDeath(opt); } catch (e) { return Promise.resolve(); } },
 

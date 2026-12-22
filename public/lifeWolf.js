@@ -3836,6 +3836,7 @@ socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movi
   G._wolfSteals = null;   // 夜明け前に決着した時の暗殺の記録を、次のゲームに持ち越さない
   lwStopHowls();
   lwHideResultModal();
+  lwResFx.length = 0;   // 順番待ちの演出が、勝敗の画面に重ならないように
   if (window.RoleFx) RoleFx.skip();
   $('lw-role-tooltip').style.display = 'none';
   G.phase = 'gameover';

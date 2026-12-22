@@ -509,13 +509,21 @@ function wwStartGame(rid, socket) {
 /* ── 結果ウィンドウ（夜明け・投票結果）の確認待ち ──
  * 生きている人間が全員「確認しました」を押すか、演出(約3秒)+10秒たったら next() へ進む */
 const WW_RESULT_ACK_SEC = 13;
-function wwResultGate(rid, next, justDied) {
+/** 特別な死に方の演出にかかる秒数（roleFx.js の deathScene の長さ＋つなぎ）。襲撃・処刑はふだんの演出に含まれている */
+const WW_DEATH_FX_SEC = { curse: 3.3, tatari: 3.3, cat: 3.3, avenger: 3.3, mystery: 3.3, lover: 5.3, heretic: 5.3 };
+/** 演出が多い時に、結果ウィンドウの待ち時間をのばす秒数。特別な死に方がなければ 0（ふだんどおり） */
+function wwExtraFxSec(room, died) {
+    const fx = died.reduce((s, d) => s + (WW_DEATH_FX_SEC[d.cause] || 0), 0);
+    return fx ? Math.ceil(fx + 4.5) : 0;   // ＋ 自分の死亡・変身・護衛成功など、本人だけの演出1つ分
+}
+function wwResultGate(rid, next, died = []) {
     const room = rooms[rid];
     if (!room || room._over) return;
     clearRoomTimer(rid);
     room.subphase = 'resultAck';
     // 確認するのは生きている人＋今回死んだばかりの人（自分の死の演出を見てから結果ウィンドウで確認できるように）
-    const jd = new Set(justDied || []);
+    const jd = new Set(died.map(d => d.id));
+    const ackSec = WW_RESULT_ACK_SEC + wwExtraFxSec(room, died);
     const voters = room.players.filter(p => !p.cpu && (p.alive || (jd.has(p.id) && p.connected !== false))).map(p => p.id);
     room._ackVoters = new Set(voters);
     room._ackSet = new Set();
@@ -527,9 +535,9 @@ function wwResultGate(rid, next, justDied) {
         next();
     };
     room._ackFinish = finish;
-    io.to(rid).emit('resultAckStart', { seconds: WW_RESULT_ACK_SEC, total: voters.length });
-    room._ackTimer = setTimeout(finish, (voters.length ? WW_RESULT_ACK_SEC : 4) * 1000);
-    room._ackEnd = Date.now() + (voters.length ? WW_RESULT_ACK_SEC : 4) * 1000;   // 再接続した人に、結果ウィンドウの残り時間を教えるため
+    io.to(rid).emit('resultAckStart', { seconds: ackSec, total: voters.length });
+    room._ackTimer = setTimeout(finish, (voters.length ? ackSec : 4) * 1000);
+    room._ackEnd = Date.now() + (voters.length ? ackSec : 4) * 1000;   // 再接続した人に、結果ウィンドウの残り時間を教えるため
 }
 /** 生きている人の一覧を名前で（処刑・襲撃の前後を比べて、死亡した人を求めるため） */
 function wwAliveIds(room) { return new Set(room.players.filter(p => p.alive).map(p => p.id)); }
@@ -545,8 +553,13 @@ function wwDiedSince(room, before, events, primaryId) {
         if (primaryId && (e.type === 'executed' || e.type === 'night_kill') && e.id !== primaryId) { causeOf[e.id] = 'mystery'; return; }
         causeOf[e.id] = CAUSE[e.type];
     });
+    // 演出は死んだ順に流す（妖狐が占われる → 背徳者が後を追う）。出来事の記録にない人は最後
+    const order = {};
+    (events || []).forEach((e, i) => { if (e.id && CAUSE[e.type] && order[e.id] === undefined) order[e.id] = i; });
+    const at = id => order[id] === undefined ? 999 : order[id];
     return room.players.filter(p => before.has(p.id) && !p.alive)
-        .map(p => ({ id: p.id, name: p.name, cause: causeOf[p.id] || 'mystery' }));
+        .map(p => ({ id: p.id, name: p.name, cause: causeOf[p.id] || 'mystery' }))
+        .sort((a, b) => at(a.id) - at(b.id));
 }
 
 /** 呪い師が人狼に噛まれて人狼に変身した：本人に新しい役職を、人狼側に新しい仲間を知らせる */
@@ -1210,7 +1223,7 @@ function phaseFinishNight(rid) {
     // 夜明けのウィンドウ（第1夜で誰も死んでいなければ出さない）→ 勝敗 or 議論へ
     const goOn = () => { if (winner) wwGameOver(rid, room, winner); else phaseDiscuss(rid); };
     if (wasFirst && !died.length && !winner) goOn();
-    else wwResultGate(rid, goOn, died.map(d => d.id));
+    else wwResultGate(rid, goOn, died);
 }
 
 /** 議論フェーズ */
@@ -1302,7 +1315,7 @@ function phaseFinishVote(rid) {
         room.engine.startNight();
         room.subphase = 'night-wait';
         wwCountdown(rid, 'night', () => phaseNight(rid));
-    }, died.map(d => d.id));
+    }, died);
 }
 
 
