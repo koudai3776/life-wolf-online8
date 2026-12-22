@@ -100,6 +100,7 @@
 
   function render(g) {
     const s = ST[g]; if (!s || !s.el) return;
+    if (window.SetupUI) SetupUI.refresh(g);   // 📋 いまの設定カードも更新
     const n = s.api.players();
     const defs = (g === 'ww' ? WW : LW).map(d => ({ ...d }));
     const mine = myLoad(g).map((m, i) => ({ id: 'my' + i, my: true, idx: i, cat: 'my', icon: '⭐', name: m.name, sub: `マイデッキ・${m.n}人で保存`, pool: m.pool }));
@@ -152,6 +153,8 @@
     /** 役職を手で変えた・デフォルト／クリアを押した：表示だけ更新（デフォルト・クリアはデッキをやめる） */
     changed(g, stop) { const s = ST[g]; if (!s) return; if (stop) s.active = null; render(g); },
     active(g) { const s = ST[g]; return s && s.active && same(s.active.pool, s.api.pool()) ? s.active.deck.name : null; },
+    /** 📋 いまの設定カードに出す名前。デッキを使っていなければ '' */
+    label(g) { const s = ST[g], a = s && s.active; return a ? `${a.deck.icon} ${a.deck.name}${same(a.pool, s.api.pool()) ? '' : '・変更あり'}` : ''; },
     _cat(g, k) { ST[g].cat = k; render(g); },
     _apply(g, id) {
       const s = ST[g], d = find(g, id); if (!d) return;

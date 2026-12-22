@@ -200,6 +200,7 @@ function renderLobby(room){
   $("lobby-host-area").style.display=G.isHost?"block":"none";
   $("rc-players").textContent=room.players.length;
   if(G.isHost) updateRoleSummary();
+  wwSetupMount(room);
   // 🃏 人数が変わった：デッキのまま（手で変えていない）なら、新しい人数に合わせて入れ直す
   if(G.isHost&&window.Decks) Decks.playersChanged("ww");
 }
@@ -229,11 +230,49 @@ function wwDecksMount(){
     roleTeam:id=>{ const t=(ROLE_MAP[id]||{}).team; return t==="village"?"village":t==="wolf"?"wolf":"other"; },
   });
 }
+/* 📋 いまの設定カード（setupUI.js）：ホスト以外の人にも出す。「役職情報」の設定が 陣営ごと／非表示 の時は、ホスト以外にはその分だけ見せる */
+const WW_WOLFISH=t=>t==="village"?"":t==="wolf"?"w":"t";
+function wwSetupState(){
+  const n=(G.room&&G.room.n)||G.players.length, sec=s=>s?s+"秒":"無制限", tc=G.timeConfig, im=G.infoMode||"full";
+  const empty=!Object.values(G.rolePool||{}).some(x=>x>0);
+  const pool=empty?(n>=3?wwDefaultPool(n):{}):G.rolePool;   // 何も選んでいなければ、開始時に人数に合わせたデフォルトが入る
+  let title=empty?`デフォルト（${n}人）`:`${G.deckLabel||"✏️ カスタム"}（${n}人）`, chips=[];
+  if(!G.isHost&&im==="hidden"){ title=`🙈 役職は秘密（${n}人）`; }
+  else if(!G.isHost&&im==="faction"){
+    title=`🏳️ 陣営だけ公開（${n}人）`;
+    const F={village:"🏘️ 村人陣営",wolf:"🐺 人狼陣営",fox:"🦊 妖狐陣営",lover:"💕 恋人陣営",other:"✨ 第三陣営"}, c={};
+    Object.entries(pool).forEach(([id,k])=>{ const r=ROLE_MAP[id]; if(r&&k){ const t=F[r.team]?r.team:"other"; c[t]=(c[t]||0)+k; } });
+    chips=Object.keys(F).filter(t=>c[t]).map(t=>({t:`${F[t]} ${c[t]}人`,cls:WW_WOLFISH(t)}));
+  }else chips=ROLES.filter(r=>pool[r.id]>0).map(r=>({t:`${r.icon} ${r.name}${pool[r.id]>1?"×"+pool[r.id]:""}`,cls:WW_WOLFISH(r.team),d:r.desc}));
+  return { title, chips, rules:[
+    {t:`⏱ 夜 ${sec(tc.night)}・議論 ${sec(tc.discuss)}・投票 ${sec(tc.vote)}`,d:"それぞれのフェーズの制限時間です"},
+    {t:{full:"🔍 役職構成を表示",faction:"🏳️ 陣営ごとに表示",hidden:"🙈 役職構成は非表示"}[im],d:INFO_MODE_HINTS[im]},
+    {t:G.voteMode==="count"?"🔢 票数のみ":"📝 記名投票",d:VOTE_MODE_HINTS[G.voteMode==="count"?"count":"open"]},
+    {t:G.ending!==false?"🎬 OP・ED あり":"⏭ OP・ED なし",d:G.ending!==false?"オープニングはルームの最初のゲームだけ、エンディングは毎回流れます":"オープニングもエンディングも流しません"},
+  ]};
+}
+function wwSetupMount(room){
+  if(!window.SetupUI) return;
+  const card=$("ww-setup-card");
+  if(!G.isHost){   // ホスト以外：サーバーから届いた設定をそのまま表示する
+    G.rolePool=room.rolePool||{}; G.deckLabel=room.deckLabel||""; if(room.infoMode) G.infoMode=room.infoMode;
+    if(card.previousElementSibling!==$("lobby-players")) $("lobby-players").after(card);
+  }else{
+    if(card.nextElementSibling!==$("role-config")) $("role-config").before(card);
+    if(!G._decksOn){ G._decksOn=true; wwDecksMount(); renderRoleGrid(); setInfoMode(G.infoMode||"full",true); }
+  }
+  SetupUI.mount("ww",{ card:()=>$("ww-setup-card"), state:wwSetupState, send(){
+    if(!G.isHost||!window.Decks) return;
+    G.deckLabel=Decks.label("ww");
+    if(G.deckLabel!==G._sentLabel){ G._sentLabel=G.deckLabel; socket.emit("setDeckLabel",{roomId:G.roomId,label:G.deckLabel}); }
+  }});
+  SetupUI.refresh("ww");
+}
 function toggleRoleConfig(){
   const b=$("role-config-body"),open=b.classList.toggle("open");
   if(open){ const ul=ROLES.filter(r=>r.unlock); G._newRoles=lwNewRolesOnOpen(ul.filter(r=>!wwRoleLocked(r)).map(r=>r.id),ul.filter(r=>wwRoleLocked(r)).map(r=>r.id)); }
-  $("role-config-toggle").textContent=open?"⚙️ 役職設定（クリックで閉じる）":"⚙️ 役職設定（クリックで開く）";
-  if(open){ renderRoleGrid(); wwDecksMount(); }
+  $("role-config-arrow").textContent=open?"▲":"▼";
+  if(open) renderRoleGrid();
 }
 function renderRoleGrid(){
   const teams=[
@@ -317,6 +356,7 @@ function updateRoleSummary(){
   // 💡 少人数で恋人を入れると、恋人陣営がかなり勝ちやすい（CPU対戦で6〜9人だと恋人が6〜7割勝つ）
   else if(players<=9&&G.rolePool.lover>0){warn.textContent=" ✅ OK　💡 少人数で恋人を入れると、恋人陣営がかなり勝ちやすくなります（10人以上がおすすめ）";warn.className="hint";}
   else{warn.textContent=" ✅ OK";warn.className="ok";}
+  if(window.SetupUI) SetupUI.refresh("ww");
 }
 /* 人数ごとの初期の役職（サーバーの gameEngine.js の defaultPool と同じ。CPU どうしの検証で人狼の勝率が4〜6割くらいになる構成） */
 const WW_DEFAULT_ROLES={
@@ -327,12 +367,14 @@ const WW_DEFAULT_ROLES={
   12:{wolf:2,madman:1,seer:1,guard:1,medium:1,shared:2}, 13:{wolf:2,madman:1,seer:1,guard:1,medium:1,shared:2},
   14:{wolf:2,madman:1,seer:1,guard:1,medium:1,shared:2}, 15:{wolf:2,madman:1,seer:1,guard:1,medium:1,shared:2},
 };
-function setDefaultRoles(){
-  const n=G.players.length;
+function wwDefaultPool(n){
   const k=n/15;   // 16人以上（♾️ 人数制限解除の部屋）は15人の構成を人数に合わせて増やす（サーバーと同じ式）
-  G.rolePool=n>15?{wolf:Math.round(2*k),madman:Math.round(k),seer:Math.round(k),guard:Math.round(k),medium:Math.round(k),shared:2}:{...WW_DEFAULT_ROLES[Math.max(3,n)]};
-  const used=Object.values(G.rolePool).reduce((a,b)=>a+b,0);
-  G.rolePool.villager=Math.max(0,n-used);
+  const p=n>15?{wolf:Math.round(2*k),madman:Math.round(k),seer:Math.round(k),guard:Math.round(k),medium:Math.round(k),shared:2}:{...WW_DEFAULT_ROLES[Math.max(3,n)]};
+  p.villager=Math.max(0,n-Object.values(p).reduce((a,b)=>a+b,0));
+  return p;
+}
+function setDefaultRoles(){
+  G.rolePool=wwDefaultPool(G.players.length);
   socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool});
   renderRoleGrid();
   if(window.Decks) Decks.changed("ww",true);   // デフォルトに戻したら、デッキはやめる
@@ -344,15 +386,17 @@ function setTimer(phase, seconds){
   G.timeConfig[phase]=seconds;
   socket.emit("setTimers",{roomId:G.roomId,timeConfig:G.timeConfig});
   renderTimerButtons();
+  if(window.SetupUI) SetupUI.refresh("ww");
 }
 const INFO_MODE_HINTS={
   full:    "初心者向け：役職と人数が全員に見えます",
   faction: "経験者向け：陣営ごとの人数だけが見えます",
   hidden:  "上級者向け：役職情報は一切表示されません"
 };
-function setInfoMode(mode){
+function setInfoMode(mode,noEmit){
   G.infoMode=mode;
-  socket.emit("setInfoMode",{roomId:G.roomId, infoMode:mode});
+  if(!noEmit) socket.emit("setInfoMode",{roomId:G.roomId, infoMode:mode});
+  if(window.SetupUI) SetupUI.refresh("ww");
   const c=$("tcb-infomode"); if(!c) return;
   c.querySelectorAll(".tc-btn").forEach(btn=>{
     btn.classList.toggle("sel", btn.dataset.val===G.infoMode);
@@ -369,6 +413,7 @@ function setVoteMode(mode,noEmit){
   const c=$("tcb-votemode");
   if(c) c.querySelectorAll(".tc-btn").forEach(btn=>btn.classList.toggle("sel", btn.dataset.val===G.voteMode));
   const hint=$("vm-hint"); if(hint) hint.textContent=VOTE_MODE_HINTS[G.voteMode];
+  if(window.SetupUI) SetupUI.refresh("ww");
 }
 /* OP・ED（ホストの設定）：あり／なし。「あり」なら、OPはルームの最初のゲームだけ、EDは毎回流れる */
 function setEnding(on,noEmit){
@@ -377,6 +422,7 @@ function setEnding(on,noEmit){
   const c=$("tcb-ending");
   if(c) c.querySelectorAll(".tc-btn").forEach(btn=>btn.classList.toggle("sel", btn.dataset.val===(G.ending?"on":"off")));
   const hint=$("en-hint"); if(hint) hint.textContent=G.ending?"オープニング（約26秒）はルームの最初のゲームだけ、エンディング（約9秒）は毎回、勝敗のあとに流れます":"オープニングもエンディングも流しません";
+  if(window.SetupUI) SetupUI.refresh("ww");
 }
 /* 勝敗が決まった：勝った陣営のエンディングムービー（OP・ED が「あり」なら毎回。サーバーが movies で知らせる）。
  * 全員の画面で同じムービーが流れる */
@@ -1346,6 +1392,9 @@ function showGameOver(data){
 socket.on("roomCreated",d=>{
   if(d.back&&window.LwAudio) LwAudio.scene("lobby",true);   // ゲーム後にルームへ戻ったら、ロビー曲を最初から
   wwSaveSession(d); G.roomId=d.roomId; G.isHost=true; G.players=d.room.players;
+  // 🔌 待合室で再読み込みしたホスト：サーバーに残っている役職の設定を、画面にも戻す
+  if(!Object.keys(G.rolePool).length&&d.room.rolePool) G.rolePool=d.room.rolePool;
+  if(d.room.infoMode) G.infoMode=d.room.infoMode;
   if(d.room.timeConfig) G.timeConfig=d.room.timeConfig;
   showScreen("s-lobby"); renderLobby(d.room);
 });
@@ -1365,7 +1414,7 @@ socket.on("updateRoom",d=>{
   if(typeof d.room.ending==="boolean") setEnding(d.room.ending,true);
   if($("s-lobby").classList.contains("active")) renderLobby(d.room);
 });
-socket.on("rolesUpdated",d=>{ if(!G.isHost) G.rolePool=d.rolePool; });
+socket.on("rolesUpdated",d=>{ if(!G.isHost){ G.rolePool=d.rolePool; if(window.SetupUI) SetupUI.refresh("ww"); } });
 socket.on("errorMessage",msg=>{ ["login-err","lobby-err"].forEach(id=>{const e=$(id);if(e){e.textContent=msg;setTimeout(()=>e.textContent="",4000);}}); });
 
 socket.on("yourRole",d=>{

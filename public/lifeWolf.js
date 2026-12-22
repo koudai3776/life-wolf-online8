@@ -211,6 +211,7 @@ G.stealPct = 10;   // 脱落なし：人狼の暗殺で奪う割合の初期値�
 function setRoleCt(role, value) {
   const mode = G.elimination === 'survive' ? 'survive' : 'elim';
   G.ctByMode[mode][role] = Math.max(0, Math.min(5, parseInt(value, 10) || 0));
+  if (window.SetupUI) SetupUI.refresh('lw');
 }
 
 function renderCtControls() {
@@ -248,6 +249,7 @@ function changeStealPct(delta) {
 function renderStealPct() {
   const el = $('rs-steal-val');
   if (el) el.textContent = G.stealPct;
+  if (window.SetupUI) SetupUI.refresh('lw');
   renderRoleDescriptions();
 }
 
@@ -308,6 +310,7 @@ function setElimination(e) {
 function setEnding(on, noEmit) {
   G.ending = on !== false;
   ['on', 'off'].forEach(id => { const el = $('ren-' + id); if (el) el.classList.toggle('active', id === (G.ending ? 'on' : 'off')); });
+  if (window.SetupUI) SetupUI.refresh('lw');
   if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setEnding', { roomId: G.roomId, ending: G.ending });
 }
 /* 勝敗が決まった：勝った陣営のエンディングムービー（OP・ED が「あり」なら毎回。サーバーが movies で知らせる）。
@@ -335,8 +338,7 @@ function lwPlayEnding(teamWinner, results, stats, movies) {
 function setVoteMode(m, noEmit) {
   G.voteMode = m === 'count' ? 'count' : 'open';
   ['open', 'count'].forEach(id => { const el = $('rv-' + id); if (el) el.classList.toggle('active', id === G.voteMode); });
-  const v = $('rs-vote-view-text');
-  if (v) v.textContent = G.voteMode === 'count' ? '🔢 票数のみ（誰が誰に入れたかは公開されない）' : '📝 記名投票（誰が誰に入れたかが公開される）';
+  if (window.SetupUI) SetupUI.refresh('lw');
   if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setVoteMode', { roomId: G.roomId, voteMode: G.voteMode });
 }
 
@@ -346,13 +348,12 @@ function renderLwRoundsVisibility() {
   if (stealBox) stealBox.style.display = G.isHost && G.elimination === 'survive' ? '' : 'none';
   const hostBox = $('rs-rounds-section');
   if (hostBox && G.isHost) hostBox.style.display = G.elimination === 'survive' ? '' : 'none';
-  const viewBox = $('rs-rounds-view');
-  if (viewBox && !G.isHost) viewBox.style.display = G.elimination === 'survive' ? '' : 'none';
 }
 
 /* ===== タイムリミット設定 ===== */
 function setLwTimer(phase, seconds) {
   G.lwTimeConfig[phase] = seconds;
+  if (window.SetupUI) SetupUI.refresh('lw');
   renderLwTimerButtons();
   if (G.isHost && G.roomId) {
     socket.emit('lw:setTimers', { roomId: G.roomId, timeConfig: G.lwTimeConfig });
@@ -369,18 +370,6 @@ function renderLwTimerButtons() {
   });
 }
 
-function renderLwTimerView() {
-  const el = $('rs-time-view-text');
-  if (!el) return;
-  const label = s => s === 0 ? '無制限' : s + '秒';
-  el.innerHTML = [
-    `🎴 能力フェーズ：${label(G.lwTimeConfig.ability)}`,
-    `💬 会議フェーズ：${label(G.lwTimeConfig.council)}`,
-    `🗳️ 投票フェーズ：${label(G.lwTimeConfig.vote)}`,
-    `🐺 人狼行動フェーズ：${label(G.lwTimeConfig.wolf)}`,
-  ].join('　');
-}
-
 /* ===== 最大ラウンド数設定（3〜30） ===== */
 function changeMaxRounds(delta) {
   const next = Math.min(30, Math.max(3, G.lwMaxRounds + delta));
@@ -395,18 +384,7 @@ function changeMaxRounds(delta) {
 function renderLwRoundsVal() {
   const el = $('rs-rounds-val');
   if (el) el.textContent = G.lwMaxRounds;
-}
-
-function renderLwRoundsView() {
-  const el = $('rs-rounds-view-text');
-  if (el) el.textContent = `${G.lwMaxRounds} ラウンド`;
-}
-
-/* ===== 非ホスト向け 脱落設定 表示 ===== */
-function renderLwModeView() {
-  const e = $('rs-elim-view-text');
-  if (e) e.textContent = G.elimination === 'elim' ? '🔴 脱落あり（人数で決着・ラウンド制限なし）' : '🟡 脱落なし（投票で罰則・前科が増えるほど重くなる・規定ラウンドで資産平均勝負）';
-  renderLwRoundsVisibility();
+  if (window.SetupUI) SetupUI.refresh('lw');
 }
 
 function showErr(msg) {
@@ -467,6 +445,7 @@ function renderRoleCounters() {
     const el = $('rc-'+r);
     if (el) el.textContent = G.rolePool[r] || 0;
   });
+  if (window.SetupUI) SetupUI.refresh('lw');
   // 選択合計 vs プレイヤー数
   const selected = Object.values(G.rolePool).reduce((a,b) => a+b, 0);
   const total    = G.players.length;
@@ -592,6 +571,44 @@ function lwDecksMount() {
     roleName: id => (LW_DECK_META[id] || [id])[0], roleIcon: id => (LW_DECK_META[id] || [0, '❔'])[1], roleTeam: id => (LW_DECK_META[id] || [0, 0, 'village'])[2],
   });
 }
+/* 📋 いまの設定カード（setupUI.js）：ホストの設定を、ホスト以外の人にも出す */
+function lwSetupState() {
+  const n = G._lwN || G.players.length, survive = G.elimination === 'survive', sec = s => s ? s + '秒' : '無制限', tc = G.lwTimeConfig;
+  const lb = G.isHost ? lwLobbyInfo() : G.lobbyInfo;
+  const pool = (lb && lb.rolePool) || {}, ct = (lb && lb.ct) || {};
+  const descOf = id => {
+    const el = $('rc-' + id), d = el && el.closest('.rs-role-card').querySelector('.rs-role-desc');
+    let t = d ? d.textContent.trim() : '';
+    if (id === 'werewolf' && survive) t = t.replace(/\d+%/, ((lb && lb.stealPct) || 10) + '%');
+    const hasCt = LW_CT_ROLES.includes(id) && ct[id] !== undefined && !(id === 'doctor' && !survive);
+    return t + (hasCt ? `（CT：${ct[id] || 'なし'}）` : '');
+  };
+  const order = Object.keys(LW_DECK_META);
+  const chips = order.filter(id => pool[id] > 0).map(id => ({
+    t: `${LW_DECK_META[id][1]} ${LW_DECK_META[id][0]}${pool[id] > 1 ? '×' + pool[id] : ''}`, cls: { wolf: 'w', other: 't' }[LW_DECK_META[id][2]] || '', d: descOf(id) }));
+  const rules = [survive ? { t: '🟡 脱落なし', d: '誰も脱落しません。投票では罰則（前科が増えるほど重くなる）。規定ラウンドが終わったら資産の平均で勝負' }
+    : { t: '🔴 脱落あり', d: '処刑・襲撃で脱落。人数で決着がつきます（ラウンド制限なし）' }];
+  if (survive) rules.push({ t: `🔁 ${G.lwMaxRounds}ラウンド`, d: 'このラウンド数が終わったら、ゲーム終了です' }, { t: `🐺 奪う割合 ${(lb && lb.stealPct) || 10}%`, d: '人狼の暗殺で奪う資産の割合です' });
+  rules.push(G.voteMode === 'count' ? { t: '🔢 票数のみ', d: '誰が誰に入れたかは公開されません' } : { t: '📝 記名投票', d: '誰が誰に投票したかが、全員に公開されます' });
+  rules.push(G.ending !== false ? { t: '🎬 OP・ED あり', d: 'オープニングはルームの最初のゲームだけ、エンディングは毎回流れます' } : { t: '⏭ OP・ED なし', d: 'オープニングもエンディングも流しません' });
+  rules.push({ t: `⏱ 能力 ${sec(tc.ability)}・会議 ${sec(tc.council)}・投票 ${sec(tc.vote)}・人狼 ${sec(tc.wolf)}`, d: 'それぞれのフェーズの制限時間です' });
+  return { title: `${(lb && lb.label) || 'デフォルト'}（${n}人）`, chips, rules };
+}
+/** ホストの役職・CT・奪う割合・デッキ名（開始するまではホストの画面にしかないので、変わるたびにサーバーへ送って全員に見せる） */
+function lwLobbyInfo() {
+  const p = {}; Object.entries(G.rolePool).forEach(([k, v]) => { if (v > 0) p[k] = v; });
+  return { rolePool: p, label: (window.Decks && Decks.label('lw')) || (G.rolesCustom ? '✏️ カスタム' : ''), ct: G.ctByMode[G.elimination === 'survive' ? 'survive' : 'elim'], stealPct: G.stealPct };
+}
+function lwSetupMount(room) {
+  if (!window.SetupUI) return;
+  if (room && !G.isHost) G.lobbyInfo = room.lobbyInfo || null;
+  if (G.isHost && !G._decksOn) { G._decksOn = true; lwDecksMount(); }
+  SetupUI.mount('lw', { card: () => $('lw-setup-card'), state: lwSetupState, send() {
+    if (!G.isHost || !G.roomId || $('s-room').style.display === 'none') return;
+    const info = lwLobbyInfo(), key = G.roomId + JSON.stringify(info);
+    if (key !== G._sentLobby) { G._sentLobby = key; socket.emit('lw:setLobbyInfo', { roomId: G.roomId, info }); }
+  } });
+}
 function toggleRoleSettings() {
   const body  = $('rs-accord-body');
   const arrow = $('rs-accord-arrow');
@@ -602,7 +619,6 @@ function toggleRoleSettings() {
     const n = G.hostAch || 0;
     G._newRoles = lwNewRolesOnOpenLW(cards.filter(c => n >= +c.dataset.unlock).map(idOf), cards.filter(c => n < +c.dataset.unlock).map(idOf));
     lwRenderLocks();
-    lwDecksMount();
   }
   body.style.display  = open ? '' : 'none';
   arrow.textContent   = open ? '▲' : '▼';
@@ -706,6 +722,7 @@ function renderRoomPlayers(players, room) {
   }
 
   renderRoleCounters();
+  lwSetupMount(room);
 }
 
 /* ===== ボード描画 ===== */
@@ -1799,10 +1816,7 @@ function lwApplyHostChange(room) {
   if (nowHost && !wasHost) {
     $('rs-cpu-row').style.display       = '';
     $('rs-role-section').style.display  = '';
-    $('rs-mode-view').style.display     = 'none';
-    $('rs-rounds-view').style.display   = 'none';
     $('rs-time-section').style.display  = '';
-    $('rs-time-view').style.display     = 'none';
     $('btn-start').style.display        = '';
     $('waiting-msg').style.display      = 'none';
     setElimination(G.elimination);
@@ -1828,7 +1842,7 @@ socket.on('lw:returnedToRoom', ({ room, aborted }) => {
   showScreen('s-room');
   if (window.LwAudio) LwAudio.scene('lobby', true);   // ゲーム後にルームへ戻ったら、ロビー曲を最初から
   lwApplyHostChange(room);
-  if (!G.isHost) { renderLwModeView(); renderLwTimerView(); renderLwRoundsView(); }
+  if (window.SetupUI) SetupUI.refresh('lw');
   renderRoomPlayers(room.players, room);
 });
 
@@ -2131,10 +2145,7 @@ socket.on('lw:roomCreated', ({ roomId, room, myToken, myId }) => {
   // ホスト専用UI表示
   $('rs-cpu-row').style.display        = '';
   $('rs-role-section').style.display   = '';
-  $('rs-mode-view').style.display      = 'none';
-  $('rs-rounds-view').style.display    = 'none';
   $('rs-time-section').style.display  = '';
-  $('rs-time-view').style.display     = 'none';
   $('btn-start').style.display        = '';
   $('waiting-msg').style.display      = 'none';
 
@@ -2165,12 +2176,7 @@ socket.on('lw:roomJoined', ({ roomId, room, myToken, myId }) => {
   // 非ホスト: 操作UI非表示
   $('rs-cpu-row').style.display        = 'none';
   $('rs-role-section').style.display   = 'none';
-  $('rs-mode-view').style.display      = '';
-  renderLwModeView();
-  renderLwRoundsView();
   $('rs-time-section').style.display = 'none';
-  $('rs-time-view').style.display    = '';
-  renderLwTimerView();
 
   renderRoomPlayers(room.players, room);
   showScreen('s-room');
@@ -2187,11 +2193,6 @@ socket.on('lw:roomUpdate', ({ room }) => {
   if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
   if (room.voteMode) setVoteMode(room.voteMode, true);
   if (typeof room.ending === 'boolean') setEnding(room.ending, true);
-  if (!G.isHost) {
-    renderLwModeView();
-    renderLwTimerView();
-    renderLwRoundsView();
-  }
   renderRoomPlayers(room.players, room);
 });
 

@@ -40,9 +40,7 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 
 /* ── 役職設定パネル ── */
 #role-config{margin-top:16px;text-align:left}
-#role-config-toggle{background:#1a1d35;border:1px solid #303560;color:#a0b0d0;border-radius:8px;padding:8px 16px;font-size:14px;width:100%}
-#role-config-toggle:hover{background:#22274a}
-#role-config-body{display:none;margin-top:10px}
+#role-config-body{display:none}
 #role-config-body.open{display:block}
 .role-summary{display:flex;align-items:center;justify-content:space-between;background:#0a0c18;border-radius:8px;padding:9px 13px;margin-bottom:10px;font-size:13px}
 .ok{color:#40d070}.ng{color:#e05050}.hint{color:#f0c040}

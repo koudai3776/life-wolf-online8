@@ -86,6 +86,10 @@ function cleanName(v) {
     const s = v.replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim();
     return Array.from(s).slice(0, NAME_MAX).join('').trim();
 }
+/** デッキ名（📋 いまの設定カード用）：見えない文字を消す・30文字まで。絵文字の合字は残したいので、名前とは別に扱う */
+function cleanLabel(v) {
+    return typeof v === 'string' ? Array.from(v.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').trim()).slice(0, 30).join('') : '';
+}
 /** チャット：改行は空白に・見えない文字を消す・100文字まで（空なら ''） */
 function cleanChat(v) {
     if (typeof v !== 'string') return '';
@@ -114,6 +118,8 @@ function sanitize(room) {
         rolePool:   room.rolePool   || {},
         unlimited:  !!room.unlimited, maxPlayers: wwMax(room),
         timeConfig: room.timeConfig || { night: 60, discuss: 90, vote: 30 },
+        infoMode:   room.infoMode   || 'full',   // 開始時の役職情報：'full' | 'faction' | 'hidden'
+        deckLabel:  room.deckLabel  || '',       // 📋 いまの設定カードに出すデッキ名
         voteMode:   room.voteMode   || 'open',   // 投票の公開：'open'（記名）| 'count'（票数のみ）
         ending:     room.ending !== false,        // OP・ED（オープニング・エンディングのムービー）あり／なし
         hostAch:    room.hostAch || 0,            // 🔓 ホストの解除した実績の数（実績で解放される役職に使う）
@@ -3079,6 +3085,14 @@ io.on('connection', socket => {
         io.to(roomId).emit('rolesUpdated', { rolePool: room.rolePool });
     });
 
+    /* 📋 いまの設定カードに出すデッキ名（ホストのみ・表示だけに使う） */
+    socket.on('setDeckLabel', ({ roomId, label } = {}) => {
+        const room = rooms[roomId];
+        if (!room || room.host !== wwSid(socket) || room.started) return;
+        room.deckLabel = cleanLabel(label);
+        broadcast(roomId);
+    });
+
     /* タイマー設定更新 */
     socket.on('setTimers', ({ roomId, timeConfig }) => {
         const room = rooms[roomId];
@@ -3411,6 +3425,15 @@ io.on('connection', socket => {
         if (elimination !== 'elim' && elimination !== 'survive') return;
         room.elimination = elimination;
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+    });
+
+    /* 📋 いまの設定カード（ホストのみ・表示だけに使う）：役職の人数・CT・奪う割合・デッキ名。実際の設定は lw:startGame で届いたものを使う */
+    socket.on('lw:setLobbyInfo', ({ roomId, info } = {}) => {
+        const room = lwRooms[roomId];
+        if (!room || room.host !== lwSid(socket) || room.started || !info || typeof info !== 'object') return;
+        const nums = (o, max) => { const r = {}; if (o && typeof o === 'object') Object.keys(LW_ROLES).forEach(k => { const v = Math.floor(+o[k]); if (Object.prototype.hasOwnProperty.call(o, k) && v >= 0) r[k] = Math.min(max, v); }); return r; };
+        room.lobbyInfo = { rolePool: nums(info.rolePool, 200), ct: nums(info.ct, 5), stealPct: Math.min(40, Math.max(5, Math.floor(+info.stealPct) || 10)), label: cleanLabel(info.label) };
+        socket.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
 
     /* OP・ED（オープニング・エンディングのムービー）（ホストのみ）：あり／なし */

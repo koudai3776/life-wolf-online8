@@ -1318,6 +1318,7 @@ class LifeWolfRoom {
       ending      : this.ending !== false,
       timeConfig  : this.lwTimeConfig || { ability:60, council:90, vote:60, wolf:60 },
       unlimited   : !!this.unlimited, maxPlayers: this.maxPlayers || 8, hostAch: this.hostAch || 0,   // 🔓 ホストの解除した実績の数   // ♾️ 人数制限解除の部屋
+      lobbyInfo   : this.started ? undefined : (this.lobbyInfo || null),   // 📋 いまの設定カード（待合室だけ）
       players     : this.players.map(p => ({
         id       : p.id,
         name     : p.name,

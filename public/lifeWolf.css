@@ -609,20 +609,12 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 }
 .rs-cpu-btn:hover { background:#1e2240; }
 
-/* 役職アコーディオン */
-.rs-accord-btn {
-  width:100%; padding:12px 16px; background:#14172e;
-  border:1px solid #2a3060; border-radius:10px;
-  color:#8898cc; font-size:14px; font-weight:600; cursor:pointer;
-  display:flex; justify-content:space-between; align-items:center;
-  box-sizing:border-box;
-}
-.rs-accord-btn:hover { background:#1e2240; }
-.rs-accord-body {
-  background:#0a0d1e; border:1px solid #1c2040;
-  border-top:none; border-radius:0 0 10px 10px;
-  padding:16px; margin-top:-2px;
-}
+/* 設定のタブ（setupUI.js）の色 */
+#rs-role-section { --su-ac:#b04aff; }
+.su-pane[data-tab="rule"] > div + div { margin-top:18px; }
+.rs-role-head { gap:8px; }
+.rs-role-head .rs-preset-btn { white-space:nowrap; }
+@media (max-width:520px) { .rs-role-head { flex-wrap:wrap; } }
 .rs-role-head {  /* 人狼ONLINE の「選択・デフォルト・クリア」と同じデザイン */
   display:flex; justify-content:space-between; align-items:center;
   background:#05060d; border:1px solid #161a33; border-radius:8px;

@@ -56,52 +56,17 @@
       <button class="rs-cpu-btn" onclick="removeCpu()">🤖 CPU削除</button>
     </div>
 
-    <!-- 役職設定アコーディオン（ホストのみ） -->
-    <div id="rs-role-section" style="display:none">
-      <button class="rs-accord-btn" onclick="toggleRoleSettings()">
-        <span>⚙️ 役職設定</span>
-        <span id="rs-accord-arrow">▼</span>
-      </button>
-      <div class="rs-accord-body" id="rs-accord-body" style="display:none">
-      <!-- 脱落設定（ホストのみ） -->
-      <div id="rs-elim-section">
-        <div class="rs-mode-label">☠️ 脱落設定</div>
-        <div class="rs-mode-btns">
-          <button class="rs-mode-btn active" id="rm-elim" onclick="setElimination('elim')">
-            🔴 脱落あり<span>処刑・襲撃で脱落。人数で決着（ラウンド制限なし）</span>
-          </button>
-          <button class="rs-mode-btn" id="rm-survive" onclick="setElimination('survive')">
-            🟡 脱落なし<span>誰も脱落しない・投票で罰則（前科が増えるほど重くなる）・規定ラウンドで資産平均勝負</span>
-          </button>
-        </div>
-      </div>
+    <!-- 📋 いまの設定（全員に表示） -->
+    <div id="lw-setup-card" class="su-card"></div>
 
-      <!-- 投票の公開（ホストのみ） -->
-      <div id="rs-vote-section">
-        <div class="rs-mode-label">🗳️ 投票の公開</div>
-        <div class="rs-mode-btns">
-          <button class="rs-mode-btn active" id="rv-open" onclick="setVoteMode('open')">
-            📝 記名投票<span>誰が誰に投票したかが、ログと投票結果で全員に見える</span>
-          </button>
-          <button class="rs-mode-btn" id="rv-count" onclick="setVoteMode('count')">
-            🔢 票数のみ<span>上級者向け：票数だけ見える。誰が入れたかは分からない（人狼側が有利になりやすい）</span>
-          </button>
-        </div>
+    <!-- 設定のタブ（ホストのみ） -->
+    <div id="rs-role-section" class="su-root" style="display:none">
+      <div class="su-tabs" role="tablist">
+        <button class="on" role="tab" onclick="SetupUI.tab(this,'deck')">🃏 デッキ・役職</button>
+        <button role="tab" onclick="SetupUI.tab(this,'time')">⏱ 時間</button>
+        <button role="tab" onclick="SetupUI.tab(this,'rule')">⚙️ ルール</button>
       </div>
-
-      <!-- OP・ED（ホストのみ） -->
-      <div id="rs-ending-section">
-        <div class="rs-mode-label">🎬 OP・ED（オープニング・エンディング）</div>
-        <div class="rs-mode-btns">
-          <button class="rs-mode-btn active" id="ren-on" onclick="setEnding(true)">
-            🎬 あり<span>オープニングはルームの最初のゲームだけ、エンディングは毎回流す</span>
-          </button>
-          <button class="rs-mode-btn" id="ren-off" onclick="setEnding(false)">
-            ⏭ なし<span>オープニングもエンディングも流さない</span>
-          </button>
-        </div>
-      </div>
-
+      <div class="su-pane on" data-tab="deck">
         <div id="lw-decks" class="dk-wrap"></div>
         <div class="rs-role-head">
           <span id="rs-role-count">選択：<b>0</b> / <b>0</b> プレイヤー</span>
@@ -112,6 +77,8 @@
         </div>
         <div id="rs-role-warn" class="rs-role-warn" style="display:none"></div>
 
+        <button class="su-adj" onclick="toggleRoleSettings()"><span>🎭 役職を調整 <small>人数とCTを1つずつ変える</small></span><span id="rs-accord-arrow">▼</span></button>
+        <div id="rs-accord-body" style="display:none">
         <div class="rs-camp-label village">🏘 村人陣営</div>
         <div class="rs-role-grid">
           <div class="rs-role-card">
@@ -266,31 +233,11 @@
 
         <div class="rs-villager-note">※ 市民は残り枠に自動補填されます</div>
 
-      <!-- 最大ラウンド数設定（ホストのみ） -->
-      <div id="rs-rounds-section" style="display:none">
-        <div class="rs-mode-label">🔁 最大ラウンド数</div>
-        <div class="rs-rounds-row">
-          <button class="rs-rounds-btn" onclick="changeMaxRounds(-1)">－</button>
-          <span class="rs-rounds-val" id="rs-rounds-val">10</span>
-          <span class="rs-rounds-unit">ラウンド</span>
-          <button class="rs-rounds-btn" onclick="changeMaxRounds(+1)">＋</button>
         </div>
-        <div class="rs-rounds-hint">3〜30ラウンドの範囲で設定できます</div>
-      </div>
-
-      <!-- 奪う割合設定（ホストのみ・脱落なしのみ） -->
-      <div id="rs-steal-section" style="display:none">
-        <div class="rs-mode-label">🐺 暗殺で奪う割合</div>
-        <div class="rs-rounds-row">
-          <button class="rs-rounds-btn" onclick="changeStealPct(-5)">－</button>
-          <span class="rs-rounds-val" id="rs-steal-val">10</span>
-          <span class="rs-rounds-unit">%</span>
-          <button class="rs-rounds-btn" onclick="changeStealPct(+5)">＋</button>
-        </div>
-        <div class="rs-rounds-hint">5〜40%の範囲で設定できます（人狼の暗殺で奪う資産の割合）</div>
       </div>
 
       <!-- タイムリミット設定（ホストのみ） -->
+      <div class="su-pane" data-tab="time">
       <div id="rs-time-section">
         <div class="rs-mode-label">⏱️ タイムリミット設定</div>
         <div class="lw-tc-wrap">
@@ -337,26 +284,71 @@
         </div>
       </div>
       </div>
-    </div>
 
-    <!-- 非ホスト向け最大ラウンド数表示 -->
-    <div id="rs-rounds-view" style="display:none">
-      <div class="rs-mode-label">🔁 最大ラウンド数</div>
-      <div id="rs-rounds-view-text" class="rs-mode-view-text"></div>
-    </div>
+      <div class="su-pane" data-tab="rule">
+      <!-- 脱落設定（ホストのみ） -->
+      <div id="rs-elim-section">
+        <div class="rs-mode-label">☠️ 脱落設定</div>
+        <div class="rs-mode-btns">
+          <button class="rs-mode-btn active" id="rm-elim" onclick="setElimination('elim')">
+            🔴 脱落あり<span>処刑・襲撃で脱落。人数で決着（ラウンド制限なし）</span>
+          </button>
+          <button class="rs-mode-btn" id="rm-survive" onclick="setElimination('survive')">
+            🟡 脱落なし<span>誰も脱落しない・投票で罰則（前科が増えるほど重くなる）・規定ラウンドで資産平均勝負</span>
+          </button>
+        </div>
+      </div>
 
-    <!-- 非ホスト向けタイム表示 -->
-    <div id="rs-time-view" style="display:none">
-      <div class="rs-mode-label">⏱️ タイムリミット設定</div>
-      <div id="rs-time-view-text" class="lw-tc-view-text"></div>
-    </div>
+      <!-- 投票の公開（ホストのみ） -->
+      <div id="rs-vote-section">
+        <div class="rs-mode-label">🗳️ 投票の公開</div>
+        <div class="rs-mode-btns">
+          <button class="rs-mode-btn active" id="rv-open" onclick="setVoteMode('open')">
+            📝 記名投票<span>誰が誰に投票したかが、ログと投票結果で全員に見える</span>
+          </button>
+          <button class="rs-mode-btn" id="rv-count" onclick="setVoteMode('count')">
+            🔢 票数のみ<span>上級者向け：票数だけ見える。誰が入れたかは分からない（人狼側が有利になりやすい）</span>
+          </button>
+        </div>
+      </div>
 
-    <!-- 非ホスト向け脱落設定表示 -->
-    <div id="rs-mode-view" style="display:none">
-      <div class="rs-mode-label">☠️ 脱落設定</div>
-      <div id="rs-elim-view-text" class="rs-mode-view-text"></div>
-      <div class="rs-mode-label">🗳️ 投票の公開</div>
-      <div id="rs-vote-view-text" class="rs-mode-view-text"></div>
+      <!-- OP・ED（ホストのみ） -->
+      <div id="rs-ending-section">
+        <div class="rs-mode-label">🎬 OP・ED（オープニング・エンディング）</div>
+        <div class="rs-mode-btns">
+          <button class="rs-mode-btn active" id="ren-on" onclick="setEnding(true)">
+            🎬 あり<span>オープニングはルームの最初のゲームだけ、エンディングは毎回流す</span>
+          </button>
+          <button class="rs-mode-btn" id="ren-off" onclick="setEnding(false)">
+            ⏭ なし<span>オープニングもエンディングも流さない</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 最大ラウンド数設定（ホストのみ） -->
+      <div id="rs-rounds-section" style="display:none">
+        <div class="rs-mode-label">🔁 最大ラウンド数</div>
+        <div class="rs-rounds-row">
+          <button class="rs-rounds-btn" onclick="changeMaxRounds(-1)">－</button>
+          <span class="rs-rounds-val" id="rs-rounds-val">10</span>
+          <span class="rs-rounds-unit">ラウンド</span>
+          <button class="rs-rounds-btn" onclick="changeMaxRounds(+1)">＋</button>
+        </div>
+        <div class="rs-rounds-hint">3〜30ラウンドの範囲で設定できます</div>
+      </div>
+
+      <!-- 奪う割合設定（ホストのみ・脱落なしのみ） -->
+      <div id="rs-steal-section" style="display:none">
+        <div class="rs-mode-label">🐺 暗殺で奪う割合</div>
+        <div class="rs-rounds-row">
+          <button class="rs-rounds-btn" onclick="changeStealPct(-5)">－</button>
+          <span class="rs-rounds-val" id="rs-steal-val">10</span>
+          <span class="rs-rounds-unit">%</span>
+          <button class="rs-rounds-btn" onclick="changeStealPct(+5)">＋</button>
+        </div>
+        <div class="rs-rounds-hint">5〜40%の範囲で設定できます（人狼の暗殺で奪う資産の割合）</div>
+      </div>
+      </div>
     </div>
 
     <!-- 開始ボタン / 待機メッセージ -->
@@ -575,6 +567,7 @@
 <script src="endingFx.js"></script>
 <script src="lwDialog.js"></script>
 <script src="myPage.js"></script>
+<script src="setupUI.js"></script>
 <script src="decks.js"></script>
 <script src="lifeWolf.js"></script>
 <script src="achLW.js"></script>

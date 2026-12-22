@@ -38,6 +38,7 @@
     <button class="btn btn-gray btn-sm" onclick="copyRoomId()" style="margin-left:10px">📋 コピー</button>
   </div>
   <div id="lobby-players"></div>
+  <div id="ww-setup-card" class="su-card"></div>
 
   <div id="lobby-host-area" style="display:none">
     <div id="lobby-btn-row">
@@ -46,9 +47,13 @@
     </div>
 
     <!-- 役職設定 -->
-    <div id="role-config">
-      <button id="role-config-toggle" onclick="toggleRoleConfig()">⚙️ 役職設定（クリックで開く）</button>
-      <div id="role-config-body">
+    <div id="role-config" class="su-root">
+      <div class="su-tabs" role="tablist">
+        <button class="on" role="tab" onclick="SetupUI.tab(this,'deck')">🃏 デッキ・役職</button>
+        <button role="tab" onclick="SetupUI.tab(this,'time')">⏱ 時間</button>
+        <button role="tab" onclick="SetupUI.tab(this,'rule')">⚙️ ルール</button>
+      </div>
+      <div class="su-pane on" data-tab="deck">
         <div id="ww-decks" class="dk-wrap"></div>
         <div class="role-summary">
           <span>選択：<b id="rc-total">0</b> / <b id="rc-players">0</b> プレイヤー
@@ -58,8 +63,11 @@
             <button class="btn btn-gray btn-sm" onclick="clearRoles()">🗑️ クリア</button>
           </div>
         </div>
-        <div id="role-grid"></div>
+        <button id="role-config-toggle" class="su-adj" onclick="toggleRoleConfig()"><span>🎭 役職を調整 <small>1つずつ人数を変える</small></span><span id="role-config-arrow">▼</span></button>
+        <div id="role-config-body"><div id="role-grid"></div></div>
+      </div>
 
+      <div class="su-pane" data-tab="time">
         <!-- タイマー設定 -->
         <div id="timer-config">
           <div class="tc-title">⏱️ タイムリミット設定</div>
@@ -95,6 +103,9 @@
           </div>
         </div>
 
+      </div>
+
+      <div class="su-pane" data-tab="rule">
         <div id="info-mode-config">
           <div class="tc-title">📋 ゲーム開始時の役職情報</div>
           <div class="tc-row">
@@ -236,6 +247,7 @@
 <script src="endingFx.js"></script>
 <script src="lwDialog.js"></script>
 <script src="myPage.js"></script>
+<script src="setupUI.js"></script>
 <script src="decks.js"></script>
 <script src="script.js"></script>
 <script src="achWW.js"></script>
