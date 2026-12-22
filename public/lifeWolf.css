@@ -486,6 +486,24 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .rmc-allies b { color:#ff8888; }
 .gp-wolf-icon { font-size:11px; filter:drop-shadow(0 0 2px #ff444488); }
 
+/* 役職確認：画面からはみ出さないように、並びはそのまま、すき間だけつめる（画面がとても低い時は、窓の中をスクロール） */
+#role-modal-card, #rules-modal-card { max-height:calc(100vh - 16px); max-height:calc(100dvh - 16px); overflow:auto; box-sizing:border-box; }
+#role-modal-card { padding:16px 26px 12px; }
+#role-modal-card .rmc-header { margin-bottom:8px; }
+#role-modal-card .rmc-icon { font-size:58px; margin-bottom:6px; }
+#role-modal-card .rmc-name { margin-bottom:3px; line-height:1.2; }
+#role-modal-card .rmc-team { margin-bottom:9px; }
+#role-modal-card .rmc-desc { margin-bottom:11px; line-height:1.5; }
+#role-modal-card .rmc-ability { padding:8px 13px; margin-bottom:9px; }
+#role-modal-card .rmc-ability-title { margin-bottom:3px; }
+#role-modal-card .rmc-ability-name { margin-bottom:2px; }
+#role-modal-card .rmc-allies { padding:7px 13px; margin-bottom:9px; }
+#role-modal-card .rmc-warning { margin-bottom:9px; }
+#role-modal-card .rmc-btn { padding:11px; margin-bottom:7px; }
+#role-modal-card .rmc-btn, #rules-modal-card .rmc-btn { position:sticky; bottom:4px; z-index:1; opacity:1; }   /* 窓の中をスクロールする時も、ボタンはいつも見える */
+#role-modal-card .rmc-btn:disabled, #rules-modal-card .rmc-btn:disabled { filter:brightness(.6); }
+#role-modal-card .rmc-progress { margin-bottom:2px; }
+
 /* ルール確認モーダル */
 .rules-row {
   display:flex; align-items:flex-start; gap:12px; text-align:left;
