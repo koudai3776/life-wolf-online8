@@ -703,3 +703,27 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 .fox-den #chat-input{background:#110b03 !important;border-color:#8a5c18 !important;color:#ffe9c4 !important}
 .fox-den #chat-input:focus{border-color:#ffb040 !important;box-shadow:0 0 10px rgba(255,160,50,.4)}
 .fox-den #btn-send{background:#a3660f !important}
+
+/* 💕 恋人チャット：白っぽい明るい桜色（吸血鬼の暗い赤紫と見分けやすいように） */
+.cm.love-chat{color:#ffd3e4}
+.love-den{position:relative;box-shadow:inset 0 0 0 1px rgba(255,170,200,.6),inset 0 0 40px rgba(255,150,190,.28)}
+.love-den #chat-messages{background:radial-gradient(ellipse at 50% 110%,rgba(196,104,140,.62),rgba(52,26,40,.96) 70%) !important;transition:background .6s}
+.love-den::before{content:'💕 恋人同士の密談 ― 2人にしか見えません';display:block;padding:5px 10px;font-size:11px;font-weight:800;letter-spacing:2px;text-align:center;color:#fff0f6;background:linear-gradient(90deg,transparent,rgba(255,160,195,.5),transparent)}
+.love-den #reaction-bar{background:#3a2130 !important}
+.love-den .rxn-btn{background:#5a3447 !important}
+.love-den #chat-row{background:#3a2130 !important;border-top-color:#8a5068 !important}
+.love-den #chat-input{background:#2c1824 !important;border-color:#e08aae !important;color:#ffeaf2 !important}
+.love-den #chat-input:focus{border-color:#ffc4dc !important;box-shadow:0 0 10px rgba(255,150,190,.28)}
+.love-den #btn-send{background:#d9668f !important}
+
+/* 🤝 共有者チャット：落ち着いた青緑 */
+.cm.share-chat{color:#7fe3da}
+.share-den{position:relative;box-shadow:inset 0 0 0 1px rgba(40,170,165,.5),inset 0 0 40px rgba(20,120,120,.35)}
+.share-den #chat-messages{background:radial-gradient(ellipse at 50% 110%,rgba(10,100,102,.5),rgba(4,17,20,.96) 70%) !important;transition:background .6s}
+.share-den::before{content:'🤝 共有者同士の密談 ― 共有者にしか見えません';display:block;padding:5px 10px;font-size:11px;font-weight:800;letter-spacing:2px;text-align:center;color:#c4fbf5;background:linear-gradient(90deg,transparent,rgba(16,116,116,.65),transparent)}
+.share-den #reaction-bar{background:#07191c !important}
+.share-den .rxn-btn{background:#0d2b2f !important}
+.share-den #chat-row{background:#07191c !important;border-top-color:#175054 !important}
+.share-den #chat-input{background:#04100f !important;border-color:#1f7f80 !important;color:#d6fffa !important}
+.share-den #chat-input:focus{border-color:#3ad0c8 !important;box-shadow:0 0 10px rgba(20,120,120,.35)}
+.share-den #btn-send{background:#12787a !important}

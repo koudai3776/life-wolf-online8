@@ -8,7 +8,7 @@ const ROLES=[
   {id:"guard",   name:"狩人",    team:"village",icon:"🛡️",desc:"毎夜1人を人狼の襲撃から守る。"},
   {id:"knight",  name:"騎士",    team:"village",icon:"⚔️",desc:"昼に1度だけ断罪できる。人狼なら討伐、外れなら自分が死亡。"},
   {id:"cat",     name:"猫又",    team:"village",icon:"🐱",desc:"投票で処刑されると投票者1人を道連れにする。"},
-  {id:"shared",  name:"共有者",  team:"village",icon:"🤝",desc:"もう1人の共有者を知っている。2人以上選択。"},
+  {id:"shared",  name:"共有者",  team:"village",icon:"🤝",desc:"ほかの共有者を知っていて、夜は共有者だけで話せる。2人以上選択。"},
   {id:"cursed",  name:"呪い師",  team:"village",icon:"🧿",desc:"人狼に噛まれると死なず人狼に変身する。"},
   {id:"wolf",    name:"人狼",    team:"wolf",   icon:"🐺",desc:"毎夜1人を襲撃。人狼同士はお互いを知っている。"},
   {id:"madman",  name:"狂人",    team:"wolf",   icon:"🤪",desc:"人狼陣営。仲間の人狼は知らない。占いでは「人狼ではない」と出る。"},
@@ -20,7 +20,7 @@ const ROLES=[
   {id:"heretic", name:"背徳者",  team:"fox",    icon:"🎭",desc:"妖狐を守る協力者。妖狐が誰かを知っているが、妖狐からは自分が背徳者だとわからない（別の背徳者もわからない）。占い師を名乗ったり、身代わりになったりして妖狐を守ろう。妖狐陣営が勝てば、自分が死亡していても勝利。妖狐が全員死亡すると、後を追って死亡する。妖狐がいる時だけ選べる。"},
   {id:"joker",   name:"ジョーカー",team:"other",icon:"🃏",desc:"人狼に殺されると単独勝利。処刑されると負け。"},
   {id:"angel",   name:"てるてる坊主",team:"other",icon:"⛩️",desc:"1日目の投票で処刑されると単独勝利。それ以外は負け。"},
-  {id:"lover",   name:"恋人",    team:"lover",icon:"💕",desc:"開始時にもう1人の恋人を知る。一方が死ぬと他方も死亡。ゲーム終了時にペアが2人とも生存していれば、他の陣営の勝利条件が成立していても恋人陣営が勝つ（複数ペアいる場合は生き残ったペアが勝利）。2人以上選択。"},
+  {id:"lover",   name:"恋人",    team:"lover",icon:"💕",desc:"開始時にもう1人の恋人を知り、夜は2人だけで話せる。一方が死ぬと他方も死亡。ゲーム終了時にペアが2人とも生存していれば、他の陣営の勝利条件が成立していても恋人陣営が勝つ（複数ペアいる場合は生き残ったペアが勝利）。2人以上選択。"},
   {id:"avenger", name:"復讐者",  team:"village",icon:"💀",desc:"投票で処刑されると他プレイヤー1人をランダムに道連れにする。"},
   {id:"saint",   name:"聖女",    team:"village",icon:"👸",desc:"投票で処刑されると人狼陣営が即勝利する。"},
   {id:"apothecary",name:"薬師", team:"village",icon:"🧪",unlock:20,desc:"1回だけ、夜明け前に人狼に襲われた人を薬で助けられる（自分には使えない）。"},
@@ -466,7 +466,9 @@ const isVampRole=r=>["vampire","thrall"].includes(r);
 /* 🦇 吸血鬼陣営チャットが使えるか：自分が吸血鬼陣営で、お互いを知っている仲間がいる */
 /* 🦊 妖狐チャット：生きている妖狐が2人以上いる間、妖狐同士だけ（背徳者は使えない） */
 const wwFoxChat=()=>G.myRole==="fox"&&!!G.allies&&G.allies.type==="fox"&&(G.allies.members||[]).filter(m=>(G.players.find(p=>p.id===m.id)||{}).alive).length>=2;
-const wwNightChat=()=>isWolfRole(G.myRole)||wwVampChat()||wwFoxChat();   // 夜に仲間と話せるか
+/* 💕 恋人チャット（相手と2人だけ）・🤝 共有者チャット（共有者だけ）：知っている仲間が2人以上生きている間だけ */
+const wwMateChat=t=>G.myRole===t&&!!G.allies&&G.allies.type===t&&(G.allies.members||[]).filter(m=>(G.players.find(p=>p.id===m.id)||{}).alive).length>=2;
+const wwNightChat=()=>isWolfRole(G.myRole)||wwVampChat()||wwFoxChat()||wwMateChat("lover")||wwMateChat("shared");   // 夜に仲間と話せるか
 const wwVampChat=()=>isVampRole(G.myRole)&&G.allies&&G.allies.type==="vampire"&&(G.allies.members||[]).length>=2;
 const wwCanBite=()=>G.myRole==="vampire"&&G.round>=2&&G.round-(G.lastBiteRound??-9)>=2;
 
@@ -502,11 +504,13 @@ function updateGameScreen(){
   $("chat-area").classList.toggle("wolf-den",sp==="night"&&G.round>1&&isAlive()&&isWolfRole(G.myRole));
   $("chat-area").classList.toggle("vamp-den",sp==="night"&&isAlive()&&wwVampChat());
   $("chat-area").classList.toggle("fox-den",sp==="night"&&isAlive()&&wwFoxChat());
+  $("chat-area").classList.toggle("love-den",sp==="night"&&isAlive()&&wwMateChat("lover"));
+  $("chat-area").classList.toggle("share-den",sp==="night"&&isAlive()&&wwMateChat("shared"));
   $("chat-input").disabled=!canChat;
   $("btn-send").disabled=!canChat;
   document.querySelectorAll(".rxn-btn").forEach(b=>b.disabled=!canChat);
   $("chat-input").placeholder=
-    sp==="night"   ? (isWolfRole(G.myRole)?"🐺 狼チャット（仲間のみ）":wwVampChat()?"🦇 吸血鬼陣営チャット（仲間のみ）":wwFoxChat()?"🦊 妖狐チャット（妖狐同士のみ）":"💤 夜は眠っています…")
+    sp==="night"   ? (isWolfRole(G.myRole)?"🐺 狼チャット（仲間のみ）":wwVampChat()?"🦇 吸血鬼陣営チャット（仲間のみ）":wwFoxChat()?"🦊 妖狐チャット（妖狐同士のみ）":wwMateChat("lover")?"💕 恋人チャット（2人だけ）":wwMateChat("shared")?"🤝 共有者チャット（共有者のみ）":"💤 夜は眠っています…")
     :sp==="discuss"? (isAlive()?"💬 自由に話し合ってください":"💀 発言できません")
     :                (isAlive()?"🗳️ 投票フェーズです（チャット可）":"💀 発言できません");
 
@@ -681,7 +685,8 @@ function renderAction(){
       h=`<div class="ap-title ap-other">😴 夜が明けるのをお待ちください</div>
          ${teamBox}
          <div class="ap-info">${G.myRoleIcon||""} あなたの役職：<b>${G.myRoleName}</b></div>
-         <div class="ap-info">${G.myRoleDesc||""}</div>`;
+         <div class="ap-info">${G.myRoleDesc||""}</div>
+         ${wwMateChat("lover")?'<div class="ap-info" style="color:#ffc4dc">💬 下のチャットで、恋人と2人だけで話せます</div>':wwMateChat("shared")?'<div class="ap-info" style="color:#8fe6de">💬 下のチャットで、共有者だけで話せます</div>':""}`;
     }
 
   }else if(sp==="discuss"){
@@ -1275,9 +1280,9 @@ function wwChatIcon(name){
   if(p&&p.cpu) return e("🤖");
   return p&&p.avatar?wwAv(p,24,e("😊")):e("😊");
 }
-function addChat(name,msg,isWolf,isVamp,isFox){
+function addChat(name,msg,isWolf,isVamp,teamCls){
   const el=document.createElement("div");
-  el.className="cm cm-av "+(isWolf?"wolf-chat":isVamp?"vamp-chat":isFox?"fox-chat":"");
+  el.className="cm cm-av "+(isWolf?"wolf-chat":isVamp?"vamp-chat":(teamCls||""));
   const ic=document.createElement("span"); ic.className="cm-ic"; ic.innerHTML=wwChatIcon(name); el.appendChild(ic);
   const body=document.createElement("span"); body.className="cm-body"; el.appendChild(body);
   const nm=document.createElement("b"); nm.textContent=(name||"")+"："; body.appendChild(nm);
@@ -1777,7 +1782,7 @@ socket.on("knightResult",d=>{
   }else sfx("execute");
 });
 
-socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat,d.isVampChat,d.isFoxChat));
+socket.on("chat",d=>addChat(d.name,d.message,d.isWolfChat,d.isVampChat,d.isFoxChat?"fox-chat":d.isLoverChat?"love-chat":d.isSharedChat?"share-chat":""));
 socket.on("gameOver",d=>{ G._over=true; $("role-tooltip").style.display="none"; wwFirstNightSound(false); wwHideRoleModal(); wwHideResultModal(); if(window.RoleFx) RoleFx.skip(); G.transitioning=false; wwHideTransition(); wwNight(false);
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
   // 🔌 結果画面で再読み込みして戻ってきた時（replay）：エンディング・勝利演出は流し直さず、結果画面だけ出す

@@ -3411,6 +3411,17 @@ io.on('connection', socket => {
                 mates.filter(p => !p.cpu).forEach(p => io.to(p.id).emit('chat', { name: me.name, message, isFoxChat: true }));
                 return;
             }
+            // 💕 恋人チャット（自分の相手とだけ）・🤝 共有者チャット（共有者全員）：最初に知らされた仲間のうち、2人以上が生きている間だけ
+            //    吸血鬼に噛まれて役職が変わった人には届かない（残った人にも、噛まれたことは知らせない）
+            if (['lover', 'shared'].includes(me.role)) {
+                const team = (room._team || {})[me.id];
+                const ids = new Set(team && team.type === me.role ? team.members.map(m => m.id) : []);
+                const mates = room.players.filter(p => ids.has(p.id));
+                if (mates.filter(p => p.alive).length < 2) return;
+                mates.filter(p => p.role === me.role && !p.cpu)
+                    .forEach(p => io.to(p.id).emit('chat', { name: me.name, message, [me.role === 'lover' ? 'isLoverChat' : 'isSharedChat']: true }));
+                return;
+            }
             if (!isWolfRole(me.role)) return;
             room.players.filter(p => isWolfRole(p.role) && !p.cpu)
                 .forEach(w => io.to(w.id).emit('chat', { name: me.name, message, isWolfChat: true }));
