@@ -6,7 +6,7 @@ class GameEngine {
         this.phase = "waiting";
         this.round = 0;
         this.votes = {};
-        this.nightActions = { attackVotes:{}, protectVotes:{}, divineTargets:[] };
+        this.nightActions = { attackVotes:{}, protectVotes:{}, divineTargets:[], bites:{} };
         this.knightUsedBy    = new Set(); // 騎士ごとの使用済み管理（ゲーム全体で1回。夜ごとにはリセットしない）
         this.pupDiedThisNight = false; // 子狼が死んだフラグ
         this.extraAttackNext  = false; // 翌夜追加襲撃
@@ -59,7 +59,7 @@ class GameEngine {
 
     startGame() {
         this.potionUsedBy = new Set(); // 🧪 薬師ごとの薬の使用済み（ゲーム全体で1回）
-        this.lastBiteRound = -9;       // 🦇 吸血鬼が最後に噛んだ夜（2夜に1回）
+        this.lastBites = {};           // 🦇 吸血鬼ごとの、最後に噛んだ夜（それぞれ2夜に1回）
         this.assignRoles();
         this.phase="night"; this.round=1; this.events=[];
         this._resetNight();
@@ -67,7 +67,7 @@ class GameEngine {
     startDay()   { this.phase="day";   this.votes={}; this.events=[]; }
     startNight() { this.phase="night"; this.round++;  this.events=[]; this._resetNight(); }
     _resetNight(){
-        this.nightActions = { attackVotes:{}, protectVotes:{}, divineTargets:[] };
+        this.nightActions = { attackVotes:{}, protectVotes:{}, divineTargets:[], bites:{} };
         this.pupDiedThisNight = false;
         this.seerUsedBy = new Set(); // 占い師ごとの使用済み管理（1夜ごとにリセット）
     }
@@ -92,9 +92,8 @@ class GameEngine {
             return true;
         }
         if (role === "vampire") {
-            if (!this.canBite()) return false;
-            this.nightActions.biteTarget = targetId;   // 🦇 噛む相手（夜明けに解決）
-            this.nightActions.biteBy = voterId;
+            if (!this.canBite(voterId)) return false;
+            this.nightActions.bites[voterId] = targetId;   // 🦇 噛む相手（吸血鬼ごと。夜明けに解決）
             return true;
         }
         return true;
@@ -120,7 +119,7 @@ class GameEngine {
     }
 
     /* 🦇 吸血鬼：今夜噛めるか（2夜目から・2夜に1回） */
-    canBite() { return this.round >= 2 && this.round - (this.lastBiteRound ?? -9) >= 2; }
+    canBite(id) { return this.round >= 2 && this.round - ((this.lastBites || {})[id] ?? -9) >= 2; }
 
     /* 襲撃先をここで確定する（夜明け前に薬師へ知らせるため。以後 resolveNight も同じ相手を使う） */
     fixAttack() {
@@ -282,27 +281,25 @@ class GameEngine {
         }
 
         // ── 🦇 吸血鬼の噛みつき：生きていて、守られていない人（人狼・妖狐・吸血鬼陣営を除く）を眷属にする ──
-        const bt = this.nightActions.biteTarget;
-        const biter = this.room.players.find(p => p.id === this.nightActions.biteBy);
-        if (bt && biter && !biter.alive) {
+        // 吸血鬼が何人もいる時は、1人ずつ別々に噛む
+        const bittenNow = new Set();   // この夜に眷属になった人
+        Object.entries(this.nightActions.bites || {}).forEach(([by, bt]) => {
+            const biter = this.room.players.find(p => p.id === by);
+            const t = this.room.players.find(p => p.id === bt);
+            if (!biter || !t) return;
+            // 仲間の吸血鬼が、同じ夜に先に噛んでいた：噛む回数は減らない
+            if (biter.alive && bittenNow.has(bt)) { this.events.push({type:"vampire_bite_fail", id:t.id, name:t.name, by, dup:true}); return; }
+            (this.lastBites = this.lastBites || {})[by] = this.round;
             // 同じ夜に吸血鬼が倒れていたら、噛みつきは失敗（噛んだのに眷属が増える、ということがないように）
-            this.lastBiteRound = this.round;
-            const t = this.room.players.find(p => p.id === bt);
-            if (t) this.events.push({type:"vampire_bite_fail", id:t.id, name:t.name, by:this.nightActions.biteBy});
-        } else if (bt) {
-            this.lastBiteRound = this.round;
-            const t = this.room.players.find(p => p.id === bt);
-            const ok = t && t.alive && !protectedSet.has(bt) && !this.isAttacker(t.role) && t.role !== "fox" && !this.isVampireTeam(t.role);
-            if (ok) {
-                const wasLover = t.role === "lover";
-                t.prevRole = t.role; t.role = "thrall";
-                this.events.push({type:"vampire_bite", id:t.id, name:t.name, by:this.nightActions.biteBy});
-                // 💕 恋人を噛むと、相方の恋人も一緒に眷属になる（愛で結ばれた2人は、一緒に闇に落ちる）
-                const mate = wasLover && this.room.players.find(p => p.id === t.loverId && p.alive && p.role === "lover");
-                if (mate) { mate.prevRole = mate.role; mate.role = "thrall"; this.events.push({type:"vampire_bite_lover", id:mate.id, name:mate.name, by:this.nightActions.biteBy}); }
-            }
-            else if (t) this.events.push({type:"vampire_bite_fail", id:t.id, name:t.name, by:this.nightActions.biteBy});
-        }
+            const ok = biter.alive && t.alive && !protectedSet.has(bt) && !this.isAttacker(t.role) && t.role !== "fox" && !this.isVampireTeam(t.role);
+            if (!ok) { this.events.push({type:"vampire_bite_fail", id:t.id, name:t.name, by}); return; }
+            const wasLover = t.role === "lover";
+            t.prevRole = t.role; t.role = "thrall"; bittenNow.add(t.id);
+            this.events.push({type:"vampire_bite", id:t.id, name:t.name, by});
+            // 💕 恋人を噛むと、相方の恋人も一緒に眷属になる（愛で結ばれた2人は、一緒に闇に落ちる）
+            const mate = wasLover && this.room.players.find(p => p.id === t.loverId && p.alive && p.role === "lover");
+            if (mate) { mate.prevRole = mate.role; mate.role = "thrall"; bittenNow.add(mate.id); this.events.push({type:"vampire_bite_lover", id:mate.id, name:mate.name, by}); }
+        });
 
         this._hereticSweep();
 

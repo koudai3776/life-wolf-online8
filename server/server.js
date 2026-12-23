@@ -173,12 +173,13 @@ function gameOverPayload(room, winner) {
 }
 
 function eventsToLogs(events) {
+    const bites = events.filter(e => e.type === 'vampire_bite');   // 🦇 何人か噛まれた夜も、1行にまとめる
     return events.map(e => {
         switch (e.type) {
             case 'first_night_safe': return '🌙 初夜は平和でした。誰も死亡しませんでした';
             case 'potion_saved':     return '🧪 薬の力で、誰かが助かったようだ…';
             case 'tatari_curse':     return `☠️ ${e.name} が祟りによって命を落としました`;
-            case 'vampire_bite':     return '🦇 昨夜、誰かが吸血鬼に噛まれたようだ…';   // 誰が噛まれたかは伏せる
+            case 'vampire_bite':     return e !== bites[0] ? null : bites.length > 1 ? `🦇 昨夜、${bites.length}人が吸血鬼に噛まれたようだ…` : '🦇 昨夜、誰かが吸血鬼に噛まれたようだ…';   // 誰が噛まれたかは伏せる
             case 'vampire_bite_fail': return null;
             case 'vampire_bite_lover': return null;   // 恋人の相方も眷属に（全体には「誰かが噛まれた」の1行だけ）
             case 'lover_follow':     return `💔 ${e.name} が恋人の後を追って命を落としました`;
@@ -285,12 +286,12 @@ function wwResyncPayload(room, rid, p) {
         room: sanitize(room),
         role: { role: p.role, roleName: r.name, roleIcon: r.icon, team: r.team, desc: r.desc },
         allies: (room._team || {})[p.id] || null,
-        lastBiteRound: p.role === 'vampire' ? room.engine.lastBiteRound : null,   // 🦇 再接続しても噛める夜が分かるように（本人にだけ）
+        lastBiteRound: p.role === 'vampire' ? (room.engine.lastBites || {})[p.id] ?? null : null,   // 🦇 再接続しても噛める夜が分かるように（本人にだけ）
         subphase: room.subphase,
         remain: room._tm ? Math.max(0, Math.ceil((room._tm.deadline - Date.now()) / 1000)) : 0,
         total: room._tm ? room._tm.total : 0,
         myVote: (room.engine.votes || {})[p.id] || null,
-        myNightTarget: (na.attackVotes || {})[p.id] || (na.protectVotes || {})[p.id] || (na.divineBy || {})[p.id] || null,   // 🔮 占い師：今夜占った相手も戻す
+        myNightTarget: (na.attackVotes || {})[p.id] || (na.protectVotes || {})[p.id] || (na.divineBy || {})[p.id] || (na.bites || {})[p.id] || null,   // 🔮 占い師：今夜占った相手も戻す
         seerUsed: !!(room.engine.seerUsedBy && room.engine.seerUsedBy.has(p.id)),
         potionUsed: !!(room.engine.potionUsedBy && room.engine.potionUsedBy.has(p.id)),   // 🧪 薬師の薬を使ったか
         knightUsed: !!p.knightUsed,
@@ -477,6 +478,12 @@ function wwStartGame(rid, socket) {
         if (!p.cpu) { const d = { type: 'fox', members: foxInfo }; (room._team = room._team || {})[p.id] = d; io.to(p.id).emit('teamReveal', d); }
     });
 
+    // 🦇 吸血鬼が2人以上：最初からお互いを知っている（眷属が増えたら wwVampireTurned で知らせる）
+    const vamps = room.players.filter(p => p.role === 'vampire');
+    if (vamps.length > 1) vamps.forEach(p => {
+        if (!p.cpu) { const d = { type: 'vampire', members: vamps.map(v => ({ id: v.id, name: v.name })) }; (room._team = room._team || {})[p.id] = d; io.to(p.id).emit('teamReveal', d); }
+    });
+
     // 共有者
     const shared = room.players.filter(p => p.role === 'shared');
     shared.forEach(p => {
@@ -568,7 +575,7 @@ function wwDiedSince(room, before, events, primaryId) {
 function wwVampireTurned(room, pid, byId, viaLover, pair) {
     const p = room.players.find(q => q.id === pid);
     if (!p) return;
-    // 仲間として知らせるのは、噛んだ吸血鬼とその仲間・噛まれた人だけ（ほかにも吸血鬼がいても、まだ知らない）
+    // 仲間として知らせるのは、噛んだ吸血鬼とその仲間（ほかの吸血鬼・眷属）・噛まれた人
     const biter = room.players.find(q => q.id === byId);
     const known = new Set([...(biter && biter._vampKnown ? biter._vampKnown : []), biter ? biter.id : null, p.id].filter(Boolean));
     const vamps = room.players.filter(q => known.has(q.id));
@@ -873,7 +880,16 @@ function wwCpuVoteTarget(room, cpu) {
     const pool0 = knows ? others.filter(p => !isWolfRole(p.role)) : others;
     let pool = pool0.length ? pool0 : others;
     // 🦇 吸血鬼陣営：知っている仲間（噛んだ・噛まれた相手）にだけは入れない。本当の役職は見ない
-    if (side === 'vampire') { const vk = cpu._vampKnown || new Set(); const vp = pool.filter(p => !vk.has(p.id)); if (vp.length) { const wv = vp.filter(p => tally[p.id]); return wv.length && Math.random() < 0.6 ? wv.sort((a, b) => tally[b.id] - tally[a.id])[0] : wwRand(vp); } }   // 🦇 吸血鬼陣営は仲間に入れない
+    //    人狼が全滅すると村人陣営の勝ちになってしまうので、占いで「人狼」と言われた人にも、できるだけ入れない（みんなに言われたことだけで判断する）
+    if (side === 'vampire') {
+        const vk = cpu._vampKnown || new Set(), vp = pool.filter(p => !vk.has(p.id));
+        if (vp.length) {
+            const black = new Set((room._claims || []).filter(c => c.kind === 'seer' && c.isWolf).map(c => c.target));
+            const soft = vp.filter(p => !black.has(p.id)), vq = soft.length ? soft : vp;
+            const wv = vq.filter(p => tally[p.id]);
+            return wv.length && Math.random() < 0.6 ? wv.sort((a, b) => tally[b.id] - tally[a.id])[0] : wwRand(vq);
+        }
+    }
     // 🦊 妖狐陣営：妖狐の正体を知っている（妖狐同士・背徳者）ので、妖狐には入れない。誰が背徳者かは知らない
     if (side === 'fox') { const fp = pool.filter(p => p.role !== 'fox'); if (fp.length) pool = fp; }
     if (wwLv(cpu) === 'easy' || side === 'other') {
@@ -996,9 +1012,9 @@ function wwCpuNightAct(room, rid, cpu) {
     } else if (cpu.role === 'guard' && round > 1) {
         const t = wwCpuGuardPick(room, cpu);
         if (t) room.engine.nightAction('guard', t.id, cpu.id);
-    } else if (cpu.role === 'vampire' && room.engine.canBite()) {
+    } else if (cpu.role === 'vampire' && room.engine.canBite(cpu.id)) {
         // 🦇 CPUの吸血鬼：吸血鬼陣営以外から、ランダムに噛む
-        const vk = cpu._vampKnown || new Set();   // 知っている仲間は噛まない（ほかの吸血鬼が誰かは知らない）
+        const vk = cpu._vampKnown || new Set();   // 仲間（ほかの吸血鬼・眷属）は噛まない
         const t = wwRand(wwAlive(room).filter(p => !vk.has(p.id) && p.id !== cpu.id));
         if (t) room.engine.nightAction('vampire', t.id, cpu.id);
     }
@@ -1066,6 +1082,9 @@ function wwTeamSay(room, me, message) {
 function wwCpuReset(room) {
     room._claims = []; room._fakeSeerId = null; room._fakeDecided = false; room._wwLastBlocked = null; room._wwBlockedCnt = {}; room._wwFoxGone = false; room._cpuVotePending = null;
     room.players.forEach(p => { p._mind = null; p._nightDone = 0; p._fakeLastRound = 0; p._vampKnown = null; });
+    // 🦇 吸血鬼が2人以上いる時は、最初からお互いを知っている（1人の時は、噛んで仲間ができるまで null）
+    const vamps = room.players.filter(p => p.role === 'vampire');
+    if (vamps.length > 1) vamps.forEach(p => { p._vampKnown = new Set(vamps.map(v => v.id)); });
 }
 
 /** 騎士の断罪（人間・CPU共通）。使用済みなら false */
@@ -1188,14 +1207,13 @@ function phaseFinishNight(rid) {
     // 呪い師の変身は夜明けの通知のあとに送る（本人の変身の演出が、夜明けの演出が終わってから出るように）
     events.filter(e => e.type === 'cursed_wolf').forEach(e => wwCursedTurned(room, e.id));
     // 🦇 吸血鬼の噛みつきの結果：噛んだ吸血鬼に知らせ、噛まれた人は眷属に
-    const bite = events.find(e => e.type === 'vampire_bite' || e.type === 'vampire_bite_fail');
-    if (bite) {
+    events.filter(e => e.type === 'vampire_bite' || e.type === 'vampire_bite_fail').forEach(bite => {
         const biter = room.players.find(p => p.id === bite.by);
-        const mate = events.find(e => e.type === 'vampire_bite_lover');   // 💕 恋人を噛んで、相方も一緒に眷属になった
-        if (biter && !biter.cpu) wwPriv(room, biter.id, 'biteResult', { ok: bite.type === 'vampire_bite', name: bite.name, mate: mate ? mate.name : null, round: room.engine.lastBiteRound });   // 噛んだ本人にだけ
+        const mate = bite.type === 'vampire_bite' && events.find(e => e.type === 'vampire_bite_lover' && e.by === bite.by);   // 💕 恋人を噛んで、相方も一緒に眷属になった
+        if (biter && !biter.cpu) wwPriv(room, biter.id, 'biteResult', { ok: bite.type === 'vampire_bite', name: bite.name, mate: mate ? mate.name : null, dup: !!bite.dup, round: (room.engine.lastBites || {})[biter.id] ?? null });   // 噛んだ本人にだけ
         if (bite.type === 'vampire_bite') wwVampireTurned(room, bite.id, bite.by, mate ? 'first' : false, mate ? [bite.name, mate.name] : null);
         if (mate) wwVampireTurned(room, mate.id, bite.by, 'mate', [bite.name, mate.name]);
-    }
+    });
 
     // ── 人狼陣営へ：襲撃が狩人に阻止されたことを個別通知（村側には一切知らせない） ──
     if (!wasFirst && wasBlocked) {
@@ -1235,7 +1253,7 @@ function phaseFinishNight(rid) {
             if (!protectedPlayer) return;
             const succeeded = myTarget === resolvedAttack || events.some(e => e.type === 'pup_bonus_blocked' && !e.fox && e.id === myTarget);   // 🐶 子狼の追加襲撃を防いだ時も成功
             // 🦇 吸血鬼の噛みつきを防いだ時（吸血鬼が生きていて、守っていた人が噛まれなかった）
-            const bitten = !succeeded && events.some(e => e.type === 'vampire_bite_fail' && e.id === myTarget && room.players.some(p => p.id === e.by && p.alive));
+            const bitten = !succeeded && events.some(e => e.type === 'vampire_bite_fail' && !e.dup && e.id === myTarget && room.players.some(p => p.id === e.by && p.alive));
             const msg = succeeded
                 ? `🛡️ ${protectedPlayer.name} を襲撃から守りました！`
                 : bitten ? `🛡️ ${protectedPlayer.name} を何者かから守りました！`

@@ -25,7 +25,7 @@ const ROLES=[
   {id:"saint",   name:"聖女",    team:"village",icon:"👸",desc:"投票で処刑されると人狼陣営が即勝利する。"},
   {id:"apothecary",name:"薬師", team:"village",icon:"🧪",unlock:20,desc:"1回だけ、夜明け前に人狼に襲われた人を薬で助けられる（自分には使えない）。"},
   {id:"mayor",   name:"村長",  team:"village",icon:"🏛️",unlock:40,desc:"投票で1票が2票分になる（誰が村長かは秘密）。"},
-  {id:"vampire", name:"吸血鬼",team:"vampire",icon:"🦇",unlock:80,desc:"2夜に1回、1人を噛んで眷属（仲間）にする。生き残りが吸血鬼陣営だけになれば勝利。占いでは「人狼ではない」と出る。"},
+  {id:"vampire", name:"吸血鬼",team:"vampire",icon:"🦇",unlock:80,desc:"2夜に1回、1人を噛んで眷属（仲間）にする。2人以上いる時は、お互いを知っている。生き残りが吸血鬼陣営だけになれば勝利。占いでは「人狼ではない」と出る。"},
   {id:"thrall",  name:"眷属",  team:"vampire",icon:"🩸",hidden:true,desc:"吸血鬼に噛まれ、仲間になった（元の役職の力は失われた）。生き残りが吸血鬼陣営だけになれば勝利。先に人狼が全滅すると村人陣営の勝ちになるので、気をつけよう。"}
 ];
 const ROLE_MAP=Object.fromEntries(ROLES.map(r=>[r.id,r]));
@@ -696,7 +696,7 @@ function renderAction(){
       const can=wwCanBite();
       h=`<div class="ap-title" style="color:#ff6a85">🦇 吸血鬼</div>${teamBox}
          <div class="ap-status">${can?(tgt?`🦇 <b>${tgt.name}</b> を噛みます`:'<span class="dir-pc">← 左</span><span class="dir-sp">↑ 上</span>のプレイヤーを選んで噛んでください'):(G.round<2?"今夜は噛めません（2夜目から）":"今夜は噛めません（2夜に1回）")}</div>
-         <div class="ap-info">噛んだ人は眷属（仲間）になります。生き残った全員が吸血鬼陣営になれば勝利です。</div>`;
+         <div class="ap-info">噛んだ人は眷属（仲間）になります。生き残った全員が吸血鬼陣営になれば勝利です。${wwVampChat()?"下のチャットで仲間と相談できます。":""}</div>`;
     }else if(r==="thrall"){
       h=`<div class="ap-title" style="color:#ff6a85">🩸 眷属</div>${teamBox}
          <div class="ap-info">吸血鬼陣営の一員です。夜の行動はできませんが、下のチャットで仲間と相談できます。人狼を残しつつ、最後に吸血鬼陣営だけが残るように立ち回ろう。</div>`;
@@ -1577,7 +1577,9 @@ socket.on("gameStarted",room=>{ G._over=false; if(window.EndingFx) EndingFx.stop
 });
 
 /* 🦇 噛みつきの結果（噛んだ吸血鬼だけ） */
-socket.on("biteResult",({ok,name,mate,round})=>{ G.lastBiteRound=round; addLog(ok?`🦇 ${name} を噛み、眷属にしました${mate?`（恋人の ${mate} も一緒に眷属になりました）`:""}`:`🦇 ${name} を噛めませんでした（守られていたか、噛めない相手でした）`,"kill"); if(!wwReplaying()) wwQueueResFx(()=>!ok?RoleFx.biteFail({name}):mate?wwLoverBiteFx([name,mate]):wwBiteFx(name)); try{ renderPlayers(); renderAction(); }catch(e){} });
+socket.on("biteResult",({ok,name,mate,dup,round})=>{ G.lastBiteRound=round;
+  if(dup){ addLog(`🦇 ${name} は、仲間の吸血鬼が先に噛んでいました（次の夜も噛めます）`,"kill"); try{ renderPlayers(); renderAction(); }catch(e){} return; }
+  addLog(ok?`🦇 ${name} を噛み、眷属にしました${mate?`（恋人の ${mate} も一緒に眷属になりました）`:""}`:`🦇 ${name} を噛めませんでした（守られていたか、噛めない相手でした）`,"kill"); if(!wwReplaying()) wwQueueResFx(()=>!ok?RoleFx.biteFail({name}):mate?wwLoverBiteFx([name,mate]):wwBiteFx(name)); try{ renderPlayers(); renderAction(); }catch(e){} });
 /* 💕🦇 恋人の2人が一緒に眷属になった：ハートが2つ寄りそって浮かび、牙が刺さると赤黒く染まってひび割れ、コウモリに包まれて闇に落ちる */
 function wwLoverBiteFx(pair){
   return new Promise(res=>{

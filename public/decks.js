@@ -22,7 +22,7 @@
     curse: { s: { wolf: 1, tatari: 1, madman: 2, seer: 1, guard: 1, medium: 1, apothecary: 1, mayor: 1 },
       l: { wolf: 2, tatari: 1, madman: 1, seer: 3, guard: 2, medium: 2, apothecary: 2, mayor: 1 } },
     fox: { s: { wolf: 2, madman: 1, seer: 2, guard: 1, medium: 1, shared: 2, fox: 1 }, l: { wolf: 3, madman: 1, seer: 3, guard: 3, medium: 2, shared: 3, fox: 1 } },
-    night: { s: { wolf: 2, seer: 1, guard: 1, medium: 1, apothecary: 1, vampire: 1, lover: 2 }, l: { wolf: 3, seer: 2, guard: 2, medium: 2, apothecary: 2, vampire: 2, lover: 4 } },
+    night: { s: { wolf: 2, seer: 1, guard: 1, medium: 1, apothecary: 1, vampire: 1, lover: 2 }, l: { wolf: 3, seer: 2, guard: 2, medium: 2, apothecary: 2, vampire: 1, lover: 4 } },
     chaos: { s: { alpha: 1, pup: 1, fanatic: 1, seer: 2, knight: 1, cat: 2, cursed: 1, avenger: 1, fox: 1, joker: 1, angel: 1, shared: 2 },
       l: { wolf: 1, alpha: 1, pup: 1, fanatic: 1, seer: 3, medium: 1, guard: 2, knight: 2, cat: 2, cursed: 1, avenger: 2, fox: 1, joker: 1, angel: 1, shared: 3 } },
   };
@@ -56,8 +56,8 @@
     ['seer', 'guard', 'knight', 'seer'].slice(0, Math.max(0, n - 26)).forEach(r => p[r]++);
     return wwBig('', n, p);
   }
-  const wwWar = n => wwBig('', n, n < 25 ? { wolf: 2, fox: 1, heretic: 1, vampire: n < 20 ? 2 : 3, seer: 2, guard: 1, medium: 1, knight: 1 }
-    : { wolf: 3, fox: 1, heretic: 2, vampire: 4, seer: 4, guard: 2, medium: 2, knight: 2 });
+  const wwWar = n => wwBig('', n, n < 25 ? { wolf: 2, fox: 1, heretic: 1, vampire: 2, seer: 2, guard: 1, medium: 1, knight: 1 }
+    : { wolf: 4, fox: 1, heretic: 2, vampire: 2, seer: 3, guard: 2, medium: 2, knight: 2 });
   const wwPanic = n => wwBig('', n, n < 25 ? { wolf: 1, pup: 1, cat: 3, avenger: 2, knight: n < 20 ? 1 : 2, seer: 1, guard: 1 }
     : { wolf: 1, pup: 2, cat: 5, avenger: 3, knight: 4, seer: 3, guard: 3 });
   /* 全役職大集合・悪の組織は、脱落なしだと人狼陣営が8〜9割勝つ（人狼側が多すぎる）ので、脱落ありだけ（only: 'elim'） */
