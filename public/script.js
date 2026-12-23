@@ -196,7 +196,7 @@ function renderLobby(room){
   let h="";
   room.players.forEach(p=>{
     const lv=p.cpu?(WW_CPU_LEVELS[p.cpuLevel||"normal"]||WW_CPU_LEVELS.normal):null;
-    h+=`<div class="lobby-player">${p.cpu?"🤖":wwAv(p,32,"😊")} <b>${escHtml(p.name)}</b>${lv?` <span class="lobby-cpu-lv lv-${p.cpuLevel||"normal"}" title="${lv.desc}">${lv.icon} ${lv.label}</span>`:""}${p.id===room.hostId?HostTools.badge:""}${HostTools.btns("ww",p)}</div>`;});
+    h+=`<div class="lobby-player">${p.cpu?"🤖":wwAv(p,32,"😊")} <b>${escHtml(p.name)}</b>${lv?HostTools.cpuBadge(lv,p.cpuLevel||"normal"):""}${p.id===room.hostId?HostTools.badge:""}${HostTools.btns("ww",p)}</div>`;});
   $("lobby-players").innerHTML=h;
   $("lobby-players").classList.toggle("many",room.players.length>WW_MAX_PLAYERS);
   $("lobby-host-area").style.display=G.isHost?"block":"none";

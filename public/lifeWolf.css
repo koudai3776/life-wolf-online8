@@ -613,13 +613,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
   display:flex; align-items:center; justify-content:center;
   font-size:13px; font-weight:800; flex-shrink:0; color:#fff;
 }
-.rs-player-name { font-size:14px; color:#c0d0f0; flex:1; }
-.rs-player-badge {
-  font-size:10px; color:#9966ff; background:#1a1040;
-  padding:2px 8px; border-radius:10px; border:1px solid #3a2060;
-}
-.rs-player-cpu { font-size:11px; color:#4a5878; }
-
+.rs-player-name { font-size:14px; color:#c0d0f0; min-width:0; overflow-wrap:anywhere; line-height:1.25; }
 /* CPU ボタン */
 .rs-cpu-row { display:flex; gap:10px; }
 .rs-cpu-btn {
@@ -1341,8 +1335,6 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 #lw-cpu-level .cl-txt b { display:block; font-size:15px; color:#fff; }
 #lw-cpu-level .cl-txt small { display:block; font-size:11.5px; color:#8f99c8; margin-top:2px; line-height:1.45; }
 #lw-cpu-level .cl-cancel { display:block; margin:6px auto 0; padding:6px 16px; border:none; background:none; color:#7c86b8; cursor:pointer; font-size:12.5px; }
-.rs-player-cpu.lv-easy { color:#7fe0a2; border-color:rgba(95,211,138,.45); }
-.rs-player-cpu.lv-hard { color:#ff9aa4; border-color:rgba(255,111,125,.5); }
 
 /* ══ スマホ（幅640px以下）：ゲーム画面のヘッダーと下の3列を、つぶれないように並べ直す ══ */
 @media (max-width: 640px) {
@@ -1398,7 +1390,6 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 #room-players.many .rs-player-row { padding:4px 0; min-width:0; }
 #room-players.many .rs-player-avatar { width:28px; height:28px; font-size:11px; }
 #room-players.many .rs-player-name { font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#room-players.many .rs-player-cpu { display:none; }
 @media (max-width:480px) { #room-players.many { grid-template-columns:1fr; } }
 .sq-pieces:has(.piece:nth-child(5)) { gap:1px; }
 .sq-pieces:has(.piece:nth-child(5)) .piece { width:12px; height:12px; font-size:6px; border-width:1px; }

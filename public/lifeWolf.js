@@ -742,8 +742,8 @@ function renderRoomPlayers(players, room) {
         ${p.name.slice(0,1).toUpperCase()}
       </div>`}
       <span class="rs-player-name">${p.cpu ? '🤖 ' : ''}${p.name}</span>
-      ${p.id === G.roomHostId ? '<span class="rs-player-badge">ホスト</span>' : ''}
-      ${p.cpu ? `<span class="rs-player-cpu lv-${p.cpuLevel || 'normal'}" title="${(LW_CPU_LEVELS[p.cpuLevel || 'normal'] || {}).desc || ''}">CPU・${(LW_CPU_LEVELS[p.cpuLevel || 'normal'] || {}).label || 'ふつう'}</span>` : ''}
+      ${p.id === G.roomHostId ? HostTools.badge : ''}
+      ${p.cpu ? HostTools.cpuBadge(LW_CPU_LEVELS[p.cpuLevel] || LW_CPU_LEVELS.normal, p.cpuLevel || 'normal') : ''}
       ${HostTools.btns('lw', p)}
     </div>`).join('');
 
