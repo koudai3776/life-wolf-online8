@@ -2,7 +2,7 @@
    ⚖️ 人数ごとのスタンダードの構成 ── 人狼ONLINE・LIFE WOLF 共通（画面とサーバーの両方がここを見る）
    CPU（ふつう）どうしを人数ごとに数百〜1500回対戦させて、人狼陣営の勝率が 45〜55% に近くなるように決めた
    ・Balance.ww(n)        … 人狼ONLINE の役職（村人も入れて n 人ぴったり）
-   ・Balance.lw(n, mode)  … ライフウルフの { pool: 役職, ct: 人狼のCT, steal: 奪う割合（脱落なし） }
+   ・Balance.lw(n, mode, rounds)  … ライフウルフの { pool: 役職, ct: 人狼のCT, steal: 奪う割合（脱落なし） }
    使う役職は、実績なしで最初から使えるものだけにする。いつもの役職（霊媒師・共有者・弁護士など）は、勝率が少しずれても残す
 ════════════════════════════════════════════════════════════════ */
 (function (root, make) {
@@ -35,18 +35,36 @@
     return fill({ wolf: 5, madman: 2, seer: 8, guard: 8, medium: 4, shared: 8 }, n);
   }
 
-  function lw(n, mode) {
+  /* 脱落なしの奪う割合：長いほど罰則がたまって人狼が苦しくなるので、割合を上げる。表にないラウンド数は、一番近い列を使う */
+  const STEAL_ROUNDS = [5, 10, 15, 20, 30];
+  const STEAL = {
+    4: [10, 25, 30, 30, 40],
+    5: [10, 25, 30, 40, 40],
+    6: [10, 25, 35, 40, 40],
+    7: [ 5,  5,  5, 10, 20],
+    8: [ 5,  5,  5, 10, 20],
+  };
+  function stealFor(n, rounds) {
+    if (n > 8) return 5;   // 9人以上は、ラウンド数ではまだ変えない
+    const r = rounds || 10;
+    let k = 0;
+    STEAL_ROUNDS.forEach((v, i) => { if (Math.abs(v - r) < Math.abs(STEAL_ROUNDS[k] - r)) k = i; });
+    return STEAL[Math.max(4, n)][k];
+  }
+
+  function lw(n, mode, rounds) {
     if (mode === 'survive') {
-      // 4〜6人は人狼1人で強め（毎ラウンド襲える・25%）、7人からは2人で弱め（5%）
-      if (n <= 6) return { pool: fill({ werewolf: 1, seer: n >= 4 ? 1 : 0, detective: n >= 5 ? 1 : 0 }, n), ct: 0, steal: 25 };
-      if (n <= 8) return { pool: fill({ werewolf: 2, seer: 1, detective: 1, guard: 1, lawyer: n >= 8 ? 1 : 0 }, n), ct: 2, steal: 5 };
-      return { pool: fill({ werewolf: 2, seer: Math.ceil(n / 10), detective: Math.ceil(n / 12), guard: Math.ceil(n / 12), lawyer: Math.ceil(n / 16) }, n), ct: 2, steal: 5 };
+      const steal = stealFor(n, rounds);
+      // 4〜6人は人狼1人で強め（毎ラウンド襲える）、7人からは2人で弱め（CT2・奪う割合も低い）
+      if (n <= 6) return { pool: fill({ werewolf: 1, seer: n >= 4 ? 1 : 0, detective: n >= 5 ? 1 : 0 }, n), ct: 0, steal };
+      if (n <= 8) return { pool: fill({ werewolf: 2, seer: 1, detective: 1, guard: 1, lawyer: n >= 8 ? 1 : 0 }, n), ct: 2, steal };
+      return { pool: fill({ werewolf: 2, seer: Math.ceil(n / 10), detective: Math.ceil(n / 12), guard: Math.ceil(n / 12), lawyer: Math.ceil(n / 16) }, n), ct: 2, steal };
     }
     const r = (pool, ct) => ({ pool: fill(pool, n), ct: ct || 0, steal: 10 });
     if (n <= 3) return r({ werewolf: 1 });
     if (n === 4) return r({ werewolf: 1, seer: 1, guard: 1 });
     if (n <= 6) return r({ werewolf: 1, seer: 1, detective: 1 });
-    if (n === 7) return r({ werewolf: 2, seer: 1, detective: 1, guard: 1, lawyer: 1 }, 3);   // 人狼2人は強いので、襲撃を減らす
+    if (n === 7) return r({ werewolf: 2, seer: 1, detective: 1, guard: 1, lawyer: 1 }, 2);   // 人狼2人は強いので、襲撃を減らす
     if (n === 8) return r({ werewolf: 2, seer: 1, detective: 1, guard: 1, lawyer: 1 }, 1);
     if (n <= 10) return r({ werewolf: 2, seer: 1, detective: 1, guard: 1, lawyer: 1 });
     if (n === 11) return r({ werewolf: 3, seer: 1, detective: 1, guard: 1, lawyer: 1 }, 1);

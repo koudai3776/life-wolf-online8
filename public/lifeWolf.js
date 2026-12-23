@@ -219,13 +219,13 @@ G.wolfCtManual = { elim: false, survive: false };
 function lwAutoBalance() {
   if (!G.isHost || !window.Balance) return;
   const mode = G.elimination === 'survive' ? 'survive' : 'elim', n = G._lwN || G.players.length;
-  const b = Balance.lw(n, mode), pool = G.rolePool || {};
+  const b = Balance.lw(n, mode, G.lwMaxRounds), pool = G.rolePool || {};
   const std = [...new Set([...Object.keys(pool), ...Object.keys(b.pool)])].every(k => (pool[k] || 0) === (b.pool[k] || 0));
   const base = mode === 'survive' && n > 8 ? 5 : 10;   // 大人数の脱落なしは、10%だと人狼が勝ちすぎる
   if (!G.stealManual) G.stealPct = std ? b.steal : base;
   if (!G.wolfCtManual[mode]) G.ctByMode[mode].werewolf = std ? b.ct : LW_CT_DEFAULTS[mode].werewolf;
   const note = $('rs-steal-auto');
-  if (note) note.textContent = G.stealManual ? '✏️ 手で変えた割合' : std ? `⚖️ ${n}人のおすすめに自動で合わせています` : n > 8 ? `⚖️ 大人数なので、${base}%にしています` : '⚖️ スタンダード以外の役職なので、いつもの10%です';
+  if (note) note.textContent = G.stealManual ? '✏️ 手で変えた割合' : std ? `⚖️ ${n}人${n > 8 ? '' : `・${G.lwMaxRounds}ラウンド`}のおすすめに自動で合わせています` : n > 8 ? `⚖️ 大人数なので、${base}%にしています` : '⚖️ スタンダード以外の役職なので、いつもの10%です';
   renderStealPct();
 }
 
@@ -427,6 +427,7 @@ function changeMaxRounds(delta) {
 function renderLwRoundsVal() {
   const el = $('rs-rounds-val');
   if (el) el.textContent = G.lwMaxRounds;
+  lwAutoBalance();   // 脱落なしの奪う割合は、ラウンド数でもおすすめが変わる
   if (window.SetupUI) SetupUI.refresh('lw');
 }
 
