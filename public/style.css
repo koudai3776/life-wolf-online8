@@ -84,6 +84,7 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 
 #role-badge{padding:5px 13px;border-radius:20px;font-weight:700;font-size:13px;white-space:nowrap;flex-shrink:0}
 .b-village{background:rgba(50,180,90,.12);border:1px solid #32b45a;color:#70e890}
+.b-vampire{background:rgba(200,30,60,.14);border:1px solid #b0203a;color:#ff8aa0}
 .b-wolf{background:rgba(200,50,50,.12);border:1px solid #c03030;color:#ff7070}
 .b-fox{background:rgba(220,150,30,.12);border:1px solid #dc9620;color:#ffc050}
 .b-other{background:rgba(120,70,200,.12);border:1px solid #7846c8;color:#cc99ff}

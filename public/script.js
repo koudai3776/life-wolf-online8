@@ -32,7 +32,7 @@ const ROLE_MAP=Object.fromEntries(ROLES.map(r=>[r.id,r]));
 /* 🔓 実績で解放される役職のうち、まだ作っていないもの（役職設定に🔒で並べるだけ） */
 const WW_FUTURE_ROLES=[];   // 🚧 まだ作っていない役職（今はなし）
 const wwRoleLocked=r=>!!r.unlock&&((G.room&&G.room.hostAch)||0)<r.unlock;
-const TEAM_COLORS={village:"b-village",wolf:"b-wolf",fox:"b-fox",other:"b-other",lover:"b-lover"};
+const TEAM_COLORS={village:"b-village",wolf:"b-wolf",fox:"b-fox",other:"b-other",lover:"b-lover",vampire:"b-vampire"};
 
 /* ══════════════════════════════════
    状態
@@ -606,8 +606,8 @@ function renderPlayers(){
     if(isWolfAlly) tags+=`<span class="pc-tag" style="color:#ff8888">🐺仲間</span>`;
     else if(isAllyMember){
       const t=G.allies.type;
-      const label={wolf:"🐺仲間",fox:"🦊妖狐",shared:"🤝共有",lover:"💕恋人"}[t]||"仲間";
-      tags+=`<span class="pc-tag" style="color:#88ccff">${label}</span>`;
+      const label=t==="vampire"?((G.allies.members.find(m=>m.id===p.id)||{}).role==="thrall"?"🩸眷属":"🦇吸血鬼"):{wolf:"🐺仲間",fox:"🦊妖狐",shared:"🤝共有",lover:"💕恋人"}[t]||"仲間";
+      tags+=`<span class="pc-tag" style="color:${t==="vampire"?"#ff8aa0":"#88ccff"}">${label}</span>`;
     }
     if(G.myRole==="medium"&&G.mediumResults[p.id]){
       const r=G.mediumResults[p.id];
@@ -653,7 +653,11 @@ function renderAction(){
     const labels={vampire:"吸血鬼陣営の仲間",wolf:"仲間の人狼",fox:r==="heretic"?"守る妖狐":"仲間の妖狐",shared:"共有者",
                   fanatic_wolf_reveal:"人狼（狂信者として把握）",heretic_fox_reveal:"妖狐（背徳者として把握）",lover:"恋人"};
     const members=G.allies.members.filter(m=>m.name!==G.myName).map(m=>m.name).join("、");
-    if(members) teamBox=`<div class="team-reveal-box">${icons[t]||"👥"} ${labels[t]||"仲間"}：<b>${members}</b></div>`;
+    if(members&&t==="vampire"){   // 🦇 吸血鬼と眷属を分けて出す
+      const of=th=>G.allies.members.filter(m=>m.name!==G.myName&&(m.role==="thrall")===th).map(m=>escHtml(m.name)).join("、"), v=of(false), k=of(true);
+      teamBox=`<div class="team-reveal-box">${[v&&`🦇 ${r==="vampire"?"仲間の吸血鬼":"吸血鬼"}：<b>${v}</b>`,k&&`🩸 ${r==="thrall"?"仲間の眷属":"眷属"}：<b>${k}</b>`].filter(Boolean).join("<br>")}</div>`;
+    }
+    else if(members) teamBox=`<div class="team-reveal-box">${icons[t]||"👥"} ${labels[t]||"仲間"}：<b>${members}</b></div>`;
   }
 
   let h="";
@@ -825,7 +829,7 @@ function sendReaction(emoji){
    役職確認ウィンドウ（ゲーム開始時）
 ══════════════════════════════════ */
 const WW_TEAM_LABEL={village:"🏘️ 村人陣営",wolf:"🐺 人狼陣営",fox:"🦊 妖狐陣営",lover:"💕 恋人陣営",other:"🎭 第三陣営",vampire:"🦇 吸血鬼陣営"};
-const WW_ALLY_LABEL={wolf:"🐺 仲間の人狼",fox:"🦊 仲間の妖狐",shared:"🤝 共有者の仲間",lover:"💕 あなたの恋人"};
+const WW_ALLY_LABEL={wolf:"🐺 仲間の人狼",fox:"🦊 仲間の妖狐",shared:"🤝 共有者の仲間",lover:"💕 あなたの恋人",vampire:"🦇 仲間の吸血鬼"};
 let _rrTimer=null,_rrEnd=0;
 function wwRoleModalHtml(){
   const a=G.allies&&G.allies.members?G.allies.members.filter(m=>m.name!==G.myName):[];
@@ -1490,10 +1494,10 @@ socket.on("abilityClosed",({role})=>{
   addLog(`⏳ 残り5秒を切ったため、${role==="seer"?"占い":"断罪"}の受付は終了しました`,"sys");
   try{ renderPlayers(); renderAction(); }catch(e){}
 });
-socket.on("teamReveal",d=>{ G.allies=d; if($("s-game").classList.contains("active")) renderAction(); });
+socket.on("teamReveal",d=>{ G.allies=d; if($("s-game").classList.contains("active")){ renderPlayers(); renderAction(); } });
 
 /* 陣営ごとの表示色（初期配役サマリー用） */
-const TEAM_TEXT_COLORS={ village:"#70e890", wolf:"#ff7070", lover:"#ff8fc0", fox:"#ffd23f", other:"#cc99ff" };
+const TEAM_TEXT_COLORS={ village:"#70e890", wolf:"#ff7070", lover:"#ff8fc0", fox:"#ffd23f", other:"#cc99ff",vampire:"#ff8aa0"};
 
 /* 初期配役サマリーをチャット欄に表示（ゲーム開始時のみ・誰が何かは含めない） */
 function addRoleSummaryBlock(roleSummary, total, infoMode){
@@ -1524,7 +1528,7 @@ function addRoleSummaryBlock(roleSummary, total, infoMode){
       other:  {label:"第三陣営", icon:"✨", color:TEAM_TEXT_COLORS.other},
     };
     const counts={};
-    roleSummary.forEach(r=>{ counts[r.team]=(counts[r.team]||0)+r.count; });
+    roleSummary.forEach(r=>{ const t=FACTION_LABELS[r.team]?r.team:"other"; counts[t]=(counts[t]||0)+r.count; });   // 吸血鬼は第三陣営に数える（待合室のカードと同じ）
     // 人数の多い順に並べて表示
     Object.entries(counts)
       .sort((a,b)=>b[1]-a[1])

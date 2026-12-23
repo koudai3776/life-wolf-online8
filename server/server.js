@@ -481,7 +481,7 @@ function wwStartGame(rid, socket) {
     // 🦇 吸血鬼が2人以上：最初からお互いを知っている（眷属が増えたら wwVampireTurned で知らせる）
     const vamps = room.players.filter(p => p.role === 'vampire');
     if (vamps.length > 1) vamps.forEach(p => {
-        if (!p.cpu) { const d = { type: 'vampire', members: vamps.map(v => ({ id: v.id, name: v.name })) }; (room._team = room._team || {})[p.id] = d; io.to(p.id).emit('teamReveal', d); }
+        if (!p.cpu) { const d = { type: 'vampire', members: vamps.map(v => ({ id: v.id, name: v.name, role: v.role })) }; (room._team = room._team || {})[p.id] = d; io.to(p.id).emit('teamReveal', d); }
     });
 
     // 共有者
@@ -580,7 +580,7 @@ function wwVampireTurned(room, pid, byId, viaLover, pair) {
     const known = new Set([...(biter && biter._vampKnown ? biter._vampKnown : []), biter ? biter.id : null, p.id].filter(Boolean));
     const vamps = room.players.filter(q => known.has(q.id));
     vamps.forEach(q => { q._vampKnown = new Set(known); });
-    const info = vamps.map(v => ({ id: v.id, name: v.name }));
+    const info = vamps.map(v => ({ id: v.id, name: v.name, role: v.role }));   // role：吸血鬼か眷属かを、仲間の表示で分けるため
     if (!p.cpu) { const r = ri(p.role); io.to(p.id).emit('yourRole', { role: p.role, roleName: r.name, roleIcon: r.icon, team: r.team, desc: r.desc, bitten: true }); }
     vamps.forEach(q => {
         if (q.cpu) return;
