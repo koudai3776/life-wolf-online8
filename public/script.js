@@ -1128,7 +1128,7 @@ socket.on("resync",d=>{
   _wwReplayUntil=Date.now()+1500;
   const same=G.roomId===d.roomId&&$("s-game").classList.contains("active");
   wwSaveSession(d);
-  G.roomId=d.roomId; G.isHost=d.isHost; G.leaderId=d.room.leaderId||null; G.players=d.room.players; G.round=d.room.round; G.lastBiteRound=d.lastBiteRound??null;
+  G.roomId=d.roomId; G.isHost=d.isHost; G.leaderId=d.room.leaderId||null; G.ownerId=d.room.ownerId||null; G.players=d.room.players; G.round=d.room.round; G.lastBiteRound=d.lastBiteRound??null;
   if(typeof d.room.ending==="boolean") G.ending=d.room.ending;
   if(d.room.teamChat) G.teamChat=d.room.teamChat;
   const r=d.role||{}; G.myRole=r.role; G.myRoleName=r.roleName; G.myRoleIcon=r.roleIcon; G.myTeam=r.team; G.myRoleDesc=r.desc||"";
@@ -1581,12 +1581,13 @@ socket.on("leaderChange",d=>{
 socket.on("hostPassed",d=>{
   G.isHost=d.id===G.myId;
   addLog(`👑 ホストが ${d.name} に移りました`,"sys");
+  if(G.isHost) socket.emit("hostAch",{roomId:G.roomId,achN:window.MyPage&&MyPage.achN?MyPage.achN():0});   // 🔓 自分が解放した役職も使えるように
   if(!G.isHost||!window.HostPass) return;
   HostPass.show({ ...wwLeadPop(), who:`ホストの${d.prevName}さん`, reason:WW_PASS_WHY[d.why]||"交代した", alive:()=>G.isHost,
     ready:()=>!(window.EndingFx&&EndingFx.isPlaying())&&(wwOn("s-lobby")||wwOn("s-gameover")||(wwOn("s-game")&&!G._over)),
     host:()=>wwOn("s-lobby")?"lobby":wwOn("s-gameover")?"over":wwIsLeader()?"lead":"game" });
 });
-socket.on("gameStarted",room=>{ G._over=false; G.leaderId=room.leaderId||null; if(window.HostPass) HostPass.hide(); if(window.EndingFx) EndingFx.stop();
+socket.on("gameStarted",room=>{ G._over=false; G.leaderId=room.leaderId||null; G.ownerId=room.ownerId||null; if(window.HostPass) HostPass.hide(); if(window.EndingFx) EndingFx.stop();
   if(typeof room.ending==="boolean") G.ending=room.ending;
   // オープニング（OP・ED あり、かつルームの最初のゲーム）：見終わったらサーバーに知らせ、全員がそろうと役職確認へ
   if(room.opening&&window.EndingFx){

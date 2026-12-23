@@ -113,6 +113,7 @@ function sanitize(room) {
     return {
         phase:      room.engine.phase,
         hostId:     room.host,
+        ownerId:    room.ownerId || null,   // 部屋を作った人（ホストが移っても変わらない。「自分が作った部屋」の実績に使う）
         leaderId:   Leader.idOf(room),   // 👑 右上の「次へ進むボタン」を押せる人（ふだんはホスト）
         subphase:   room.subphase || 'night',
         round:      room.engine.round,
@@ -130,6 +131,12 @@ function sanitize(room) {
 }
 
 /** 👑 進行役の見直し：ホストが死亡していたら、生きている人にボタンを移して知らせる（フェーズの始まり・退出・切断の時に呼ぶ） */
+/** 🔓 新しいホストの実績の数を足し合わせる：多い方に合わせる（前のホストが使えた役職も、そのまま使える） */
+function hostAchUp(room, n) {
+    const v = Math.max(room.hostAch || 0, cleanAchN(n)), up = v !== (room.hostAch || 0);
+    room.hostAch = v;
+    return up;
+}
 function wwSyncLeader(rid, hostMoved) {
     const room = rooms[rid];
     if (!room || !room.started || room._over) return;
@@ -3276,7 +3283,7 @@ io.on('connection', socket => {
         if (!name) { socket.emit('errorMessage', `名前を入力してください（${NAME_MAX}文字まで）`); return; }
         const rid  = genId();
         const room = {
-            host: wwSid(socket), started: false, subphase: 'waiting', lastExecuted: null,
+            host: wwSid(socket), ownerId: wwSid(socket), started: false, subphase: 'waiting', lastExecuted: null,
             players: [{ id: wwSid(socket), name, avatar, cpu: false, alive: true, role: null, token: wwToken(), connected: true }],
             engine: null, rolePool: {}, hostAch, unlimited: !!(arg && typeof arg === 'object' && arg.unlimited),
             timeConfig: { night: 60, discuss: 90, vote: 30 },
@@ -3342,6 +3349,18 @@ io.on('connection', socket => {
         if (sum > wwMax(room)) return;   // 役職の合計は最大人数まで
         room.rolePool = wwFilterLocked(room, rolePool);   // 🔓 まだ解放されていない役職は入れない
         io.to(roomId).emit('rolesUpdated', { rolePool: room.rolePool });
+    });
+
+    /* 🔓 ホストが移った時：新しいホストが、自分の実績の数を知らせる */
+    socket.on('hostAch', ({ roomId, achN } = {}) => {
+        const room = rooms[roomId];
+        if (!room || room.host !== wwSid(socket)) return;
+        if (hostAchUp(room, achN) && (!room.started || room._over)) broadcast(roomId);
+    });
+    socket.on('lw:hostAch', ({ roomId, achN } = {}) => {
+        const room = lwRooms[roomId];
+        if (!room || room.host !== lwSid(socket)) return;
+        if (hostAchUp(room, achN) && (!room.started || room.phase === 'gameover')) io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
 
     /* 📋 いまの設定カードに出すデッキ名（ホストのみ・表示だけに使う） */
@@ -3630,6 +3649,7 @@ io.on('connection', socket => {
         if (!name) { socket.emit('lw:error', { message: `名前を入力してください（${NAME_MAX}文字まで）` }); return; }
         const roomId = lwGenId();
         const room   = new LifeWolfRoom(roomId, lwSid(socket));
+        room.ownerId = lwSid(socket);
         room.hostAch = cleanAchN(achN);   // 🔓 ホストの解除した実績の数（実績で解放される役職に使う）
         if (unlimited) { room.unlimited = true; room.maxPlayers = LW_MAX_UNLIMITED; }   // ♾️ 合言葉「人数制限解除」
         room.elimination = 'elim';

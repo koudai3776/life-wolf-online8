@@ -2176,6 +2176,7 @@ socket.on('lw:resync', (d) => {
   G.roomId     = d.roomId;
   G.isHost     = d.isHost;
   G.leaderId   = d.room.leaderId || null;
+  G.ownerId    = d.room.ownerId || null;
   G.roomHostId = d.room.host;
   lwSaveSession(d.roomId, d.myToken);
   if (sameGame) { lwHideResultModal(); hideTimer(); } else lwResetGameClient();
@@ -2328,6 +2329,7 @@ socket.on('lw:leaderChange', d => {
 /* 👑 ホストそのものが移った（ホストが抜けた・切断したまま終わった）。再戦や部屋の設定もできるようになる */
 socket.on('lw:hostPassed', d => {
   addLog(`👑 ホストが ${d.name} に移りました`, 'log-sys');
+  if (d.id === G.myId) socket.emit('lw:hostAch', { roomId: G.roomId, achN: window.MyPage && MyPage.achN ? MyPage.achN() : 0 });   // 🔓 自分が解放した役職も使えるように
   if (d.id !== G.myId || !window.HostPass) return;
   const room = () => $('s-room').style.display !== 'none', over = () => $('gameover-modal').style.display !== 'none';
   HostPass.show({ ...lwLeadPop(), who: `ホストの${d.prevName}さん`, reason: LW_PASS_WHY[d.why] || '交代した', alive: () => G.isHost,
@@ -2335,7 +2337,7 @@ socket.on('lw:hostPassed', d => {
     host: () => over() ? 'over' : room() ? 'lobby' : lwIsLeader() ? 'lead' : 'game' });
 });
 socket.on('lw:gameStarted', ({ room, opening }) => {
-  G.leaderId = room.leaderId || null; if (window.HostPass) HostPass.hide();
+  G.leaderId = room.leaderId || null; G.ownerId = room.ownerId || null; if (window.HostPass) HostPass.hide();
   lwResetGameClient();
   if (window.EndingFx) EndingFx.stop();
   if (typeof room.ending === 'boolean') G.ending = room.ending;

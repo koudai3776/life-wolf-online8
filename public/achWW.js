@@ -35,7 +35,7 @@
     if (!me) return;   // 観戦など
     const won = d.winnerIds ? d.winnerIds.includes(me.id) : w === me.role || w === me.team || (w === 'fox' && ['fox', 'heretic'].includes(me.role));
     const friends = ps.filter(p => p !== me && !p.cpu && p.name).map(p => ({ name: p.name, team: p.team }));   // 🤝 一緒に遊んだ人（CPU以外）
-    const first = MyPage.recordGame('ww', { key: T.key, role: me.role, roleName: me.roleName, roleIcon: me.roleIcon, team: me.team, won, alive: me.alive, players: ps.length, friends, host: !!G.isHost });
+    const first = MyPage.recordGame('ww', { key: T.key, role: me.role, roleName: me.roleName, roleIcon: me.roleIcon, team: me.team, won, alive: me.alive, players: ps.length, friends, host: !!G.ownerId && G.ownerId === G.myId });
     if (!first) return;   // 同じゲームを2回数えない（再接続でもう一度届いた時など）
     MyPage.unlock('ww_first');
     if (me.origRole) MyPage.collect('ww_roles', me.origRole);   // 最初に配られた役職（呪い師・噛まれた人など、途中で変わっても数える）

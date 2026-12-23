@@ -1317,6 +1317,7 @@ class LifeWolfRoom {
     return {
       id          : this.id,
       host        : this.host,
+      ownerId     : this.ownerId || null,        // 部屋を作った人（ホストが移っても変わらない）
       leaderId    : this._leader || this.host,   // 👑 右上の「次へ進むボタン」を押せる人
       started     : this.started,
       phase       : this.phase,
