@@ -1,6 +1,6 @@
 /* ════════════════════════════════════════════════════════════════
    ⏸ 一時停止 ── 人狼ONLINE・LIFE WOLF 共通
-   ・進行役だけが止められる。制限時間のあるフェーズだけ・1フェーズに1回・最大 MAX_SEC 秒（過ぎたら自動で再開）
+   ・進行役だけが止められる。制限時間のあるフェーズだけ・何回でも・1回につき最大 MAX_SEC 秒（過ぎたら自動で再開）
    ・止まっている間は、チャット・投票・能力などの操作を受け付けない（allowed 以外は、サーバーに届いても捨てる）
    ・CPUの行動は Pause.later() で予約しておくと、止まっている間に時間が来た分は、再開してから順番に動く
    ・再開は 3・2・1 のあと。止めた時の残り時間から続く
@@ -9,18 +9,16 @@
 'use strict';
 const MAX_SEC = 180, COUNT_SEC = 3;
 const ST = new WeakMap();     // 部屋 → 止まっている間の状態
-const USED = new WeakMap();   // 部屋 → 最後に一時停止を使ったフェーズ
 const ALLOW = new Set(['pause', 'resume', 'pauseSync', 'rejoin', 'quitGame', 'abortGame', 'joinRoom', 'leaveRoom', 'hostAch', 'opDone', 'resultAck', 'roleAck'].flatMap(e => [e, 'lw:' + e]));
 
 const on = room => ST.has(room);
 const allowed = ev => ALLOW.has(ev);
 
-/** 止める。c = { key: フェーズの印, phase, by: 止めた人の名前, tm: 部屋の _tm, send(ev, data), stop(), start(ms), after() }。止められたら true */
+/** 止める。c = { phase, by: 止めた人の名前, tm: 部屋の _tm, send(ev, data), stop(), start(ms), after() }。止められたら true */
 function pause(room, c) {
-    if (on(room) || USED.get(room) === c.key) return false;
+    if (on(room)) return false;
     const remain = Math.max(1000, c.tm.deadline - Date.now());
     c.stop();
-    USED.set(room, c.key);
     // 止まっている間は「残り時間」が減らないようにする（再接続した人にも、止めた時の残り時間を送れる）
     Object.defineProperty(c.tm, 'deadline', { configurable: true, enumerable: true, get: () => Date.now() + remain });
     const s = { c, remain, queue: [], until: Date.now() + MAX_SEC * 1000, countEnd: 0, timer: null };
@@ -60,11 +58,10 @@ function later(room, fn, ms) {
     return setTimeout(() => { const s = ST.get(room); if (s) s.queue.push(fn); else fn(); }, ms);
 }
 /** 再接続した人に、いまの状態を送る */
-function sync(room, socket, key) {
+function sync(room, socket) {
     const s = ST.get(room);
-    if (s) {
-        socket.emit('pause:on', info(s));
-        if (s.countEnd) socket.emit('pause:count', { ms: Math.max(0, s.countEnd - Date.now()), remain: Math.ceil(s.remain / 1000) });
-    } else if (USED.get(room) === key) socket.emit('pause:used');
+    if (!s) return;
+    socket.emit('pause:on', info(s));
+    if (s.countEnd) socket.emit('pause:count', { ms: Math.max(0, s.countEnd - Date.now()), remain: Math.ceil(s.remain / 1000) });
 }
 module.exports = { on, allowed, pause, resume, drop, later, sync };

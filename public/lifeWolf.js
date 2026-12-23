@@ -1833,7 +1833,7 @@ function lwMenuEl() {
   let m = $('gm-menu');
   if (!m) {
     m = document.createElement('div'); m.id = 'gm-menu'; m.className = 'gm-menu';
-    m.innerHTML = '<button class="gm-toggle" title="メニュー" onclick="lwToggleMenu()">☰</button><div class="gm-panel" id="gm-panel"><button onclick="lwQuitGame()">🚪 ゲームを抜ける</button><button class="gm-abort" id="gm-abort" onclick="lwAbortGame()">⏹ ゲームを中断してルームへ</button></div>';
+    m.innerHTML = '<button class="gm-toggle" title="メニュー" onclick="lwToggleMenu()">☰</button><div class="gm-panel" id="gm-panel"><button class="gm-abort" id="gm-abort" onclick="lwAbortGame()">⏹ ゲームを中断してルームへ</button><button onclick="lwQuitGame()">🚪 ゲームを抜ける</button></div>';
     document.body.appendChild(m);
   }
   return m;

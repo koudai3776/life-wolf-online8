@@ -12,7 +12,7 @@
   const sfx = n => { try { if (window.LwAudio) LwAudio.sfx(n); } catch (e) { /* 無視 */ } };
   const NAMES = { night: '🌙 夜', discuss: '💬 議論', vote: '🗳️ 投票', shop: '🛒 ショップ', ability: '🧠 能力', council: '💬 会議', voting: '🗳️ 投票', wolfAction: '🐺 人狼行動' };
   const api = window.PauseApi;   // 各ゲームが用意する（script.js / lifeWolf.js）
-  let used = false, st = null, el = null, iv = null, hintT = 0;
+  let st = null, el = null, iv = null, hintT = 0;
 
   const css = document.createElement('style');
   css.textContent = `
@@ -38,7 +38,7 @@
       panel.prepend(b);
     }
     const show = api.leader() && !st, ph = api.phase();
-    const why = !ph ? '⏸ 今は止められません' : !api.timed() ? '⏸ 時間が無制限の時は使えません' : used ? '⏸ このフェーズではもう使いました' : '';
+    const why = !ph ? '⏸ 今は止められません' : !api.timed() ? '⏸ 時間が無制限の時は使えません' : '';
     b.style.display = show ? '' : 'none';
     b.disabled = !!why;
     const t = why || '⏸ 一時停止'; if (b.textContent !== t) b.textContent = t;
@@ -72,7 +72,7 @@
 
   socket.on('pause:on', d => {
     const again = !!st;
-    st = { by: d.by, phase: d.phase, remain: d.remain, until: Date.now() + d.left, countEnd: 0 }; used = true;
+    st = { by: d.by, phase: d.phase, remain: d.remain, until: Date.now() + d.left, countEnd: 0 };
     if (el) el.dataset.k = '';
     api.freeze();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -85,7 +85,6 @@
     if (!d.cancel) { api.unfreeze(d.remainMs); if (was) api.log('▶ 再開しました'); }
     menu();
   });
-  socket.on('pause:used', () => { used = true; menu(); });
   socket.on('pause:ng', m => { if (window.LwDialog) LwDialog.toast(m, 2600); });
 
   // 再読み込みした時：このファイルを読み込む前に届いていたかもしれないので、もう一度聞く
@@ -95,7 +94,7 @@
     menu,
     newPhase() {
       if (st) { api.freeze(); return; }   // 止まっている間に再読み込みした：画面のタイマーも止めたままにする
-      used = false; menu(); clearTimeout(hintT);
+      menu(); clearTimeout(hintT);
       // 初めて進行役になった時だけ、メニューから止められることを短く知らせる
       hintT = setTimeout(() => {
         try {

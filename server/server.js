@@ -258,8 +258,6 @@ function clearRoomTimer(rid) {
 }
 
 /* ── ⏸ 一時停止（しくみは pause.js） ── */
-const wwPauseKey = room => [room._gen || 0, room.engine.round, room.subphase].join('|');
-const lwPauseKey = room => [room._gen || 0, room.round, room.phase].join('|');
 const PAUSE_NG = '⏸ 今は止められません';
 const LW_PAUSE_PHASE = { shop: '_shopTimer', ability: '_abilityTimer', council: '_councilTimer', voting: '_voteTimer', wolfAction: '_wolfTimer' };
 function wwPause(socket, rid) {
@@ -267,7 +265,7 @@ function wwPause(socket, rid) {
     if (!room || !room.started || room._over || !Leader.is(room, me)) return;
     const tm = room._tm;
     const ok = tm && roomTimers[rid] && ['night', 'discuss', 'vote'].includes(room.subphase) && Pause.pause(room, {
-        key: wwPauseKey(room), phase: room.subphase, by: (room.players.find(p => p.id === me) || {}).name || '', tm,
+        phase: room.subphase, by: (room.players.find(p => p.id === me) || {}).name || '', tm,
         send: (ev, d) => io.to(rid).emit(ev, d),
         stop: () => { clearTimeout(roomTimers[rid]); delete roomTimers[rid]; },
         start: ms => { roomTimers[rid] = setTimeout(() => { delete roomTimers[rid]; room._tm = null; tm.cb(); }, ms); },
@@ -279,7 +277,7 @@ function lwPause(socket, roomId) {
     if (!room || !room.started || !Leader.is(room, me)) return;
     const tm = room._tm, key = LW_PAUSE_PHASE[room.phase];
     const ok = key && tm && tm.key === key && room[key] && !room._lwFinalizing && Pause.pause(room, {
-        key: lwPauseKey(room), phase: room.phase, by: (room.players.find(p => p.id === me) || {}).name || '', tm,
+        phase: room.phase, by: (room.players.find(p => p.id === me) || {}).name || '', tm,
         send: (ev, d) => io.to('lw:' + roomId).emit(ev, d),
         stop: () => { clearTimeout(room[key]); room[key] = null; },
         start: ms => { room[key] = setTimeout(() => { room[key] = null; tm.cb(); }, ms); },
@@ -352,7 +350,7 @@ function wwAttach(socket, room, rid, p) {
     ((room._priv || {})[p.id] || []).forEach(e => socket.emit(e.ev, e.data));
     if (isVampRole(p.role) && room.subphase === 'night') broadcastVampTally(room, p.id);
     wwSyncLeader(rid);   // 👑 切断していたホストが戻ったら、進行役も戻す
-    Pause.sync(room, socket, wwPauseKey(room));
+    Pause.sync(room, socket);
     if (room.subphase === 'roleReveal' && room._rrEnd) {
         socket.emit('roleRevealStart', { seconds: Math.max(1, Math.ceil((room._rrEnd - Date.now()) / 1000)), total: room.players.filter(q => !q.cpu).length });
     }
@@ -3235,7 +3233,7 @@ function lwAttach(socket, room, roomId, p) {
     }
     lwResync(socket, room, roomId, p.id);
     lwSyncLeader(room, roomId);   // 👑 切断していたホストが戻ったら、進行役も戻す
-    Pause.sync(room, socket, lwPauseKey(room));
+    Pause.sync(room, socket);
     if (wasOffline) socket.to('lw:' + roomId).emit('lw:presence', { id: p.id, name: p.name, connected: true });
 }
 /** 切断中の人の手番になったら、少し待って自動でサイコロを振る（ゲームが止まらないように） */
@@ -3550,8 +3548,8 @@ io.on('connection', socket => {
     /* ⏸ 一時停止・再開（進行役だけ） */
     socket.on('pause', ({ roomId } = {}) => wwPause(socket, roomId));
     socket.on('resume', ({ roomId } = {}) => { const r = rooms[roomId]; if (r && Leader.is(r, wwSid(socket))) Pause.resume(r); });
-    socket.on('pauseSync', ({ roomId } = {}) => { const r = rooms[roomId]; if (r && r.started && r.players.some(p => p.id === wwSid(socket))) Pause.sync(r, socket, wwPauseKey(r)); });
-    socket.on('lw:pauseSync', ({ roomId } = {}) => { const r = lwRooms[roomId]; if (r && r.started && r.players.some(p => p.id === lwSid(socket))) Pause.sync(r, socket, lwPauseKey(r)); });
+    socket.on('pauseSync', ({ roomId } = {}) => { const r = rooms[roomId]; if (r && r.started && r.players.some(p => p.id === wwSid(socket))) Pause.sync(r, socket); });
+    socket.on('lw:pauseSync', ({ roomId } = {}) => { const r = lwRooms[roomId]; if (r && r.started && r.players.some(p => p.id === lwSid(socket))) Pause.sync(r, socket); });
     socket.on('lw:pause', ({ roomId } = {}) => lwPause(socket, roomId));
     socket.on('lw:resume', ({ roomId } = {}) => { const r = lwRooms[roomId]; if (r && Leader.is(r, lwSid(socket))) Pause.resume(r); });
 
