@@ -270,6 +270,7 @@ function wwAttach(socket, room, rid, p) {
     }
     socket.emit('resync', wwResyncPayload(room, rid, p));
     ((room._priv || {})[p.id] || []).forEach(e => socket.emit(e.ev, e.data));
+    if (isVampRole(p.role) && room.subphase === 'night') broadcastVampTally(room, p.id);
     if (room.subphase === 'roleReveal' && room._rrEnd) {
         socket.emit('roleRevealStart', { seconds: Math.max(1, Math.ceil((room._rrEnd - Date.now()) / 1000)), total: room.players.filter(q => !q.cpu).length });
     }
@@ -317,6 +318,38 @@ function broadcastWolfTally(room, rid) {
 }
 
 /** 特定の人狼が誰を狙ったかをログとして仲間（人間）に通知 */
+/** 🦇 吸血鬼陣営：仲間が今夜だれを噛もうとしているか。自分と、知っている仲間の分だけを届ける（眷属にも） */
+function broadcastVampTally(room, only) {
+    const bites = Object.entries(room.engine.nightActions.bites || {});
+    room.players.filter(p => isVampRole(p.role) && !p.cpu && p.alive && (!only || p.id === only)).forEach(v => {
+        const tally = {};
+        bites.forEach(([by, t]) => { if (by === v.id || (v._vampKnown && v._vampKnown.has(by))) tally[t] = (tally[t] || 0) + 1; });
+        io.to(v.id).emit('vampTargetUpdate', { tally });
+    });
+}
+function notifyVampTargetChange(room, me, target) {
+    broadcastVampTally(room);
+    const known = me._vampKnown;
+    if (!known) return;
+    room.players.filter(p => known.has(p.id) && isVampRole(p.role) && !p.cpu && p.alive)
+        .forEach(v => io.to(v.id).emit('vampTargetLog', { text: `🦇 ${me.name} は ${target.name} を噛もうとしています` }));
+}
+/** 🦇 CPUの吸血鬼が噛む相手を選ぶ：仲間は噛まない。仲間がもう選んでいる人は、ほかにいればさける（1人ずつ別々に噛めるので、手分けする） */
+function wwCpuBitePick(room, cpu) {
+    const vk = cpu._vampKnown || new Set();
+    const pool = wwAlive(room).filter(p => !vk.has(p.id) && p.id !== cpu.id);
+    const taken = new Set(Object.entries(room.engine.nightActions.bites || {}).filter(([by]) => by !== cpu.id && vk.has(by)).map(([, t]) => t));
+    const free = pool.filter(p => !taken.has(p.id));
+    return wwRand(free.length ? free : pool);
+}
+/** 🦇 人間の吸血鬼が選んだ人を、CPUの仲間も選んでいたら、CPUの方が別の人に変える */
+function wwCpuYieldBite(room, me, targetId) {
+    const bites = room.engine.nightActions.bites || {};
+    room.players.filter(p => p.cpu && p.alive && p.role === 'vampire' && bites[p.id] === targetId && me._vampKnown && me._vampKnown.has(p.id)).forEach(cpu => {
+        const t = wwCpuBitePick(room, cpu);
+        if (t && t.id !== targetId && room.engine.nightAction('vampire', t.id, cpu.id)) notifyVampTargetChange(room, cpu, t);
+    });
+}
 function notifyWolfTargetChange(room, wolfPlayer, targetPlayer) {
     const text = `🎯 ${wolfPlayer.name} は ${targetPlayer.name} を狙っています`;
     room.players.filter(p => isWolfRole(p.role) && !p.cpu && p.alive).forEach(w => {
@@ -1013,10 +1046,8 @@ function wwCpuNightAct(room, rid, cpu) {
         const t = wwCpuGuardPick(room, cpu);
         if (t) room.engine.nightAction('guard', t.id, cpu.id);
     } else if (cpu.role === 'vampire' && room.engine.canBite(cpu.id)) {
-        // 🦇 CPUの吸血鬼：吸血鬼陣営以外から、ランダムに噛む
-        const vk = cpu._vampKnown || new Set();   // 仲間（ほかの吸血鬼・眷属）は噛まない
-        const t = wwRand(wwAlive(room).filter(p => !vk.has(p.id) && p.id !== cpu.id));
-        if (t) room.engine.nightAction('vampire', t.id, cpu.id);
+        const t = wwCpuBitePick(room, cpu);
+        if (t && room.engine.nightAction('vampire', t.id, cpu.id)) notifyVampTargetChange(room, cpu, t);
     }
 }
 function wwCpuScheduleNight(room, rid) {
@@ -3452,6 +3483,11 @@ io.on('connection', socket => {
         if (ok && isWolfRole(me.role) && room.engine.round > 1) {
             const target = room.players.find(p => p.id === targetId);
             if (target) { broadcastWolfTally(room, roomId); notifyWolfTargetChange(room, me, target); wwCpuFollowWolf(room, roomId, target); }
+        }
+        // 🦇 吸血鬼：仲間に「誰を噛もうとしているか」を知らせる
+        if (ok && me.role === 'vampire') {
+            const target = room.players.find(p => p.id === targetId);
+            if (target) { notifyVampTargetChange(room, me, target); wwCpuYieldBite(room, me, targetId); }
         }
     });
 

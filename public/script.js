@@ -48,6 +48,7 @@ const G={
   myVote:null,myNightTarget:null,seerDivineUsed:false,
   seerResults:{},mediumPending:null,mediumResults:{},
   voteCast:0, voteTotal:0,  // 投票合計（誰が誰に投票したかは非公開）
+  vampTally:{},             // 吸血鬼陣営専用：仲間が今夜噛もうとしている人
   wolfTally:{},             // 人狼陣営専用：襲撃先ごとの票数（仲間内では公開）
   rolePool:{},
   timeConfig:{night:60,discuss:90,vote:30},
@@ -586,7 +587,9 @@ function renderPlayers(){
           btn=`<button class="pb ${s?"sel-guard":""}" onclick="doNight('${p.id}')">${s?"🛡️護中":"🛡️守る"}</button>`;
         }else if(wwCanBite()&&!isAllyMember){
           const s=p.id===G.myNightTarget;
-          btn=`<button class="pb ${s?"sel-wolf":""}" onclick="doNight('${p.id}')">${s?"🦇噛む中":"🦇噛む"}</button>`;
+          btn=`<button class="pb ${s?"sel-wolf":""}" onclick="doNight('${p.id}')">${s?"🦇噛む中":"🦇噛む"}${(G.vampTally[p.id]||0)>0?`<span class="vbadge">${G.vampTally[p.id]}</span>`:""}</button>`;
+        }else if(isVampRole(G.myRole)&&(G.vampTally[p.id]||0)>0){
+          btn=`<span class="pb sel-wolf" style="cursor:default">🦇狙い<span class="vbadge">${G.vampTally[p.id]}</span></span>`;   // 噛めない夜・眷属：仲間の狙いだけ見せる
         }
       }else if(sp==="vote"){
         // 誰が何票か非公開：自分の投票先のみハイライト
@@ -1565,7 +1568,7 @@ socket.on("gameStarted",room=>{ G._over=false; if(window.EndingFx) EndingFx.stop
   G.phase=room.phase; G.subphase=room.subphase||"night"; G.round=room.round; G.players=room.players; G.transitioning=true;  // 役職確認が終わるまで行動不可
   G.lastBiteRound=null;   // 🦇 前のゲームで噛んだ夜を持ち越さない（持ち越すと「今夜は噛めません」になる）
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.seerResults={}; G.mediumResults={};
-  G.mediumPending=null; G.voteCast=0; G.voteTotal=0; G.knightUsed=false; G.wolfTally={};
+  G.mediumPending=null; G.voteCast=0; G.voteTotal=0; G.knightUsed=false; G.wolfTally={}; G.vampTally={};
   const specBox=$("spec-messages"); if(specBox) specBox.innerHTML="";
   // 再戦時に前のゲームのログ・チャット・状態を残さない
   ["game-logs","chat-messages"].forEach(id=>{ const e=$(id); if(e) e.innerHTML=""; });
@@ -1648,7 +1651,7 @@ socket.on("timerStart",({duration,ts})=>{
 socket.on("nightStart",room=>{
   G.dawn=false; G.transitioning=false; wwHideTransition(); wwHideRoleModal();
   G.phase=room.phase; G.subphase="night"; G.round=room.round; G.players=room.players;
-  G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.voteCast=0; G.voteTotal=0; G.wolfTally={};
+  G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.voteCast=0; G.voteTotal=0; G.wolfTally={}; G.vampTally={};
   // 第1夜は役職の確認が中心なので、BGM・遠吠え・赤黒い縁と霧は出さない（2夜目から）
   const firstNight=room.round<=1;
   sfx("night");
@@ -1666,6 +1669,9 @@ socket.on("wolfTargetUpdate",d=>{
 });
 
 /* 人狼陣営専用：誰が誰を狙ったかのログ（仲間の人狼にのみ届く） */
+/* 🦇 吸血鬼陣営専用：仲間が誰を噛もうとしているか（仲間にだけ届く） */
+socket.on("vampTargetUpdate",d=>{ G.vampTally=d.tally||{}; renderPlayers(); });
+socket.on("vampTargetLog",d=>addLog(d.text,"kill"));
 socket.on("wolfTargetLog",d=>{
   if(d.blocked&&window.RoleFx){ if(!wwReplaying()) wwQueueResFx(()=>RoleFx.blocked({name:d.name})); }else{ sfx("pop"); }
   addLog(d.text,"kill");
