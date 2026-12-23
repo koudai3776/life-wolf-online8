@@ -7,6 +7,7 @@ const http       = require('http');
 const { Server } = require('socket.io');
 const cors       = require('cors');
 const { v4: uuidv4 } = require('uuid');
+const Leader     = require('./leader');   // 👑 進行役（右上のボタンを押せる人）
 
 const app    = express();
 const server = http.createServer(app);
@@ -112,6 +113,7 @@ function sanitize(room) {
     return {
         phase:      room.engine.phase,
         hostId:     room.host,
+        leaderId:   Leader.idOf(room),   // 👑 右上の「次へ進むボタン」を押せる人（ふだんはホスト）
         subphase:   room.subphase || 'night',
         round:      room.engine.round,
         players:    room.players.map(p => ({ id: p.id, name: p.name, avatar: p.avatar || '', cpu: p.cpu, cpuLevel: p.cpu ? wwLv(p) : undefined, alive: p.alive, offline: p.connected === false })),
@@ -126,6 +128,21 @@ function sanitize(room) {
         hostAch:    room.hostAch || 0,            // 🔓 ホストの解除した実績の数（実績で解放される役職に使う）
     };
 }
+
+/** 👑 進行役の見直し：ホストが死亡していたら、生きている人にボタンを移して知らせる（フェーズの始まり・退出・切断の時に呼ぶ） */
+function wwSyncLeader(rid) {
+    const room = rooms[rid];
+    if (!room || !room.started || room._over) return;
+    const d = Leader.sync(room);
+    if (d) io.to(rid).emit('leaderChange', d);
+}
+function lwSyncLeader(room, roomId) {
+    if (!room || lwRooms[roomId] !== room || !room.started || room.phase === 'gameover' || room._lwFinalizing) return;
+    const d = Leader.sync(room);
+    if (d) io.to('lw:' + roomId).emit('lw:leaderChange', d);
+}
+/* 進行役を見直す、ライフウルフのフェーズの始まり */
+const LW_LEADER_EV = ['lw:turnStart', 'lw:shopPhaseStart', 'lw:abilityPhaseStart', 'lw:councilStart', 'lw:voteStart', 'lw:wolfPhaseStart'];
 
 function broadcast(rid) {
     if (!rooms[rid]) return;
@@ -484,6 +501,7 @@ function wwStartGame(rid, socket) {
 
     room.engine.startGame();
     wwCpuReset(room);
+    Leader.reset(room);
     // OP・ED は、設定が「あり」の時、ルームの最初のゲームだけ流す
     room._gameNo = (room._gameNo || 0) + 1;
     room._movies = room.ending !== false && room._gameNo === 1;
@@ -1141,6 +1159,9 @@ function wwKnightAccuse(room, roomId, me, targetId) {
             if (rooms[roomId] !== room || room._gen !== gen || room._over) return;
             wwGameOver(roomId, room, winner);
         }, WW_KNIGHT_FX_WAIT_MS + (knightDied ? WW_MYDEATH_FX_MS : 0));
+    } else if (result.dead.length) {
+        const gen = room._gen;   // 👑 断罪で進行役が死亡した：演出が終わってから、次の人へ
+        setTimeout(() => { if (rooms[roomId] === room && room._gen === gen) wwSyncLeader(roomId); }, WW_KNIGHT_FX_WAIT_MS + WW_MYDEATH_FX_MS);
     }
     return true;
 }
@@ -1155,6 +1176,7 @@ function phaseNight(rid) {
     wwCpuScheduleNight(room, rid);
 
     io.to(rid).emit('nightStart', sanitize(room));
+    wwSyncLeader(rid);
     wwCpuWolvesNow(room, rid);   // 🐺 CPUの人狼は、夜が始まった時点でもう狙いを決めている
     if (room.engine.round > 1) broadcastWolfTally(room, rid);
     // 第1夜は誰も死なず、やることは占いくらいなので、時間の設定に関係なく30秒（延長もなし）
@@ -1319,6 +1341,7 @@ function phaseDiscuss(rid) {
     if (!room || room._over) return;
     room.subphase = 'discuss';
     io.to(rid).emit('discussStart', sanitize(room));
+    wwSyncLeader(rid);
     wwCpuDiscussTalk(room, rid);
     startTimer(rid, room.timeConfig?.discuss || 0, () => wwCountdown(rid, 'vote', () => phaseVote(rid)));
 }
@@ -1331,6 +1354,7 @@ function phaseVote(rid) {
     room.voteFinished = false; // 二重実行防止フラグをリセット
 
     io.to(rid).emit('votePhaseStart', sanitize(room));
+    wwSyncLeader(rid);
     // CPUは時間差で1人ずつ投票する（締め切りまでに投票していないCPUは、締め切りの時に投票する）
     wwCpuScheduleVotes(room, rid);
 
@@ -2980,6 +3004,7 @@ function lwStartGame(socket, room, roomId, params) {
     room._claims = []; room._fakeSeerDecided = false; room._fakeSeerId = null; room._hardFakeTried = false; room._binoUsed = false;
     room.players.forEach(p => { delete p._mind; delete p._cpuChecked; delete p._stolenRound; delete p._pickedRound; delete p.passportUsed; });
     room.started        = true;
+    Leader.reset(room);
     room.round          = 1;
     room._roleConfirmed = new Set();
     // OP・ED は、設定が「あり」の時、ルームの最初のゲームだけ流す
@@ -3076,6 +3101,7 @@ function lwPub(room, roomId, ev, data) {
     else if (ev === 'lw:gameOver') room._pub.over = data;
     else room._pub.main = { ev, data };
     io.to('lw:' + roomId).emit(ev, data);
+    if (LW_LEADER_EV.includes(ev)) lwSyncLeader(room, roomId);
 }
 /** 本人宛ての通知（能力の候補・選択状態など）。そのフェーズ中は覚えておき、復帰時に再送する */
 function lwPriv(room, pid, ev, data) {
@@ -3381,6 +3407,7 @@ io.on('connection', socket => {
         if (room.players.every(q => q.cpu || q.quit)) { room._over = true; clearRoomTimer(rid); delete rooms[rid]; return; }
         const winner = room.engine.checkWinner();
         if (winner) wwGameOver(rid, room, winner);
+        else wwSyncLeader(rid);
     });
 
     /* ホスト：ゲームを中断して、全員をルーム（ロビー）に戻す */
@@ -3523,11 +3550,11 @@ io.on('connection', socket => {
     });
 
     /* ホストによる手動フェーズ終了 */
-    socket.on('finishNight',   rid => { const r = rooms[rid]; if (r?.host === wwSid(socket) && r.subphase === 'night')   wwNightEnd(rid); });
+    socket.on('finishNight',   rid => { const r = rooms[rid]; if (r && Leader.is(r, wwSid(socket)) && r.subphase === 'night')   wwNightEnd(rid); });
     /* 🧪 薬師：夜明け前に薬を使う */
     socket.on('usePotion', rid => { const r = rooms[rid]; if (!r || r.subphase !== 'dawn') return; const me = r.players.find(p => p.id === wwSid(socket)); if (me && me.alive && me.role === 'apothecary') wwUsePotion(r, rid, me); });
-    socket.on('finishDiscuss', rid => { const r = rooms[rid]; if (r?.host === wwSid(socket) && r.subphase === 'discuss') wwCountdown(rid, 'vote', () => phaseVote(rid)); });
-    socket.on('finishVote',    rid => { const r = rooms[rid]; if (r?.host === wwSid(socket) && r.subphase === 'vote')    phaseFinishVote(rid); });
+    socket.on('finishDiscuss', rid => { const r = rooms[rid]; if (r && Leader.is(r, wwSid(socket)) && r.subphase === 'discuss') wwCountdown(rid, 'vote', () => phaseVote(rid)); });
+    socket.on('finishVote',    rid => { const r = rooms[rid]; if (r && Leader.is(r, wwSid(socket)) && r.subphase === 'vote')    phaseFinishVote(rid); });
 
     /* チャット */
     socket.on('chat', ({ roomId, message, team } = {}) => {
@@ -3753,6 +3780,7 @@ io.on('connection', socket => {
             room.phase = 'gameover'; delete lwRooms[roomId]; return;
         }
         if (lwCheckWinner(room, roomId)) return;
+        lwSyncLeader(room, roomId);
         if (room.phase === 'shop') lwCheckShopDone(room, roomId); // 残りの全員が買い物を終えていれば閉店
         // 抜けた人の手番中だったら、少し待って自動で進める
         lwAutoRollIfOffline(room, roomId, p, 1500);
@@ -3968,28 +3996,28 @@ io.on('connection', socket => {
     /* ホスト専用：フェーズ強制終了 */
     socket.on('lw:hostFinishShop', ({ roomId }) => {
         const room = lwRooms[roomId];
-        if (!room || room.host !== lwSid(socket) || room.phase !== 'shop') return;
+        if (!room || !Leader.is(room, lwSid(socket)) || room.phase !== 'shop') return;
         lwEndShopPhase(room, roomId);
     });
     socket.on('lw:hostFinishAbility', ({ roomId }) => {
         const room = lwRooms[roomId];
-        if (!room || room.host !== lwSid(socket) || room.phase !== 'ability') return;
+        if (!room || !Leader.is(room, lwSid(socket)) || room.phase !== 'ability') return;
         if (room._abilityTimer) { clearTimeout(room._abilityTimer); room._abilityTimer = null; }
         lwForceAbilityPhase(room, roomId);
     });
     socket.on('lw:hostFinishCouncil', ({ roomId }) => {
         const room = lwRooms[roomId];
-        if (!room || room.host !== lwSid(socket) || room.phase !== 'council') return;
+        if (!room || !Leader.is(room, lwSid(socket)) || room.phase !== 'council') return;
         lwVoteStart(room, roomId);
     });
     socket.on('lw:hostFinishVote', ({ roomId }) => {
         const room = lwRooms[roomId];
-        if (!room || room.host !== lwSid(socket) || room.phase !== 'voting') return;
+        if (!room || !Leader.is(room, lwSid(socket)) || room.phase !== 'voting') return;
         lwFinishVote(room, roomId);
     });
     socket.on('lw:hostFinishWolfAction', ({ roomId }) => {
         const room = lwRooms[roomId];
-        if (!room || room.host !== lwSid(socket) || room.phase !== 'wolfAction') return;
+        if (!room || !Leader.is(room, lwSid(socket)) || room.phase !== 'wolfAction') return;
         lwForceWolfPhase(room, roomId);
     });
 
@@ -4015,6 +4043,7 @@ io.on('connection', socket => {
                     p._dropTimer = setTimeout(() => { p._dropTimer = null; if (p.connected === false) wwRemovePlayer(rid, wwPid); }, 8000);
                 } else {
                     io.to(rid).emit('presence', { name: p.name, connected: false, room: sanitize(room) });
+                    setTimeout(() => { if (rooms[rid] === room && p.connected === false) wwSyncLeader(rid); }, 8000);   // 👑 進行役を託された人が戻らなければ、次の人へ
                     // 人間が全員切断したまま10分たったら、部屋を片付ける
                     if (room.players.every(q => q.cpu || q.connected === false)) {
                         setTimeout(() => {
@@ -4043,6 +4072,7 @@ io.on('connection', socket => {
                 p._dropTimer = setTimeout(() => { p._dropTimer = null; if (p.connected === false) lwRemovePlayerById(rid, lwPid); }, 8000);
             } else {
                 io.to('lw:' + rid).emit('lw:presence', { id: p.id, name: p.name, connected: false });
+                setTimeout(() => { if (p.connected === false) lwSyncLeader(room, rid); }, 8000);   // 👑 進行役を託された人が戻らなければ、次の人へ
                 lwAutoRollIfOffline(room, rid, p, 10000);   // 自分の手番中に切れたら、10秒後に自動で振る
                 if (room.phase === 'shop') lwCheckShopDone(room, rid);   // 残りの全員が買い物を終えていれば閉店
                 // 人間が全員切断したまま10分たったら、部屋を片付ける

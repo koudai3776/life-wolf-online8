@@ -176,6 +176,7 @@ function hideTimer() {
 }
 
 /* ===== ホスト専用：時間切れ前に次フェーズへ進むボタン（人狼ONLINE風） ===== */
+const lwIsLeader = () => G.leaderId ? G.leaderId === G.myId : G.isHost;
 function hideLwHostBtns() {
   const wrap = $('lw-host-btns');
   if (wrap) wrap.style.display = 'none';
@@ -183,7 +184,7 @@ function hideLwHostBtns() {
 function renderLwHostBtns() {
   const wrap = $('lw-host-btns');
   if (!wrap) return;
-  if (!G.isHost) { wrap.style.display = 'none'; return; }
+  if (!lwIsLeader()) { wrap.style.display = 'none'; return; }   // 👑 進行役（ふだんはホスト。脱落したら、託された人）だけに出す
   wrap.style.display = 'flex';
   lwRefreshInventory();
   $('lw-btn-shop-done').style.display    = G.phase === 'shop' ? 'inline-block' : 'none';
@@ -2174,6 +2175,7 @@ socket.on('lw:resync', (d) => {
   G.myName     = d.myName;
   G.roomId     = d.roomId;
   G.isHost     = d.isHost;
+  G.leaderId   = d.room.leaderId || null;
   G.roomHostId = d.room.host;
   lwSaveSession(d.roomId, d.myToken);
   if (sameGame) { lwHideResultModal(); hideTimer(); } else lwResetGameClient();
@@ -2308,7 +2310,20 @@ socket.on('lw:roomUpdate', ({ room }) => {
 socket.on('lw:error', ({ message }) => { showErr(message); });
 
 /* ゲーム開始 */
+/* 👑 進行役（右上の「次へ進むボタン」を押せる人）が変わった */
+socket.on('lw:leaderChange', d => {
+  G.leaderId = d.id;
+  addLog(d.back ? `👑 進行役が ${d.name} に戻りました` : `👑 進行役が ${d.name} に移りました`, 'log-sys');
+  if (window.HostPass) HostPass.hide();
+  renderLwHostBtns();
+  if (d.id !== G.myId || d.back || !window.HostPass) return;
+  HostPass.show({ who: `${d.prevHost ? 'ホスト' : '進行役'}の${d.prevName}さん`, reason: { dead: '脱落した', quit: 'ゲームを抜けた', offline: '切断した' }[d.why] || '交代した',
+    button: () => { const w = $('lw-host-btns'); return w && w.style.display !== 'none' && w.offsetParent ? [...w.querySelectorAll('.lw-hbtn')].find(b => b.style.display !== 'none') || null : null; },
+    sample: { text: $('lw-btn-shop-done').textContent.trim(), color: '#a8781e' }, note: 'ショップなどのフェーズになったら、右上に出ます',
+    alive: () => G.phase !== 'gameover' && G.phase !== 'lobby' && lwIsLeader(), sound: () => { if (window.LwAudio) LwAudio.sfx('pop'); } });
+});
 socket.on('lw:gameStarted', ({ room, opening }) => {
+  G.leaderId = room.leaderId || null; if (window.HostPass) HostPass.hide();
   lwResetGameClient();
   if (window.EndingFx) EndingFx.stop();
   if (typeof room.ending === 'boolean') G.ending = room.ending;

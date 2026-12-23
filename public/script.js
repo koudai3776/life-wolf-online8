@@ -39,7 +39,7 @@ const TEAM_COLORS={village:"b-village",wolf:"b-wolf",fox:"b-fox",other:"b-other"
 ══════════════════════════════════ */
 const G={
   myName:"",myRole:"",myRoleName:"",myRoleIcon:"",myTeam:"",myRoleDesc:"",
-  roomId:"",isHost:false,
+  roomId:"",isHost:false,leaderId:null,
   subphase:"night",  // "night" | "discuss" | "vote"
   phase:"night",
   round:1,
@@ -516,9 +516,9 @@ function updateGameScreen(){
   // 🔌 フェーズの切り替え中・結果確認中に再読み込みして戻ってきた時の表示（次のフェーズが始まれば消える）
   if(!G.transitioning) G._waitLabel=null; else if(G._waitLabel) pl.textContent=G._waitLabel;
 
-  // ホストボタン
-  if(G.isHost){
-    const tr=!!G.transitioning;
+  // 👑 次へ進むボタン：進行役（ふだんはホスト。死亡したら、託された人）だけに出す
+  {
+    const tr=!!G.transitioning||!wwIsLeader();
     $("btn-fn").style.display=(sp==="night"&&!tr)   ?"inline-block":"none";
     $("btn-fd").style.display=(sp==="discuss"&&!tr) ?"inline-block":"none";
     $("btn-fv").style.display=(sp==="vote"&&!tr)    ?"inline-block":"none";
@@ -1128,7 +1128,7 @@ socket.on("resync",d=>{
   _wwReplayUntil=Date.now()+1500;
   const same=G.roomId===d.roomId&&$("s-game").classList.contains("active");
   wwSaveSession(d);
-  G.roomId=d.roomId; G.isHost=d.isHost; G.players=d.room.players; G.round=d.room.round; G.lastBiteRound=d.lastBiteRound??null;
+  G.roomId=d.roomId; G.isHost=d.isHost; G.leaderId=d.room.leaderId||null; G.players=d.room.players; G.round=d.room.round; G.lastBiteRound=d.lastBiteRound??null;
   if(typeof d.room.ending==="boolean") G.ending=d.room.ending;
   if(d.room.teamChat) G.teamChat=d.room.teamChat;
   const r=d.role||{}; G.myRole=r.role; G.myRoleName=r.roleName; G.myRoleIcon=r.roleIcon; G.myTeam=r.team; G.myRoleDesc=r.desc||"";
@@ -1201,6 +1201,7 @@ async function wwAbortGame(){
 socket.on("playerQuit",({name,room})=>{
   G.players=room.players;
   if(room.hostId){ G.isHost=room.hostId===G.myId; }
+  if(room.leaderId) G.leaderId=room.leaderId;
   addLog(`🚪 ${name} がゲームを抜けました（脱落扱い）`,"kill"); sfx("neutral");
   if($("s-game").classList.contains("active")){ updateGameScreen(); wwUpdateMenu(); }
 });
@@ -1560,7 +1561,20 @@ function addRoleSummaryBlock(roleSummary, total, infoMode){
   $("chat-messages").scrollTop=$("chat-messages").scrollHeight;
 }
 
-socket.on("gameStarted",room=>{ G._over=false; if(window.EndingFx) EndingFx.stop();
+/* 👑 進行役（右上の「次へ進むボタン」を押せる人）が変わった */
+const wwIsLeader=()=>G.leaderId?G.leaderId===G.myId:G.isHost;
+socket.on("leaderChange",d=>{
+  G.leaderId=d.id;
+  addLog(d.back?`👑 進行役が ${d.name} に戻りました`:`👑 進行役が ${d.name} に移りました`,"sys");
+  if(window.HostPass) HostPass.hide();
+  if($("s-game").classList.contains("active")) updateGameScreen();
+  if(d.id!==G.myId||d.back||!window.HostPass) return;
+  HostPass.show({ who:`${d.prevHost?"ホスト":"進行役"}の${d.prevName}さん`, reason:{dead:"死亡した",quit:"ゲームを抜けた",offline:"切断した"}[d.why]||"交代した",
+    button:()=>["btn-fn","btn-fd","btn-fv"].map($).find(b=>b&&b.style.display!=="none")||null,
+    sample:{text:"💬 投票へ",color:"#00627f"}, note:"次のフェーズになったら、右上に出ます",
+    alive:()=>!G._over&&wwIsLeader()&&$("s-game").classList.contains("active"), sound:()=>sfx("pop") });
+});
+socket.on("gameStarted",room=>{ G._over=false; G.leaderId=room.leaderId||null; if(window.HostPass) HostPass.hide(); if(window.EndingFx) EndingFx.stop();
   if(typeof room.ending==="boolean") G.ending=room.ending;
   // オープニング（OP・ED あり、かつルームの最初のゲーム）：見終わったらサーバーに知らせ、全員がそろうと役職確認へ
   if(room.opening&&window.EndingFx){
