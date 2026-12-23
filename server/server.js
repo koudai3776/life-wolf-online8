@@ -76,6 +76,7 @@ function isWolfRole(role) { return ['wolf', 'alpha', 'pup', 'tatari'].includes(r
 const isVampRole = role => ['vampire', 'thrall'].includes(role);
 /* 🔓 実績で解放される役職：ホストの解除した実績の数（room.hostAch）が足りない役職は、役職構成に入れられない */
 const WW_ROLE_UNLOCK = Object.fromEntries(ROLES.filter(r => r.unlock).map(r => [r.id, r.unlock]));
+const QUIT_MSG = 'このゲームは抜けたので戻れません（ゲームが終わって待合室に戻れば、また入れます）';
 const cleanAchN = n => Math.max(0, Math.min(999, parseInt(n, 10) || 0));
 /* ✏️ 名前とチャットの文字数・中身の決まり（入力欄の制限は抜けられるので、サーバーでも必ず確かめる） */
 const NAME_MAX = 12, CHAT_MAX = 100;
@@ -3303,8 +3304,9 @@ io.on('connection', socket => {
         if (!name) { socket.emit('errorMessage', `名前を入力してください（${NAME_MAX}文字まで）`); return; }
         if (room.started) {
             // ゲーム中：切断中のプレイヤーと同じ名前なら、その人として復帰させる
-            const back = room.players.find(p => !p.cpu && p.name === name && p.connected === false);
+            const back = room.players.find(p => !p.cpu && !p.quit && p.name === name && p.connected === false);
             if (back) { if (avatar !== undefined) back.avatar = cleanAvatar(avatar); wwAttach(socket, room, roomId, back); return; }
+            if (room.players.some(p => p.quit && p.name === name)) { socket.emit('errorMessage', QUIT_MSG); return; }
             socket.emit('errorMessage', 'ゲームはすでに開始されています（切断したプレイヤーは同じ名前で入ると復帰できます）'); return;
         }
         if (room.players.find(p => p.name === name)) {
@@ -3668,8 +3670,9 @@ io.on('connection', socket => {
         if (!room)                    { socket.emit('lw:error', { message: '部屋が見つかりません' }); return; }
         if (room.started) {
             // ゲーム中：切断中のプレイヤーと同じ名前なら、その人として復帰させる
-            const back = room.players.find(p => !p.cpu && p.name === (name || '').trim() && p.connected === false);
+            const back = room.players.find(p => !p.cpu && !p.quit && p.name === (name || '').trim() && p.connected === false);
             if (back) { if (avatar !== undefined) back.avatar = cleanAvatar(avatar); lwAttach(socket, room, roomId, back); return; }
+            if (room.players.some(p => p.quit && p.name === name)) { socket.emit('lw:error', { message: QUIT_MSG }); return; }
             socket.emit('lw:error', { message: 'すでに開始されています（切断したプレイヤーは同じ名前で入ると復帰できます）' }); return;
         }
         if (room.players.length >= (room.maxPlayers || 8)) { socket.emit('lw:error', { message: `満員です（最大${room.maxPlayers || 8}人）` }); return; }
@@ -4096,8 +4099,9 @@ io.on('connection', socket => {
                     // ロビー：8秒以内に戻らなければ部屋から外す（再読み込みなら戻ってこられる）
                     p._dropTimer = setTimeout(() => { p._dropTimer = null; if (p.connected === false) wwRemovePlayer(rid, wwPid); }, 8000);
                 } else {
-                    io.to(rid).emit('presence', { name: p.name, connected: false, room: sanitize(room) });
-                    Leader.left(p, () => { if (rooms[rid] === room) { wwSyncLeader(rid); wwEndHost(rid); } });   // 👑 進行役が30秒戻らなければ、次の人へ
+                    // 🚪 自分で抜けた人は戻らないので、「復帰を待っています」は出さない
+                    if (!p.quit) io.to(rid).emit('presence', { name: p.name, connected: false, room: sanitize(room) });
+                    if (!p.quit) Leader.left(p, () => { if (rooms[rid] === room) { wwSyncLeader(rid); wwEndHost(rid); } });   // 👑 進行役が30秒戻らなければ、次の人へ
                     // 人間が全員切断したまま10分たったら、部屋を片付ける
                     if (room.players.every(q => q.cpu || q.connected === false)) {
                         setTimeout(() => {
@@ -4125,9 +4129,10 @@ io.on('connection', socket => {
                 // ロビー：8秒以内に戻らなければ部屋から外す（再読み込みなら戻ってこられる）
                 p._dropTimer = setTimeout(() => { p._dropTimer = null; if (p.connected === false) lwRemovePlayerById(rid, lwPid); }, 8000);
             } else {
-                io.to('lw:' + rid).emit('lw:presence', { id: p.id, name: p.name, connected: false });
-                Leader.left(p, () => { lwSyncLeader(room, rid); lwEndHost(room, rid); });   // 👑 進行役が30秒戻らなければ、次の人へ
-                lwAutoRollIfOffline(room, rid, p, 10000);   // 自分の手番中に切れたら、10秒後に自動で振る
+                // 🚪 自分で抜けた人は戻らないので、「復帰を待っています」は出さない
+                if (!p.quit) io.to('lw:' + rid).emit('lw:presence', { id: p.id, name: p.name, connected: false });
+                if (!p.quit) Leader.left(p, () => { lwSyncLeader(room, rid); lwEndHost(room, rid); });   // 👑 進行役が30秒戻らなければ、次の人へ
+                if (!p.quit) lwAutoRollIfOffline(room, rid, p, 10000);   // 自分の手番中に切れたら、10秒後に自動で振る
                 if (room.phase === 'shop') lwCheckShopDone(room, rid);   // 残りの全員が買い物を終えていれば閉店
                 // 人間が全員切断したまま10分たったら、部屋を片付ける
                 if (room.players.every(q => q.cpu || q.connected === false)) {
