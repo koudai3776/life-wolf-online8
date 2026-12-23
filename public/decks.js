@@ -27,8 +27,8 @@
       l: { wolf: 1, alpha: 1, pup: 1, fanatic: 1, seer: 3, medium: 1, guard: 2, knight: 2, cat: 2, cursed: 1, avenger: 2, fox: 1, joker: 1, angel: 1, shared: 3 } },
   };
   const WW_GROW = ['seer', 'medium', 'guard', 'knight', 'cat', 'shared', 'apothecary', 'avenger'], WW_ATK = ['wolf', 'alpha', 'pup', 'tatari'];
-  function wwBig(id, n) {
-    const p = { ...WW_BIG[id][n < 25 ? 's' : 'l'] };
+  function wwBig(id, n, base) {
+    const p = { ...(base || WW_BIG[id][n < 25 ? 's' : 'l']) };
     if (n >= 60) {
       const k = n / 30;
       WW_GROW.forEach(r => { if (p[r]) p[r] = Math.round(p[r] * Math.sqrt(k)); });
@@ -49,6 +49,26 @@
     const par = !sv && n >= 25 ? 2 : 1;   // rich
     return { werewolf: W - par, parasite: par, richfox: 1, seer: c, police: d, guard: d };
   }
+  /* ♾️ 大人数専用デッキ（cat: 'big'）：合言葉「人数制限解除」の部屋だけに出す。普通の部屋では、あることも見せない */
+  function wwAllStars(n) {   // 選べる役職を全部1人以上。26人からは、村人側を少しずつ足す
+    const p = { wolf: 1, alpha: 1, pup: 1, tatari: 1, madman: 1, fanatic: 1, seer: 1, medium: 1, guard: 1, knight: 1, cat: 1, cursed: 1, apothecary: 1, mayor: 1,
+      avenger: 1, saint: 1, shared: 2, fox: 1, heretic: 1, joker: 1, angel: 1, vampire: 1, lover: 2 };
+    ['seer', 'guard', 'knight', 'seer'].slice(0, Math.max(0, n - 26)).forEach(r => p[r]++);
+    return wwBig('', n, p);
+  }
+  const wwWar = n => wwBig('', n, n < 25 ? { wolf: 2, fox: 1, heretic: 1, vampire: n < 20 ? 2 : 3, seer: 2, guard: 1, medium: 1, knight: 1 }
+    : { wolf: 3, fox: 1, heretic: 2, vampire: 4, seer: 4, guard: 2, medium: 2, knight: 2 });
+  const wwPanic = n => wwBig('', n, n < 25 ? { wolf: 1, pup: 1, cat: 3, avenger: 2, knight: n < 20 ? 1 : 2, seer: 1, guard: 1 }
+    : { wolf: 1, pup: 2, cat: 5, avenger: 3, knight: 4, seer: 3, guard: 3 });
+  /* 全役職大集合・悪の組織は、脱落なしだと人狼陣営が8〜9割勝つ（人狼側が多すぎる）ので、脱落ありだけ（only: 'elim'） */
+  const lwAllStars = n => ({ werewolf: n >= 30 ? 4 : n >= 28 ? 3 : n >= 23 ? 2 : 1, scammer: 1, gambler: 1, spy: 1, parasite: 1, richfox: 1,
+    seer: n >= 28 ? 3 : 2, detective: n >= 23 ? 2 : 1, guard: n >= 28 ? 3 : 2, police: n >= 23 ? 2 : 1, lawyer: 1, priest: 1, doctor: 1 });
+  const lwOrg = n => ({ werewolf: n >= 29 ? 2 : 1, scammer: 1, parasite: 1, gambler: n >= 19 ? 1 : 0, spy: n >= 22 ? 1 : 0,
+    police: n < 19 ? 2 : n < 22 || n >= 29 ? 4 : 3, seer: n < 19 ? 2 : 3, detective: n < 19 ? 1 : n < 29 ? 2 : 3, guard: n < 19 ? 2 : 3 });
+  function lwFoxWar(n, m) {
+    const W = m === 'survive' ? 1 : n < 14 ? 2 : n < 18 ? 3 : n < 22 ? 4 : n < 25 ? 5 : n < 28 ? 6 : n < 30 ? 7 : 8, d = n < 16 ? 1 : n < 29 ? 2 : 3;
+    return { werewolf: W, richfox: n < 18 ? 2 : 3, seer: Math.ceil(n / 10), police: d, guard: d, lawyer: n < 16 ? 0 : n < 29 ? 1 : 2 };
+  }
   const WW = [
     { id: 'first', cat: 'first', icon: '🔰', name: 'はじめての人狼', sub: '役職少なめ。ルールを覚えるのにぴったり', min: 4, bal: 5, diff: 1,
       build: n => ({ wolf: n >= 8 ? 2 : 1, seer: 1, guard: ge(n, 5) }) },
@@ -62,6 +82,9 @@
       build: n => ({ wolf: 2, seer: 1, guard: 1, apothecary: 1, vampire: 1, lover: 2, medium: ge(n, 12) }) },
     { id: 'chaos', cat: 'fun', icon: '🌀', name: 'なんでもアリ', sub: '特殊役職てんこ盛り。何が起きるかわからない！', min: 11, bal: 1, diff: 3, tag: 'chaos',
       build: n => ({ alpha: 1, pup: 1, fanatic: 1, seer: 1, knight: 1, cat: 1, cursed: 1, fox: 1, joker: 1, angel: 1, shared: n >= 13 ? 2 : 0 }) },
+    { id: 'all', cat: 'big', icon: '🎪', name: '全役職大集合', sub: '選べる役職が全員集合。秘密の部屋のお祭りデッキ', min: 25, bal: 1, diff: 3, tag: 'chaos', build: wwAllStars },
+    { id: 'war', cat: 'big', icon: '⚔️', name: '三つ巴の大戦争', sub: '人狼・妖狐・吸血鬼がチームでぶつかる', min: 16, bal: 3, diff: 3, build: wwWar },
+    { id: 'panic', cat: 'big', icon: '💥', name: '道連れパニック', sub: '1人倒れると次々に倒れる。決着が早い', min: 16, bal: 4, diff: 2, build: wwPanic },
   ];
   /* 大人数の時は、上の wwBig の中身を使う（スタンダードは balance.js） */
   WW.forEach(d => { if (WW_BIG[d.id]) { const small = d.build; d.build = n => n > 15 ? wwBig(d.id, n) : small(n); } });
@@ -80,6 +103,13 @@
       build: n => ({ werewolf: 1, richfox: 1, seer: 1, police: 1, parasite: ge(n, 8), guard: ge(n, 8) }) },
   ];
   LW.forEach(d => { if (d.id !== 'std') { const small = d.build; d.build = (n, m) => n > 8 ? lwBig(d.id, n, m) : small(n, m); } });
+  LW.push(
+    { id: 'all', cat: 'big', icon: '🎪', name: '全役職大集合', sub: '特殊役職13種類が全員集合（脱落ありだけ）', min: 20, bal: 3, diff: 3, tag: 'chaos', only: 'elim', build: lwAllStars },
+    { id: 'org', cat: 'big', icon: '🕴️', name: '悪の組織', sub: 'いろんな悪党と警察の対決（脱落ありだけ）', min: 16, bal: 4, diff: 3, only: 'elim', build: lwOrg },
+    { id: 'foxes', cat: 'big', icon: '🤑', name: 'キツネの成金戦争', sub: '成金キツネが何人もいて、1位を横取りし合う', min: 12, bal: 3, diff: 2, build: lwFoxWar },
+  );
+  const BIG_CAT = ['big', '♾️ 大人数'];
+  const isBig = g => !!(ST[g] && ST[g].api.big && ST[g].api.big());   // 人数制限解除の部屋か
   const CATS = [['all', 'すべて'], ['first', '🔰 はじめて'], ['bal', '⚖️ バランス'], ['fun', '🌀 わいわい'], ['my', '⭐ マイデッキ']];
 
   /* ── ⭐ マイデッキ（このブラウザに保存） ── */
@@ -115,7 +145,8 @@
     let need = 0;
     Object.keys(p || {}).forEach(id => { need = Math.max(need, s.api.need(id) || 0); });
     const minN = d.my ? sum(clean(Object.fromEntries(Object.entries(d.pool).filter(([k]) => k !== VILLAGER[g])))) : d.min;
-    return { short: n < minN ? minN : 0, need, pool: poolFor(g, d, n) };
+    const mode = s.api.mode ? s.api.mode() : '';
+    return { short: n < minN ? minN : 0, need, only: !!d.only && d.only !== mode, pool: poolFor(g, d, n) };
   }
 
   function stars(k, max, on) { return '★'.repeat(k) + `<span class="dk-off">${'★'.repeat(max - k)}</span>`; }
@@ -130,8 +161,10 @@
   function render(g) {
     const s = ST[g]; if (!s || !s.el) return;
     if (window.SetupUI) SetupUI.refresh(g);   // 📋 いまの設定カードも更新
-    const n = s.api.players();
-    const defs = (g === 'ww' ? WW : LW).map(d => ({ ...d }));
+    const n = s.api.players(), big = isBig(g);
+    if (!big && s.cat === 'big') s.cat = 'all';
+    const cats = big ? [...CATS.slice(0, -1), BIG_CAT, CATS[CATS.length - 1]] : CATS;
+    const defs = (g === 'ww' ? WW : LW).filter(d => big || d.cat !== 'big').map(d => ({ ...d }));
     const mine = myLoad(g).map((m, i) => ({ id: 'my' + i, my: true, idx: i, cat: 'my', icon: '⭐', name: m.name, sub: `マイデッキ・${m.n}人で保存`, pool: m.pool }));
     const list = [...defs, ...mine].filter(d => s.cat === 'all' || d.cat === s.cat);
     const act = s.active;
@@ -141,11 +174,11 @@
       h += `<div class="dk-applied${modified ? ' mod' : ''}"><b>${act.deck.icon} ${esc(act.deck.name)}</b>${modified ? '<span>✏️ デッキから変更中</span>' : `<span>👥 ${n}人に合わせて入れました</span>`}
         <button onclick="Decks._reset('${g}')">${modified ? '↩️ デッキに戻す' : '✖ デッキをやめる'}</button></div>`;
     }
-    h += `<div class="dk-tabs">${CATS.map(([k, l]) => `<button class="dk-tab${s.cat === k ? ' on' : ''}" onclick="Decks._cat('${g}','${k}')">${l}</button>`).join('')}</div><div class="dk-grid">`;
+    h += `<div class="dk-tabs">${cats.map(([k, l]) => `<button class="dk-tab${s.cat === k ? ' on' : ''}" onclick="Decks._cat('${g}','${k}')">${l}</button>`).join('')}</div><div class="dk-grid">`;
     list.forEach(d => {
       const c = check(g, d, n), sel = act && act.deck.id === d.id;
       const shown = c.pool || poolFor(g, d, Math.max(n, c.short || 0)) || {};
-      const lockMsg = c.need ? `<b>🔒</b>実績${c.need}個で解放<small>（あと ${Math.max(0, c.need - s.api.ach())}個）</small>` : c.short ? `<b>👥</b>${c.short}人から遊べます<small>（いま ${n}人）</small>` : '';
+      const lockMsg = c.need ? `<b>🔒</b>実績${c.need}個で解放<small>（あと ${Math.max(0, c.need - s.api.ach())}個）</small>` : c.only ? '<b>🔴</b>「脱落あり」で遊べます' : c.short ? `<b>👥</b>${c.short}人から遊べます<small>（いま ${n}人）</small>` : '';
       const tag = d.tag === 'rec' ? '<span class="dk-tag rec">おすすめ</span>' : d.tag === 'chaos' ? '<span class="dk-tag chaos">カオス</span>' : '';
       h += `<div class="dk-card${sel ? ' sel' : ''}${lockMsg ? ' off' : ''}" onclick="Decks._apply('${g}','${d.id}')">${tag}
         <div class="dk-top"><div class="dk-ic">${d.icon}</div><div><div class="dk-nm">${esc(d.name)}</div><div class="dk-sub">${esc(d.sub)}</div></div></div>
@@ -173,6 +206,10 @@
       const s = ST[g]; if (!s) return false;
       const act = s.active;
       const key = s.api.players() + '|' + (s.api.mode ? s.api.mode() : '');
+      if (act && act.deck.only && act.deck.only !== s.api.mode() && same(act.pool, s.api.pool())) {   // 脱落ありだけのデッキのまま、脱落なしに変えた
+        if (window.LwDialog) LwDialog.toast(`「${act.deck.name}」は脱落ありだけのデッキなので、デフォルトの役職に戻しました`);
+        s.active = null; s.api.reset(); render(g); return true;
+      }
       if (act && act.key !== key && same(act.pool, s.api.pool())) {
         const p = poolFor(g, act.deck, s.api.players());
         if (p) { act.pool = p; act.n = s.api.players(); act.key = key; s.api.setPool({ ...p }); render(g); return true; }
@@ -190,6 +227,8 @@
       const n = s.api.players(), c = check(g, d, n);
       const toast = m => { if (window.LwDialog) LwDialog.toast(m); };
       if (c.need) return toast(`🔒 このデッキの役職は、実績${c.need}個で解放されます`);
+      if (d.cat === 'big' && !isBig(g)) return;
+      if (c.only) return toast('🔴 このデッキは「脱落あり」で遊べます');
       if (c.short || !c.pool) return toast(`👥 このデッキは${c.short || '?'}人から遊べます（いま${n}人）`);
       s.active = { deck: d, pool: c.pool, n, key: n + '|' + (s.api.mode ? s.api.mode() : '') };
       s.api.setPool({ ...c.pool });

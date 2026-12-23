@@ -600,6 +600,8 @@ function lwDecksMount() {
     need: id => (LW_DECK_UNLOCK[id] && (G.hostAch || 0) < LW_DECK_UNLOCK[id]) ? LW_DECK_UNLOCK[id] : 0,
     ach: () => G.hostAch || 0,
     mode: () => G.elimination === 'survive' ? 'survive' : 'elim',
+    big: () => !!(G.lwUnl && G.lwUnl.unlimited),   // ♾️ 人数制限解除の部屋だけ、大人数専用デッキを出す
+    reset: () => setRoleDefault(),
     roleName: id => (LW_DECK_META[id] || [id])[0], roleIcon: id => (LW_DECK_META[id] || [0, '❔'])[1], roleTeam: id => (LW_DECK_META[id] || [0, 0, 'village'])[2],
   });
 }

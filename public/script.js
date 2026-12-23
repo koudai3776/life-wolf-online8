@@ -246,6 +246,7 @@ function wwDecksMount(){
     setPool:p=>{ G.rolesCustom=true; G.rolePool=p; socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool}); renderRoleGrid(); },
     need:id=>{ const r=ROLE_MAP[id]; return r&&wwRoleLocked(r)?r.unlock:0; },
     ach:()=>(G.room&&G.room.hostAch)||0,
+    big:()=>!!(G.room&&G.room.unlimited),   // ♾️ 人数制限解除の部屋だけ、大人数専用デッキを出す
     roleName:id=>(ROLE_MAP[id]||{}).name||id, roleIcon:id=>(ROLE_MAP[id]||{}).icon||"❔",
     roleTeam:id=>{ const t=(ROLE_MAP[id]||{}).team; return t==="village"?"village":t==="wolf"?"wolf":"other"; },
   });
