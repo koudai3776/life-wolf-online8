@@ -275,6 +275,7 @@ function wwAttach(socket, room, rid, p) {
     socket.roomId = rid;
     const wasOffline = p.connected === false;
     p.connected = true;
+    Leader.came(p);
     if (!room.started) {
         socket.emit(room.host === p.id ? 'roomCreated' : 'joinedRoom', { roomId: rid, room: sanitize(room), myToken: p.token, myId: p.id, myName: p.name });
         broadcast(rid);
@@ -288,6 +289,7 @@ function wwAttach(socket, room, rid, p) {
     socket.emit('resync', wwResyncPayload(room, rid, p));
     ((room._priv || {})[p.id] || []).forEach(e => socket.emit(e.ev, e.data));
     if (isVampRole(p.role) && room.subphase === 'night') broadcastVampTally(room, p.id);
+    wwSyncLeader(rid);   // 👑 切断していたホストが戻ったら、進行役も戻す
     if (room.subphase === 'roleReveal' && room._rrEnd) {
         socket.emit('roleRevealStart', { seconds: Math.max(1, Math.ceil((room._rrEnd - Date.now()) / 1000)), total: room.players.filter(q => !q.cpu).length });
     }
@@ -3155,12 +3157,14 @@ function lwAttach(socket, room, roomId, p) {
     socket.join('lw:' + roomId);
     const wasOffline = p.connected === false;
     p.connected = true;
+    Leader.came(p);
     if (!room.started) {
         socket.emit(room.host === p.id ? 'lw:roomCreated' : 'lw:roomJoined', { roomId, room: room.sanitize(), myToken: p.token, myId: p.id, rejoined: true });
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
         return;
     }
     lwResync(socket, room, roomId, p.id);
+    lwSyncLeader(room, roomId);   // 👑 切断していたホストが戻ったら、進行役も戻す
     if (wasOffline) socket.to('lw:' + roomId).emit('lw:presence', { id: p.id, name: p.name, connected: true });
 }
 /** 切断中の人の手番になったら、少し待って自動でサイコロを振る（ゲームが止まらないように） */
@@ -4043,7 +4047,7 @@ io.on('connection', socket => {
                     p._dropTimer = setTimeout(() => { p._dropTimer = null; if (p.connected === false) wwRemovePlayer(rid, wwPid); }, 8000);
                 } else {
                     io.to(rid).emit('presence', { name: p.name, connected: false, room: sanitize(room) });
-                    setTimeout(() => { if (rooms[rid] === room && p.connected === false) wwSyncLeader(rid); }, 8000);   // 👑 進行役を託された人が戻らなければ、次の人へ
+                    Leader.left(p, () => { if (rooms[rid] === room) wwSyncLeader(rid); });   // 👑 進行役が30秒戻らなければ、次の人へ
                     // 人間が全員切断したまま10分たったら、部屋を片付ける
                     if (room.players.every(q => q.cpu || q.connected === false)) {
                         setTimeout(() => {
@@ -4072,7 +4076,7 @@ io.on('connection', socket => {
                 p._dropTimer = setTimeout(() => { p._dropTimer = null; if (p.connected === false) lwRemovePlayerById(rid, lwPid); }, 8000);
             } else {
                 io.to('lw:' + rid).emit('lw:presence', { id: p.id, name: p.name, connected: false });
-                setTimeout(() => { if (p.connected === false) lwSyncLeader(room, rid); }, 8000);   // 👑 進行役を託された人が戻らなければ、次の人へ
+                Leader.left(p, () => lwSyncLeader(room, rid));   // 👑 進行役が30秒戻らなければ、次の人へ
                 lwAutoRollIfOffline(room, rid, p, 10000);   // 自分の手番中に切れたら、10秒後に自動で振る
                 if (room.phase === 'shop') lwCheckShopDone(room, rid);   // 残りの全員が買い物を終えていれば閉店
                 // 人間が全員切断したまま10分たったら、部屋を片付ける
