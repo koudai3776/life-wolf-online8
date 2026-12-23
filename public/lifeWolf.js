@@ -1927,7 +1927,7 @@ function lwResetGameClient() {
 /** ホストを引き継いだ時：前のホストの設定（役職・デッキ・CT・奪う割合）を、そのまま引き継ぐ */
 function lwTakeSettings(room) {
   const lb = room.lobbyInfo, mode = G.elimination === 'survive' ? 'survive' : 'elim';
-  G._sentLobby = null;
+  G._sentLobby = null; G._hostReady = true;
   if (!lb || !Object.values(lb.rolePool || {}).some(v => v > 0)) return;
   if (!G._decksOn) { G._decksOn = true; lwDecksMount(); }
   G.rolePool = Object.assign(Object.fromEntries(LW_ROLE_IDS.map(r => [r, 0])), lb.rolePool);
@@ -1985,6 +1985,7 @@ socket.on('lw:returnedToRoom', ({ room, aborted }) => {
   if (window.EndingFx) EndingFx.stop();
   showScreen('s-room');
   if (window.LwAudio) LwAudio.scene('lobby', true);   // ゲーム後にルームへ戻ったら、ロビー曲を最初から
+  if (!G._hostReady) G.isHost = false;   // ゲーム中に再読み込みしたホスト：設定の画面を作り直す
   lwApplyHostChange(room);
   if (window.SetupUI) SetupUI.refresh('lw');
   renderRoomPlayers(room.players, room);
@@ -2289,6 +2290,8 @@ socket.on('lw:roomCreated', ({ roomId, room, myToken, myId }) => {
   if (room.maxRounds) { G.lwMaxRounds = room.maxRounds; renderLwRoundsVal(); }
   if (room.voteMode) setVoteMode(room.voteMode, true);
   if (room.teamChat) setTeamChat(room.teamChat, true);
+  if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
+  if (typeof room.ending === 'boolean') setEnding(room.ending, true);
 
   $('room-code-display').textContent = roomId;
 
@@ -2303,6 +2306,7 @@ socket.on('lw:roomCreated', ({ roomId, room, myToken, myId }) => {
   renderLwTimerButtons();
   renderLwRoundsVal();
   setRoleDefault();
+  lwTakeSettings(room);   // 🔌 待合室で再読み込みしたホスト：サーバーに残っている設定（役職・デッキ・CT・奪う割合）を画面に戻す
   renderRoomPlayers(room.players, room);
   showScreen('s-room');
 });
