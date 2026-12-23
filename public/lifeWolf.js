@@ -128,24 +128,38 @@ function startTimerUI(seconds, color) {
   fill.style.width = '100%';
   $('gh-timer-text').textContent = G.timerRemain + 's';
   resetExtendBtn();
-  G.timerInterval = setInterval(() => {
-    G.timerRemain--;
-    if (G.timerRemain < 0) { hideTimer(); return; }
-    if (G.timerRemain === LW_FX_CUTOFF_SEC) lwRefreshFxCutoff(); // 残り5秒：演出が出る能力の受付終了
-    if (G.timerRemain === 5 && G.phase === 'shop') lwShopClosingSoon();
-    $('gh-timer-text').textContent = G.timerRemain + 's';
-    fill.style.width = Math.min(100, G.timerRemain / G.timerTotal * 100) + '%';
-    const box = $('gh-timer-box');
-    if (G.timerRemain <= 5) {
-      fill.style.background = '#ee4444';
-      if (box) box.classList.add('urgent');
-      if (G.timerRemain > 0) {
-        if (window.LwAudio) LwAudio.sfx('tick');
-        lwEdgeFlash('rgba(255,40,60,.28)');   // 残りわずか：画面の縁が脈打つ
-      }
-    } else if (box) box.classList.remove('urgent');
-  }, 1000);
+  G.timerInterval = setInterval(lwTimerTick, 1000);
+  if (window.Pause) Pause.newPhase();
 }
+function lwTimerTick() {
+  const fill = $('gh-timer-bar-fill');
+  G.timerRemain--;
+  if (G.timerRemain < 0) { hideTimer(); return; }
+  if (G.timerRemain === LW_FX_CUTOFF_SEC) lwRefreshFxCutoff(); // 残り5秒：演出が出る能力の受付終了
+  if (G.timerRemain === 5 && G.phase === 'shop') lwShopClosingSoon();
+  $('gh-timer-text').textContent = G.timerRemain + 's';
+  fill.style.width = Math.min(100, G.timerRemain / G.timerTotal * 100) + '%';
+  const box = $('gh-timer-box');
+  if (G.timerRemain <= 5) {
+    fill.style.background = '#ee4444';
+    if (box) box.classList.add('urgent');
+    if (G.timerRemain > 0) {
+      if (window.LwAudio) LwAudio.sfx('tick');
+      lwEdgeFlash('rgba(255,40,60,.28)');   // 残りわずか：画面の縁が脈打つ
+    }
+  } else if (box) box.classList.remove('urgent');
+}
+/* ⏸ 一時停止（pause.js）：画面のタイマーを止める・続きから動かす */
+function lwTimerFreeze() { if (G.timerInterval) { clearInterval(G.timerInterval); G.timerInterval = null; } }
+function lwTimerUnfreeze(ms) {
+  lwTimerFreeze();
+  G.timerRemain = Math.ceil(ms / 1000); $('gh-timer-text').textContent = G.timerRemain + 's'; $('gh-timer-box').style.display = '';
+  G.timerInterval = setInterval(lwTimerTick, 1000);
+}
+window.PauseApi = { pre: 'lw:', leader: () => lwIsLeader(),
+  inGame: () => $('s-game').style.display !== 'none' && G.phase !== 'gameover' && G.phase !== 'lobby',
+  phase: () => ['shop', 'ability', 'council', 'voting', 'wolfAction'].includes(G.phase) && !lwTransTimer, timed: () => !!G.timerInterval,
+  freeze: lwTimerFreeze, unfreeze: lwTimerUnfreeze, log: t => addLog(t) };
 
 /* ===== 時間延長ボタン（過半数が押すと +60秒・各フェーズ1回） ===== */
 function resetExtendBtn() {
@@ -1831,7 +1845,7 @@ function lwUpdateMenu() {
   if (!inGame) $('gm-panel').classList.remove('open');
   $('gm-abort').style.display = G.isHost ? '' : 'none';
 }
-function lwToggleMenu() { $('gm-panel').classList.toggle('open'); }
+function lwToggleMenu() { $('gm-panel').classList.toggle('open'); if (window.Pause) Pause.menu(); }
 async function lwQuitGame() {
   const msg = G.elimination === 'survive'
     ? 'ゲームを抜けますか？\nこれ以降、あなたの手番や行動はなくなり、このゲームには戻れません。'

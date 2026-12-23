@@ -90,7 +90,13 @@ function startCountdown(duration, ts){
   wwResetExtendBtn();
   _tick();
   _timerInterval=setInterval(_tick, 250);
+  if(window.Pause) Pause.newPhase();
 }
+/* ⏸ 一時停止（pause.js）：画面のタイマーを止める・続きから動かす */
+function wwTimerFreeze(){ if(_timerInterval){ clearInterval(_timerInterval); _timerInterval=null; } }
+function wwTimerUnfreeze(ms){ wwTimerFreeze(); _timerEnd=Date.now()+ms; $("timer-box").style.display="flex"; _tick(); _timerInterval=setInterval(_tick,250); }
+window.PauseApi={ pre:"", leader:()=>wwIsLeader(), inGame:()=>$("s-game").classList.contains("active")&&!G._over,
+  phase:()=>["night","discuss","vote"].includes(G.subphase)&&!G.transitioning, timed:()=>!!_timerInterval, freeze:wwTimerFreeze, unfreeze:wwTimerUnfreeze, log:t=>addLog(t,"sys") };
 /* 選んだ瞬間に演出が出る能力（占い・騎士の断罪）は、残り5秒で受付終了（演出がカウントダウンと重ならないように） */
 const WW_FX_CUTOFF_SEC=5;
 let _fxClosedPrev=false;
@@ -1195,7 +1201,7 @@ function wwUpdateMenu(){
   if(!inGame) $("gm-panel").classList.remove("open");
   $("gm-abort").style.display=G.isHost?"":"none";
 }
-function wwToggleMenu(){ $("gm-panel").classList.toggle("open"); }
+function wwToggleMenu(){ $("gm-panel").classList.toggle("open"); if(window.Pause) Pause.menu(); }
 async function wwQuitGame(){
   if(!(await (window.LwDialog ? LwDialog.confirm("ゲームを抜けますか？\nあなたは脱落（死亡）扱いになり、このゲームには戻れません。",{ danger: true, ok: '抜ける', cancel: 'やめる', icon: '🚪' }) : Promise.resolve(confirm("ゲームを抜けますか？\nあなたは脱落（死亡）扱いになり、このゲームには戻れません。"))))) return;
   socket.emit("quitGame",G.roomId);

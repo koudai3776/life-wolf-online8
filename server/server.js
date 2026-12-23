@@ -8,6 +8,7 @@ const { Server } = require('socket.io');
 const cors       = require('cors');
 const { v4: uuidv4 } = require('uuid');
 const Leader     = require('./leader');   // 👑 進行役（右上のボタンを押せる人）
+const Pause = require('./pause');   // ⏸ 一時停止
 
 const app    = express();
 const server = http.createServer(app);
@@ -251,8 +252,40 @@ function eventsToLogs(events) {
 
 /* ── タイマー管理 ── */
 function clearRoomTimer(rid) {
+    Pause.drop(rooms[rid]);   // ⏸ 止まっている間にフェーズやゲームが終わったら、一時停止も終わり
     if (roomTimers[rid]) { clearTimeout(roomTimers[rid]); delete roomTimers[rid]; }
     if (rooms[rid]) rooms[rid]._tm = null;
+}
+
+/* ── ⏸ 一時停止（しくみは pause.js） ── */
+const wwPauseKey = room => [room._gen || 0, room.engine.round, room.subphase].join('|');
+const lwPauseKey = room => [room._gen || 0, room.round, room.phase].join('|');
+const PAUSE_NG = '⏸ 今は止められません';
+const LW_PAUSE_PHASE = { shop: '_shopTimer', ability: '_abilityTimer', council: '_councilTimer', voting: '_voteTimer', wolfAction: '_wolfTimer' };
+function wwPause(socket, rid) {
+    const room = rooms[rid], me = wwSid(socket);
+    if (!room || !room.started || room._over || !Leader.is(room, me)) return;
+    const tm = room._tm;
+    const ok = tm && roomTimers[rid] && ['night', 'discuss', 'vote'].includes(room.subphase) && Pause.pause(room, {
+        key: wwPauseKey(room), phase: room.subphase, by: (room.players.find(p => p.id === me) || {}).name || '', tm,
+        send: (ev, d) => io.to(rid).emit(ev, d),
+        stop: () => { clearTimeout(roomTimers[rid]); delete roomTimers[rid]; },
+        start: ms => { roomTimers[rid] = setTimeout(() => { delete roomTimers[rid]; room._tm = null; tm.cb(); }, ms); },
+    });
+    if (!ok) socket.emit('pause:ng', PAUSE_NG);
+}
+function lwPause(socket, roomId) {
+    const room = lwRooms[roomId], me = lwSid(socket);
+    if (!room || !room.started || !Leader.is(room, me)) return;
+    const tm = room._tm, key = LW_PAUSE_PHASE[room.phase];
+    const ok = key && tm && tm.key === key && room[key] && !room._lwFinalizing && Pause.pause(room, {
+        key: lwPauseKey(room), phase: room.phase, by: (room.players.find(p => p.id === me) || {}).name || '', tm,
+        send: (ev, d) => io.to('lw:' + roomId).emit(ev, d),
+        stop: () => { clearTimeout(room[key]); room[key] = null; },
+        start: ms => { room[key] = setTimeout(() => { room[key] = null; tm.cb(); }, ms); },
+        after: () => { if (room.phase === 'shop') lwCheckShopDone(room, roomId); },
+    });
+    if (!ok) socket.emit('pause:ng', PAUSE_NG);
 }
 
 function startTimer(rid, seconds, callback) {
@@ -319,6 +352,7 @@ function wwAttach(socket, room, rid, p) {
     ((room._priv || {})[p.id] || []).forEach(e => socket.emit(e.ev, e.data));
     if (isVampRole(p.role) && room.subphase === 'night') broadcastVampTally(room, p.id);
     wwSyncLeader(rid);   // 👑 切断していたホストが戻ったら、進行役も戻す
+    Pause.sync(room, socket, wwPauseKey(room));
     if (room.subphase === 'roleReveal' && room._rrEnd) {
         socket.emit('roleRevealStart', { seconds: Math.max(1, Math.ceil((room._rrEnd - Date.now()) / 1000)), total: room.players.filter(q => !q.cpu).length });
     }
@@ -752,7 +786,7 @@ function wwCpuDiscussTalk(room, rid) {
     const nm = id => (room.players.find(p => p.id === id) || {}).name || '？';
     const cpus = room.players.filter(p => p.cpu && p.alive);
     let delay = 1500;
-    const later = fn => { const d = delay + Math.random() * 1500; delay += 1800; setTimeout(() => { if (room._gen === gen && !room._over) fn(); }, d); };
+    const later = fn => { const d = delay + Math.random() * 1500; delay += 1800; Pause.later(room, () => { if (room._gen === gen && !room._over) fn(); }, d); };
     cpus.forEach(cpu => {
         if (wwLv(cpu) === 'easy') return;   // かんたん：結果を発表しない
         const m = wwMind(cpu);
@@ -1005,7 +1039,7 @@ function wwCpuScheduleVotes(room, rid) {
     room._cpuVotePending = new Set(order.map(c => c.id));
     order.forEach((cpu, i) => {
         const d = 1200 + (span - 1200) * (i + Math.random() * 0.8) / Math.max(1, order.length);
-        setTimeout(() => {
+        Pause.later(room, () => {
             if (room._gen !== gen || !room._cpuVotePending || !room._cpuVotePending.has(cpu.id)) return;
             room._cpuVotePending.delete(cpu.id);
             wwCpuCastVote(room, rid, cpu);
@@ -1106,7 +1140,7 @@ function wwCpuScheduleNight(room, rid) {
     // 🐺 人狼の襲撃は、夜が始まった時点でもう決めておく（wwCpuWolvesNow）。それ以外の役職は少し時間をずらす
     room.players.filter(p => p.cpu && p.alive && !(isWolfRole(p.role) && room.engine.round > 1)).forEach(cpu => {
         const d = (isWolfRole(cpu.role) ? 2500 : 1200) + Math.random() * 2500;
-        setTimeout(() => { if (room._gen === gen && room.subphase === 'night') wwCpuNightAct(room, rid, cpu); }, d);
+        Pause.later(room, () => { if (room._gen === gen && room.subphase === 'night') wwCpuNightAct(room, rid, cpu); }, d);
     });
 }
 /** 🐺 CPUの人狼：夜が始まった時点で襲撃先を決めておく（順番はランダム。あとのCPUは前の仲間の狙いに合わせやすい） */
@@ -1500,6 +1534,7 @@ function lwParseMaxRounds(v, def) {
 
 /** フェーズタイマー開始（人狼ONLINEの startTimer と同一仕様：0 = 無制限＝setTimeoutを張らない） */
 function lwStartTimer(room, timerKey, seconds, callback) {
+    Pause.drop(room);
     if (room[timerKey]) { clearTimeout(room[timerKey]); room[timerKey] = null; }
     room._tm = null;
     if (seconds && seconds > 0) {
@@ -1632,7 +1667,7 @@ function lwCpuCouncilTalk(room, roomId) {
     const nm = id => (room.players.find(p => p.id === id) || {}).name || '？';
     const cpus = room.players.filter(p => p.cpu && room.isActive(p));
     let delay = 1500;
-    const later = (fn) => { const d = delay + Math.random() * 1500; delay += 1800; setTimeout(fn, d); };
+    const later = (fn) => { const d = delay + Math.random() * 1500; delay += 1800; Pause.later(room, fn, d); };
     // 本物の占い師・神父・探偵
     cpus.forEach(cpu => {
         if (lwLv(cpu) === 'easy') return;   // かんたん：結果を発表しない
@@ -1934,7 +1969,7 @@ function lwCpuUseItems(room, roomId, kind) {
     room.players.filter(p => p.cpu && room.isActive(p) && !room.isJailed(p) && (p.inventory || []).length).forEach(cpu => {
         const has = id => (cpu.inventory || []).includes(id);
         const delay = kind === 'move' && lwFastTurn(room, room.currentPlayer()) ? 40 + Math.random() * 180 : 600 + Math.random() * 2500;   // 早送りの時は、サイコロを振る前に使い終える
-        setTimeout(() => {
+        Pause.later(room, () => {
             if (!room.isActive(cpu) || room.isJailed(cpu)) return;
             const others = room.players.filter(q => room.isActive(q) && q.id !== cpu.id);
             if (lwLv(cpu) === 'easy') {   // かんたん：持っていれば何も考えずに使う
@@ -2088,7 +2123,7 @@ function lwShopPhaseImpl(room, roomId) {
     room.players.filter(p => p.cpu && room.isActive(p)).forEach(cpu => {
         // 毎ラウンド35%の確率で買い物。身を守る必要がある時（ふつう・つよい）は必ず考える
         if (!(lwLv(cpu) !== 'easy' && lwCpuShopWants(room, cpu).urgent.length) && Math.random() > 0.35) return;
-        setTimeout(() => lwCpuTryShopping(room, roomId, cpu), 300 + Math.random() * (duration > 4 ? 2500 : 1500));
+        Pause.later(room, () => lwCpuTryShopping(room, roomId, cpu), 300 + Math.random() * (duration > 4 ? 2500 : 1500));
     });
     lwStartTimer(room, '_shopTimer', duration, () => lwEndShopPhase(room, roomId));
 }
@@ -2098,7 +2133,7 @@ function lwCheckShopDone(room, roomId) {
     const humans = lwShopVoters(room);
     const done = humans.filter(p => room._shopDone.has(p.id)).length;
     io.to('lw:' + roomId).emit('lw:shopProgress', { done, total: humans.length });
-    if (done >= humans.length) lwEndShopPhase(room, roomId);
+    if (done >= humans.length && !Pause.on(room)) lwEndShopPhase(room, roomId);   // ⏸ 一時停止中は閉めない（再開した時に、もう一度確かめる）
 }
 /** ショップを閉店して能力使用フェーズへ（このフェーズで動く役職が編成にいなければ会議フェーズへ） */
 function lwEndShopPhase(room, roomId) {
@@ -2178,7 +2213,7 @@ function lwRoundAbilityPhaseImpl(room, roomId) {
         });
 
         if (p.cpu) {
-            setTimeout(() => {
+            Pause.later(room, () => {
                 if (!room._abilityActors || !room._abilityActors.has(p.id)) return;
                 if (selfTargetable) {
                     lwQueueAbility(room, roomId, p.id, p.id);
@@ -2372,7 +2407,7 @@ function lwVoteStartImpl(room, roomId) {
     active.filter(p => p.cpu).forEach(cpu => {
         room._cpuVotePending.add(cpu.id);
         const d = (0.1 + Math.random() * 0.45) * voteDuration * 1000;
-        setTimeout(() => { if (room._cpuVotePending && room._cpuVotePending.delete(cpu.id)) lwCpuCastVote(room, roomId, cpu); }, d);
+        Pause.later(room, () => { if (room._cpuVotePending && room._cpuVotePending.delete(cpu.id)) lwCpuCastVote(room, roomId, cpu); }, d);
     });
 
     // CPUの投票を反映した初期の投票状況を通知（人間側のカウント表示をズレなく開始させる）
@@ -2391,7 +2426,7 @@ function lwVoteStartImpl(room, roomId) {
             targets,
         });
         if (p.cpu) {
-            setTimeout(() => {
+            Pause.later(room, () => {
                 if (!room._voteGuardActors || !room._voteGuardActors.has(p.id)) return;
                 if (targetPlayers.length && Math.random() < 0.7) {
                     const villagePool = targetPlayers.filter(q => (room.roles[q.role] || {}).team !== 'wolf');
@@ -2641,7 +2676,7 @@ function lwWolfActionPhaseImpl(room, roomId) {
         lwPriv(room, p.id, 'lw:wolfPhase', { ability: abilityInfo, targets });
 
         if (p.cpu) {
-            setTimeout(() => {
+            Pause.later(room, () => {
                 if (!room._wolfActors || !room._wolfActors.has(p.id)) return;
                 if (isAttacker) {
                     // 襲撃は必ず投票。すでに票が入っている相手に乗る（人間の仲間と足並みをそろえる）
@@ -2900,6 +2935,7 @@ function lwFmtYen(n) { return Math.round(n).toLocaleString('ja-JP'); }
 function lwFinalizeGame(room, roomId, result) {
     if (room.phase === 'gameover' || room._lwFinalizing) return;
     room._lwFinalizing = true;
+    Pause.drop(room);
 
       // 進行中の全タイマーを停止
     ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_opTimer', '_ackTimer'].forEach(k => {
@@ -3199,6 +3235,7 @@ function lwAttach(socket, room, roomId, p) {
     }
     lwResync(socket, room, roomId, p.id);
     lwSyncLeader(room, roomId);   // 👑 切断していたホストが戻ったら、進行役も戻す
+    Pause.sync(room, socket, lwPauseKey(room));
     if (wasOffline) socket.to('lw:' + roomId).emit('lw:presence', { id: p.id, name: p.name, connected: true });
 }
 /** 切断中の人の手番になったら、少し待って自動でサイコロを振る（ゲームが止まらないように） */
@@ -3269,6 +3306,12 @@ function lwAdvanceTurn(room, roomId) {
 ════════════════════════════════════════════════════════════════ */
 io.on('connection', socket => {
     console.log('接続:', socket.id);
+    // ⏸ 一時停止中の部屋への操作（チャット・投票・能力など）は、ここでまとめて止める
+    socket.use(([ev, a], next) => {
+        const rid = a && typeof a === 'object' ? a.roomId : a, room = typeof rid === 'string' ? (ev.startsWith('lw:') ? lwRooms : rooms)[rid] : null;
+        if (room && Pause.on(room) && !Pause.allowed(ev)) return;
+        next();
+    });
     // 🛡 おかしなデータが送られてきて1つの処理でエラーになっても、サーバー全体は止めない（ログに残して、その1回だけ無視）
     { const on = socket.on.bind(socket);
       socket.on = (ev, fn) => on(ev, (...args) => { try { return fn(...args); } catch (e) { console.error(`[socket:${ev}]`, e && e.message); } }); }
@@ -3503,6 +3546,14 @@ io.on('connection', socket => {
         if (!p) { socket.emit('rejoinFailed'); return; }
         wwAttach(socket, room, roomId, p);
     });
+
+    /* ⏸ 一時停止・再開（進行役だけ） */
+    socket.on('pause', ({ roomId } = {}) => wwPause(socket, roomId));
+    socket.on('resume', ({ roomId } = {}) => { const r = rooms[roomId]; if (r && Leader.is(r, wwSid(socket))) Pause.resume(r); });
+    socket.on('pauseSync', ({ roomId } = {}) => { const r = rooms[roomId]; if (r && r.started && r.players.some(p => p.id === wwSid(socket))) Pause.sync(r, socket, wwPauseKey(r)); });
+    socket.on('lw:pauseSync', ({ roomId } = {}) => { const r = lwRooms[roomId]; if (r && r.started && r.players.some(p => p.id === lwSid(socket))) Pause.sync(r, socket, lwPauseKey(r)); });
+    socket.on('lw:pause', ({ roomId } = {}) => lwPause(socket, roomId));
+    socket.on('lw:resume', ({ roomId } = {}) => { const r = lwRooms[roomId]; if (r && Leader.is(r, lwSid(socket))) Pause.resume(r); });
 
     /* 時間延長：生きている人の過半数が押すと、そのフェーズに限り1回だけ +60秒 */
     socket.on('extendTime', rid => {
@@ -3878,6 +3929,7 @@ io.on('connection', socket => {
         if (room.host === pid) { const n = room.players.find(q => !q.cpu && !q.quit && q.connected !== false) || room.players.find(q => !q.cpu && !q.quit); if (n) room.host = n.id; }
         io.to('lw:' + roomId).emit('lw:playerQuit', { name: p.name, room: room.sanitize() });
         if (room.players.every(q => q.cpu || q.quit)) {
+            Pause.drop(room);
             ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_opTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
             room.phase = 'gameover'; delete lwRooms[roomId]; return;
         }
@@ -3894,6 +3946,7 @@ io.on('connection', socket => {
     socket.on('lw:abortGame', ({ roomId }) => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || !room.started) return;
+        Pause.drop(room);
         ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_opTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
         room.resetForNewGame();
         if (!room.players.some(p => p.id === room.host)) { const n = room.players.find(p => !p.cpu); if (n) room.host = n.id; }
