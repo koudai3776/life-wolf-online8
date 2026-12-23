@@ -2311,16 +2311,28 @@ socket.on('lw:error', ({ message }) => { showErr(message); });
 
 /* ゲーム開始 */
 /* 👑 進行役（右上の「次へ進むボタン」を押せる人）が変わった */
+const lwLeadPop = () => ({
+  button: () => { const w = $('lw-host-btns'); return w && w.style.display !== 'none' && w.offsetParent ? [...w.querySelectorAll('.lw-hbtn')].find(b => b.style.display !== 'none') || null : null; },
+  sample: { text: $('lw-btn-shop-done').textContent.trim(), color: '#a8781e' }, note: 'ショップなどのフェーズになったら、右上に出ます',
+  sound: () => { if (window.LwAudio) LwAudio.sfx('pop'); } });
+const LW_PASS_WHY = { dead: '脱落した', quit: 'ゲームを抜けた', left: '部屋を出た', offline: '切断した' };
 socket.on('lw:leaderChange', d => {
   G.leaderId = d.id;
-  addLog(d.back ? `👑 進行役が ${d.name} に戻りました` : `👑 進行役が ${d.name} に移りました`, 'log-sys');
+  if (!d.withHost) addLog(d.back ? `👑 進行役が ${d.name} に戻りました` : `👑 進行役が ${d.name} に移りました`, 'log-sys');
   if (window.HostPass) HostPass.hide();
   renderLwHostBtns();
-  if (d.id !== G.myId || d.back || !window.HostPass) return;
-  HostPass.show({ who: `${d.prevHost ? 'ホスト' : '進行役'}の${d.prevName}さん`, reason: { dead: '脱落した', quit: 'ゲームを抜けた', offline: '切断した' }[d.why] || '交代した',
-    button: () => { const w = $('lw-host-btns'); return w && w.style.display !== 'none' && w.offsetParent ? [...w.querySelectorAll('.lw-hbtn')].find(b => b.style.display !== 'none') || null : null; },
-    sample: { text: $('lw-btn-shop-done').textContent.trim(), color: '#a8781e' }, note: 'ショップなどのフェーズになったら、右上に出ます',
-    alive: () => G.phase !== 'gameover' && G.phase !== 'lobby' && lwIsLeader(), sound: () => { if (window.LwAudio) LwAudio.sfx('pop'); } });
+  if (d.id !== G.myId || d.back || d.withHost || !window.HostPass) return;
+  HostPass.show({ ...lwLeadPop(), who: `${d.prevHost ? 'ホスト' : '進行役'}の${d.prevName}さん`, reason: LW_PASS_WHY[d.why] || '交代した',
+    alive: () => G.phase !== 'gameover' && G.phase !== 'lobby' && lwIsLeader() });
+});
+/* 👑 ホストそのものが移った（ホストが抜けた・切断したまま終わった）。再戦や部屋の設定もできるようになる */
+socket.on('lw:hostPassed', d => {
+  addLog(`👑 ホストが ${d.name} に移りました`, 'log-sys');
+  if (d.id !== G.myId || !window.HostPass) return;
+  const room = () => $('s-room').style.display !== 'none', over = () => $('gameover-modal').style.display !== 'none';
+  HostPass.show({ ...lwLeadPop(), who: `ホストの${d.prevName}さん`, reason: LW_PASS_WHY[d.why] || '交代した', alive: () => G.isHost,
+    ready: () => !(window.EndingFx && EndingFx.isPlaying()) && (over() || G.phase !== 'gameover'),
+    host: () => over() ? 'over' : room() ? 'lobby' : lwIsLeader() ? 'lead' : 'game' });
 });
 socket.on('lw:gameStarted', ({ room, opening }) => {
   G.leaderId = room.leaderId || null; if (window.HostPass) HostPass.hide();

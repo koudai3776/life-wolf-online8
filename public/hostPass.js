@@ -4,12 +4,19 @@
      button() … いま右上に出ているボタン（なければ null）。見本はこのボタンの名前と色をまねる
      sample   … ボタンがまだ出ていない時に使う見本（ライフウルフの移動フェーズなど）
      alive()  … false になったら片付ける（ゲーム終了など）
+     host()   … ホストそのものが移った時だけ渡す。いまの画面を 'lead'（ゲーム中で進行役も自分）/ 'game'（ゲーム中）/ 'over'（結果の画面）/ 'lobby'（待合室）で返す
+     ready()  … true になるまで、出すのを待つ（エンディングの間など）
    HostPass.hide()
 ════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
   const SEC = 10, GLOW_MS = 12000;
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const HOST_TXT = {
+    game: '<span>ゲームが終わったら、</span><br><em><span>もう一度プレイや、</span><span>部屋の設定ができます</span></em>',
+    over: '<em><span>もう一度プレイや、</span><span>部屋の設定ができます</span></em>',
+    lobby: '<em><span>ゲームの開始や、</span><span>部屋の設定ができます</span></em>',
+  };
   let el = null, iv = null, glowEl = null, wait = null;
 
   function css() {
@@ -25,7 +32,7 @@
 .hp-bt{display:inline-block;padding:6px 14px;border-radius:8px;font-size:13px;font-weight:800;color:#fff;box-shadow:0 0 0 2px #ffcf4a,0 0 14px rgba(255,207,74,.6)}
 .hp-m{margin-top:9px;font-size:14.5px;font-weight:800;line-height:1.6;color:#fff}.hp-m em{font-style:normal;color:#ffdc7a}
 .hp-n{margin-top:6px;font-size:12px;line-height:1.7;color:#b9c0ee}.hp-n.pre{margin:0 0 8px}
-.hp-m span,.hp-n span{display:inline-block}
+.hp-m span,.hp-n span{display:inline-block}.hp-h{margin-top:8px;padding-top:7px;border-top:1px solid rgba(255,207,74,.25);color:#ffe6a8}
 .hp-k{display:block;width:100%;margin-top:13px;padding:11px;border:0;border-radius:11px;background:linear-gradient(90deg,#5b3fe0,#8a4be0);color:#fff;font-size:15px;font-weight:800;cursor:pointer}
 .hp-s{margin-top:7px;font-size:11.5px;color:#8f97cc}.hp-s b{color:#ffdc7a;font-size:14px}
 .hp-glow{animation:hpGlow 1.1s ease-in-out infinite alternate!important}
@@ -40,15 +47,18 @@
   function show(o) {
     hide(); css();
     // 次のフェーズの表示（「第2日目」など）と重ならないように、少し待ってから出す
-    wait = setTimeout(() => {
+    let tries = 0;
+    const open = () => {
       wait = null;
       if (!o.alive()) return;
+      if (o.ready && !o.ready() && ++tries < 900) { wait = setTimeout(open, 300); return; }
+      const ctx = o.host ? o.host() : 'lead', lead = ctx === 'lead';
       el = document.createElement('div'); el.className = 'hp-pop';
-      el.innerHTML = `<div class="hp-c">👑</div><div class="hp-t">進行役を託されました</div>
-        <div class="hp-d">${esc(o.who)}が${esc(o.reason)}ので、<br>あなたが代わりにゲームを進めます</div>
-        <div class="hp-x"><div class="hp-n pre"></div><span class="hp-bt"></span>
+      el.innerHTML = `<div class="hp-c">👑</div><div class="hp-t">${o.host ? '新しいホストになりました' : '進行役を託されました'}</div>
+        <div class="hp-d">${esc(o.who)}が${esc(o.reason)}ので、<br>${o.host ? 'あなたにホストが移りました' : 'あなたが代わりにゲームを進めます'}</div>
+        ${lead ? `<div class="hp-x"><div class="hp-n pre"></div><span class="hp-bt"></span>
           <div class="hp-m">右上のこのボタンを押すと<br><em><span>残り時間を待たずに、</span><span>全員が次へ進みます</span></em></div>
-          <div class="hp-n"><span>押さなくても、時間が来れば自動で進みます</span><br><span>⚠️ みんなの話し合いや行動が</span><span>終わってから押そう</span></div></div>
+          <div class="hp-n"><span>押さなくても、時間が来れば自動で進みます</span><br><span>⚠️ みんなの話し合いや行動が</span><span>終わってから押そう</span></div>${o.host ? '<div class="hp-n hp-h"><span>🔁 もう一度プレイや部屋の設定も、</span><span>あなたができます</span></div>' : ''}</div>` : `<div class="hp-x"><div class="hp-m" style="margin:0">${HOST_TXT[ctx] || HOST_TXT.game}</div></div>`}
         <button class="hp-k">✅ 確認しました</button><div class="hp-s">自動で閉じるまで <b>${SEC}</b> 秒</div>`;
       el.querySelector('.hp-k').onclick = () => { if (o.sound) o.sound(); close(); };
       document.body.appendChild(el);
@@ -57,7 +67,7 @@
       let glowMs = 0, last = Date.now();
       const tick = () => {
         if (!o.alive()) return hide();
-        const b = o.button(), now = Date.now();
+        const b = lead ? o.button() : null, now = Date.now();
         // 右上のボタン：見つけやすいように光らせる（合わせて12秒、または押すまで）
         if (b !== glowEl) { unglow(); if (b && glowMs < GLOW_MS) { glowEl = b; b.classList.add('hp-glow'); b.addEventListener('click', () => { glowMs = GLOW_MS; unglow(); }, { once: true }); } }
         if (glowEl) { glowMs += now - last; if (glowMs >= GLOW_MS) unglow(); }
@@ -65,15 +75,18 @@
         if (el) {
           const left = Math.max(0, Math.ceil((end - now) / 1000)), bt = el.querySelector('.hp-bt'), pre = el.querySelector('.hp-n.pre');
           el.querySelector('.hp-s b').textContent = left;
+          if (lead) {
           bt.textContent = b ? b.textContent.trim() : o.sample.text;
           bt.style.background = b ? getComputedStyle(b).backgroundColor : o.sample.color;
           pre.textContent = b ? '' : o.note; pre.style.display = b ? 'none' : '';
+          }
           if (now >= end) close();
         }
-        if (!el && glowMs >= GLOW_MS) hide();
+        if (!el && (!lead || glowMs >= GLOW_MS)) hide();
       };
       tick(); iv = setInterval(tick, 200);
-    }, 1800);
+    };
+    wait = setTimeout(open, 1800);
   }
   window.HostPass = { show, hide };
 })();

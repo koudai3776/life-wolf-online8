@@ -9,6 +9,7 @@
 'use strict';
 const alive = p => !!p && !p.cpu && !p.quit && p.alive !== false;
 const AWAY_SEC = 30;
+const timers = new WeakMap();   // 切断してからの待ち時間。プレイヤー本体には持たせない（そのまま画面へ送ると、サーバーが止まってしまうため）
 const ready = p => alive(p) && !p._away;                  // まだ任せておける（切断してすぐなら待つ）
 const online = p => alive(p) && p.connected !== false;    // 新しく任せられる（いまつながっている）
 
@@ -37,9 +38,15 @@ function sync(room) {
 }
 /** 切断した：AWAY_SEC 秒たっても戻らなければ、fn で進行役を見直す */
 function left(p, fn) {
-    clearTimeout(p._awayTimer);
-    p._awayTimer = setTimeout(() => { p._awayTimer = null; if (p.connected === false) { p._away = true; fn(); } }, AWAY_SEC * 1000);
+    clearTimeout(timers.get(p));
+    timers.set(p, setTimeout(() => { timers.delete(p); if (p.connected === false) { p._away = true; fn(); } }, AWAY_SEC * 1000));
 }
 /** 戻ってきた */
-function came(p) { clearTimeout(p._awayTimer); p._awayTimer = null; p._away = false; }
-module.exports = { reset, is, idOf, sync, left, came };
+function came(p) { clearTimeout(timers.get(p)); timers.delete(p); p._away = false; }
+/** ホストそのものを、つながっている人（死亡していてもよい）へ移す。移せたら true */
+function nextHost(room) {
+    const n = room.players.find(p => !p.cpu && !p.quit && p.connected !== false && p.id !== room.host);
+    if (n) room.host = n.id;
+    return !!n;
+}
+module.exports = { nextHost, reset, is, idOf, sync, left, came };

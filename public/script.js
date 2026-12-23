@@ -1563,16 +1563,28 @@ function addRoleSummaryBlock(roleSummary, total, infoMode){
 
 /* 👑 進行役（右上の「次へ進むボタン」を押せる人）が変わった */
 const wwIsLeader=()=>G.leaderId?G.leaderId===G.myId:G.isHost;
+const wwLeadPop=()=>({
+  button:()=>["btn-fn","btn-fd","btn-fv"].map($).find(b=>b&&b.style.display!=="none")||null,
+  sample:{text:"💬 投票へ",color:"#00627f"}, note:"次のフェーズになったら、右上に出ます", sound:()=>sfx("pop") });
+const WW_PASS_WHY={dead:"死亡した",quit:"ゲームを抜けた",left:"部屋を出た",offline:"切断した"};
+const wwOn=id=>$(id).classList.contains("active");
 socket.on("leaderChange",d=>{
   G.leaderId=d.id;
-  addLog(d.back?`👑 進行役が ${d.name} に戻りました`:`👑 進行役が ${d.name} に移りました`,"sys");
+  if(!d.withHost) addLog(d.back?`👑 進行役が ${d.name} に戻りました`:`👑 進行役が ${d.name} に移りました`,"sys");
   if(window.HostPass) HostPass.hide();
-  if($("s-game").classList.contains("active")) updateGameScreen();
-  if(d.id!==G.myId||d.back||!window.HostPass) return;
-  HostPass.show({ who:`${d.prevHost?"ホスト":"進行役"}の${d.prevName}さん`, reason:{dead:"死亡した",quit:"ゲームを抜けた",offline:"切断した"}[d.why]||"交代した",
-    button:()=>["btn-fn","btn-fd","btn-fv"].map($).find(b=>b&&b.style.display!=="none")||null,
-    sample:{text:"💬 投票へ",color:"#00627f"}, note:"次のフェーズになったら、右上に出ます",
-    alive:()=>!G._over&&wwIsLeader()&&$("s-game").classList.contains("active"), sound:()=>sfx("pop") });
+  if(wwOn("s-game")) updateGameScreen();
+  if(d.id!==G.myId||d.back||d.withHost||!window.HostPass) return;
+  HostPass.show({ ...wwLeadPop(), who:`${d.prevHost?"ホスト":"進行役"}の${d.prevName}さん`, reason:WW_PASS_WHY[d.why]||"交代した",
+    alive:()=>!G._over&&wwIsLeader()&&wwOn("s-game") });
+});
+/* 👑 ホストそのものが移った（ホストが抜けた・切断したまま終わった）。再戦や部屋の設定もできるようになる */
+socket.on("hostPassed",d=>{
+  G.isHost=d.id===G.myId;
+  addLog(`👑 ホストが ${d.name} に移りました`,"sys");
+  if(!G.isHost||!window.HostPass) return;
+  HostPass.show({ ...wwLeadPop(), who:`ホストの${d.prevName}さん`, reason:WW_PASS_WHY[d.why]||"交代した", alive:()=>G.isHost,
+    ready:()=>!(window.EndingFx&&EndingFx.isPlaying())&&(wwOn("s-lobby")||wwOn("s-gameover")||(wwOn("s-game")&&!G._over)),
+    host:()=>wwOn("s-lobby")?"lobby":wwOn("s-gameover")?"over":wwIsLeader()?"lead":"game" });
 });
 socket.on("gameStarted",room=>{ G._over=false; G.leaderId=room.leaderId||null; if(window.HostPass) HostPass.hide(); if(window.EndingFx) EndingFx.stop();
   if(typeof room.ending==="boolean") G.ending=room.ending;

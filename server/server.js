@@ -130,16 +130,36 @@ function sanitize(room) {
 }
 
 /** 👑 進行役の見直し：ホストが死亡していたら、生きている人にボタンを移して知らせる（フェーズの始まり・退出・切断の時に呼ぶ） */
-function wwSyncLeader(rid) {
+function wwSyncLeader(rid, hostMoved) {
     const room = rooms[rid];
     if (!room || !room.started || room._over) return;
     const d = Leader.sync(room);
-    if (d) io.to(rid).emit('leaderChange', d);
+    if (d) io.to(rid).emit('leaderChange', Object.assign(d, { withHost: !!hostMoved && d.id === room.host }));   // withHost：ホストごと移った（お知らせは hostPassed の方で出す）
 }
-function lwSyncLeader(room, roomId) {
+/** 👑 ホストそのものが移った（退出・切断）：全員に知らせる。新しいホストには、お知らせの窓が出る */
+function hostPassed(ch, ev, room, prev, why) {
+    const now = room.players.find(p => p.id === room.host);
+    if (now && !now.cpu && prev && now.id !== prev.id) io.to(ch).emit(ev, { id: now.id, name: now.name, prevName: prev.name, why });
+}
+/** ゲームが終わった時に、ホストが切断したまま（30秒以上）なら、つながっている人へホストを移す（だれも「もう一度プレイ」を押せなくなるため） */
+function wwEndHost(rid) {
+    const room = rooms[rid], h = room && room.players.find(p => p.id === room.host);
+    if (!room || !room._over || !h || !h._away || h.connected !== false) return;
+    if (!Leader.nextHost(room)) return;
+    broadcast(rid);
+    hostPassed(rid, 'hostPassed', room, h, 'offline');
+}
+function lwEndHost(room, roomId) {
+    const h = room && room.players.find(p => p.id === room.host);
+    if (!room || lwRooms[roomId] !== room || room.phase !== 'gameover' || !h || !h._away || h.connected !== false) return;
+    if (!Leader.nextHost(room)) return;
+    io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+    hostPassed('lw:' + roomId, 'lw:hostPassed', room, h, 'offline');
+}
+function lwSyncLeader(room, roomId, hostMoved) {
     if (!room || lwRooms[roomId] !== room || !room.started || room.phase === 'gameover' || room._lwFinalizing) return;
     const d = Leader.sync(room);
-    if (d) io.to('lw:' + roomId).emit('lw:leaderChange', d);
+    if (d) io.to('lw:' + roomId).emit('lw:leaderChange', Object.assign(d, { withHost: !!hostMoved && d.id === room.host }));
 }
 /* 進行役を見直す、ライフウルフのフェーズの始まり */
 const LW_LEADER_EV = ['lw:turnStart', 'lw:shopPhaseStart', 'lw:abilityPhaseStart', 'lw:councilStart', 'lw:voteStart', 'lw:wolfPhaseStart'];
@@ -183,7 +203,7 @@ function gameOverPayload(room, winner) {
         movies: room.ending !== false,   // エンディングを流すか（OP・ED が「あり」なら毎回。オープニングはルームの最初のゲームだけ）
         players: room.players.map(p => {
             const r = ri(p.role);
-            const { token, ...pub } = p;   // 再接続用の合言葉（token）は他の人に送らない
+            const pub = Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'token' && k[0] !== '_'));   // 再接続用の合言葉（token）と、サーバーの中だけで使うもの（_ で始まる）は送らない
             return { ...pub, roleName: r.name, roleIcon: r.icon, team: r.team };
         }),
     };
@@ -401,6 +421,7 @@ function wwGameOver(rid, room, winner) {
     clearRoomTimer(rid);
     room._overPayload = gameOverPayload(room, winner);
     io.to(rid).emit('gameOver', room._overPayload);
+    wwEndHost(rid);
 }
 
 /* ── ゲーム開始時の役職確認（人狼ONLINE） ──
@@ -469,10 +490,11 @@ function wwRemovePlayer(rid, pid) {
     if (!room) return;
     const idx = room.players.findIndex(p => p.id === pid);
     if (idx === -1) return;
-    room.players.splice(idx, 1);
+    const gone = room.players.splice(idx, 1)[0], wasHost = room.host === pid;
     if (room.players.filter(p => !p.cpu).length === 0) { clearRoomTimer(rid); delete rooms[rid]; return; }
-    if (room.host === pid) { const next = room.players.find(p => !p.cpu); if (next) room.host = next.id; }
+    if (wasHost) { const next = room.players.find(p => !p.cpu && p.connected !== false) || room.players.find(p => !p.cpu); if (next) room.host = next.id; }
     broadcast(rid);
+    if (wasHost) hostPassed(rid, 'hostPassed', room, gone, gone.connected === false ? 'offline' : 'left');
 }
 
 function wwStartGame(rid, socket) {
@@ -2938,6 +2960,7 @@ function lwFinalizeGame(room, roomId, result) {
         // 🏆 実績用：各プレイヤーの、途中のラウンドでいちばん悪かった資産の順位（ゲームが終わってから送るので、ゲーム中の情報は漏れない）
         worstRank: room._worstRank || null, rankN: room._rankN || 0,
     });
+    lwEndHost(room, roomId);
 }
 
 /** 陣営の早期決着条件をチェックし、満たしていればゲームを終了する。終了した場合 true を返す */
@@ -3067,7 +3090,7 @@ function lwBeginRoleReveal(room, roomId) {
         room.phase = 'rolling';
         const cur  = room.currentPlayer();
         io.to('lw:' + roomId).emit('lw:allRoleConfirmed', {});
-        lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: cur });
+        lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: lwWho(cur) });
     }, 15000);
 }
 
@@ -3081,7 +3104,7 @@ function lwRemovePlayerById(roomId, pid) {
     if (!room) return;
     const idx = room.players.findIndex(p => p.id === pid);
     if (idx === -1) return;
-    room.players.splice(idx, 1);
+    const gone = room.players.splice(idx, 1)[0], wasHost = room.host === pid;
     if (room.players.filter(p => !p.cpu).length === 0) {
         ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_opTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
         delete lwRooms[roomId];
@@ -3089,6 +3112,7 @@ function lwRemovePlayerById(roomId, pid) {
     }
     if (room.host === pid) { const next = room.players.find(p => !p.cpu && p.connected !== false) || room.players.find(p => !p.cpu); if (next) room.host = next.id; }
     io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+    if (wasHost) hostPassed('lw:' + roomId, 'lw:hostPassed', room, gone, gone.connected === false ? 'offline' : 'left');
 }
 
 
@@ -3097,6 +3121,7 @@ function lwRemovePlayerById(roomId, pid) {
  * その id の Socket.IO ルームに参加させる。io.to(p.id) の通知はそのまま新しい接続に届く。 */
 function lwSid(socket) { return (socket.data && socket.data.lwPid) || socket.id; }
 /** 全員宛ての通知。フェーズ開始などは最後の1件を覚えておき、復帰した人に再送する */
+const lwWho = p => p ? { id: p.id, name: p.name } : null;   // 画面に送る「だれの番か」。役職・資産・合言葉などは送らない
 function lwPub(room, roomId, ev, data) {
     room._pub = room._pub || {};
     if (ev === 'lw:voteProgress') room._pub.vp = data;
@@ -3185,13 +3210,13 @@ function lwStartRoundTurn(room, roomId) {
     // 脱落なし：収監中の人は一回休み（サイコロを振らずに次の人へ）
     if (next && room.isJailed(next)) {
         room.phase = 'jailSkip';
-        lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: next, jailSkip: true });
+        lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: lwWho(next), jailSkip: true });
         const gen = room._gen;
         setTimeout(() => { if (room._gen === gen && room.phase === 'jailSkip') lwAdvanceTurn(room, roomId); }, 2600);
         return;
     }
     room.phase   = 'rolling';
-    lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: next });
+    lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: lwWho(next) });
     lwCpuUseItems(room, roomId, 'move');
     if (next && next.cpu) setTimeout(() => lwProcessTurn(room, roomId, next.id), lwFastTurn(room, next) ? 300 : 1200);
     lwAutoRollIfOffline(room, roomId, next, 3000);
@@ -3205,7 +3230,7 @@ function lwAdvanceTurn(room, roomId) {
     if (room._extraRollFor && cur0 && cur0.id === room._extraRollFor && room.isActive(cur0)) {
         room._extraRollFor = null; room._extraRollUsed = cur0.id;
         room.phase = 'rolling';
-        lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: cur0, extraRoll: true });
+        lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: lwWho(cur0), extraRoll: true });
         if (cur0.cpu) setTimeout(() => lwProcessTurn(room, roomId, cur0.id), lwFastTurn(room, cur0) ? 500 : 1600);
         lwAutoRollIfOffline(room, roomId, cur0, 3000);
         return;
@@ -3404,6 +3429,7 @@ io.on('connection', socket => {
         const p = room && room.players.find(q => q.id === pid);
         if (!room || !p || !room.started || room._over) return;
         p.quit = true; p.alive = false; p.token = null; p.connected = false;
+        const wasHost = room.host === pid;
         delete room.engine.votes[pid];
         socket.leave(rid);
         if (room.host === pid) { const n = room.players.find(q => !q.cpu && !q.quit && q.connected !== false) || room.players.find(q => !q.cpu && !q.quit); if (n) room.host = n.id; }
@@ -3411,7 +3437,8 @@ io.on('connection', socket => {
         if (room.players.every(q => q.cpu || q.quit)) { room._over = true; clearRoomTimer(rid); delete rooms[rid]; return; }
         const winner = room.engine.checkWinner();
         if (winner) wwGameOver(rid, room, winner);
-        else wwSyncLeader(rid);
+        else wwSyncLeader(rid, wasHost);
+        if (wasHost) hostPassed(rid, 'hostPassed', room, p, 'quit');
     });
 
     /* ホスト：ゲームを中断して、全員をルーム（ロビー）に戻す */
@@ -3774,6 +3801,7 @@ io.on('connection', socket => {
         const p = room && room.players.find(q => q.id === pid);
         if (!room || !p || !room.started || room.phase === 'gameover') return;
         p.quit = true; p.token = null; p.connected = false;
+        const wasHost = room.host === pid;
         if (room.elimination !== 'survive') p.alive = false;
         if (room.votes) delete room.votes[pid];
         socket.leave('lw:' + roomId);
@@ -3783,8 +3811,10 @@ io.on('connection', socket => {
             ['_eventTimer', '_shopTimer', '_abilityTimer', '_councilTimer', '_voteTimer', '_wolfTimer', '_roleRevealTimer', '_opTimer', '_ackTimer'].forEach(k => { if (room[k]) clearTimeout(room[k]); });
             room.phase = 'gameover'; delete lwRooms[roomId]; return;
         }
-        if (lwCheckWinner(room, roomId)) return;
-        lwSyncLeader(room, roomId);
+        const over = lwCheckWinner(room, roomId);
+        if (!over) lwSyncLeader(room, roomId, wasHost);
+        if (wasHost) hostPassed('lw:' + roomId, 'lw:hostPassed', room, p, 'quit');
+        if (over) return;
         if (room.phase === 'shop') lwCheckShopDone(room, roomId); // 残りの全員が買い物を終えていれば閉店
         // 抜けた人の手番中だったら、少し待って自動で進める
         lwAutoRollIfOffline(room, roomId, p, 1500);
@@ -3834,7 +3864,7 @@ io.on('connection', socket => {
             room.phase = 'rolling';
             const cur  = room.currentPlayer();
             io.to('lw:' + roomId).emit('lw:allRoleConfirmed', {});
-            lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: cur });
+            lwPub(room, roomId, 'lw:turnStart', { currentTurn: room.currentTurn, round: room.round, player: lwWho(cur) });
         } else {
             // 途中経過を全員に通知
             io.to('lw:' + roomId).emit('lw:roleRevealProgress', {
@@ -4047,7 +4077,7 @@ io.on('connection', socket => {
                     p._dropTimer = setTimeout(() => { p._dropTimer = null; if (p.connected === false) wwRemovePlayer(rid, wwPid); }, 8000);
                 } else {
                     io.to(rid).emit('presence', { name: p.name, connected: false, room: sanitize(room) });
-                    Leader.left(p, () => { if (rooms[rid] === room) wwSyncLeader(rid); });   // 👑 進行役が30秒戻らなければ、次の人へ
+                    Leader.left(p, () => { if (rooms[rid] === room) { wwSyncLeader(rid); wwEndHost(rid); } });   // 👑 進行役が30秒戻らなければ、次の人へ
                     // 人間が全員切断したまま10分たったら、部屋を片付ける
                     if (room.players.every(q => q.cpu || q.connected === false)) {
                         setTimeout(() => {
@@ -4076,7 +4106,7 @@ io.on('connection', socket => {
                 p._dropTimer = setTimeout(() => { p._dropTimer = null; if (p.connected === false) lwRemovePlayerById(rid, lwPid); }, 8000);
             } else {
                 io.to('lw:' + rid).emit('lw:presence', { id: p.id, name: p.name, connected: false });
-                Leader.left(p, () => lwSyncLeader(room, rid));   // 👑 進行役が30秒戻らなければ、次の人へ
+                Leader.left(p, () => { lwSyncLeader(room, rid); lwEndHost(room, rid); });   // 👑 進行役が30秒戻らなければ、次の人へ
                 lwAutoRollIfOffline(room, rid, p, 10000);   // 自分の手番中に切れたら、10秒後に自動で振る
                 if (room.phase === 'shop') lwCheckShopDone(room, rid);   // 残りの全員が買い物を終えていれば閉店
                 // 人間が全員切断したまま10分たったら、部屋を片付ける
