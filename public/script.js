@@ -196,13 +196,15 @@ function renderLobby(room){
   let h="";
   room.players.forEach(p=>{
     const lv=p.cpu?(WW_CPU_LEVELS[p.cpuLevel||"normal"]||WW_CPU_LEVELS.normal):null;
-    h+=`<div class="lobby-player">${p.cpu?"🤖":wwAv(p,32,"😊")} <b>${escHtml(p.name)}</b>${lv?` <span class="lobby-cpu-lv lv-${p.cpuLevel||"normal"}" title="${lv.desc}">${lv.icon} ${lv.label}</span>`:""}</div>`;});
+    h+=`<div class="lobby-player">${p.cpu?"🤖":wwAv(p,32,"😊")} <b>${escHtml(p.name)}</b>${lv?` <span class="lobby-cpu-lv lv-${p.cpuLevel||"normal"}" title="${lv.desc}">${lv.icon} ${lv.label}</span>`:""}${p.id===room.hostId?HostTools.badge:""}${HostTools.btns("ww",p)}</div>`;});
   $("lobby-players").innerHTML=h;
   $("lobby-players").classList.toggle("many",room.players.length>WW_MAX_PLAYERS);
   $("lobby-host-area").style.display=G.isHost?"block":"none";
   $("rc-players").textContent=room.players.length;
-  if(G.isHost){ wwInitRoles(room); updateRoleSummary(); }
+  const took=G.isHost&&G._rolesRoom!==G.roomId;   // 今ホストになった（部屋を作った・引き継いだ・渡された）
+  if(G.isHost){ wwInitRoles(room); updateRoleSummary(); } else { G._rolesRoom=null; G._sentLabel=null; }
   wwSetupMount(room);
+  if(took) wwTookHost(room);
   // 🃏 人数が変わった：デッキのまま（手で変えていない）なら、新しい人数に合わせて入れ直す
   if(G.isHost){ const byDeck=window.Decks&&Decks.playersChanged("ww"); if(!byDeck&&!G.rolesCustom) wwAutoRoles(room.players.length); }
 }
@@ -216,6 +218,13 @@ function wwInitRoles(room){
   G.rolePool={...p};
   G.rolesCustom=sum>0&&!wwSamePool(p,wwDefaultPool(sum));
   if(!sum&&window.Decks) Decks.changed("ww",true);
+}
+/** ホストになった時：前のホストの設定（役職・デッキ・役職情報）を、画面のボタンにもそのまま引き継ぐ */
+function wwTookHost(room){
+  if(!Object.values(G.rolePool).some(x=>x>0)) return;
+  renderRoleGrid(); setInfoMode(room.infoMode||"full",true);
+  if(window.Decks) Decks.adopt("ww",room.deckLabel||"");
+  if(window.Decks&&Decks.active("ww")) G.rolesCustom=true;   // 人数が変わったら、デッキの方で入れ直す
 }
 function wwAutoRoles(n){
   const p=wwDefaultPool(n);
@@ -1566,7 +1575,7 @@ const wwIsLeader=()=>G.leaderId?G.leaderId===G.myId:G.isHost;
 const wwLeadPop=()=>({
   button:()=>["btn-fn","btn-fd","btn-fv"].map($).find(b=>b&&b.style.display!=="none")||null,
   sample:{text:"💬 投票へ",color:"#00627f"}, note:"次のフェーズになったら、右上に出ます", sound:()=>sfx("pop") });
-const WW_PASS_WHY={dead:"死亡した",quit:"ゲームを抜けた",left:"部屋を出た",offline:"切断した"};
+const WW_PASS_WHY={gave:"あなたを選んだ",dead:"死亡した",quit:"ゲームを抜けた",left:"部屋を出た",offline:"切断した"};
 const wwOn=id=>$(id).classList.contains("active");
 socket.on("leaderChange",d=>{
   G.leaderId=d.id;
@@ -1581,6 +1590,7 @@ socket.on("leaderChange",d=>{
 socket.on("hostPassed",d=>{
   G.isHost=d.id===G.myId;
   addLog(`👑 ホストが ${d.name} に移りました`,"sys");
+  if(!G.isHost&&d.why==="gave"&&window.LwDialog) LwDialog.toast(`👑 ホストが ${d.name}さんに変わりました`,2800);
   if(G.isHost) socket.emit("hostAch",{roomId:G.roomId,achN:window.MyPage&&MyPage.achN?MyPage.achN():0});   // 🔓 自分が解放した役職も使えるように
   if(!G.isHost||!window.HostPass) return;
   HostPass.show({ ...wwLeadPop(), who:`ホストの${d.prevName}さん`, reason:WW_PASS_WHY[d.why]||"交代した", alive:()=>G.isHost,

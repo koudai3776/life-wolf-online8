@@ -83,9 +83,10 @@ const NAME_MAX = 12, CHAT_MAX = 100;
 // 改行・タブなどの制御文字と、見えない文字（ゼロ幅スペース・方向を変える文字など）
 const INVISIBLE_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
 /** 名前：文字であること・見えない文字を消す・空白をまとめる・前後の空白を取る・12文字まで（空なら ''） */
+const NAME_WIDE = { '<': '＜', '>': '＞', '&': '＆', '"': '”', "'": '’' };   // 画面の文字飾り（HTML）として効いてしまう記号は、全角にする
 function cleanName(v) {
     if (typeof v !== 'string') return '';
-    const s = v.replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim();
+    const s = v.replace(INVISIBLE_RE, '').replace(/[<>&"']/g, c => NAME_WIDE[c]).replace(/\s+/g, ' ').trim();
     return Array.from(s).slice(0, NAME_MAX).join('').trim();
 }
 /** デッキ名（📋 いまの設定カード用）：見えない文字を消す・30文字まで。絵文字の合字は残したいので、名前とは別に扱う */
@@ -3334,6 +3335,29 @@ io.on('connection', socket => {
         room.players.push({ id: 'cpu_' + uuidv4(), name: 'CPU' + n, cpu: true, cpuLevel: level, alive: true, role: null });
         broadcast(rid);
     });
+    /* 👑 待合室：ホストを、選んだ人に渡す／🚪 選んだ人を部屋から外す（ホストのみ・ゲーム中はできない） */
+    socket.on('giveHost', ({ roomId, id } = {}) => {
+        const room = rooms[roomId], me = wwSid(socket);
+        if (!room || room.host !== me || room.started || id === me) return;
+        const p = room.players.find(q => q.id === id && !q.cpu);
+        if (!p) return;
+        if (p.connected === false) { socket.emit('hostToolMsg', `📴 ${p.name}さんは、いま接続が切れています`); return; }
+        const prev = room.players.find(q => q.id === me);
+        room.host = p.id;
+        broadcast(roomId);
+        hostPassed(roomId, 'hostPassed', room, prev, 'gave');
+    });
+    socket.on('kickPlayer', ({ roomId, id } = {}) => {
+        const room = rooms[roomId], me = wwSid(socket);
+        if (!room || room.host !== me || room.started || id === me) return;
+        const p = room.players.find(q => q.id === id && !q.cpu);
+        if (!p) return;
+        io.to(p.id).emit('kicked');
+        io.in(p.id).socketsLeave(roomId);
+        wwRemovePlayer(roomId, p.id);
+        socket.emit('hostToolMsg', `🚪 ${p.name}さんを部屋から外しました`);
+    });
+
     socket.on('removeCPU', rid => {
         const room = rooms[rid];
         if (!room || room.host !== wwSid(socket)) return;
@@ -3702,6 +3726,29 @@ io.on('connection', socket => {
         if (cp) cp.cpuLevel = ['easy', 'normal', 'hard'].includes(level) ? level : 'normal';   // CPUの強さ
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
+    /* 👑 待合室：ホストを、選んだ人に渡す／🚪 選んだ人を部屋から外す（ホストのみ・ゲーム中はできない） */
+    socket.on('lw:giveHost', ({ roomId, id } = {}) => {
+        const room = lwRooms[roomId], me = lwSid(socket);
+        if (!room || room.host !== me || room.started || id === me) return;
+        const p = room.players.find(q => q.id === id && !q.cpu);
+        if (!p) return;
+        if (p.connected === false) { socket.emit('hostToolMsg', `📴 ${p.name}さんは、いま接続が切れています`); return; }
+        const prev = room.players.find(q => q.id === me);
+        room.host = p.id;
+        io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+        hostPassed('lw:' + roomId, 'lw:hostPassed', room, prev, 'gave');
+    });
+    socket.on('lw:kickPlayer', ({ roomId, id } = {}) => {
+        const room = lwRooms[roomId], me = lwSid(socket);
+        if (!room || room.host !== me || room.started || id === me) return;
+        const p = room.players.find(q => q.id === id && !q.cpu);
+        if (!p) return;
+        io.to(p.id).emit('lw:kicked');
+        io.in(p.id).socketsLeave('lw:' + roomId);
+        lwRemovePlayerById(roomId, p.id);
+        socket.emit('hostToolMsg', `🚪 ${p.name}さんを部屋から外しました`);
+    });
+
     socket.on('lw:removeCpu', ({ roomId }) => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || room.started) return;

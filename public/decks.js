@@ -218,6 +218,13 @@
     },
     /** 役職を手で変えた・デフォルト／クリアを押した：表示だけ更新（デフォルト・クリアはデッキをやめる） */
     changed(g, stop) { const s = ST[g]; if (!s) return; if (stop) s.active = null; render(g); },
+    /** ホストを引き継いだ：届いたデッキ名と役職が、用意してあるデッキとぴったり同じなら、そのデッキを選んだ状態にする */
+    adopt(g, label) {
+      const s = ST[g]; if (!s) return;
+      const n = sum(clean(s.api.pool())), d = (g === 'ww' ? WW : LW).find(x => `${x.icon} ${x.name}` === label), p = d && poolFor(g, d, n);
+      s.active = p && same(p, s.api.pool()) ? { deck: d, pool: p, n, key: n + '|' + (s.api.mode ? s.api.mode() : '') } : null;
+      render(g);
+    },
     active(g) { const s = ST[g]; return s && s.active && same(s.active.pool, s.api.pool()) ? s.active.deck.name : null; },
     /** 📋 いまの設定カードに出す名前。デッキを使っていなければ '' */
     label(g) { const s = ST[g], a = s && s.active; return a ? `${a.deck.icon} ${a.deck.name}${same(a.pool, s.api.pool()) ? '' : '・変更あり'}` : ''; },

@@ -731,6 +731,7 @@ function renderRoomPlayers(players, room) {
   lwUnlBadge(players);
   // 人数が変わったら、手動調整前ならデフォルト構成を人数に合わせて入れ直す（ホストのみ）
   G._lwN = players.length;
+  const mine = players.find(p => p.id === G.myId); if (mine) G.myName = mine.name;   // サーバーで整えた名前に合わせる
   // 🃏 デッキのまま（手で変えていない）なら、デッキの方で新しい人数に合わせて入れ直す
   const byDeck = G.isHost && window.Decks && Decks.playersChanged('lw');
   if (G.isHost && !G.rolesCustom && !byDeck) { G.rolePool = defaultRolePool(players.length); renderRoleCounters(); }
@@ -743,6 +744,7 @@ function renderRoomPlayers(players, room) {
       <span class="rs-player-name">${p.cpu ? '🤖 ' : ''}${p.name}</span>
       ${p.id === G.roomHostId ? '<span class="rs-player-badge">ホスト</span>' : ''}
       ${p.cpu ? `<span class="rs-player-cpu lv-${p.cpuLevel || 'normal'}" title="${(LW_CPU_LEVELS[p.cpuLevel || 'normal'] || {}).desc || ''}">CPU・${(LW_CPU_LEVELS[p.cpuLevel || 'normal'] || {}).label || 'ふつう'}</span>` : ''}
+      ${HostTools.btns('lw', p)}
     </div>`).join('');
 
   // ホストのみ：3人未満はボタンを無効化 & ラベルで人数不足を表示
@@ -1908,7 +1910,27 @@ function lwResetGameClient() {
   });
 }
 
-/* ホストが交代した時（元ホストが抜けた）、新ホストにホスト用の操作UIを出す */
+/** ホストを引き継いだ時：前のホストの設定（役職・デッキ・CT・奪う割合）を、そのまま引き継ぐ */
+function lwTakeSettings(room) {
+  const lb = room.lobbyInfo, mode = G.elimination === 'survive' ? 'survive' : 'elim';
+  G._sentLobby = null;
+  if (!lb || !Object.values(lb.rolePool || {}).some(v => v > 0)) return;
+  if (!G._decksOn) { G._decksOn = true; lwDecksMount(); }
+  G.rolePool = Object.assign(Object.fromEntries(LW_ROLE_IDS.map(r => [r, 0])), lb.rolePool);
+  const def = defaultRolePool(Object.values(lb.rolePool).reduce((a, v) => a + v, 0));   // 前のホストが抜けて人数が減った直後でも、元の人数で比べる
+  G.rolesCustom = Object.keys({ ...def, ...G.rolePool }).some(k => (def[k] || 0) !== (G.rolePool[k] || 0));
+  if (window.Decks) { Decks.adopt('lw', lb.label || ''); if (Decks.active('lw')) G.rolesCustom = true; }
+  // 奪う割合と人狼のCT：おすすめの値と違っていれば「手で変えた」として残す
+  G.stealManual = false; G.wolfCtManual[mode] = false;
+  G.ctByMode[mode] = { ...LW_CT_DEFAULTS[mode], ...lb.ct };
+  const ct = G.ctByMode[mode].werewolf;
+  lwAutoBalance();
+  G.wolfCtManual[mode] = ct !== G.ctByMode[mode].werewolf; G.ctByMode[mode].werewolf = ct;
+  G.stealManual = lb.stealPct !== G.stealPct; G.stealPct = lb.stealPct;
+  renderRoleCounters(); renderCtControls(); lwAutoBalance();
+}
+
+/* ホストが交代した時（元ホストが抜けた、新ホストにホスト用の操作UIを出す */
 function lwApplyHostChange(room) {
   const newHostId = room.host;
   const nowHost = newHostId === G.myId;
@@ -1925,6 +1947,11 @@ function lwApplyHostChange(room) {
     renderLwTimerButtons();
     renderLwRoundsVal();
     setRoleDefault();
+    lwTakeSettings(room);
+  }
+  if (!nowHost && wasHost) {   // ホストを渡した：ホスト用のボタンをしまう
+    ['rs-cpu-row', 'rs-role-section', 'rs-time-section', 'btn-start'].forEach(id => { $(id).style.display = 'none'; });
+    $('waiting-msg').style.display = '';
   }
   if ($('gameover-modal').style.display !== 'none') lwRenderGameOverBtns();
 }
@@ -2294,7 +2321,9 @@ socket.on('lw:roomJoined', ({ roomId, room, myToken, myId }) => {
 
 /* プレイヤー更新（誰かが入退室・CPU増減） */
 socket.on('lw:roomUpdate', ({ room }) => {
-  if (G.roomHostId && room.host !== G.roomHostId) lwApplyHostChange(room);
+  if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
+  if (room.maxRounds) G.lwMaxRounds = room.maxRounds;
+  if (G.roomHostId && room.host !== G.roomHostId) { G.players = room.players; G._lwN = room.players.length; G.elimination = room.elimination || G.elimination; lwApplyHostChange(room); }
   if (typeof room.hostAch === 'number' && room.hostAch !== G.hostAch) { G.hostAch = room.hostAch; lwRenderLocks(); }
   G.players     = room.players;
   G.elimination = room.elimination || G.elimination;
@@ -2316,7 +2345,7 @@ const lwLeadPop = () => ({
   button: () => { const w = $('lw-host-btns'); return w && w.style.display !== 'none' && w.offsetParent ? [...w.querySelectorAll('.lw-hbtn')].find(b => b.style.display !== 'none') || null : null; },
   sample: { text: $('lw-btn-shop-done').textContent.trim(), color: '#a8781e' }, note: 'ショップなどのフェーズになったら、右上に出ます',
   sound: () => { if (window.LwAudio) LwAudio.sfx('pop'); } });
-const LW_PASS_WHY = { dead: '脱落した', quit: 'ゲームを抜けた', left: '部屋を出た', offline: '切断した' };
+const LW_PASS_WHY = { gave: 'あなたを選んだ', dead: '脱落した', quit: 'ゲームを抜けた', left: '部屋を出た', offline: '切断した' };
 socket.on('lw:leaderChange', d => {
   G.leaderId = d.id;
   if (!d.withHost) addLog(d.back ? `👑 進行役が ${d.name} に戻りました` : `👑 進行役が ${d.name} に移りました`, 'log-sys');
@@ -2329,6 +2358,7 @@ socket.on('lw:leaderChange', d => {
 /* 👑 ホストそのものが移った（ホストが抜けた・切断したまま終わった）。再戦や部屋の設定もできるようになる */
 socket.on('lw:hostPassed', d => {
   addLog(`👑 ホストが ${d.name} に移りました`, 'log-sys');
+  if (d.id !== G.myId && d.why === 'gave' && window.LwDialog) LwDialog.toast(`👑 ホストが ${d.name}さんに変わりました`, 2800);
   if (d.id === G.myId) socket.emit('lw:hostAch', { roomId: G.roomId, achN: window.MyPage && MyPage.achN ? MyPage.achN() : 0 });   // 🔓 自分が解放した役職も使えるように
   if (d.id !== G.myId || !window.HostPass) return;
   const room = () => $('s-room').style.display !== 'none', over = () => $('gameover-modal').style.display !== 'none';
