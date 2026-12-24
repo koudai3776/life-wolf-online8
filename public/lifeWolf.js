@@ -1185,7 +1185,7 @@ function renderPhasePlayerList() {
       actionBtn += `<button class="lwp-vote-btn guard${selected ? ' voted' : ''}" onclick="useVoteGuard('${p.id}')">${selected ? '✅ 護衛中' : '⚖️ 護衛'}</button>`;
     }
     if (acting) {
-      const isValidTarget = G.abilityInfo.targets.some(t => t.id === p.id);
+      const isValidTarget = !p.quit && G.abilityInfo.targets.some(t => t.id === p.id);
       const rowIsSelfSlot  = G.abilityInfo.selfTargetable && isMe;
       const rowIsOtherSlot = !G.abilityInfo.selfTargetable && !isMe;
       if (isValidTarget && (rowIsSelfSlot || rowIsOtherSlot)) {
@@ -1194,7 +1194,7 @@ function renderPhasePlayerList() {
       }
     }
     if (wolfActing && !isMe) {
-      const isValidTarget = G.wolfAbilityInfo.targets.some(t => t.id === p.id);
+      const isValidTarget = !p.quit && G.wolfAbilityInfo.targets.some(t => t.id === p.id);
       if (isValidTarget) {
         const selected = G.myWolfAbilityTargetId === p.id;
         actionBtn += `<button class="lwp-vote-btn${selected ? ' voted' : ''}" onclick="useWolfAbility('${p.id}')">${selected ? `✅ ${wCfg.doneLabel || '選択中'}` : (wCfg.btnLabel || '🎯 対象')}</button>`;
@@ -1762,6 +1762,8 @@ function amIActive() {
 }
 
 /* ===== ④ 投票フェーズ UI ===== */
+/** 中身が変わった時だけ書き直す。同じ内容で書き直すと、押している途中のボタンが消えて、押したことにならないため */
+function putHtml(el, h) { if (el._h === h && el._f === el.firstChild) return; el.innerHTML = h; el._h = h; el._f = el.firstChild; }
 function renderVotePanel() {
   const panel = $('lwp-action');
   if (!amIActive()) {
@@ -1790,18 +1792,18 @@ function renderVotePanel() {
       </div>`;
   }
 
-  panel.innerHTML = `
+  putHtml(panel, `
     <div class="ap-title lwp-title-voting">🗳️ 投票フェーズ — ${G.elimination === 'survive' ? '誰に罰則を与えますか？' : '誰を処刑しますか？'}</div>
     <div class="ap-status">あなたの投票：${voteStatus}</div>
     <div class="ap-status" style="font-size:18px;font-weight:700;margin-top:6px">
-      <span style="color:#f5a020">${cast}</span>
-      <span style="color:#7080a0"> / ${total}票</span>
-      <span style="color:#a0b0c0;font-size:13px;margin-left:8px">あと${remain}人</span>
+      <span id="lvc-cast" style="color:#f5a020">${cast}</span>
+      <span id="lvc-total" style="color:#7080a0"> / ${total}票</span>
+      <span id="lvc-left" style="color:#a0b0c0;font-size:13px;margin-left:8px">あと${remain}人</span>
     </div>
     <div class="ap-info" style="margin-top:10px"><span class="dir-pc">左</span><span class="dir-sp">上</span>のプレイヤー一覧から投票してください</div>
     <button class="lw-action-btn${skipped ? ' voted-skip' : ''}" style="margin-top:10px" onclick="castVote(null)">${skipped ? '✅ スキップ済' : '⏭ 投票をスキップ'}</button>
     <div class="ap-info" style="font-size:11px">スキップが一番多い票数と同じか多いと、今回の${lwExecWord()}は見送りになります（投票しなかった人は数えません）</div>
-    ${guardHtml}`;
+    ${guardHtml}`);
 }
 
 function castVote(targetId) {
@@ -3945,6 +3947,13 @@ socket.on('lw:voteStart', ({ players, duration, round }) => {
   if (duration) startTimerUI(duration, '#dd9933');
 });
 
+// 🌙 能力・襲撃・護衛で選んでいた相手が抜けた：選び直してもらう（選択の取り消しは、それぞれの通知で届く）
+socket.on('lw:targetVoided', ({ names }) => {
+  const t = `${(names || []).join('・')}さんがいなくなったので、選び直してください`;
+  addLog('🌙 ' + t, 'log-sys');
+  if (window.LwAudio) LwAudio.sfx('neutral');
+  if (window.LwDialog) LwDialog.toast('🌙 ' + t, 4500);
+});
 // 🗳️ 投票していた相手が抜けた：票が取り消されたので、選び直してもらう
 socket.on('lw:voteVoided', ({ names }) => {
   if (G.phase !== 'voting') return;
@@ -3958,7 +3967,9 @@ socket.on('lw:voteVoided', ({ names }) => {
 socket.on('lw:voteProgress', ({ voted, total }) => {
   G.voteProgress = { voted, total };
   addLog(`🗳 投票状況：${voted} / ${total} 人`, 'log-sys');
-  renderVotePanel();
+  const c = $('lvc-cast');   // 票数の数字だけ書き換える（ボタンを作り直すと、押している途中のボタンが効かなくなる）
+  if (c && G.phase === 'voting' && amIActive()) { c.textContent = voted; $('lvc-total').textContent = ` / ${total}票`; $('lvc-left').textContent = `あと${Math.max(0, total - voted)}人`; $('lwp-action')._h = null; }
+  else renderVotePanel();
 });
 
 /* 処刑による資産半減（脱落なしモード）を即座に画面へ反映 */

@@ -102,8 +102,9 @@ class GameEngine {
     /* 人狼陣営の襲撃先の票集計 {targetId: count} */
     getAttackTally() {
         const tally = {};
-        Object.values(this.nightActions.attackVotes).forEach(id=>{
-            tally[id] = (tally[id]||0)+1;
+        const ok = id => this.room.players.some(p => p.id === id && p.alive);   // 夜の間に抜けた人の票・抜けた人への票は数えない
+        Object.entries(this.nightActions.attackVotes).forEach(([by, id])=>{
+            if (ok(by) && ok(id)) tally[id] = (tally[id]||0)+1;
         });
         return tally;
     }

@@ -568,6 +568,8 @@ function updateGameScreen(){
   renderAction();
 }
 
+/** 中身が変わった時だけ書き直す。同じ内容で書き直すと、押している途中のボタンが消えて、押したことにならないため */
+function putHtml(el,h){ if(el._h===h&&el._f===el.firstChild) return; el.innerHTML=h; el._h=h; el._f=el.firstChild; }
 function renderPlayers(){
   const sp=G.subphase;
   const alive=isAlive();
@@ -652,7 +654,7 @@ function renderPlayers(){
       </div>
       ${btn}</div>`;
   });
-  $("players-list").innerHTML=h;
+  putHtml($("players-list"),h);
   { const many=G.players.length>WW_MAX_PLAYERS, h3=document.querySelector("#players-panel h3"); $("players-list").classList.toggle("many",many);
     if(h3) h3.innerHTML=many?`👥 プレイヤー <span class="ww-unl-cnt">♾️ ${G.players.length}人（生存 ${G.players.filter(p=>p.alive).length}）</span>`:"👥 プレイヤー"; }
   G._wolfMarked=nowMarked;
@@ -756,9 +758,9 @@ function renderAction(){
        ${teamBox}
        <div class="ap-status">あなたの投票：${tvt?`<b>${escHtml(tvt.name)}</b>`:G.myVote==="SKIP"?"<b>⏭ スキップ</b>":"（未投票）"}</div>
        <div class="ap-status" style="font-size:18px;font-weight:700;margin-top:6px">
-         <span style="color:#f5a020">${cast}</span>
-         <span style="color:#7080a0"> / ${vtotal}票</span>
-         <span style="color:#a0b0c0;font-size:13px;margin-left:8px">あと${remain}人</span>
+         <span id="vc-cast" style="color:#f5a020">${cast}</span>
+         <span id="vc-total" style="color:#7080a0"> / ${vtotal}票</span>
+         <span id="vc-left" style="color:#a0b0c0;font-size:13px;margin-left:8px">あと${remain}人</span>
        </div>`;
     if(isAlive()) h+=`<button class="ww-skip-vote${G.myVote==="SKIP"?" on":""}" onclick="doVote(null)">${G.myVote==="SKIP"?"✅ スキップ済み":"⏭ 投票をスキップ"}</button>
        <div class="ap-info" style="font-size:11px">スキップが一番多い票数と同じか多いと、本日の処刑は見送りになります（投票しなかった人は数えません）</div>`;
@@ -771,7 +773,7 @@ function renderAction(){
   // 残り5秒で受付終了した能力があれば知らせる
   if(wwFxClosed()&&isAlive()&&((G.myRole==="seer"&&sp==="night"&&!G.seerDivineUsed)||(G.myRole==="knight"&&!G.knightUsed&&(sp==="discuss"||sp==="vote"))))
     h+=`<div class="ap-info" style="margin-top:8px;color:#ff9aa6">⏳ 残り5秒を切ったため、${G.myRole==="seer"?"占い":"断罪"}の受付は終了しました</div>`;
-  panel.innerHTML=h;
+  putHtml(panel,h);
 }
 
 /* ══════════════════════════════════
@@ -1782,6 +1784,13 @@ socket.on("votePhaseStart",room=>{
   addLog("🗳️ 投票フェーズが始まりました！誰を処刑しますか？","sys");
 });
 
+// 🌙 夜に選んでいた相手が抜けた：選び直してもらう
+socket.on("nightVoided",d=>{
+  if(G.subphase!=="night") return;
+  G.myNightTarget=null; const t=`${(d.names||[]).join("・")}さんがいなくなったので、選び直してください`;
+  addLog("🌙 "+t,"sys"); sfx("neutral"); if(window.LwDialog) LwDialog.toast("🌙 "+t,4500);
+  renderPlayers(); renderAction();
+});
 // 🗳️ 投票していた相手が抜けた・死亡した：票が取り消されたので、選び直してもらう
 socket.on("voteVoided",d=>{
   if(G.subphase!=="vote") return;
@@ -1791,7 +1800,9 @@ socket.on("voteVoided",d=>{
 });
 socket.on("voteUpdate",d=>{
   G.voteCast=d.cast||0; G.voteTotal=d.total||0;
-  renderPlayers(); renderAction();
+  const c=$("vc-cast");   // 票数の数字だけ書き換える（ボタンを作り直すと、押している途中の「投票」が効かなくなる）
+  if(c&&G.subphase==="vote"&&!G.transitioning&&G.voteTotal){ c.textContent=G.voteCast; $("vc-total").textContent=` / ${G.voteTotal}票`; $("vc-left").textContent=`あと${G.voteTotal-G.voteCast}人`; $("action-panel")._h=null; }
+  else renderAction();
 });
 
 socket.on("voteResult",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);

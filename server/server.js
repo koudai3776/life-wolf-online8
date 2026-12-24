@@ -185,6 +185,8 @@ function lwSyncLeader(room, roomId, hostMoved) {
 /* 進行役を見直す、ライフウルフのフェーズの始まり */
 const LW_LEADER_EV = ['lw:turnStart', 'lw:shopPhaseStart', 'lw:abilityPhaseStart', 'lw:councilStart', 'lw:voteStart', 'lw:wolfPhaseStart'];
 
+/** その人がもう部屋に入っているか（抜けた人は数えない） */
+function inRoom(list, pid) { return Object.values(list).some(r => r.players.some(p => p.id === pid && !p.quit)); }
 /** 部屋の情報を送る：役職の構成を隠す設定の時も、ホストにだけは構成を入れて送る */
 function sendRoom(rid, ev) {
     const room = rooms[rid];
@@ -1250,6 +1252,23 @@ function wwCpuReset(room) {
 }
 
 /** 騎士の断罪（人間・CPU共通）。使用済みなら false */
+/** 🌙 夜の間に抜けた人を狙っていた人（襲撃・護衛・噛みつき）：選択を取り消して選び直してもらう。CPUは自動で選び直す */
+function wwVoidNight(rid, gone) {
+    const room = rooms[rid];
+    if (!room || room._over) return;
+    const now = room.subphase === 'night';
+    if (!now && !(room.subphase === 'transition' && room._wwFrom === 'night')) return;
+    const na = room.engine.nightActions, again = new Set();
+    [na.attackVotes, na.protectVotes, na.bites].forEach(m => {
+        if (!m) return;
+        delete m[gone.id];
+        Object.keys(m).filter(by => m[by] === gone.id).forEach(by => { delete m[by]; again.add(by); });
+    });
+    const who = room.players.filter(p => again.has(p.id) && p.alive);
+    who.filter(p => !p.cpu).forEach(p => { if (now) io.to(p.id).emit('nightVoided', { names: [gone.name] }); });
+    who.filter(p => p.cpu).forEach(cpu => { cpu._nightDone = 0; wwCpuNightAct(room, rid, cpu); });
+    if (room.engine.round > 1) { broadcastWolfTally(room, rid); broadcastVampTally(room); }
+}
 /** 🗳️ 投票中にいなくなった人（抜けた・断罪で死亡した）への票を取り消す。入れていた人には投票し直してもらい、CPUは自動で入れ直す */
 function wwVoidVotes(rid, gone) {
     const room = rooms[rid];
@@ -3233,6 +3252,28 @@ function lwQuitCheck(room, roomId, pid) {
         if (room._ackSet.size >= room._ackVoters.size && room._ackFinish) room._ackFinish();
     }
 }
+/** 🌙 抜けた人を狙っていた人（襲撃・暗殺・護衛・弁護・張り込みなど）：選択を取り消して選び直してもらう。CPUは自動で選び直す */
+function lwVoidTargets(room, roomId, gone) {
+    const Q = { ability: ['_abilityQueue', 'lw:abilitySelected', { targetId: null, locked: false }], voting: ['_voteGuardQueue', 'lw:voteGuardSelected', { targetId: null }], wolfAction: ['_wolfQueue', 'lw:wolfAbilitySelected', { targetId: null }] }[room.phase];
+    const q = Q && room[Q[0]];
+    if (!q) return;
+    delete q[gone.id];
+    const who = Object.keys(q).filter(id => q[id] === gone.id).map(id => { delete q[id]; return room.players.find(p => p.id === id); }).filter(p => p && room.isActive(p));
+    who.filter(p => !p.cpu).forEach(p => { lwPriv(room, p.id, Q[1], Q[2]); io.to(p.id).emit('lw:targetVoided', { names: [gone.name] }); });
+    who.filter(p => p.cpu).forEach(p => {
+        const wolf = x => (room.roles[x.role] || {}).team === 'wolf', abil = (room.roles[p.role] || {}).ability, elim = room.elimination === 'elim';
+        let pool = room.players.filter(x => room.isActive(x) && x.id !== p.id);
+        if (room.phase === 'ability') { const t = lwCpuPickInfoTarget(p, pool, room); if (t) lwQueueAbility(room, roomId, p.id, t.id); return; }
+        if (room.phase === 'voting') { const t = lwCpuProtectPick(room, p, pool) || lwCpuPickRichestPlayer(pool); if (t) q[p.id] = t.id; return; }
+        const guard = ['guardAttack', 'guardAssassination'].includes(abil);
+        if (guard && elim) pool = pool.filter(x => !room.lastGuardBlocks(p, x.id));
+        if (!guard) pool = pool.filter(x => !wolf(x));
+        const t = guard ? lwCpuProtectPick(room, p, pool) || lwCpuPickRichestPlayer(pool)
+            : (elim && lwCpuTopVoted(pool, q)) || lwCpuHardWolfTarget(room, p, pool, elim) || lwCpuPickRichestPlayer(pool);
+        if (t) lwQueueWolfAbility(room, roomId, p.id, t.id);
+    });
+    if (room.phase === 'wolfAction') lwSendWolfTally(room);
+}
 /** 🗳️ 投票中に抜けた人への票を取り消す。入れていた人には投票し直してもらい、CPUは自動で入れ直す */
 function lwVoidVotes(room, roomId, gone) {
     if (room.phase !== 'voting') return;
@@ -3424,15 +3465,14 @@ function lwAdvanceTurn(room, roomId) {
 ════════════════════════════════════════════════════════════════ */
 io.on('connection', socket => {
     console.log('接続:', socket.id);
-    // ⏸ 一時停止中の部屋への操作（チャット・投票・能力など）は、ここでまとめて止める
-    socket.use(([ev, a], next) => {
+    // ⏸ 一時停止中の部屋への操作（チャット・投票・能力など）は、ここでまとめて止める（1つずつ処理する直前に確かめるので、ほぼ同時に届いても大丈夫）
+    const pausedNow = (ev, a) => {
         const rid = a && typeof a === 'object' ? a.roomId : a, room = typeof rid === 'string' ? (ev.startsWith('lw:') ? lwRooms : rooms)[rid] : null;
-        if (room && Pause.on(room) && !Pause.allowed(ev)) return;
-        next();
-    });
+        return !!room && ev !== 'disconnect' && Pause.on(room) && !Pause.allowed(ev);
+    };
     // 🛡 おかしなデータが送られてきて1つの処理でエラーになっても、サーバー全体は止めない（ログに残して、その1回だけ無視）
     { const on = socket.on.bind(socket);
-      socket.on = (ev, fn) => on(ev, (...args) => { try { return fn(...args); } catch (e) { console.error(`[socket:${ev}]`, e && e.message); } }); }
+      socket.on = (ev, fn) => on(ev, (...args) => { try { if (pausedNow(ev, args[0])) return; return fn(...args); } catch (e) { console.error(`[socket:${ev}]`, e && e.message); } }); }
 
     /* ----------------------------------------------------------------
        🐺  人狼 ONLINE ハンドラ
@@ -3444,6 +3484,8 @@ io.on('connection', socket => {
         const hostAch = cleanAchN(arg && typeof arg === 'object' ? arg.achN : 0);       // 🔓 ホストの解除した実績の数
         const name = cleanName(arg && typeof arg === 'object' ? arg.name : arg);
         if (!name) { socket.emit('errorMessage', `名前を入力してください（${NAME_MAX}文字まで）`); return; }
+        if (inRoom(rooms, wwSid(socket))) return;   // 「部屋を作る」の連打：2つ目は作らない
+        socket.join(wwSid(socket));
         const rid  = genId();
         const room = {
             host: wwSid(socket), ownerId: wwSid(socket), started: false, subphase: 'waiting', lastExecuted: null,
@@ -3462,6 +3504,8 @@ io.on('connection', socket => {
     socket.on('joinRoom', ({ roomId, playerName, avatar } = {}) => {
         const room = rooms[roomId];
         if (!room)        { socket.emit('errorMessage', 'ルームが見つかりません'); return; }
+        if (inRoom({ room }, wwSid(socket))) return;   // 「参加する」の連打：もう入っている
+        socket.join(wwSid(socket));
         const name = cleanName(playerName);
         if (!name) { socket.emit('errorMessage', `名前を入力してください（${NAME_MAX}文字まで）`); return; }
         if (room.started) {
@@ -3601,7 +3645,7 @@ io.on('connection', socket => {
     /* ゲーム開始 */
     socket.on('startGame', rid => {
         const room = rooms[rid];
-        if (!room || room.host !== wwSid(socket)) return;
+        if (!room || room.host !== wwSid(socket) || room.started) return;   // もう始まっている（「開始」の連打）
         wwStartGame(rid, socket);
     });
 
@@ -3638,13 +3682,13 @@ io.on('connection', socket => {
         p.quit = true; p.alive = false; p.token = null; p.connected = false;
         const wasHost = room.host === pid;
         delete room.engine.votes[pid];
-        socket.leave(rid);
+        socket.leave(rid); socket.leave(pid);   // 本人宛ての通知（仲間のチャットなど）も、もう届けない
         if (room.host === pid) { const n = room.players.find(q => !q.cpu && !q.quit && q.connected !== false) || room.players.find(q => !q.cpu && !q.quit); if (n) room.host = n.id; }
         io.to(rid).emit('playerQuit', { name: p.name, room: sanitize(room) });
         if (room.players.every(q => q.cpu || q.quit)) { room._over = true; clearRoomTimer(rid); delete rooms[rid]; return; }
         const winner = room.engine.checkWinner();
         if (winner) wwGameOver(rid, room, winner);
-        else { wwSyncLeader(rid, wasHost); wwVoidVotes(rid, [p]); wwQuitCheck(rid, room, pid); }
+        else { wwSyncLeader(rid, wasHost); wwVoidVotes(rid, [p]); wwVoidNight(rid, p); wwQuitCheck(rid, room, pid); }
         if (wasHost) hostPassed(rid, 'hostPassed', room, p, 'quit');
     });
 
@@ -3843,6 +3887,8 @@ io.on('connection', socket => {
     socket.on('lw:createRoom', ({ name, avatar, unlimited, achN } = {}) => {
         name = cleanName(name);
         if (!name) { socket.emit('lw:error', { message: `名前を入力してください（${NAME_MAX}文字まで）` }); return; }
+        if (inRoom(lwRooms, lwSid(socket))) return;   // 「部屋を作る」の連打：2つ目は作らない
+        socket.join(lwSid(socket));
         const roomId = lwGenId();
         const room   = new LifeWolfRoom(roomId, lwSid(socket));
         room.ownerId = lwSid(socket);
@@ -3862,6 +3908,8 @@ io.on('connection', socket => {
         if (!name) { socket.emit('lw:error', { message: `名前を入力してください（${NAME_MAX}文字まで）` }); return; }
         const room = lwRooms[roomId];
         if (!room)                    { socket.emit('lw:error', { message: '部屋が見つかりません' }); return; }
+        if (inRoom({ room }, lwSid(socket))) return;   // 「参加する」の連打：もう入っている
+        socket.join(lwSid(socket));
         if (room.started) {
             // ゲーム中：切断中のプレイヤーと同じ名前なら、その人として復帰させる
             const back = room.players.find(p => !p.cpu && !p.quit && p.name === (name || '').trim() && p.connected === false);
@@ -3994,7 +4042,7 @@ io.on('connection', socket => {
     /* ゲーム開始 */
     socket.on('lw:startGame', (params) => {
         const room = lwRooms[params && params.roomId];
-        if (!room || room.host !== lwSid(socket)) return;
+        if (!room || room.host !== lwSid(socket) || room.started) return;   // もう始まっている（「開始」の連打）
         lwStartGame(socket, room, params.roomId, params);
     });
 
@@ -4044,7 +4092,7 @@ io.on('connection', socket => {
         const wasHost = room.host === pid;
         if (room.elimination !== 'survive') p.alive = false;
         if (room.votes) delete room.votes[pid];
-        socket.leave('lw:' + roomId);
+        socket.leave('lw:' + roomId); socket.leave(pid);   // 本人宛ての通知（仲間のチャットなど）も、もう届けない
         if (room.host === pid) { const n = room.players.find(q => !q.cpu && !q.quit && q.connected !== false) || room.players.find(q => !q.cpu && !q.quit); if (n) room.host = n.id; }
         io.to('lw:' + roomId).emit('lw:playerQuit', { name: p.name, room: room.sanitize() });
         if (room.players.every(q => q.cpu || q.quit)) {
@@ -4057,6 +4105,7 @@ io.on('connection', socket => {
         if (wasHost) hostPassed('lw:' + roomId, 'lw:hostPassed', room, p, 'quit');
         if (over) return;
         lwVoidVotes(room, roomId, p);
+        lwVoidTargets(room, roomId, p);
         lwQuitCheck(room, roomId, pid);
         if (room.phase === 'shop') lwCheckShopDone(room, roomId); // 残りの全員が買い物を終えていれば閉店
         // 抜けた人の手番中だったら、少し待って自動で進める

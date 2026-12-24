@@ -806,7 +806,7 @@ class LifeWolfRoom {
     // 詐欺師の「偽装」は自分自身に使う特殊なアビリティ
     const selfTargetable = def.ability === 'disguise';
     const target = this.players.find(p => p.id === targetId);
-    if (!target || !target.alive) return { error: 'invalid_target' };
+    if (!target || !this.isActive(target)) return { error: 'invalid_target' };   // 脱落した人・抜けた人
     if (!selfTargetable && target.id === actor.id) return { error: 'invalid_target' };
     if (selfTargetable && target.id !== actor.id) return { error: 'invalid_target' };
 
