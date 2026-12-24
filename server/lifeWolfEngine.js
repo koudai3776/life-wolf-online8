@@ -1024,6 +1024,8 @@ class LifeWolfRoom {
     Object.entries(this.votes || {}).forEach(([voterId, targetId]) => {
       if (!targetId) { skippedIds.push(voterId); return; }
       const voter = this.players.find(p => p.id === voterId);
+      const to = this.players.find(p => p.id === targetId);
+      if (!to || !this.isActive(to)) return;   // 投票中に抜けた人への票は数えない
       const weight = (voter && voter.voteBoost) ? 2 : 1; // 票買収：自分の投票を+1
       tally[targetId] = (tally[targetId] || 0) + weight;
     });
@@ -1042,7 +1044,7 @@ class LifeWolfRoom {
     Object.entries(this.votes || {}).forEach(([fromId, toId]) => {
       const voter  = this.players.find(p => p.id === fromId);
       const target = this.players.find(p => p.id === toId);
-      if (!voter || !target) return;
+      if (!voter || !target || !this.isActive(target)) return;
       if (!voteMap[target.id]) voteMap[target.id] = { targetName: target.name, voters: [] };
       voteMap[target.id].voters.push(voter.name + (voter.cpu ? ' 🤖' : ''));
     });

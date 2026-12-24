@@ -271,15 +271,15 @@ function wwDecksMount(){
 const WW_WOLFISH=t=>t==="village"?"":t==="wolf"?"w":"t";
 function wwSetupState(){
   const n=(G.room&&G.room.n)||G.players.length, sec=s=>s?s+"秒":"無制限", tc=G.timeConfig, im=G.infoMode||"full";
-  const empty=!Object.values(G.rolePool||{}).some(x=>x>0);
+  const masked=!G.isHost&&im!=="full";   // 役職の構成は届いていない（陣営ごとの人数か、選ばれているかどうかだけ）
+  const empty=masked?!(G.roleTotal>0):!Object.values(G.rolePool||{}).some(x=>x>0);
   const pool=empty?{}:G.rolePool;   // 何も選んでいない間は、ゲームを始められない
   let title=empty?`役職はまだ選ばれていません（${n}人）`:`${G.deckLabel||"✏️ カスタム"}（${n}人）`, chips=[];
   if(empty){ /* 未選択：役職の札は出さない */ }
   else if(!G.isHost&&im==="hidden"){ title=`🙈 役職は秘密（${n}人）`; }
   else if(!G.isHost&&im==="faction"){
     title=`🏳️ 陣営だけ公開（${n}人）`;
-    const F={village:"🏘️ 村人陣営",wolf:"🐺 人狼陣営",fox:"🦊 妖狐陣営",lover:"💕 恋人陣営",other:"✨ 第三陣営"}, c={};
-    Object.entries(pool).forEach(([id,k])=>{ const r=ROLE_MAP[id]; if(r&&k){ const t=F[r.team]?r.team:"other"; c[t]=(c[t]||0)+k; } });
+    const F={village:"🏘️ 村人陣営",wolf:"🐺 人狼陣営",fox:"🦊 妖狐陣営",lover:"💕 恋人陣営",other:"✨ 第三陣営"}, c=G.factions||{};
     chips=Object.keys(F).filter(t=>c[t]).map(t=>({t:`${F[t]} ${c[t]}人`,cls:WW_WOLFISH(t)}));
   }else chips=ROLES.filter(r=>pool[r.id]>0).map(r=>({t:`${r.icon} ${r.name}${pool[r.id]>1?"×"+pool[r.id]:""}`,cls:WW_WOLFISH(r.team),d:r.desc}));
   const warn=!empty?"":G.isHost?"👇 デッキか役職を選ぶと、ゲームを始められます":"⏳ ホストが役職を選んでいます…";
@@ -295,7 +295,7 @@ function wwSetupMount(room){
   if(!window.SetupUI) return;
   const card=$("ww-setup-card");
   if(!G.isHost){   // ホスト以外：サーバーから届いた設定をそのまま表示する
-    G.rolePool=room.rolePool||{}; G.deckLabel=room.deckLabel||""; if(room.infoMode) G.infoMode=room.infoMode;
+    G.rolePool=room.rolePool||{}; G.roleTotal=room.roleTotal||0; G.factions=room.factions||null; G.deckLabel=room.deckLabel||""; if(room.infoMode) G.infoMode=room.infoMode;
     if(card.previousElementSibling!==$("lobby-players")) $("lobby-players").after(card);
   }else{
     if(card.nextElementSibling!==$("role-config")) $("role-config").before(card);
@@ -1154,7 +1154,8 @@ socket.on("resync",d=>{
   ((d.memo&&d.memo.seer)||[]).forEach(r=>{ G.seerResults[r.targetId]=r; });
   ((d.memo&&d.memo.medium)||[]).forEach(r=>{ G.mediumResults[r.targetId]=r; });
   const sp=d.subphase;
-  G.subphase=["night","discuss","vote"].includes(sp)?sp:(sp==="night-wait"?"vote":(G.subphase||"night"));
+  const fr=d.from==="night-wait"?"vote":d.from==="dawn"?"night":d.from;   // 結果の確認中・切り替え中：その前のフェーズの表示にする（夜の表示にしない）
+  G.subphase=["night","discuss","vote"].includes(sp)?sp:sp==="night-wait"?"vote":["resultAck","transition"].includes(sp)&&["night","discuss","vote"].includes(fr)?fr:(G.subphase||"night");
   G.transitioning=!["night","discuss","vote"].includes(sp);
   G.dawn=sp==="dawn";
   G._waitLabel=sp==="resultAck"?"📋 結果確認中":sp==="dawn"?null:G.transitioning?"⏳ まもなく次のフェーズ":null;
@@ -1781,6 +1782,13 @@ socket.on("votePhaseStart",room=>{
   addLog("🗳️ 投票フェーズが始まりました！誰を処刑しますか？","sys");
 });
 
+// 🗳️ 投票していた相手が抜けた・死亡した：票が取り消されたので、選び直してもらう
+socket.on("voteVoided",d=>{
+  if(G.subphase!=="vote") return;
+  G.myVote=null; const t=`${(d.names||[]).join("・")}さんがいなくなったので、投票し直してください`;
+  addLog("🗳️ "+t,"sys"); sfx("neutral"); if(window.LwDialog) LwDialog.toast("🗳️ "+t,4500);
+  renderPlayers(); renderAction();
+});
 socket.on("voteUpdate",d=>{
   G.voteCast=d.cast||0; G.voteTotal=d.total||0;
   renderPlayers(); renderAction();

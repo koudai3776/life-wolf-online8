@@ -322,6 +322,7 @@ class GameEngine {
         for (const [from,to] of Object.entries(this.votes)) {
             if (!aliveIds.includes(from)) continue;
             if (!to) { skips++; continue; }
+            if (!aliveIds.includes(to)) continue;   // もう生きていない人（投票中に抜けた・死亡した）への票は数えない
             tally[to]=(tally[to]||0)+this.voteWeight(from);   // 🏛️ 村長の票は2票分
         }
 

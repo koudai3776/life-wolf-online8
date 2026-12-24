@@ -1070,7 +1070,7 @@ function renderPlayerList() {
     const isDead     = !p.alive;
     return `<div class="gp-row${isCur ? ' current' : ''}${isDead ? ' dead' : ''}${isBankrupt ? ' bankrupt' : ''}${isDead && lwHasMark(p) ? ' res' : ''}">
       ${!p.cpu && p.avatar ? `<span class="gp-av" style="--pc:${p.color}">${lwAv(p, 32, '')}</span>` : `<div class="gp-color" style="background:${p.color}"></div>`}
-      <span class="gp-name${lwPenaltyBadges(p) ? ' wrap' : ''}">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}${lwResultMark(p)}${lwPenaltyBadges(p)}</span>
+      <span class="gp-name${lwPenaltyBadges(p) ? ' wrap' : ''}">${p.quit ? '<span class="gp-offline" title="ゲームを抜けた">🚪</span>' : p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' <span style="color:#6655aa;font-size:10px">(自分)</span>' : ''}${lwResultMark(p)}${lwPenaltyBadges(p)}</span>
       <span class="gp-pos">${lwPosLabel(p.position)}</span>
       ${isMe && isBankrupt ? `<span class="gp-asset bankrupt-text">💸 破産</span>` : ''}
     </div>`;
@@ -1176,11 +1176,11 @@ function renderPhasePlayerList() {
     const isMe = p.id === G.myId;
     let actionBtn = '';
 
-    if (voting && !isMe && p.alive) {
+    if (voting && !isMe && p.alive && !p.quit) {   // 抜けた人には投票・護衛できない
       const selected = G.myVoted && G.myVoteTargetId === p.id;
       actionBtn += `<button class="lwp-vote-btn${selected ? ' voted' : ''}" onclick="castVote('${p.id}')">${selected ? '✅ 投票済' : '🗳️ 投票'}</button>`;
     }
-    if (guarding && !isMe && p.alive) {
+    if (guarding && !isMe && p.alive && !p.quit) {
       const selected = G.myVoteGuardTargetId === p.id;
       actionBtn += `<button class="lwp-vote-btn guard${selected ? ' voted' : ''}" onclick="useVoteGuard('${p.id}')">${selected ? '✅ 護衛中' : '⚖️ 護衛'}</button>`;
     }
@@ -1212,8 +1212,8 @@ function renderPhasePlayerList() {
     return `<div class="lwp-pc${!p.alive ? ' dead' : ''}${isMe ? ' me' : ''}${mk}${!p.alive && lwHasMark(p) ? ' res' : ''}">
       ${!p.cpu && p.avatar ? `<span class="gp-av lwp-av" style="--pc:${p.color}">${lwAv(p, 32, '')}</span>` : `<div class="lwp-pc-dot" style="background:${p.color}"></div>`}
       <div style="flex:1;min-width:0">
-        <div class="lwp-pc-name">${p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}${cnt}${lwResultMark(p)}${lwPenaltyBadges(p)}</div>
-        <div class="lwp-pc-tag">${p.alive ? lwPosLabel(p.position) : '脱落'}</div>
+        <div class="lwp-pc-name">${p.quit ? '<span class="gp-offline" title="ゲームを抜けた">🚪</span>' : p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}${cnt}${lwResultMark(p)}${lwPenaltyBadges(p)}</div>
+        <div class="lwp-pc-tag">${p.quit && p.alive ? '抜けた' : p.alive ? lwPosLabel(p.position) : '脱落'}</div>
       </div>
       ${actionBtn}
     </div>`;
@@ -3945,6 +3945,16 @@ socket.on('lw:voteStart', ({ players, duration, round }) => {
   if (duration) startTimerUI(duration, '#dd9933');
 });
 
+// 🗳️ 投票していた相手が抜けた：票が取り消されたので、選び直してもらう
+socket.on('lw:voteVoided', ({ names }) => {
+  if (G.phase !== 'voting') return;
+  G.myVoted = false; G.myVoteTargetId = null;
+  const t = `${(names || []).join('・')}さんがいなくなったので、投票し直してください`;
+  addLog('🗳️ ' + t, 'log-sys');
+  if (window.LwAudio) LwAudio.sfx('neutral');
+  if (window.LwDialog) LwDialog.toast('🗳️ ' + t, 4500);
+  renderVotePanel(); renderPhasePlayerList();
+});
 socket.on('lw:voteProgress', ({ voted, total }) => {
   G.voteProgress = { voted, total };
   addLog(`🗳 投票状況：${voted} / ${total} 人`, 'log-sys');
