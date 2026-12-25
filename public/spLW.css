@@ -102,7 +102,7 @@ html.sp #g-action > * { flex-shrink:0; }
 html.sp #g-action .dice-hint, html.sp #g-action .lw-action-btn span { display:none; }
 html.sp #g-action .dice-area { padding:0 0 8px; } html.sp #g-action .dice { font-size:44px; width:auto; height:auto; line-height:1.15; }
 html.sp #g-action .lw-action-btn { min-height:58px; margin:0 !important; border-radius:16px; font-size:18px; font-weight:800; }
-html.sp-land #g-action .lw-action-btn { font-size:16px; padding:0 6px; white-space:nowrap; }
+html.sp-land #g-action .lw-action-btn { font-size:15px; padding:0 4px; letter-spacing:-.02em; white-space:nowrap; }
 html.sp #lw-ack-btn { position:sticky; bottom:0; z-index:4; margin-top:9px !important; box-shadow:0 -8px 14px var(--bg); }
 html.sp #g-action .action-idle { padding:14px 0 12px; font-size:15px; color:#c3c8ea; } html.sp #g-action .moving-indicator { font-size:17px; text-align:center; padding:14px 0; }
 html.sp .evx-title { font-size:18px; } html.sp .evx-who, html.sp .evx-desc { font-size:13px; } html.sp .evx-amt { font-size:27px; }
@@ -138,7 +138,7 @@ html.sp .lwp-pc:has(.lwp-vote-btn.voted), html.sp .lwp-pc.sp-pend { border-color
 html.sp .lwp-vote-btn.voted::after, html.sp .lwp-pc.sp-pend .lwp-vote-btn::after { content:'✓ 選択中'; position:absolute; right:-2px; top:-2px; padding:3px 9px; border-radius:0 13px 0 11px; background:var(--a); color:#0b0d18; font-size:11.5px; font-weight:800; line-height:1.3; }
 html.sp[data-ph=vote] .lwp-vote-btn.voted::after { content:'✓ 投票'; }
 html.sp[data-ph=vote] .lwp-vote-btn.guard.voted::after { content:'⚖️ 護衛'; top:auto; bottom:-2px; border-radius:11px 0 13px 0; background:#5fe0b0; }
-html.sp-land .lwp-vote-btn.voted::after, html.sp-land .lwp-pc.sp-pend .lwp-vote-btn::after { content:'✓' !important; }
+html.sp .lwp-vote-btn.voted:not(.guard)::after, html.sp .lwp-pc.sp-pend .lwp-vote-btn::after { content:'✓' !important; right:auto; left:-2px; border-radius:13px 0 11px 0; font-size:13px; }   /* 名前にかぶらないよう左上に */
 html.sp-land .lwp-vote-btn.guard.voted::after { content:'⚖️' !important; }
 
 /* ---------- 説明カード ---------- */
@@ -212,7 +212,7 @@ html.sp-nar .lwp-vote-btn.guard.voted::after { content:'⚖️' !important; }
 html.sp-nar #sp-foot button { white-space:nowrap; padding-left:8px; padding-right:8px; }
 html.sp-tight.sp-port .lw-board { max-width:min(100%, calc((var(--sph, 560px) - 328px) * 1.532)); margin:0 auto; }
 html.sp-tight.sp-port #g-action .dice { font-size:32px; } html.sp-tight.sp-port #g-action .dice-area { padding-bottom:3px; }
-html.sp-tight.sp-port #g-action .lw-action-btn { min-height:52px; } html.sp-nar.sp-land #g-action .lw-action-btn { font-size:14px; }
+html.sp-tight.sp-port #g-action .lw-action-btn { min-height:52px; } html.sp-nar.sp-land #g-action .lw-action-btn { font-size:13.5px; }
 html.sp-tight.sp-port[data-view=board]:not(.sp-ev) #g-action { flex:1 1 0; }
 html.sp-tight.sp-port.sp-ev .lw-board { max-width:min(100%, calc((var(--sph, 560px) - 352px) * 1.532)); }
 html.sp-tight.sp-port[data-view=board]:not(.sp-ev) #sp-last { display:none !important; }
