@@ -210,9 +210,8 @@ html.sp #sp-rx { display:flex; align-items:center; justify-content:center; flex:
 html.sp #sp-rx:disabled { opacity:.35; }
 html.sp #chat-input, html.sp #spec-input { flex:1; min-width:0; height:46px; padding:0 16px; box-sizing:border-box; border-radius:23px; font-size:16px; }
 html.sp #btn-send, html.sp #btn-spec { height:46px; padding:0 17px; border-radius:23px; font-size:15px; font-weight:800; }
-html.sp #reaction-bar { display:none !important; }
-html.sp.sp-rxon #reaction-bar { display:flex !important; padding:9px 10px 2px; background:var(--pn); }
-html.sp #reaction-bar .rxn-btn { height:50px; padding:0; font-size:25px; border-radius:13px; }
+html.sp #sp-rx.on { background:var(--a); }
+html.sp #reaction-bar { display:none !important; }   /* リアクションは ⚡定型文 の中に入れる（spQuick.js） */
 html.sp-land #chat-messages { padding-top:9px; }
 html.sp-land #chat-messages .cm { font-size:15px; margin-bottom:8px; }
 html.sp-land #chat-row { padding:6px 10px; }

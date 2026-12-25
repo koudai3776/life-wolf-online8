@@ -19,6 +19,7 @@
   // 新しいものを上に足していく。表示するのは上から CHANGES_SHOW 個だけ（古いものは自動で出なくなる）
   const CHANGES_SHOW = 7;
   const CHANGES = [
+    '⚡ スマホの画面に定型文（打たずに「〇〇があやしい」などを送れる）と、振動のお知らせを追加',
     '📱 人狼ONLINEに、スマホ用の新しいゲーム画面（縦・横）。前の画面にも、設定やゲーム中のメニューから戻せます',
     '⏸ ゲームを一時停止できるように（☰メニューから。1回につき最大3分）',
     '👑 待合室で、ホストを渡す・部屋から外すことができるように',
@@ -43,7 +44,7 @@
   ];
   const K_PREFS = 'lwPrefs', K_ACH = 'lwAch', K_STATS = 'lwStats', K_TRACK = 'lwTrack', K_DONE = 'lwDone';   // lwTrack：途中の記録／lwDone：もう数えたゲーム
   // sakura・snow・blood・retro・chip8 は合言葉で切り替える見た目・音（初期値はすべてオフ）
-  const DEF_PREFS = { name: '', avatar: '', introOnce: false, shortFx: false, calm: false, textSize: 'm', sakura: false, snow: false, blood: false, retro: false, chip8: false, unlimited: false, spUI: true };   // spUI：スマホ用の新しいゲーム画面を使うか
+  const DEF_PREFS = { name: '', avatar: '', introOnce: false, shortFx: false, calm: false, textSize: 'm', sakura: false, snow: false, blood: false, retro: false, chip8: false, unlimited: false, spUI: true, spVib: true };   // spUI：スマホ用の新しいゲーム画面を使うか　spVib：フェーズの始まりなどを振動で知らせるか
   const load = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : def; } catch (e) { return def; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存できない環境では何もしない */ } };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -827,7 +828,8 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
         <div class="row"><span class="lb">演出を短めに</span>${sw('shortFx', p.shortFx)}<small class="hint">投票結果や夜明けなどの演出を短くして、テンポよく遊べます</small></div>
         <div class="row"><span class="lb">揺れ・フラッシュを控えめに</span>${sw('calm', p.calm)}<small class="hint">画面の揺れと、まぶしい光を出しません</small></div></div>
       <div class="sec"><h3>🔤 見やすさ</h3><div class="row"><span class="lb">文字の大きさ</span>${seg('textSize', [['s', '小'], ['m', '中'], ['l', '大']], p.textSize)}</div>
-        <div class="row"><span class="lb">📱 スマホの画面</span>${seg('spUI', [[true, '新しい'], [false, '前の']], p.spUI)}<small class="hint">スマホで遊ぶ時の、ゲーム中の画面です（いまは人狼ONLINEだけ）。パソコンの画面は変わりません</small></div></div>
+        <div class="row"><span class="lb">📱 スマホの画面</span>${seg('spUI', [[true, '新しい'], [false, '前の']], p.spUI)}<small class="hint">スマホで遊ぶ時の、ゲーム中の画面です（いまは人狼ONLINEだけ）。パソコンの画面は変わりません</small></div>
+        <div class="row"><span class="lb">📳 振動で知らせる</span>${seg('spVib', [[true, 'あり'], [false, 'なし']], p.spVib)}<small class="hint">投票の始まりや、投票を忘れている時などに知らせます。iPhoneは振動できないので、画面のふちが光ります</small></div></div>
       <div class="sec"><h3>ℹ️ その他</h3>
         <div class="row"><span class="lb">バージョン</span><span style="font-size:13px;color:#9aa3d8">${VERSION}（${VERSION_DATE}）</span>
           <ul class="chg">${CHANGES.slice(0, CHANGES_SHOW).map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>

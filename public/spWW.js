@@ -19,7 +19,7 @@
   const tabs = el('nav', 'sp-tabs', $id('s-game'));
   const phase = el('div', 'sp-phase', $id('game-header'), $id('timer-box')), time = el('div', 'sp-time', $id('timer-box'), $id('timer-box').firstChild);
   const rx = el('button', 'sp-rx', $id('chat-row'), $id('chat-input'));
-  rx.type = 'button'; rx.textContent = '😀'; rx.setAttribute('aria-label', 'リアクション');
+  rx.type = 'button'; rx.textContent = '⚡'; rx.setAttribute('aria-label', '定型文とリアクション');
   tabs.innerHTML = [['act', '👥', 'みんな'], ['chat', '💬', 'チャット'], ['log', '📋', 'ログ'], ['menu', '☰', 'メニュー']]
     .map(([k, ic, t]) => `<button type="button" data-t="${k}"><span>${ic}</span>${t}<em></em></button>`).join('');
 
@@ -42,7 +42,7 @@
       H.classList.toggle('sp', on);
       if (oldCss) oldCss.disabled = on;
       try { if (window.LwAudio && LwAudio.setUiVisible) LwAudio.setUiVisible(!on); } catch (e) { /* 無視 */ }   // 🔊⛶はメニューの中に入れる
-      if (!on) { H.classList.remove('sp-rxon', 'sp-kb', 'sp-pick', 'sp-acc', 'sp-tight', 'sp-wait'); const p = $id('gm-panel'); if (p) p.classList.remove('open'); }
+      if (!on) { H.classList.remove('sp-kb', 'sp-pick', 'sp-acc', 'sp-tight', 'sp-wait'); const p = $id('gm-panel'); if (p) p.classList.remove('open'); }
       if (window.LogMax) LogMax.collapse();
     }
     H.classList.toggle('sp-port', kind === 'port'); H.classList.toggle('sp-land', kind === 'land');
@@ -67,7 +67,7 @@
     if (t === 'chat') { unread = 0; badge('chat', ''); if (window.StickScroll) { StickScroll.down(chat); StickScroll.down($id('spec-messages')); } }
     if (t === 'log' && window.StickScroll) StickScroll.down($id('log-area'));
     if (t !== 'act') { acc = false; H.classList.remove('sp-acc'); }
-    H.classList.remove('sp-rxon');
+    if (quick) quick.close();
     sync();
   }
   tabs.addEventListener('click', e => {
@@ -86,6 +86,7 @@
         <label class="sp-vol"><span>🎵 BGM</span><input type="range" min="0" max="100" data-v="bgm"></label>
         <label class="sp-vol"><span>🔔 効果音</span><input type="range" min="0" max="100" data-v="sfx"></label>
         <div class="sp-two"><button type="button" data-a="memo">📝 推理メモ</button><button type="button" data-a="mute"></button></div>
+        <button type="button" data-a="vib"></button>
         <button type="button" data-a="fs">⛶ 全画面</button>
         <button type="button" data-a="old">📱 前の画面にもどす</button>`;
       p.prepend(box);
@@ -95,6 +96,7 @@
         const b = e.target.closest('button'); if (!b) return;
         const a = b.dataset.a;
         if (a === 'mute') { LwAudio.setMuted(!LwAudio.settings.muted); vols(box); return; }
+        if (a === 'vib') { MyPage.setPref('spVib', MyPage.prefs().spVib === false); vols(box); if (window.SpBuzz) SpBuzz.hit('turn'); return; }
         p.classList.remove('open');
         if (a === 'memo') { const m = document.querySelector('.lw-memo-btn'); if (m) m.click(); }
         if (a === 'fs') { const f = fsBtn(); if (f) f.click(); }
@@ -110,17 +112,69 @@
     const s = LwAudio.settings;
     box.querySelector('[data-v=bgm]').value = Math.round(s.bgm * 100); box.querySelector('[data-v=sfx]').value = Math.round(s.sfx * 100);
     box.querySelector('[data-a=mute]').textContent = s.muted ? '🔇 ミュート中' : '🔊 音あり';
+    const v = !(window.MyPage && MyPage.prefs().spVib === false), can = window.SpBuzz && SpBuzz.can;
+    box.querySelector('[data-a=vib]').textContent = can ? `📳 振動：${v ? 'あり' : 'なし'}` : '';
+    box.querySelector('[data-a=vib]').style.display = can ? '' : 'none';   // 振動できない iPhone では出さない
     box.querySelector('[data-a=fs]').style.display = fsBtn() ? '' : 'none';
   }
   document.addEventListener('click', e => {   // メニューの外を押したら閉じる
     if (!on) return;
     const p = $id('gm-panel');
     if (p && p.classList.contains('open') && !p.contains(e.target) && !tabs.contains(e.target)) { p.classList.remove('open'); e.preventDefault(); e.stopPropagation(); }
-    if (H.classList.contains('sp-rxon') && !e.target.closest('#sp-rx')) H.classList.remove('sp-rxon');
   }, true);
-  // 送信や😀を押しても、キーボードが閉じないように（続けて話せる）
-  ['btn-send', 'btn-spec', 'sp-rx'].forEach(id => $id(id).addEventListener('mousedown', e => { if (on) e.preventDefault(); }));
-  rx.addEventListener('click', () => H.classList.toggle('sp-rxon'));
+  // 送信を押しても、キーボードが閉じないように（続けて話せる）
+  ['btn-send', 'btn-spec'].forEach(id => $id(id).addEventListener('mousedown', e => { if (on) e.preventDefault(); }));
+
+  /* ---------- ⚡ 定型文 ----------
+     昼：全員への言葉／夜（と「仲間」の画面）：仲間への言葉。
+     占い・霊媒の結果は、本物の占い師でなくても同じように選べる（画面をのぞかれても、役職がばれないように） */
+  let pool = {};   // 役職構成（隠す設定の時は空で届く）
+  socket.on('gameStarted', r => { pool = (r && r.rolePool) || {}; });
+  socket.on('resync', d => { pool = (d && d.room && d.room.rolePool) || {}; });
+  const CO = ['seer', 'medium', 'guard', 'knight', 'shared', 'apothecary', 'mayor', 'villager'];
+  const RES = (who, n, wolf) => who === 'medium' ? `【霊媒師】処刑された ${n} は……${wolf ? '🐺 人狼でした！' : '🕊️ 人狼ではありませんでした'}` : `【占い師】${n} を占ったら……${wolf ? '🐺 人狼でした！' : '🕊️ 人狼ではありませんでした'}`;
+  function phrases() {
+    if (!isAlive() || $id('chat-input').disabled) return null;
+    const ps = G.players || [], others = ps.filter(p => p.alive && p.name !== G.myName).map(p => p.name), gone = ps.filter(p => !p.alive).map(p => p.name), all = ps.filter(p => p.name !== G.myName).map(p => p.name);
+    const mate = G.subphase === 'night' || (window.TeamChat && TeamChat.mode === 'team' && !!wwTeamInfo());
+    if (mate) {
+      const wolf = isWolfRole(G.myRole), vamp = isVampRole(G.myRole);
+      return { names: others, cats: [
+        { label: '👉 人について', items: (wolf ? ['{n}を狙おう', '{n}はやめよう', '{n}は占い師っぽい', '{n}は狩人っぽい'] : vamp ? ['{n}を噛もう', '{n}はやめよう', '{n}は人狼っぽい', '{n}は占い師っぽい'] : ['{n}は人狼っぽい', '{n}は信じられる']).concat(['{n}に投票しよう', '{n}に合わせよう']) },
+        { label: '💬 ひとこと', items: ['賛成！', '反対！', 'まかせる！', 'どうする？', 'わたしが占い師を名乗る', 'わたしが霊媒師を名乗る', '目立たないようにしよう', '名乗らないでいよう', '了解！', 'ありがとう！'] },
+      ] };
+    }
+    // 名乗る：役職構成が公開されている時は、その中の村人陣営の役職だけ
+    const open = Object.keys(pool).some(k => pool[k] > 0);
+    const co = CO.filter(r => ROLE_MAP[r] && (open ? pool[r] > 0 || r === 'villager' : !ROLE_MAP[r].unlock)).map(r => ({ t: `わたしは${ROLE_MAP[r].name}です`, label: `${ROLE_MAP[r].icon} ${ROLE_MAP[r].name}です` }));
+    const mine = G.myRole === 'seer' ? Object.entries(G.seerResults || {}).map(([id, r]) => ({ n: nameOf(id), r })) : G.myRole === 'medium' ? Object.entries(G.mediumResults || {}).map(([id, r]) => ({ n: nameOf(id) || r.name, r })) : [];
+    return { names: others, cats: [
+      { label: '👉 人について', items: ['{n}があやしい', '{n}は信じられる', '{n}に投票しよう', '{n}はどう思う？', '{n}の話を聞きたい', '{n}を占ってほしい', '{n}に賛成！', '{n}はまだ残そう'] },
+      { label: '🎭 名乗る・結果', items: mine.map(x => ({ t: RES(G.myRole, x.n, x.r.isWolf), label: `📓 ${x.n} → ${x.r.isWolf ? '🐺 人狼' : '🕊️ 人狼ではない'} と発表`, wide: true, mine: true })).concat(co, [
+        { t: RES('seer', '{n}', true), label: '🔮 {n}は人狼だった', names: all }, { t: RES('seer', '{n}', false), label: '🔮 {n}は人狼ではなかった', names: all }],
+        gone.length ? [{ t: RES('medium', '{n}', true), label: '👁️ {n}は人狼だった', names: gone }, { t: RES('medium', '{n}', false), label: '👁️ {n}は人狼ではなかった', names: gone }] : []) },
+      { label: '💬 ひとこと', items: ['よろしく！', 'わたしは人狼じゃない！', '占い師は名乗り出て！', '霊媒師の結果は？', '賛成！', '反対！', 'まだ早くない？', 'ちょっと待って！', '情報が少ないね', '今日はスキップしよう', 'もっと話そう', 'そろそろ決めよう'] },
+    ] };
+  }
+  const quick = window.SpQuick && SpQuick.create({ btn: rx, before: $id('chat-row'), input: $id('chat-input'), reactions: REACTION_EMOJIS, state: phrases, react: r => sendReaction(r),
+    send(t) {
+      if (!isAlive() || (G.subphase === 'night' && !wwNightChat())) return false;
+      if (!chatGuard($id('chat-input'))) return false;   // 続けて送りすぎた時は、少し待ってもらう（打つ時と同じ決まり）
+      socket.emit('chat', { roomId: G.roomId, message: t, team: wwTeamFlag() });
+    } });
+
+  /* ---------- 📳 振動（スマホの大きさの時だけ。前の画面でも使う） ----------
+     夜の始まりは全員が同じように震える（震えた人の役職がばれないように）。夜の選び忘れは、光だけで知らせる */
+  const buzz = (k, quiet) => { if (!shape() || !window.SpBuzz) return; if (quiet) SpBuzz.flash(k); else SpBuzz.hit(k); };
+  socket.on('nightStart', () => { if (isAlive()) buzz('soft'); });
+  socket.on('discussStart', () => { if (isAlive()) buzz('soft'); });
+  socket.on('votePhaseStart', () => { if (isAlive()) buzz('turn'); });
+  let warned = '';
+  function remind(sec) {
+    const k = G.subphase + '|' + G.round; if (sec !== 10 || warned === k || !isAlive() || G.transitioning) return;
+    if (G.subphase === 'vote' && !G.myVote) { warned = k; buzz('warn'); }
+    else if (G.subphase === 'night' && !G.myNightTarget && list.querySelector('button.pb:not(.acc)')) { warned = k; buzz('warn', true); }
+  }
 
   /* ---------- 名前の1文字目のまる（アバターを選んでいない人） ---------- */
   const COL = ['#6b9bff', '#ff7a7a', '#ff9ed0', '#ffb84a', '#6fd6a0', '#8ad0ff', '#c79bff', '#ffd84a', '#7ae0d6', '#ff9a6a', '#f0a0ff', '#9ad05a', '#ffc0a0', '#a0b0ff', '#ff80a8'];
@@ -193,14 +247,15 @@
       if (pick && seer && !done) f += `<button type="button" class="go" data-a="seer"${pend ? '' : ' disabled'}>${pend ? `🔮 ${esc(nameOf(pend))} を占う` : '占う人を選んでください'}</button>`;
     }
     put(foot, f);
-    badge('act', accs && tab !== 'act' ? '⚔' : '');
+    badge('act', tab === 'act' ? '' : accs ? '⚔' : alive && sp === 'vote' && !G.myVote && !G.transitioning ? '!' : '');   // 投票し忘れの印
     // 参加者の列
     put(strip, players.map(p => `<div class="${p.alive ? '' : 'd'}${p.name === G.myName ? ' m' : ''}"><span>${!p.alive ? '💀' : p.cpu ? '🤖' : p.avatar ? wwAv(p, 32, ini(p.name)) : ini(p.name)}</span><i>${p.offline ? '📴' : ''}${esc(p.name)}</i></div>`).join(''));
-    rx.disabled = $id('chat-input').disabled;
+    rx.disabled = $id('chat-input').disabled; if (quick) quick.draw();
   }
   function clock() {
     const m = /^(\d+)秒$/.exec($id('timer-text').textContent), t = m ? `${Math.floor(m[1] / 60)}:${String(m[1] % 60).padStart(2, '0')}` : $id('timer-text').textContent;
     if (time.textContent !== t) time.textContent = t;
+    return m ? +m[1] : 0;
   }
 
   /* ---------- 押した時 ---------- */
@@ -227,7 +282,7 @@
   /* ---------- 変化を見張る ---------- */
   new MutationObserver(ask).observe(list, { childList: true });
   new MutationObserver(ask).observe(act, { childList: true, subtree: true, characterData: true });
-  new MutationObserver(() => { if (on) clock(); }).observe($id('timer-text'), { childList: true, characterData: true, subtree: true });
+  new MutationObserver(() => remind(clock())).observe($id('timer-text'), { childList: true, characterData: true, subtree: true });
   new MutationObserver(fit).observe($id('s-game'), { attributes: true, attributeFilter: ['class'] });
   function msg(n, spec) {
     if (n.nodeType !== 1 || !n.classList.contains('cm')) return;
