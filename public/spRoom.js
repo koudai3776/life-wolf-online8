@@ -71,7 +71,6 @@
     if (on) scrollTo(0, 0);
   }
 
-  const ridIn = $id(LW ? 'lw-room-id' : 'inp-room'), ridPh = ridIn && ridIn.placeholder;
   let raf = 0; const ask = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; fit(); }); };
   const oldCss = document.querySelector('link[href="phoneUI.css"]');
 
@@ -83,7 +82,6 @@
     if (r !== room) { if (r) H.dataset.room = r; else delete H.dataset.room; if (r === 'lobby' && nav) setTab('mem'); if (on) scrollTo(0, 0); room = r; }
     if (oldCss && !H.classList.contains('sp')) oldCss.disabled = on;
     if (!TOP && window.LwAudio && LwAudio.setUiVisible) { try { if (on) LwAudio.setUiVisible(false); else if (was || on) { if (!H.classList.contains('sp')) LwAudio.setUiVisible(true); } } catch (e) { /* 無視 */ } }
-    if (ridIn) { const t = on ? 'ルームID' : ridPh; if (ridIn.placeholder !== t) ridIn.placeholder = t; }
     if (on && room === 'lobby') lobby();
     if (on && room === 'over' && !LW) teams();
   }

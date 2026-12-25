@@ -21,26 +21,20 @@ html.spr[data-room=login] #spr-snd, html.spr[data-room=over] #spr-snd { display:
 #spr-menu label { display:flex; align-items:center; gap:12px; min-height:48px; font-size:15px; font-weight:700; } #spr-menu label span { width:84px; } #spr-menu input { flex:1; min-width:0; accent-color:#8fa0ff; }
 #spr-menu button { display:block; width:100%; min-height:48px; margin-top:8px; padding:0 16px; box-sizing:border-box; border-radius:13px; background:#1d2247; border:1px solid #343c78; color:#eef0ff; font-family:inherit; font-weight:700; font-size:15px; line-height:1.4; text-align:left; }
 
-/* =============== 最初の画面（名前・ルームID） =============== */
-html.spr[data-room=login] #s-login.active, html.spr[data-room=login] .lb-center { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:calc(100dvh / var(--z, 1)); padding:58px 16px 24px; box-sizing:border-box; }
-html.spr[data-room=login] #s-login .card, html.spr[data-room=login] .lb-card { display:flex; flex-flow:row wrap; gap:0 10px; width:100%; max-width:440px; margin:0 !important; padding:22px 18px 16px; box-sizing:border-box; background:var(--pn); border:1px solid var(--ln); border-radius:20px; }
-html.spr[data-room=login] .card > *, html.spr[data-room=login] .lb-card > * { flex:0 0 100%; width:100%; margin:0; box-sizing:border-box; }
-html.spr[data-room=login] :is(#s-login .inp, .lb-input) { height:52px; padding:0 16px; border-radius:14px; border:1.5px solid #3a4280; background:#0b0e22; color:#fff; font-size:17px; }
-html.spr[data-room=login] :is(#s-login .inp, .lb-input)::placeholder { color:#7f88bb; }
-html.spr[data-room=login] :is(#s-login .btn, .lb-btn) { height:54px; padding:0; border-radius:15px; font-size:17px; font-weight:800; }
-/* 並び：名前 → 部屋を作る → 「または」 → ID と 参加 */
-html.spr[data-room=login] :is(#s-login .btn-blue, .lb-btn-primary) { order:2; margin-top:12px; }
-html.spr[data-room=login] :is(#s-login .card, .lb-card)::after { content:'または、友達の部屋に入る'; order:3; flex:0 0 100%; margin:18px 0 8px; text-align:center; font-size:13.5px; font-weight:700; color:var(--t2); }
-html.spr[data-room=login] :is(#inp-room, #inp-rid, #lw-room-id) { order:4; flex:1 1 0; width:0; min-width:0; }
-html.spr[data-room=login] :is(#s-login .btn-gray, .lb-btn-secondary) { order:5; flex:0 0 122px; width:122px; height:52px; font-size:0; background:#2b3264; color:#fff; border:1px solid #4a54a0; }
-html.spr[data-room=login] :is(#s-login .btn-gray, .lb-btn-secondary)::after { content:'🚪 参加'; font-size:16px; }
-html.spr[data-room=login] :is(#login-err, #lw-err) { order:6; margin:8px 0 0 !important; font-size:14px; text-align:center; color:#ff9aa4; }
-html.spr[data-room=login] :is(#s-login .top-back-link, #s-lobby .lb-back) { position:fixed; top:8px; left:calc(10px + var(--sl)); height:44px; margin:0; padding:0 14px; display:flex; align-items:center; border-radius:22px; border:1px solid var(--ln); background:rgba(20,24,52,.85); color:var(--tx); font-size:14px; font-weight:700; z-index:20; }
-html.spr-land[data-room=login] #s-login.active, html.spr-land[data-room=login] .lb-center { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,440px); grid-template-rows:1fr 1fr; gap:4px 20px; padding:12px calc(18px + var(--sr)) 12px calc(18px + var(--sl)); }
-html.spr-land[data-room=login] :is(#s-login .card, .lb-card) { grid-column:2; grid-row:1 / 3; align-self:center; padding:14px 16px 10px; margin-right:52px !important; width:auto; }
-html.spr-land[data-room=login] :is(.wf-logo, .lw-logo, .lw-sub) { grid-column:1; margin:0; text-align:center; align-self:end; } html.spr-land[data-room=login] .lw-logo { font-size:28px; } html.spr-land[data-room=login] .wf-logo { font-size:26px; } html.spr-land[data-room=login] .lw-sub { align-self:start; }
-html.spr-land[data-room=login] :is(#s-login .inp, .lb-input), html.spr-land[data-room=login] :is(#s-login .btn, .lb-btn) { height:46px; }
-html.spr-land[data-room=login] :is(#s-login .card, .lb-card)::after { margin:11px 0 6px; }
+/* =============== ルーム作成画面（名前・ルームID）：今までの形のまま、文字とボタンを見やすく =============== */
+html.spr[data-room=login] #s-login.active, html.spr[data-room=login] .lb-center { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:calc(100dvh / var(--z, 1)); padding:62px 16px 30px; box-sizing:border-box; }
+html.spr[data-room=login] :is(#s-login .top-back-link, #s-lobby .lb-back) { margin:0 0 14px; padding:9px 18px; font-size:16px; color:#98a4dc; }
+html.spr[data-room=login] #s-login .card, html.spr[data-room=login] .lb-card { display:flex; flex-direction:column; gap:12px; width:100%; max-width:440px; margin:0 !important; padding:26px 20px; box-sizing:border-box; }
+html.spr[data-room=login] .card > *, html.spr[data-room=login] .lb-card > * { margin:0 !important; box-sizing:border-box; }
+html.spr[data-room=login] :is(#s-login .inp, .lb-input) { height:52px; padding:0 16px; border-radius:12px; border:1.5px solid #343c78; font-size:16.5px; } html.spr[data-room=login] :is(#s-login .inp, .lb-input)::placeholder { color:#7f88bb; }
+html.spr[data-room=login] :is(#s-login .btn, .lb-btn) { min-height:54px; padding:0; border-radius:13px; font-size:17px; font-weight:800; } html.spr[data-room=login] :is(#s-login .btn-gray, .lb-btn-secondary) { background:#262d5a; border:1px solid #444e98; color:#e4e8ff; }
+html.spr[data-room=login] :is(#login-err, #lw-err):empty { display:none; } html.spr[data-room=login] :is(.wf-logo, .lw-logo) { margin-bottom:4px; } html.spr-port[data-room=login] .lw-sub { margin-bottom:8px; }
+@media (max-height:480px) { html.spr-port[data-room=login] #s-login.active, html.spr-port[data-room=login] .lb-center { justify-content:flex-start; padding-top:14px; } }   /* キーボードが出ている時 */
+html.spr[data-room=login] :is(#login-err, #lw-err) { min-height:0; font-size:14px; text-align:center; color:#ff9aa4; }
+/* 横：同じ縦の並びのまま、高さをつめて「ルーム参加」まで1画面に入れる */
+html.spr-land[data-room=login] #s-login.active, html.spr-land[data-room=login] .lb-center { padding:8px calc(60px + var(--sr)) 8px calc(60px + var(--sl)); } html.spr-land[data-room=login] :is(.wf-logo, .lw-logo) { margin:0; font-size:26px; line-height:1.25; } html.spr-land[data-room=login] .lw-sub { margin:0; font-size:12px; line-height:1.3; }
+html.spr-land[data-room=login] :is(#s-login .top-back-link, #s-lobby .lb-back) { margin:0 0 3px; padding:4px 16px; font-size:14px; line-height:1.4; }
+html.spr-land[data-room=login] #s-login .card, html.spr-land[data-room=login] .lb-card { gap:8px; max-width:460px; padding:13px 18px; } html.spr-land[data-room=login] :is(#s-login .inp, .lb-input) { height:44px; } html.spr-land[data-room=login] :is(#s-login .btn, .lb-btn) { min-height:44px; font-size:16px; }
 
 /* =============== 待合室 =============== */
 html.spr[data-room=lobby] :is(#spr-head, #spr-bar, #spr-tabs) { display:flex; }
@@ -184,5 +178,5 @@ html.spr-nar[data-room=lobby] :is(.tc-btns, .lw-tc-btns) { gap:4px; } html.spr-n
 html.spr-nar[data-room=lobby] :is(.role-summary, .rs-role-head) { flex-wrap:wrap; } html.spr-nar[data-room=lobby] .dk-card.off { grid-column:1 / -1; } html.spr-nar[data-room=lobby] .dk-card.off .dk-top { padding-right:118px; } html.spr-nar[data-room=lobby] .dk-card.off .dk-lock { width:118px; font-size:11.5px; } html.spr-nar[data-room=lobby] .dk-card.off .dk-nm { font-size:14px; }
 html.spr-nar[data-room=lobby] :is(.role-card-ctrl, .rs-counter-row) button { width:36px; } html.spr-nar[data-room=lobby] :is(.role-card-ctrl, .rs-counter-row) { gap:4px; } html.spr-nar[data-room=lobby] .rs-role-card { grid-template-columns:26px minmax(0,1fr) auto; }
 html.spr-nar.spr-land { --side:186px; } html.spr-nar.spr-land[data-room=lobby] :is(#lobby-players, #room-players, .dk-grid) { grid-template-columns:minmax(0,1fr); } html.spr-nar.spr-land #spr-head .id b { font-size:18px; letter-spacing:.04em; } html.spr-nar.spr-land #spr-bar .go { font-size:15px; } html.spr-nar.spr-land[data-room=over] .rt tbody { grid-template-columns:minmax(0,1fr); }
-html.spr-nar.spr-port[data-room=login] :is(.wf-logo, .lw-logo) { font-size:25px; white-space:nowrap; margin-bottom:12px; letter-spacing:0; } html.spr-nar.spr-port[data-room=login] :is(#s-login .btn-gray, .lb-btn-secondary) { flex-basis:88px; width:88px; } html.spr-nar.spr-land[data-room=login] :is(.wf-logo, .lw-logo) { font-size:19px; }
+html.spr-nar.spr-port[data-room=login] :is(.wf-logo, .lw-logo) { font-size:27px; white-space:nowrap; letter-spacing:0; } html.spr-nar[data-room=login] :is(#s-login .inp, .lb-input)::placeholder { font-size:14px; }
 html.spr-nar.spr-port[data-room=over] .go-btns button { font-size:11.5px; letter-spacing:-.06em; } html.spr-nar.spr-port[data-room=over] #go-btn-rematch { font-size:17px; }
