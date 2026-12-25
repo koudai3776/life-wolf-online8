@@ -77,15 +77,23 @@ html.sp-land #sp-strip { grid-area:2/3/5/4 !important; }
 html.sp-land #lwp-shop { grid-area:2/2/5/4; }
 html.sp-kb.sp-land .lwp-chat-area { grid-area:1/2/5/4; } html.sp-kb.sp-land #lw-game-header { display:none; }
 /* 横の盤面：盤面を画面の高さいっぱいに、残りを右に */
-html.sp-land[data-view=board][data-tab=act] #s-game { grid-template:auto minmax(0,1fr) / calc(58px + env(safe-area-inset-left, 0px)) minmax(0,calc(var(--sph, 360px) * 1.532)) minmax(178px,1fr); }
+html.sp-land[data-view=board][data-tab=act] #s-game { grid-template:auto minmax(0,1fr) / calc(58px + env(safe-area-inset-left, 0px)) minmax(0,calc(var(--sph, 360px) * 1.532)) minmax(var(--bw, 250px),1fr); }   /* 右の列は、できごとのカードが入る幅をいつも空けておく（マップや金額に重ねない） */
+html.sp-land.sp-nar { --bw:214px; } html.sp-land.sp-nar[data-view=board][data-tab=act] #sp-phase { display:none; } html.sp-land.sp-nar[data-view=board][data-tab=act] #gh-inventory-chip { order:2 !important; margin-left:auto; } html.sp-land.sp-nar .evx-icon { font-size:21px; } html.sp-land.sp-nar .evx-title { font-size:15px; } html.sp-land.sp-nar .evx-lucky { font-size:16px !important; }
 html.sp-land[data-view=board][data-tab=act] #sp-tabs { grid-area:1/1/3/2 !important; }
 html.sp-land[data-view=board][data-tab=act] #lw-game-header { grid-area:1/3/2/4; flex-wrap:wrap; height:auto; padding:9px calc(11px + env(safe-area-inset-right, 0px)) 9px 11px; background:var(--pn) !important; }
-html.sp-land[data-view=board][data-tab=act] .gh-myasset { flex:0 0 100%; order:3; margin:0 !important; font-size:18px; }
-html.sp-land[data-view=board][data-tab=act] #gh-inventory-chip { order:4; flex:1 1 100%; justify-content:center; }
+html.sp-land[data-view=board][data-tab=act] #sp-phase { flex:1 1 60px; }
+html.sp-land[data-view=board][data-tab=act] .gh-myasset { flex:1 1 120px; order:3; margin:0 !important; font-size:19px; }
+html.sp-land[data-view=board][data-tab=act] #gh-inventory-chip { order:4; flex:none; font-size:0; padding:0 11px; }
+html.sp-land[data-view=board][data-tab=act] #gh-inventory-chip::before { content:'🧳'; font-size:18px; }
 html.sp-land .board-area { grid-area:1/2/3/3; }
 html.sp-land #g-action { grid-area:2/3/3/4; background:var(--pn) !important; padding:0 calc(11px + env(safe-area-inset-right, 0px)) 11px 11px !important; }
 html.sp-land[data-view=board] #sp-last { display:none !important; }
-html.sp-land.sp-ev[data-view=board][data-tab=act] #g-action { grid-area:1/3/3/4; justify-self:end; width:max(100%,290px); z-index:3; padding-top:11px !important; box-shadow:-14px 0 24px rgba(0,0,0,.5); }
+html.sp-land.sp-ev[data-view=board][data-tab=act] #g-action { justify-content:flex-start; } html.sp-land.sp-ev #g-action > :first-child { margin-top:auto; }
+/* LUCKY! などの大きな文字・号外・くす玉は、マップの上だけに出す（右のカードと二重にならないように） */
+html.sp-land[data-view=board][data-tab=act] .evx-big { left:58px; right:var(--bw, 250px); } html.sp-land[data-view=board][data-tab=act] :is(.evx-news, .evx-kusu) { left:calc(50% + 29px - var(--bw, 250px) / 2); }
+html.sp-port[data-view=board][data-tab=act] .evx-big { bottom:46%; } html.sp[data-view=board] .evx-big .bt { white-space:nowrap; font-size:min(50px, 11.5vw); } html.sp-land[data-view=board] .evx-big .bt { font-size:min(50px, 6.2vw); } html.sp[data-view=board] .evx-big .bs { font-size:min(26px, 6.2vw); } html.sp-land[data-view=board] .evx-big .bs { font-size:min(24px, 3.1vw); }
+html.sp[data-view=board] .evx-big > * { max-width:100%; box-sizing:border-box; text-align:center; }
+html.sp-land .evx-face { padding:9px 10px; } html.sp-land .evx-icon { font-size:26px; line-height:1.15; } html.sp-land .evx-title { font-size:16.5px; } html.sp-land .evx-amt { font-size:25px; margin:4px 0 3px; } html.sp-land .evx-desc { line-height:1.45; } html.sp-land #g-action #lw-ack-btn { min-height:50px; margin-top:8px !important; }
 
 /* ---------- 盤面 ---------- */
 html.sp .board-area { flex:none !important; width:auto; height:auto; padding:3px; background:#04060e; overflow:hidden; }

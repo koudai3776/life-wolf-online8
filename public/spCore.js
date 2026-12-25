@@ -110,7 +110,10 @@
     document.addEventListener('click', e => {   // メニューの外を押したら閉じる
       if (!c.on) return;
       const p = $id('gm-panel');
-      if (p && p.classList.contains('open') && !p.contains(e.target) && !tabs.contains(e.target)) { p.classList.remove('open'); e.preventDefault(); e.stopPropagation(); }
+      if (!p || !p.classList.contains('open')) return;
+      if (p.contains(e.target)) { const b = e.target.closest('button'); if (b && !b.closest('.sp-only')) setTimeout(() => p.classList.remove('open'), 0); return; }   // 抜ける・中断・一時停止：確認の窓だけを残す
+      if (tabs.contains(e.target) || !$id('s-game').contains(e.target) && e.target.closest('#lwd-ov, button, a, input')) return;   // 上に出ている確認の窓などのボタンは、そのまま押せるように（1回目が消えないように）
+      p.classList.remove('open'); e.preventDefault(); e.stopPropagation();
     }, true);
 
     addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 250));
@@ -130,5 +133,21 @@
   /** 📳 振動（スマホの大きさの時だけ。前の画面でも使う）。quiet：光だけ */
   const buzz = (k, quiet) => { if (!shape() || !window.SpBuzz) return; if (quiet) SpBuzz.flash(k); else SpBuzz.hit(k); };
   const ini = (name, color) => `<span class="sp-ini" style="--ic:${color}">${esc(Array.from(name || '？')[0])}</span>`;
+
+  /* 押している間に、ほかの人の行動などで画面が描き直されると、ボタンが新しい物に入れ替わって「押したのに反応しない」ことがある。
+     その時は、同じ場所に新しくできた同じボタンを代わりに押す */
+  const hot = t => t && t.closest && t.closest('button, [onclick]'), sig = b => b.tagName + '|' + b.id + '|' + (b.getAttribute('onclick') || '') + '|' + (b.dataset.a || b.dataset.t || '') + '|' + b.textContent.trim();
+  let press = null, lastClick = 0;
+  addEventListener('pointerdown', e => { const b = e.pointerType === 'touch' && shape() ? hot(e.target) : null; press = b ? { b, s: sig(b), x: e.clientX, y: e.clientY, t: Date.now() } : null; }, true);
+  addEventListener('click', () => { lastClick = Date.now(); }, true);
+  const lift = e => {
+    const p = press, pt = e.changedTouches ? e.changedTouches[0] : e; if (!p) return; press = null;
+    if (p.b.isConnected || Date.now() - p.t > 900 || Math.hypot(pt.clientX - p.x, pt.clientY - p.y) > 14) return;
+    const at = Date.now();
+    setTimeout(() => { if (lastClick >= at) return; const n = hot(document.elementFromPoint(p.x, p.y)); if (n && !n.disabled && sig(n) === p.s) n.click(); }, 60);
+  };
+  addEventListener('pointerup', lift, true); addEventListener('touchend', lift, true);
+  addEventListener('pointercancel', () => { press = null; }, true);
+
   window.SpCore = { create, shape, clock, buzz, ini, esc, el, put };
 })();

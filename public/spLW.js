@@ -179,7 +179,7 @@
     sync();
   });
   document.addEventListener('click', e => {   // 持ち物の外を押したら閉じる
-    const m = $id('lw-shop-modal'); if (!c.on || !m || m.style.display === 'none' || m.contains(e.target) || !e.target.isConnected || e.target.closest('#gh-inventory-chip')) return;
+    const m = $id('lw-shop-modal'); if (!c.on || !m || m.style.display === 'none' || m.contains(e.target) || !e.target.isConnected || e.target.closest('#gh-inventory-chip') || !game.contains(e.target) && e.target.closest('#lwd-ov, button, a, input')) return;   // 上に出ている窓のボタンは、そのまま押せるように
     closeShopModal(); e.preventDefault(); e.stopPropagation();
   }, true);
 

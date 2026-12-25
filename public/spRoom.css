@@ -9,7 +9,7 @@ html.spr { --bg:#0e1122; --pn:#171b36; --ln:#2a3060; --tx:#eef0ff; --t2:#a4abd8;
 html.spr:has(#s-room) { --ac:#9a5cff; }
 html.spr body { padding-bottom:0 !important; }
 html.spr #phone-bar { display:none !important; }
-html.spr button { touch-action:manipulation; }
+html.spr, html.spr button { touch-action:manipulation; }
 
 /* ---------- 🔊 音と画面のメニュー ---------- */
 html.spr[data-room=login] #spr-snd, html.spr[data-room=over] #spr-snd { display:flex; position:fixed; top:8px; right:calc(8px + var(--sr)); z-index:8950; width:44px; height:44px; align-items:center; justify-content:center; border-radius:22px; border:1px solid var(--ln); background:rgba(20,24,52,.85); color:#fff; font-size:19px; }

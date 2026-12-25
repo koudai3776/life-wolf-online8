@@ -14,6 +14,7 @@ html.sp body { padding:0 !important; }
 html.sp #phone-bar, html.sp .pl-more, html.sp .logmax-btn, html.sp .gm-toggle, html.sp .lw-memo-btn, html.sp #phase-label, html.sp #timer-text, html.sp #players-panel h3, html.sp .dir-pc, html.sp .dir-sp { display:none !important; }
 html.sp #s-game.active { position:fixed; left:0; right:0; top:var(--spt, 0px); height:var(--sph, 100%); box-sizing:border-box; padding:0 !important; background:var(--bg); color:var(--tx); display:grid !important; overflow:hidden; }
 html.sp #ww-night-fx.on, html.sp #lw-night-fx.on { opacity:.4; }   /* 夜の霧は、文字が読みにくくならないように薄く */
+html.sp { touch-action:manipulation; }   /* 続けて押した時に、画面が拡大されて反応が遅れないように */
 html.sp button { touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
 
 /* ---------- 上のバー（1行） ---------- */
