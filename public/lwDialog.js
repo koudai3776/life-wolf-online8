@@ -85,7 +85,14 @@
     t.textContent = msg; requestAnimationFrame(() => t.classList.add('on'));
     clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 1800);
   }
+  /** 文字をコピーする。http://192.168… のような接続では navigator.clipboard が使えないので、昔ながらの方法でも試す（成功したら true） */
+  function copy(text) {
+    const old = () => { try { const t = document.createElement('textarea'); t.value = text; t.readOnly = true; t.style.cssText = 'position:fixed;left:-9999px;font-size:16px'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, text.length); const ok = document.execCommand('copy'); t.remove(); return ok; } catch (e) { return false; } };
+    return navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(text).then(() => true, old) : Promise.resolve(old());
+  }
+
   window.LwDialog = {
+    copy,
     confirm: (m, o) => open('confirm', m, o),
     alert: (m, o) => open('alert', m, o),
     prompt: (m, o) => open('prompt', m, o),

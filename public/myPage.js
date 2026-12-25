@@ -14,11 +14,12 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v2.6.0';
-  const VERSION_DATE = '2026/12/25';
+  const VERSION = 'v2.7.0';
+  const VERSION_DATE = '2026/12/26';
   // 新しいものを上に足していく。表示するのは上から CHANGES_SHOW 個だけ（古いものは自動で出なくなる）
   const CHANGES_SHOW = 7;
   const CHANGES = [
+    '📱 待合室・設定・結果・マイページ・TOPも、スマホ用の画面（縦・横）に。「ゲーム開始」がいつも見えます',
     '📱 LIFE WOLF も、スマホ用の新しいゲーム画面（縦・横）に。盤面・ショップ・投票・持ち物が押しやすくなりました',
     '⚡ スマホの画面に定型文（打たずに「〇〇があやしい」などを送れる）と、振動のお知らせを追加',
     '📱 人狼ONLINEに、スマホ用の新しいゲーム画面（縦・横）。前の画面にも、設定やゲーム中のメニューから戻せます',
@@ -829,7 +830,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
         <div class="row"><span class="lb">演出を短めに</span>${sw('shortFx', p.shortFx)}<small class="hint">投票結果や夜明けなどの演出を短くして、テンポよく遊べます</small></div>
         <div class="row"><span class="lb">揺れ・フラッシュを控えめに</span>${sw('calm', p.calm)}<small class="hint">画面の揺れと、まぶしい光を出しません</small></div></div>
       <div class="sec"><h3>🔤 見やすさ</h3><div class="row"><span class="lb">文字の大きさ</span>${seg('textSize', [['s', '小'], ['m', '中'], ['l', '大']], p.textSize)}</div>
-        <div class="row"><span class="lb">📱 スマホの画面</span>${seg('spUI', [[true, '新しい'], [false, '前の']], p.spUI)}<small class="hint">スマホで遊ぶ時の、ゲーム中の画面です（人狼ONLINE・LIFE WOLF の両方）。パソコンの画面は変わりません</small></div>
+        <div class="row"><span class="lb">📱 スマホの画面</span>${seg('spUI', [[true, '新しい'], [false, '前の']], p.spUI)}<small class="hint">スマホで遊ぶ時の画面です（待合室・ゲーム中・結果・TOPなど、全部）。パソコンの画面は変わりません</small></div>
         <div class="row"><span class="lb">📳 振動で知らせる</span>${seg('spVib', [[true, 'あり'], [false, 'なし']], p.spVib)}<small class="hint">投票の始まりや、投票を忘れている時などに知らせます。iPhoneは振動できないので、画面のふちが光ります</small></div></div>
       <div class="sec"><h3>ℹ️ その他</h3>
         <div class="row"><span class="lb">バージョン</span><span style="font-size:13px;color:#9aa3d8">${VERSION}（${VERSION_DATE}）</span>

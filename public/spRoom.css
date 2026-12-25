@@ -1,0 +1,190 @@
+/* =====================================================================
+ * 📱 スマホ用の画面：ゲームの前とあと（最初の画面・待合室・設定・結果・マイページ・TOP）
+ *   ・spRoom.js が <html> に付ける印：spr（縦 spr-port・横 spr-land）、data-room（top・login・lobby・over）、
+ *     data-rt（待合室のタブ mem・deck・time・rule）、data-rd（役職の選び方 deck・adj）、spr-host（ホスト）
+ *   ・PCには影響しない
+ * ===================================================================== */
+#spr-head, #spr-bar, #spr-tabs, #spr-seg, #spr-snd { display:none; }
+html.spr { --bg:#0e1122; --pn:#171b36; --ln:#2a3060; --tx:#eef0ff; --t2:#a4abd8; --ac:#5b7cff; --rail:62px; --side:216px; --sb:env(safe-area-inset-bottom, 0px); --sl:env(safe-area-inset-left, 0px); --sr:env(safe-area-inset-right, 0px); }
+html.spr:has(#s-room) { --ac:#9a5cff; }
+html.spr body { padding-bottom:0 !important; }
+html.spr #phone-bar { display:none !important; }
+html.spr button { touch-action:manipulation; }
+
+/* ---------- 🔊 音と画面のメニュー ---------- */
+html.spr[data-room=login] #spr-snd, html.spr[data-room=over] #spr-snd { display:flex; position:fixed; top:8px; right:calc(8px + var(--sr)); z-index:8950; width:44px; height:44px; align-items:center; justify-content:center; border-radius:22px; border:1px solid var(--ln); background:rgba(20,24,52,.85); color:#fff; font-size:19px; }
+#spr-menu { display:none; position:fixed; inset:0; z-index:9300; background:rgba(3,4,14,.66); align-items:flex-end; justify-content:center; }
+#spr-menu.on { display:flex; }
+#spr-menu .bx { width:100%; max-width:520px; max-height:94%; overflow:auto; box-sizing:border-box; padding:12px 18px calc(18px + env(safe-area-inset-bottom, 0px)); border-radius:22px 22px 0 0; background:#151936; border:1px solid #333c78; color:#eef0ff; text-align:left; }
+#spr-menu h3 { display:flex; justify-content:space-between; align-items:center; margin:0 0 6px; font-size:17px; }
+#spr-menu h3 button { width:44px; height:40px; margin:0; padding:0; background:none; border:none; font-size:18px; text-align:center; }
+#spr-menu label { display:flex; align-items:center; gap:12px; min-height:48px; font-size:15px; font-weight:700; } #spr-menu label span { width:84px; } #spr-menu input { flex:1; min-width:0; accent-color:#8fa0ff; }
+#spr-menu button { display:block; width:100%; min-height:48px; margin-top:8px; padding:0 16px; box-sizing:border-box; border-radius:13px; background:#1d2247; border:1px solid #343c78; color:#eef0ff; font-family:inherit; font-weight:700; font-size:15px; line-height:1.4; text-align:left; }
+
+/* =============== 最初の画面（名前・ルームID） =============== */
+html.spr[data-room=login] #s-login.active, html.spr[data-room=login] .lb-center { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:calc(100dvh / var(--z, 1)); padding:58px 16px 24px; box-sizing:border-box; }
+html.spr[data-room=login] #s-login .card, html.spr[data-room=login] .lb-card { display:flex; flex-flow:row wrap; gap:0 10px; width:100%; max-width:440px; margin:0 !important; padding:22px 18px 16px; box-sizing:border-box; background:var(--pn); border:1px solid var(--ln); border-radius:20px; }
+html.spr[data-room=login] .card > *, html.spr[data-room=login] .lb-card > * { flex:0 0 100%; width:100%; margin:0; box-sizing:border-box; }
+html.spr[data-room=login] :is(#s-login .inp, .lb-input) { height:52px; padding:0 16px; border-radius:14px; border:1.5px solid #3a4280; background:#0b0e22; color:#fff; font-size:17px; }
+html.spr[data-room=login] :is(#s-login .inp, .lb-input)::placeholder { color:#7f88bb; }
+html.spr[data-room=login] :is(#s-login .btn, .lb-btn) { height:54px; padding:0; border-radius:15px; font-size:17px; font-weight:800; }
+/* 並び：名前 → 部屋を作る → 「または」 → ID と 参加 */
+html.spr[data-room=login] :is(#s-login .btn-blue, .lb-btn-primary) { order:2; margin-top:12px; }
+html.spr[data-room=login] :is(#s-login .card, .lb-card)::after { content:'または、友達の部屋に入る'; order:3; flex:0 0 100%; margin:18px 0 8px; text-align:center; font-size:13.5px; font-weight:700; color:var(--t2); }
+html.spr[data-room=login] :is(#inp-room, #inp-rid, #lw-room-id) { order:4; flex:1 1 0; width:0; min-width:0; }
+html.spr[data-room=login] :is(#s-login .btn-gray, .lb-btn-secondary) { order:5; flex:0 0 122px; width:122px; height:52px; font-size:0; background:#2b3264; color:#fff; border:1px solid #4a54a0; }
+html.spr[data-room=login] :is(#s-login .btn-gray, .lb-btn-secondary)::after { content:'🚪 参加'; font-size:16px; }
+html.spr[data-room=login] :is(#login-err, #lw-err) { order:6; margin:8px 0 0 !important; font-size:14px; text-align:center; color:#ff9aa4; }
+html.spr[data-room=login] :is(#s-login .top-back-link, #s-lobby .lb-back) { position:fixed; top:8px; left:calc(10px + var(--sl)); height:44px; margin:0; padding:0 14px; display:flex; align-items:center; border-radius:22px; border:1px solid var(--ln); background:rgba(20,24,52,.85); color:var(--tx); font-size:14px; font-weight:700; z-index:20; }
+html.spr-land[data-room=login] #s-login.active, html.spr-land[data-room=login] .lb-center { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,440px); grid-template-rows:1fr 1fr; gap:4px 20px; padding:12px calc(18px + var(--sr)) 12px calc(18px + var(--sl)); }
+html.spr-land[data-room=login] :is(#s-login .card, .lb-card) { grid-column:2; grid-row:1 / 3; align-self:center; padding:14px 16px 10px; margin-right:52px !important; width:auto; }
+html.spr-land[data-room=login] :is(.wf-logo, .lw-logo, .lw-sub) { grid-column:1; margin:0; text-align:center; align-self:end; } html.spr-land[data-room=login] .lw-logo { font-size:28px; } html.spr-land[data-room=login] .wf-logo { font-size:26px; } html.spr-land[data-room=login] .lw-sub { align-self:start; }
+html.spr-land[data-room=login] :is(#s-login .inp, .lb-input), html.spr-land[data-room=login] :is(#s-login .btn, .lb-btn) { height:46px; }
+html.spr-land[data-room=login] :is(#s-login .card, .lb-card)::after { margin:11px 0 6px; }
+
+/* =============== 待合室 =============== */
+html.spr[data-room=lobby] :is(#spr-head, #spr-bar, #spr-tabs) { display:flex; }
+html.spr[data-room=lobby]:not(.spr-host) #spr-tabs { display:none; }
+/* 上：ルームID */
+#spr-head { position:fixed; z-index:60; top:0; left:0; right:0; min-height:56px; padding:5px calc(8px + var(--sr)) 5px calc(4px + var(--sl)); box-sizing:border-box; align-items:center; gap:7px; background:#12152c; border-bottom:1px solid var(--ln); color:var(--tx); }
+#spr-head button { height:42px; min-width:42px; padding:0 11px; box-sizing:border-box; border-radius:13px; border:1px solid #39417c; background:#1f2550; color:#fff; font-family:inherit; font-weight:700; font-size:14px; line-height:1; white-space:nowrap; }
+#spr-head button i { font-style:normal; margin-left:3px; font-size:13px; } html.spr-port #spr-head [data-a=copy] { padding:0; font-size:17px; } html.spr-port #spr-head [data-a=copy] i { display:none; } #spr-head .inv { background:#1c7a56; border-color:#2fb07e; }
+#spr-head [data-a=back] { background:none; border:none; font-size:32px; padding:0 0 5px; } #spr-head [data-a=menu] { padding:0; font-size:18px; }
+#spr-head .id { flex:1; min-width:0; line-height:1.15; text-align:left; } #spr-head .id small { display:block; font-size:10.5px; color:var(--t2); } #spr-head .id b { font-size:23px; letter-spacing:.09em; color:#fff; white-space:nowrap; }
+/* 下：人数と「ゲーム開始」 */
+#spr-bar { position:fixed; z-index:59; left:0; right:0; bottom:calc(58px + var(--sb)); flex-direction:column; gap:7px; padding:8px 14px 10px; box-sizing:border-box; background:#12152c; border-top:1px solid var(--ln); color:var(--tx); }
+html.spr:not(.spr-host) #spr-bar { bottom:0; padding-bottom:calc(14px + var(--sb)); }
+#spr-bar p { margin:0; font-size:13.5px; line-height:1.5; color:#ff9aa4; text-align:center; } #spr-bar p:empty { display:none; }
+#spr-bar .n { display:flex; flex-wrap:wrap; justify-content:center; gap:2px 14px; font-size:14px; font-weight:700; } #spr-bar .n .ng { color:#ffcf5a; } #spr-bar .n .ok { color:#7af0b8; } #spr-bar .n em { flex-basis:100%; text-align:center; font-style:normal; font-size:12px; font-weight:600; line-height:1.45; color:#ffcf5a; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+#spr-bar .go { min-height:54px; border:none; border-radius:16px; background:linear-gradient(90deg,#1f9a52,#34c274); color:#fff; font-family:inherit; font-weight:800; font-size:18px; line-height:1.3; }
+html.spr:has(#s-room) #spr-bar .go { background:linear-gradient(90deg,#7733dd,#aa44ff); } #spr-bar .go:disabled { opacity:.45; }
+/* いちばん下：タブ */
+#spr-tabs { position:fixed; z-index:60; left:0; right:0; bottom:0; padding-bottom:var(--sb); background:#0a0c1a; border-top:1px solid var(--ln); }
+#spr-tabs button { flex:1; min-width:0; height:58px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; border:none; background:none; color:#969dca; font-family:inherit; font-weight:600; font-size:11.5px; line-height:1.2; }
+#spr-tabs button span { font-size:20px; line-height:1.1; } #spr-tabs button.on { color:#fff; font-weight:800; box-shadow:inset 0 3px 0 var(--ac); }
+
+/* 中身：今までの部品を並べ直す */
+html.spr[data-room=lobby] #s-lobby .card, html.spr[data-room=lobby] .rs-wrap { display:flex; flex-direction:column; gap:0; width:auto; max-width:none !important; min-height:calc(100dvh / var(--z, 1)); margin:0 !important; padding:70px 14px calc(188px + var(--sb)); box-sizing:border-box; background:none; box-shadow:none; border:none; border-radius:0; }
+html.spr[data-room=lobby] :is(#s-lobby .card > h2, #lobby-room-banner, .rs-logo-row, .rs-id-bar, .su-tabs, #btn-start, #s-room .lb-back, #waiting-msg, #lobby-host-area > .btn-green, #lobby-host-area > .top-back-link, #s-lobby .card > p, #room-err, #lobby-err) { display:none !important; }
+html.spr[data-room=lobby] #lobby-host-area[style*=block] { display:contents !important; }
+html.spr[data-room=lobby]:not([data-rt=mem]) :is(#lobby-players, #room-players, #ww-setup-card, #lw-setup-card, #lobby-btn-row, #rs-cpu-row, #ww-unl-badge, .lw-unl-badge) { display:none !important; }
+html.spr[data-room=lobby][data-rt=mem] :is(#role-config, #rs-role-section) { display:none !important; }
+/* 👥 参加者 */
+html.spr[data-room=lobby] :is(#lobby-players, #room-players) { order:1; display:grid; grid-template-columns:minmax(0,1fr); gap:7px; max-height:none !important; overflow:visible !important; }
+html.spr[data-room=lobby] :is(.lobby-player, .rs-player-row) { display:flex; align-items:center; gap:10px; min-height:52px !important; margin:0; padding:6px 10px 6px 12px !important; box-sizing:border-box; border-radius:14px; background:var(--pn); border:1px solid var(--ln); font-size:16px; overflow:hidden; }
+html.spr[data-room=lobby] :is(.lobby-player > b, .rs-player-name) { flex:1 1 auto; min-width:0; font-size:16px !important; font-weight:700; color:var(--tx); text-align:left; white-space:normal !important; overflow-wrap:anywhere; line-height:1.25; }
+html.spr[data-room=lobby] :is(#lobby-players, #room-players).many { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; } html.spr[data-room=lobby] .many :is(.lobby-player, .rs-player-row) { min-height:44px !important; padding:4px 7px !important; gap:6px; } html.spr[data-room=lobby] .many :is(.lobby-player > b, .rs-player-name) { font-size:13.5px !important; white-space:nowrap !important; overflow:hidden; text-overflow:ellipsis; } html.spr[data-room=lobby] .many .ht-cpu { font-size:0; padding:3px 5px; } html.spr[data-room=lobby] .many .ht-cpu::first-letter { font-size:13px; } html.spr[data-room=lobby] .many .ht-b button { min-height:34px; padding:0 7px !important; }
+html.spr[data-room=lobby] .ht-b { margin:0; gap:7px; } html.spr[data-room=lobby] .ht-b button { min-height:38px; padding:0 11px !important; font-size:13px; border-radius:11px; }
+html.spr[data-room=lobby] :is(.ht-host, .ht-cpu) { font-size:12px; margin-left:0; padding:4px 10px; }
+html.spr[data-room=lobby] :is(#lobby-btn-row, #rs-cpu-row:not([style*="none"])) { order:2; display:flex; gap:9px; margin:10px 0 0; }
+html.spr[data-room=lobby] :is(#lobby-btn-row .btn, .rs-cpu-btn) { flex:1; min-height:46px; margin:0; padding:0; border-radius:13px; background:#1c2145; border:1px solid #343c78; color:#d5dbff; font-size:15px; font-weight:700; }
+html.spr[data-room=lobby] .su-card { order:3; margin:14px 0 0; padding:13px 14px; border-radius:16px; } html.spr[data-room=lobby] .su-t { font-size:13px; } html.spr[data-room=lobby] .su-t b { font-size:16px; }
+html.spr[data-room=lobby] .su-chip { padding:7px 11px; font-size:13px; border-radius:10px; } html.spr[data-room=lobby] .su-c { gap:7px; } html.spr[data-room=lobby] :is(.su-d, .su-w) { font-size:13.5px; }
+/* 🃏 役職 */
+html.spr[data-room=lobby] :is(#role-config, #rs-role-section) { margin:0; } html.spr[data-room=lobby] .su-pane.on { display:flex; flex-direction:column; }
+html.spr[data-room=lobby] #spr-seg { display:flex; gap:5px; margin-bottom:11px; padding:4px; border-radius:15px; background:#090b18; border:1px solid var(--ln); }
+#spr-seg button { flex:1; min-height:42px; padding:0 4px; border:none; border-radius:12px; background:none; color:#9aa3dd; font-family:inherit; font-weight:700; font-size:14px; line-height:1.2; white-space:nowrap; } #spr-seg button.on { background:var(--ac); color:#fff; }
+html.spr[data-room=lobby] .su-adj { display:none; }
+html.spr[data-rd=adj][data-room=lobby] .dk-wrap, html.spr[data-rd=deck][data-room=lobby] :is(#role-config-body, #rs-accord-body, .role-summary, .rs-role-head, #rs-role-warn) { display:none !important; }
+html.spr[data-room=lobby] :is(.role-summary, .rs-role-head) { flex-wrap:nowrap; padding:9px 12px; margin:0 0 9px; border-radius:13px; font-size:13.5px; background:var(--pn); border:1px solid var(--ln); }
+html.spr[data-room=lobby] :is(.preset-btns .btn, .rs-preset-btn) { min-height:38px; margin:0; padding:0 11px; font-size:13px; border-radius:11px; } html.spr[data-room=lobby] .preset-btns { flex-wrap:nowrap; }
+html.spr[data-room=lobby] #rc-warn { display:none; } html.spr[data-room=lobby] :is(.role-summary > span, #rs-role-count) { white-space:nowrap; font-size:13px; letter-spacing:-.02em; }
+html.spr[data-room=lobby] .dk-wrap { padding:0; margin:0; border:none; background:none; } html.spr[data-room=lobby] .dk-head { display:none; }
+html.spr[data-room=lobby] .dk-tabs { flex-wrap:nowrap; overflow-x:auto; margin:0 -14px 11px; padding:0 14px; gap:7px; scrollbar-width:none; } html.spr[data-room=lobby] .dk-tab { flex:none; min-height:36px; padding:0 14px; font-size:13px; }
+html.spr[data-room=lobby] .dk-applied { margin:0 0 10px; font-size:14px; } html.spr[data-room=lobby] .dk-applied button { min-height:34px; font-size:12.5px; }
+html.spr[data-room=lobby] .dk-grid { grid-template-columns:minmax(0,1fr); gap:9px; } html.spr[data-room=lobby] .dk-card { padding:12px 13px 11px; border-radius:15px; }
+html.spr[data-room=lobby] .dk-nm { font-size:16px; } html.spr[data-room=lobby] .dk-sub { font-size:12.5px; } html.spr[data-room=lobby] .dk-chip { font-size:12px; padding:3px 7px; } html.spr[data-room=lobby] :is(.dk-foot, .dk-del) { font-size:12px; } html.spr[data-room=lobby] .dk-del { min-height:32px; padding:0 12px; }
+/* 遊べないデッキは、細い1行にして場所を取らないようにする */
+html.spr[data-room=lobby] .dk-card.off { min-height:0; padding:9px 13px; } html.spr[data-room=lobby] .dk-card.off :is(.dk-chips, .dk-foot, .dk-tag, .dk-sub) { display:none; }
+html.spr[data-room=lobby] .dk-card.off .dk-top { opacity:.5; padding-right:150px; } html.spr[data-room=lobby] .dk-card.off .dk-lock { left:auto; right:0; width:150px; background:none; font-size:12px; line-height:1.35; } html.spr[data-room=lobby] .dk-card.off .dk-lock b { font-size:15px; }
+html.spr[data-room=lobby] .dk-add { min-height:64px; font-size:13px; }
+/* 1つずつ決める：左に絵と名前、右に − 数 ＋ */
+html.spr[data-room=lobby] :is(.role-cards, .rs-role-grid) { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; }
+html.spr[data-room=lobby] :is(.team-title, .rs-camp-label) { display:block; margin:12px 0 7px; padding:6px 11px; font-size:13.5px; border-radius:9px; }
+html.spr[data-room=lobby] .role-card { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:0 10px; padding:9px 11px; border-radius:14px; }
+html.spr[data-room=lobby] .role-card-top { grid-column:1; margin:0; } html.spr[data-room=lobby] .role-card-desc { grid-column:1; margin:2px 0 0; font-size:12px; color:#9aa3cc; } html.spr[data-room=lobby] .role-card-ctrl { grid-column:2; grid-row:1 / 4; } html.spr[data-room=lobby] .role-card-unl { grid-column:1; }
+html.spr[data-room=lobby] .role-card-name { font-size:15.5px; } html.spr[data-room=lobby] .role-card-lockbar { grid-column:1 / -1; margin-top:6px; }
+html.spr[data-room=lobby] .rs-role-card { display:grid; grid-template-columns:30px minmax(0,1fr) auto; align-items:center; gap:0 9px; padding:9px 11px; border-radius:14px; background:#111528; }
+html.spr[data-room=lobby] .rs-role-icon { grid-column:1; grid-row:1 / 4; margin:0; text-align:center; } html.spr[data-room=lobby] :is(.rs-role-name, .rs-role-desc, .rs-unl) { grid-column:2; margin:0; } html.spr[data-room=lobby] .rs-role-name { font-size:15.5px; } html.spr[data-room=lobby] .rs-role-desc { font-size:12px; color:#9aa3cc; }
+html.spr[data-room=lobby] .rs-counter-row { grid-column:3; grid-row:1 / 4; justify-content:flex-end; max-width:138px; } html.spr[data-room=lobby] .rs-ct-wrap { flex:0 0 100%; margin:0; justify-content:flex-end; font-size:12px; } html.spr[data-room=lobby] .rs-ct-select { min-height:32px; font-size:14px; } html.spr[data-room=lobby] .rs-lockbar { grid-column:1 / -1; }
+html.spr[data-room=lobby] :is(.role-card-ctrl, .rs-counter-row) button { width:42px; height:40px; border-radius:12px; font-size:20px; background:#262d5c; color:#fff; border:1px solid #3d4688; } html.spr[data-room=lobby] :is(.role-card-count, .rs-counter-row > span) { min-width:26px; font-size:19px; }
+/* ⏱ 時間・⚙️ ルール */
+html.spr[data-room=lobby] :is(#timer-config, #info-mode-config, #vote-mode-config, #team-chat-config, #ending-config, .lw-tc-wrap) { margin:0 0 11px; padding:13px 13px; border-radius:16px; background:var(--pn); border:1px solid var(--ln); }
+html.spr[data-room=lobby] :is(.tc-title, .rs-mode-label) { font-size:15px; font-weight:800; letter-spacing:0; color:#dfe4ff; margin:0 0 10px; }
+html.spr[data-room=lobby] :is(.tc-row, .lw-tc-row) { display:block; margin:0 0 15px; } html.spr[data-room=lobby] :is(.tc-row, .lw-tc-row):last-child { margin-bottom:0; } html.spr[data-room=lobby] :is(#info-mode-config, #vote-mode-config, #team-chat-config, #ending-config) .tc-label { display:none; }
+html.spr[data-room=lobby] :is(.tc-label, .lw-tc-label) { display:block; margin-bottom:7px; font-size:15px; font-weight:700; color:var(--tx); }
+html.spr[data-room=lobby] :is(.tc-btns, .lw-tc-btns) { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:6px; } html.spr[data-room=lobby] :is(.tc-btn, .lw-tc-btn) { min-height:46px; padding:0 2px; border-radius:12px; font-size:14px; line-height:1.3; background:#1b2042; border:1px solid #343c78; color:#c6cdf5; }
+html.spr[data-room=lobby] :is(.tc-btn, .lw-tc-btn).sel { background:var(--ac); border-color:#fff8; color:#fff; } html.spr[data-room=lobby] #tcb-infomode { grid-auto-flow:row; }
+html.spr[data-room=lobby] .im-hint { margin-top:9px; font-size:13px; line-height:1.6; color:#9aa3cc; }
+html.spr[data-room=lobby] :is(#rs-elim-section, #rs-vote-section, #rs-teamchat-section, #rs-ending-section):not([style*="none"]) { display:block; margin:0 0 11px; padding:13px; border-radius:16px; background:var(--pn); border:1px solid var(--ln); }
+html.spr[data-room=lobby] .rs-mode-btn { display:block; padding:12px 14px; border-radius:13px; font-size:15.5px; text-align:left; color:#c6cdf5; background:#1b2042; border-color:#343c78; } html.spr[data-room=lobby] .rs-mode-btn span { margin-top:4px; font-size:12.5px; line-height:1.5; color:#9aa3cc; } html.spr[data-room=lobby] .rs-mode-btn.active { background:#33206a; border-color:#a678ff; color:#fff; } html.spr[data-room=lobby] .rs-mode-btn.active span { color:#cdbcff; }
+html.spr[data-room=lobby] .sv-box { margin-left:6px; padding:4px 10px 6px; } html.spr[data-room=lobby] .sv-row { flex-wrap:wrap; } html.spr[data-room=lobby] .sv-t { flex-basis:100%; font-size:14px; } html.spr[data-room=lobby] .sv-c { margin-left:auto; } html.spr[data-room=lobby] .rs-rounds-btn { width:46px; height:42px; border-radius:12px; font-size:20px; }
+
+/* 横：左にタブ、右に ID と「ゲーム開始」 */
+html.spr-land[data-room=lobby] #spr-tabs { right:auto; top:0; width:calc(var(--rail) + var(--sl)); padding:0 0 0 var(--sl); flex-direction:column; border-top:none; border-right:1px solid var(--ln); } html.spr-land #spr-tabs button { height:auto; font-size:10.5px; } html.spr-land #spr-tabs button.on { box-shadow:inset 3px 0 0 var(--ac); background:rgba(255,255,255,.05); }
+html.spr-land[data-room=lobby] #spr-head { left:auto; right:0; width:calc(var(--side) + var(--sr)); flex-wrap:wrap; padding:8px calc(11px + var(--sr)) 10px 11px; border-left:1px solid var(--ln); border-bottom:none; }
+html.spr-land #spr-head .id { order:1; flex:1 1 60px; } html.spr-land #spr-head [data-a=back] { order:0; min-width:30px; } html.spr-land #spr-head [data-a=menu] { order:2; } html.spr-land #spr-head [data-a=copy] { order:3; flex:1; } html.spr-land #spr-head .inv { order:4; flex:1; } html.spr-land #spr-head .id b { font-size:21px; }
+html.spr-land[data-room=lobby] #spr-bar { left:auto; right:0; bottom:0 !important; top:118px; width:calc(var(--side) + var(--sr)); padding:10px calc(11px + var(--sr)) 12px 11px; justify-content:flex-end; border-left:1px solid var(--ln); border-top:none; z-index:58; } html.spr-land #spr-bar .go { font-size:16px; } html.spr-land #spr-bar .n em { -webkit-line-clamp:4; }
+html.spr-land[data-room=lobby] #s-lobby .card, html.spr-land[data-room=lobby] .rs-wrap { padding:11px calc(var(--side) + var(--sr) + 12px) 14px calc(var(--sl) + 12px); } html.spr-land.spr-host[data-room=lobby] #s-lobby .card, html.spr-land.spr-host[data-room=lobby] .rs-wrap { padding-left:calc(var(--rail) + var(--sl) + 12px); }
+html.spr-land[data-room=lobby] :is(#lobby-players, #room-players, .dk-grid) { grid-template-columns:repeat(2,minmax(0,1fr)); } html.spr-land[data-room=lobby] :is(.lobby-player, .rs-player-row) { min-height:46px !important; } html.spr-land[data-room=lobby] .ht-b i { display:none; }
+html.spr-land[data-room=lobby] .dk-card.off { grid-column:1 / -1; } html.spr-land[data-room=lobby] .ht-cpu { font-size:11px; padding:3px 7px; } html.spr-land[data-room=lobby] :is(.lobby-player, .rs-player-row) { gap:7px; padding:5px 8px !important; }
+
+/* =============== 結果 =============== */
+html.spr[data-room=over] #s-gameover .card { display:flex; flex-direction:column; max-width:none !important; min-height:calc(100dvh / var(--z, 1)); margin:0 !important; padding:16px 14px calc(164px + var(--sb)); box-sizing:border-box; background:none; box-shadow:none; border-radius:0; }
+html.spr[data-room=over] #winner-banner { margin:0 0 4px; font-size:25px; line-height:1.35; } html.spr[data-room=over] #winner-sub { font-size:14px; line-height:1.6; margin-bottom:12px !important; color:#a4abd8 !important; }
+html.spr[data-room=over] .rt, html.spr[data-room=over] .rt tbody { display:block; margin:0; } html.spr[data-room=over] .rt tr:first-child { display:none; }
+html.spr[data-room=over] .rt tr { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 10px; margin-bottom:7px; padding:9px 13px 9px 15px; border-radius:14px; background:var(--pn); border:1px solid var(--ln); overflow:hidden; } html.spr[data-room=over] .rt tr::before { content:''; position:absolute; left:0; top:0; bottom:0; width:5px; background:currentColor; }
+html.spr[data-room=over] :is(.row-wolf) { color:#ff8080; } html.spr[data-room=over] .row-village { color:#6fdc8c; } html.spr[data-room=over] .row-fox { color:#ffcc77; } html.spr[data-room=over] .row-other { color:#cc99ff; } html.spr[data-room=over] .row-lover { color:#ff8fc0; }
+/* 狂人など：役職ではなく、勝ち負けの陣営の色にそろえる */
+html.spr[data-room=over] .rt tr[data-tm=wolf], html.spr[data-room=over] .rt tr[data-tm=人狼] { color:#ff8080; }
+html.spr[data-room=over] .rt tr td:nth-child(n+2) { color:inherit; }
+html.spr[data-room=over] .rt td { padding:0; border:none; text-align:left; } html.spr[data-room=over] .rt td:nth-child(1) { font-size:16px; font-weight:700; color:#fff; overflow-wrap:anywhere; } html.spr[data-room=over] .rt td:nth-child(2) { grid-column:1; grid-row:2; font-size:14.5px; } html.spr[data-room=over] .rt td:nth-child(3) { grid-column:2; grid-row:2; font-size:0; text-align:right; } html.spr[data-room=over] .rt td:nth-child(3)::after { content:attr(data-j); font-size:12.5px; opacity:.85; } html.spr[data-room=over] .rt td:nth-child(4) { grid-column:2; grid-row:1; font-size:13.5px; color:#dfe4ff; text-align:right; }
+html.spr[data-room=over] .go-btns { position:fixed; left:0; right:0; bottom:0; z-index:30; display:grid; grid-template-columns:1fr 1fr; gap:9px; margin:0; padding:11px 14px calc(12px + var(--sb)); box-sizing:border-box; background:#12152c; border-top:1px solid var(--ln); }
+html.spr[data-room=over] .go-btns > * { margin:0; } html.spr[data-room=over] .go-btns > :is(#go-btn-rematch, .go-note, .go-wait) { grid-column:1 / -1; } html.spr[data-room=over] .go-btns button { min-height:48px; padding:0 4px; border-radius:14px; font-size:14px; white-space:nowrap; } html.spr[data-room=over] #go-btn-rematch { min-height:54px; font-size:18px; font-weight:800; }
+/* LIFE WOLF：画面いっぱいに */
+html.spr[data-room=over] #gameover-modal .role-modal-overlay { padding:0; align-items:stretch; background:var(--bg); } html.spr[data-room=over] .gameover-card { display:block; width:100%; max-width:none; max-height:none; height:100%; padding:14px 14px calc(164px + var(--sb)); box-sizing:border-box; border:none; border-radius:0; background:none; box-shadow:none; overflow-y:auto; }
+html.spr[data-room=over] .gameover-card .rmc-header { margin:0 44px 2px; line-height:40px; font-size:14px; white-space:nowrap; } html.spr[data-room=over] #gameover-list { margin:0; gap:7px; } html.spr[data-room=over] .gameover-banner { font-size:21px; border-radius:16px; } html.spr[data-room=over] .gob-sub { font-size:13.5px !important; }
+html.spr[data-room=over] .gor-team-label { font-size:14px; margin:12px 0 3px; color:#c6cdf5; } html.spr[data-room=over] .gor-name { font-size:16px; } html.spr[data-room=over] .gor-role { font-size:13.5px; } html.spr[data-room=over] .gor-asset { font-size:15px; } html.spr[data-room=over] .gor-icon { font-size:22px; } html.spr[data-room=over] .gor-wl { font-size:12px; }
+html.spr-port[data-room=over] .go-btns { grid-template-columns:minmax(0,1fr) minmax(0,1fr) 46px; } html.spr[data-room=over] #spr-snd { z-index:9250; } html.spr-port[data-room=over] #spr-snd { top:auto; right:14px; bottom:calc(12px + var(--sb)); width:46px; height:48px; border-radius:14px; }
+/* 横：左に結果、右にボタン */
+html.spr-land[data-room=over] .go-btns { left:auto; top:0; width:calc(var(--side) + var(--sr)); grid-template-columns:1fr; align-content:end; padding-right:calc(14px + var(--sr)); border-top:none; border-left:1px solid var(--ln); }
+html.spr-land[data-room=over] #s-gameover .card, html.spr-land[data-room=over] .gameover-card { padding:12px calc(var(--side) + var(--sr) + 14px) 14px calc(14px + var(--sl)); } html.spr-land[data-room=over] #winner-banner { margin:0; } html.spr-land[data-room=over] .gameover-card .rmc-header { display:none; }
+html.spr-land[data-room=over] .gor-name { text-align:left; }
+html.spr-land[data-room=over] .rt tbody { display:grid; grid-template-columns:1fr 1fr; gap:7px; } html.spr-land[data-room=over] .rt tr { margin:0; }
+
+/* =============== TOPページ =============== */
+html.spr[data-room=top] .hub { min-height:100dvh; padding:20px 14px 74px; justify-content:center; } html.spr[data-room=top] .hub-header { margin-bottom:16px; }
+html.spr[data-room=top] .logo-wrap { margin-bottom:4px; } html.spr[data-room=top] .collection-label { margin-bottom:4px; color:#6a78c0; } html.spr[data-room=top] .hub-sub { color:#98a4dc; }
+html.spr[data-room=top] .cards { gap:13px; margin-bottom:16px; } html.spr[data-room=top] .card { display:grid; grid-template-columns:62px minmax(0,1fr); align-items:center; gap:0 13px; padding:16px 16px 14px; text-align:left; }
+html.spr[data-room=top] :is(.card-icon, .card-life .hex-icon) { grid-column:1; grid-row:1 / 3; margin:0; font-size:46px; text-align:center; } html.spr[data-room=top] .card-life .hex-icon { width:56px; height:56px; font-size:26px; }
+html.spr[data-room=top] .card-title { font-size:21px; margin:0; } html.spr[data-room=top] .card-sub-label { margin:0; } html.spr[data-room=top] :is(.card-desc, .card-btn, .card-meta) { grid-column:1 / -1; } html.spr[data-room=top] .card-desc { margin:9px 0 11px; font-size:13.5px; line-height:1.55; color:#98a4dc; } html.spr[data-room=top] .card-desc br { display:none; }
+html.spr[data-room=top] .card-btn { margin:0; min-height:50px; font-size:16.5px; border-radius:14px; } html.spr[data-room=top] .card-meta { margin-top:9px; padding-top:0; border:none; font-size:12px; color:#7d88bc; }
+html.spr[data-room=top] .bottom-nav { width:100%; max-width:none; grid-auto-flow:row; grid-template-columns:1fr 1fr; gap:8px; } html.spr-land[data-room=top] .bottom-nav { grid-auto-flow:column; grid-template-columns:none; grid-auto-columns:1fr; } html.spr[data-room=top] .bottom-nav .nav-btn { grid-column:auto !important; min-height:46px; padding:0 4px; font-size:13px; color:#c0c9f2; border-color:#343c74; }
+html.spr-land[data-room=top] .hub { padding:10px calc(66px + var(--sr)) 10px calc(16px + var(--sl)); } html.spr-land[data-room=top] .hub-header { margin-bottom:8px; } html.spr-land[data-room=top] .logo-text { font-size:28px; } html.spr-land[data-room=top] .logo-icon { width:34px; height:34px; font-size:17px; } html.spr-land[data-room=top] :is(.collection-label, .card-sub-label) { display:none; }
+html.spr-land[data-room=top] .cards { grid-template-columns:1fr 1fr; margin-bottom:10px; } html.spr-land[data-room=top] .card { padding:12px 14px 10px; } html.spr-land[data-room=top] .card-desc { margin:5px 0 8px; } html.spr-land[data-room=top] .card-title { font-size:18px; } html.spr-land[data-room=top] .bottom-nav { max-width:560px; } html.spr-land[data-room=top] .bottom-nav .nav-btn { min-height:42px; }
+
+/* =============== 👤 マイページ：画面いっぱいに =============== */
+html.spr #mp-ov .panel { width:100%; height:100%; max-width:none; border:none; border-radius:0; } html.spr #mp-ov .hd { padding:8px 14px 0; } html.spr #mp-ov .hd h2 { font-size:18px; } html.spr #mp-ov .x { width:44px; height:44px; color:#fff; }
+html.spr #mp-ov .tabs { padding:6px 10px 0; gap:4px; } html.spr #mp-ov .tab { flex:1; min-height:46px; padding:0 4px; font-size:15px; white-space:nowrap; } html.spr #mp-ov .body { padding:14px 13px calc(22px + var(--sb)); }
+html.spr #mp-ov .sec h3 { font-size:14.5px; letter-spacing:.03em; } html.spr #mp-ov .row { padding:12px 13px; gap:9px 11px; } html.spr #mp-ov .lb { min-width:92px; font-size:15px; } html.spr #mp-ov .row small.hint { font-size:12.5px; line-height:1.55; color:#8f99cc; margin-top:0; }
+html.spr #mp-ov .row:has(> input[type=range]) { flex-wrap:nowrap; } html.spr #mp-ov input[type=range] { min-width:0; height:32px; } html.spr #mp-ov .seg button { min-height:40px; padding:0 16px; border-radius:20px; font-size:14px; } html.spr #mp-ov .sw { width:54px; height:32px; border-radius:16px; } html.spr #mp-ov .sw::after { top:6px; left:6px; width:20px; height:20px; } html.spr #mp-ov .sw.on::after { left:28px; }
+html.spr #mp-ov .inp { min-height:46px; font-size:16px; } html.spr #mp-ov .btn { min-height:44px; font-size:14px; } html.spr #mp-ov .chips { flex-wrap:nowrap; overflow-x:auto; margin:0 -13px 12px; padding:0 13px; scrollbar-width:none; } html.spr #mp-ov .chips button { flex:none; min-height:38px; padding:0 14px; border-radius:19px; font-size:13.5px; }
+html.spr #mp-ov .a .t { font-size:14.5px; } html.spr #mp-ov .a .d { font-size:12.5px; } html.spr #mp-ov .chg { font-size:13px; } html.spr #mp-ov .k small { font-size:12.5px; } html.spr #mp-ov .rb { font-size:13px; }
+html.spr-land #mp-ov .panel { display:grid; grid-template:auto minmax(0,1fr) / calc(112px + var(--sl)) minmax(0,1fr); } html.spr-land #mp-ov .hd { grid-area:1/1/2/2; flex-direction:row-reverse; justify-content:flex-end; gap:0; padding:6px 0 0 calc(4px + var(--sl)); } html.spr-land #mp-ov .hd h2 { font-size:0; } html.spr-land #mp-ov .hd h2::after { content:'マイページ'; font-size:12px; letter-spacing:0; } html.spr-land #mp-ov .x { border:none; }
+html.spr-land #mp-ov .tabs { grid-area:2/1/3/2; flex-direction:column; justify-content:flex-start; padding:6px 6px 0 calc(6px + var(--sl)); border:none; border-right:1px solid #262b5e; } html.spr-land #mp-ov .tab { flex:none; border-radius:12px; text-align:left; padding:0 10px; } html.spr-land #mp-ov .tab.on { box-shadow:inset 4px 0 0 #b06bff; } html.spr-land #mp-ov .body { grid-area:1/2/3/3; padding:12px calc(14px + var(--sr)) 14px 14px; } html.spr-land #mp-ov .grid2 { grid-template-columns:1fr 1fr; gap:12px; } html.spr-land #mp-ov .lb { min-width:80px; }
+
+/* LIFE WOLF の結果：名前を上の段、役職と金額を下の段に（横でも同じ） */
+html.spr[data-room=over] .gameover-row.no-rank { grid-template-columns:30px minmax(0,1fr) auto; gap:3px 10px; } html.spr[data-room=over] .gor-icon { grid-row:1 / 3; } html.spr[data-room=over] .gor-name { grid-column:2 / -1; text-align:left; overflow-wrap:anywhere; } html.spr[data-room=over] .gor-role { grid-column:2; text-align:left; min-width:0; }
+
+/* =============== せまい時（小さいスマホ・文字「大」） =============== */
+html.spr-nar #spr-head { gap:4px; } html.spr-nar #spr-head button i { display:none; } html.spr-nar.spr-port #spr-head button { min-width:38px; width:38px; padding:0; } html.spr-nar.spr-port #spr-head .id b { font-size:19px; letter-spacing:.03em; }
+html.spr-nar[data-room=lobby] .ht-b i { display:none; } html.spr-nar[data-room=lobby] .ht-b { gap:5px; } html.spr-nar[data-room=lobby] .rs-player-avatar { width:30px; height:30px; } html.spr-nar[data-room=lobby] .ht-cpu { font-size:11px; padding:3px 7px; }
+html.spr-nar.spr-port #spr-bar { padding:6px 12px 7px; gap:4px; bottom:calc(52px + var(--sb)); } html.spr-nar.spr-port:not(.spr-host) #spr-bar { bottom:0; } html.spr-nar.spr-port #spr-bar .go { min-height:46px; font-size:17px; } html.spr-nar.spr-port #spr-tabs button { height:52px; } html.spr-nar #spr-seg button { font-size:12.5px; letter-spacing:-.03em; }
+html.spr-nar[data-room=lobby] :is(.tc-btns, .lw-tc-btns) { gap:4px; } html.spr-nar[data-room=lobby] :is(.tc-btn, .lw-tc-btn) { font-size:12.5px; letter-spacing:-.05em; white-space:nowrap; } html.spr-nar[data-room=lobby] #tcb-teamchat { grid-auto-flow:row; }
+html.spr-nar[data-room=lobby] :is(.role-summary, .rs-role-head) { flex-wrap:wrap; } html.spr-nar[data-room=lobby] .dk-card.off { grid-column:1 / -1; } html.spr-nar[data-room=lobby] .dk-card.off .dk-top { padding-right:118px; } html.spr-nar[data-room=lobby] .dk-card.off .dk-lock { width:118px; font-size:11.5px; } html.spr-nar[data-room=lobby] .dk-card.off .dk-nm { font-size:14px; }
+html.spr-nar[data-room=lobby] :is(.role-card-ctrl, .rs-counter-row) button { width:36px; } html.spr-nar[data-room=lobby] :is(.role-card-ctrl, .rs-counter-row) { gap:4px; } html.spr-nar[data-room=lobby] .rs-role-card { grid-template-columns:26px minmax(0,1fr) auto; }
+html.spr-nar.spr-land { --side:186px; } html.spr-nar.spr-land[data-room=lobby] :is(#lobby-players, #room-players, .dk-grid) { grid-template-columns:minmax(0,1fr); } html.spr-nar.spr-land #spr-head .id b { font-size:18px; letter-spacing:.04em; } html.spr-nar.spr-land #spr-bar .go { font-size:15px; } html.spr-nar.spr-land[data-room=over] .rt tbody { grid-template-columns:minmax(0,1fr); }
+html.spr-nar.spr-port[data-room=login] :is(.wf-logo, .lw-logo) { font-size:25px; white-space:nowrap; margin-bottom:12px; letter-spacing:0; } html.spr-nar.spr-port[data-room=login] :is(#s-login .btn-gray, .lb-btn-secondary) { flex-basis:88px; width:88px; } html.spr-nar.spr-land[data-room=login] :is(.wf-logo, .lw-logo) { font-size:19px; }
+html.spr-nar.spr-port[data-room=over] .go-btns button { font-size:11.5px; letter-spacing:-.06em; } html.spr-nar.spr-port[data-room=over] #go-btn-rematch { font-size:17px; }
+html.spr-nar.spr-port[data-room=top] .hub { padding-top:12px; } html.spr-nar.spr-port[data-room=top] .logo-text { font-size:27px; letter-spacing:2px; white-space:nowrap; } html.spr-nar.spr-port[data-room=top] .logo-icon { width:32px; height:32px; font-size:16px; } html.spr-nar.spr-port[data-room=top] :is(.collection-label, .card-desc, .card-meta) { display:none; } html.spr-nar.spr-port[data-room=top] .hub-header { margin-bottom:10px; }
+html.spr-nar.spr-port[data-room=top] .card { padding:12px 13px; row-gap:0; } html.spr-nar.spr-port[data-room=top] .card-btn { margin-top:9px; min-height:46px; } html.spr-nar.spr-port[data-room=top] .card-title { font-size:18px; } html.spr-nar.spr-port[data-room=top] .cards { margin-bottom:11px; }

@@ -155,7 +155,7 @@ function joinRoom(){
 /* ══════════════════════════════════
    ロビー
 ══════════════════════════════════ */
-function copyRoomId(){try{navigator.clipboard.writeText(G.roomId).catch(()=>{});}catch(e){} if(window.LwDialog) LwDialog.toast("📋 ルームID「"+G.roomId+"」をコピーしました"); else alert("コピー: "+G.roomId);}
+function copyRoomId(){LwDialog.copy(G.roomId).then(ok=>LwDialog.toast(ok?"📋 ルームID「"+G.roomId+"」をコピーしました":"⚠️ コピーできませんでした。ルームIDは「"+G.roomId+"」です"));}
 /* CPU追加：強さを選んでから追加する（かんたん／ふつう／つよい） */
 const WW_CPU_LEVELS={
   easy:  {label:"かんたん",icon:"🌱",desc:"あまり考えずに行動します。投票はみんなに合わせるかランダム。初めての人向け"},

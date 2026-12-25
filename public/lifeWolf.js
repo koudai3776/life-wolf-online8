@@ -468,9 +468,10 @@ function joinRoom() {
 }
 
 function copyRoomId() {
-  navigator.clipboard.writeText(G.roomId).then(() => {
+  LwDialog.copy(G.roomId).then(ok => {
+    LwDialog.toast(ok ? `📋 ルームID「${G.roomId}」をコピーしました` : `⚠️ コピーできませんでした。ルームIDは「${G.roomId}」です`);
     const btn = document.querySelector('.rs-copy-btn');
-    if (btn) { btn.textContent = '✅ コピー完了'; setTimeout(() => btn.textContent = '📋 コピー', 1500); }
+    if (btn && ok) { btn.textContent = '✅ コピー完了'; setTimeout(() => btn.textContent = '📋 コピー', 1500); }
   });
 }
 
