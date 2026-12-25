@@ -1,0 +1,259 @@
+/* =====================================================================
+ * 📱 スマホ用のゲーム画面（人狼ONLINE）
+ *   ・spWW.js が、スマホでゲーム中の時だけ <html> に sp と sp-port（縦）/ sp-land（横）を付ける
+ *   ・sp が付いていない時（PC・待合室・「前の画面」を選んだ時）は、何も変わらない
+ * ===================================================================== */
+#sp-tabs, #sp-head, #sp-last, #sp-foot, #sp-strip, #sp-phase, #sp-time, #sp-rx, .sp-ini, .sp-only { display:none; }
+
+/* ---------- 全体 ---------- */
+html.sp, html.sp body { height:100%; overflow:hidden; overscroll-behavior:none; }
+html.sp { --a:#4fd0e6; --hb:#0c2433; --sel:#123846; --bg:#0e1122; --pn:#12152b; --ln:#20264a; --cd:#1b1f3e; --cb:#2b3160; --tx:#eaecff; --t2:#b4bae0; }
+html.sp[data-ph=night] { --a:#c79bff; --hb:#24103c; --sel:#32205a; --bg:#120b22; --pn:#1a1230; --cd:#201a40; --cb:#3a2f66; }
+html.sp[data-ph=vote]  { --a:#ffb84a; --hb:#33220a; --sel:#3a2a10; }
+html.sp body { padding:0 !important; }
+html.sp #phone-bar, html.sp .pl-more, html.sp .logmax-btn, html.sp .gm-toggle, html.sp .lw-memo-btn, html.sp #phase-label, html.sp #timer-text, html.sp #players-panel h3, html.sp .dir-pc, html.sp .dir-sp { display:none !important; }
+html.sp #s-game.active { position:fixed; left:0; right:0; top:var(--spt, 0px); height:var(--sph, 100%); box-sizing:border-box; padding:0 !important; background:var(--bg); color:var(--tx); display:grid !important; overflow:hidden; }
+html.sp #ww-night-fx.on { opacity:.4; }   /* 夜の霧は、文字が読みにくくならないように薄く */
+html.sp button { touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+
+/* ---------- 上のバー（1行） ---------- */
+html.sp #game-header { grid-area:hd; position:relative; display:flex; flex-wrap:nowrap; align-items:center; gap:9px; height:54px; min-height:0; padding:0 11px; background:var(--hb) !important; border:none; box-sizing:border-box; overflow:hidden; }
+html.sp #role-badge { height:36px; display:flex; align-items:center; padding:0 12px; border-radius:18px; font-size:14px; min-width:0; }
+html.sp .ww-extend-btn[data-short] { font-size:0; }
+html.sp .ww-extend-btn[data-short]::after { content:'＋60'; font-size:12px; }
+html.sp #sp-phase { display:block; flex:0 1 auto; min-width:32px; font-size:15.5px; font-weight:800; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+html.sp #sp-phase small { display:block; font-size:11px; font-weight:500; color:var(--t2); }
+html.sp #timer-box { margin-left:auto; gap:8px; }
+html.sp #sp-time { display:block; font-size:21px; font-weight:800; font-variant-numeric:tabular-nums; }
+html.sp #timer-box.urgent #sp-time { color:#ff6a78; }
+html.sp #timer-bar-wrap { position:absolute; left:0; right:0; bottom:0; width:auto; height:3px; border-radius:0; background:rgba(255,255,255,.08); }
+html.sp #timer-bar-fill { border-radius:0; }
+html.sp .ww-extend-btn { min-height:34px; padding:0 9px; border-radius:17px; font-size:12px; border-color:rgba(255,255,255,.3); background:none; color:var(--tx); }
+html.sp #host-btns { margin:0; width:auto; order:0; }
+html.sp #timer-box[style*="none"] + #host-btns { margin-left:auto; }
+html.sp .hbtn { height:38px; padding:0 13px; border-radius:11px; font-size:0; background:var(--a) !important; color:#0b0d18 !important; }
+html.sp .hbtn::after { font-size:14px; font-weight:800; }
+html.sp #btn-fn::after { content:'夜を終了'; }
+html.sp #btn-fd::after { content:'投票へ'; }
+html.sp #btn-fv::after { content:'確定'; }
+
+/* ---------- 中身の並べ方 ---------- */
+html.sp #game-main { grid-area:mn; min-height:0; min-width:0; overflow:hidden; }
+html.sp #right-panel { display:contents; }
+html.sp #players-panel { width:auto !important; min-width:0; max-height:none !important; min-height:0 !important; padding:0 12px 8px !important; border:none; background:none; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+html.sp:not(.sp-pick) #players-panel { padding-top:12px !important; }
+html.sp #chat-area { min-height:0; min-width:0; background:none; }
+html.sp #log-wrap { min-height:0; min-width:0; display:flex; }
+html.sp #log-area { flex:1; height:auto !important; padding:12px 14px !important; border:none !important; background:none; overflow-y:auto; }
+html.sp #log-area .le { font-size:14.5px; line-height:1.6; padding:5px 0; color:#a9b2e2; }
+
+/* 縦 */
+html.sp-port #s-game.active { grid-template:"hd" auto "mn" minmax(0,1fr) "tb" auto / minmax(0,1fr); }
+html.sp-port #game-main { display:flex; flex-direction:column; }
+html.sp-port #players-panel, html.sp-port #chat-area, html.sp-port #log-wrap { flex:1 1 0 !important; }
+html.sp-port:not([data-tab=act])  #players-panel, html.sp-port:not([data-tab=act]) #action-panel,
+html.sp-port:not([data-tab=chat]) #chat-area, html.sp-port:not([data-tab=log]) #log-wrap { display:none !important; }
+
+/* 横：左にタブ、中に主役、右に補助 */
+html.sp-land #s-game.active { grid-template:"tb hd" auto "tb mn" minmax(0,1fr) / calc(58px + env(safe-area-inset-left, 0px)) minmax(0,1fr); }
+html.sp-land #game-header { height:46px; }
+html.sp-land .hbtn { height:34px; }
+html.sp-land #game-main { display:grid; grid-template-columns:minmax(0,1fr) minmax(190px,32%); grid-template-rows:auto minmax(0,1fr) auto; }
+html.sp-land #sp-head { grid-area:1/1/2/2; }
+html.sp-land #players-panel { grid-area:2/1/4/2; }
+html.sp-land #action-panel, html.sp-land #sp-last { grid-area:1/2/3/3; }
+html.sp-land #sp-foot { grid-area:3/2/4/3; }
+html.sp-land.sp-pick[data-tab=act] #sp-last { display:block !important; }
+html.sp-land:not(.sp-pick) #game-main:has(#sp-last:not(:empty)) #action-panel { grid-area:1/2/2/3; max-height:46vh; }
+html.sp-land:not(.sp-pick) #players-panel { grid-area:1/1/4/2; }
+html.sp-land:not(.sp-pick) #sp-last { grid-area:2/2/3/3; border-top:1px solid var(--ln); }
+html.sp-land #chat-area, html.sp-land #log-wrap { grid-area:1/1/4/2; }
+html.sp-land #sp-strip { grid-area:1/2/4/3; }
+html.sp-land:not([data-tab=act])  #players-panel, html.sp-land:not([data-tab=act]) #action-panel,
+html.sp-land:not([data-tab=chat]) #chat-area, html.sp-land:not([data-tab=log]) #log-wrap { display:none !important; }
+html.sp-land #action-panel, html.sp-land #sp-last, html.sp-land #sp-foot, html.sp-land #sp-strip { background:var(--pn); border-left:1px solid var(--ln); padding-right:calc(11px + env(safe-area-inset-right, 0px)) !important; }
+
+/* ---------- タブ ---------- */
+html.sp #sp-tabs { grid-area:tb; display:flex; background:#0a0c1a; z-index:2; }
+html.sp-port #sp-tabs { border-top:1px solid var(--ln); padding-bottom:env(safe-area-inset-bottom, 0px); }
+html.sp-land #sp-tabs { flex-direction:column; border-right:1px solid var(--ln); padding-left:env(safe-area-inset-left, 0px); }
+#sp-tabs button { flex:1; min-width:0; min-height:0; position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; border:none; background:none; color:#969dca; font:inherit; font-size:11.5px; cursor:pointer; padding:0; }
+html.sp-port #sp-tabs button { height:60px; }
+html.sp-land #sp-tabs button { font-size:10.5px; }
+#sp-tabs button > span { font-size:21px; line-height:1.1; }
+#sp-tabs button.on { color:#fff; font-weight:800; }
+html.sp-port #sp-tabs button.on { box-shadow:inset 0 3px 0 var(--a); }
+html.sp-land #sp-tabs button.on { box-shadow:inset 3px 0 0 var(--a); background:rgba(255,255,255,.05); }
+#sp-tabs em { position:absolute; top:6px; left:calc(50% + 5px); min-width:19px; height:19px; padding:0 5px; box-sizing:border-box; border-radius:10px; background:#ff4d5e; color:#fff; font-style:normal; font-size:11.5px; font-weight:800; line-height:19px; text-align:center; }
+#sp-tabs em:empty { display:none; }
+
+/* ---------- 「みんな」：見出し・カード ---------- */
+html.sp[data-tab=act] #sp-head:not(:empty) { display:flex; align-items:flex-end; justify-content:space-between; gap:10px; padding:13px 14px 10px; flex:none; }
+html.sp-land[data-tab=act] #sp-head:not(:empty) { padding:9px 13px 7px; }
+#sp-head h2 { margin:0; font-size:21px; font-weight:800; }
+#sp-head p { margin:3px 0 0; font-size:13px; line-height:1.4; color:var(--t2); overflow-wrap:anywhere; }
+#sp-head > span { flex:none; font-size:14px; color:var(--t2); font-variant-numeric:tabular-nums; }
+#sp-head > span b { color:var(--a); font-size:18px; }
+html.sp-land #sp-head h2 { font-size:17px; }
+html.sp-land #sp-head p { font-size:12px; margin-top:1px; }
+html.sp #players-list { display:grid !important; height:100%; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:minmax(46px,72px); gap:9px; align-content:start; padding:2px 0; box-sizing:border-box; }
+html.sp-land #players-list { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+html.sp-land.sp-many #players-list { grid-template-columns:repeat(4,minmax(0,1fr)); }
+html.sp .pc { position:relative; display:flex; flex-wrap:nowrap; align-items:center; gap:9px; margin:0 !important; padding:4px 10px !important; min-height:0 !important; min-width:0; border-radius:15px; background:var(--cd); border:2px solid var(--cb); box-sizing:border-box; overflow:hidden; }
+html.sp.sp-many .pc { gap:7px; padding:3px 8px !important; }
+html.sp .pc.me { border-color:#5577ee; }
+html.sp.sp-pick .pc.me { display:none; }
+html.sp .pc.dead { order:1; opacity:.42; }
+html.sp .pc.dead.res { opacity:.8; }
+html.sp .pc-name { font-size:15.5px; font-weight:700; line-height:1.25; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+html.sp.sp-many .pc-name { font-size:14.5px; }
+html.sp-land .pc-name { font-size:14px; }
+html.sp .pc-name small { display:none; }
+html.sp .pc.me::after { content:'自分'; position:absolute; right:-2px; top:-2px; padding:2px 8px; border-radius:0 13px 0 10px; background:#5577ee; color:#fff; font-size:10.5px; font-weight:800; }
+html.sp .pc-tag { font-size:11px; font-weight:700; line-height:1.3; }
+html.sp .pc-icon { display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; font-size:24px; }
+html.sp-land .pc { gap:7px; padding:3px 8px !important; }
+html.sp-land .pc-icon, html.sp.sp-many .pc-icon { width:30px; height:30px; font-size:20px; }
+html.sp-land .pc-av, html.sp.sp-many .pc-av { transform:scale(.88); }
+html.sp .sp-has-ini { font-size:0 !important; }
+html.sp .sp-has-ini > :not(.sp-ini) { display:none; }
+html.sp .sp-ini { display:flex; align-items:center; justify-content:center; width:36px; height:36px; box-sizing:border-box; border-radius:50%; border:2px solid var(--ic); color:var(--ic); background:color-mix(in srgb, var(--ic) 14%, transparent); font-size:15px; font-weight:800; }
+html.sp-land .pc .sp-ini, html.sp.sp-many .pc .sp-ini { width:28px; height:28px; font-size:12px; }
+/* 「投票」「占う」などのボタンを、カード全体の大きさにする（カードのどこを押しても、そのボタンを押したことになる） */
+html.sp .pc button.pb { position:absolute; inset:0; width:100%; height:100%; padding:0; margin:0; border-radius:0; background:none !important; font-size:0; color:transparent; }
+html.sp .pc button.pb:active { background:rgba(255,255,255,.1) !important; }
+html.sp .pc span.pb { font-size:0; padding:0; background:none; }
+html.sp:not(.sp-acc) .pc button.pb.acc, html.sp.sp-acc .pc button.pb:not(.acc) { display:none; }
+html.sp .pc .vbadge { position:absolute; right:7px; bottom:5px; font-size:12px; }
+html.sp .pc:has(.pb[class*="sel-"]), html.sp .pc.sp-pend { border-color:var(--a); background:var(--sel); }
+html.sp .pc span.pb[class*="sel-"] { position:absolute; inset:0; }
+html.sp .pc .pb[class*="sel-"]::after, html.sp .pc.sp-pend .pb::after { content:'✓ 選択中'; position:absolute; right:-2px; top:-2px; padding:3px 9px; border-radius:0 13px 0 11px; background:var(--a); color:#0b0d18; font-size:11.5px; font-weight:800; line-height:1.3; pointer-events:none; }
+html.sp .pc .pb.sel-vote::after { content:'✓ 投票'; }
+html.sp .pc .pb.sel-seer::after { content:'🔮 占い済'; }
+html.sp .pc .pb.sel-guard::after { content:'🛡️ 守る'; }
+html.sp .pc .pb.sel-wolf::after { content:'🎯 狙う'; }
+html.sp.sp-vamp .pc .pb.sel-wolf::after { content:'🦇 噛む'; }
+html.sp.sp-many .pc .pb[class*="sel-"]::after, html.sp.sp-many .pc.sp-pend .pb::after { content:'✓'; }
+html.sp.sp-acc .pc:has(.acc) { border-color:#b0702a; }
+
+/* ---------- 選ぶ相手がいない時の説明カード ---------- */
+html.sp.sp-pick #action-panel, html.sp[data-ph=discuss]:not(.sp-wait) #action-panel { display:none !important; }
+html.sp #action-panel { flex:none; min-height:0; border:none; background:var(--pn); overflow-y:auto; box-sizing:border-box; }
+html.sp-port #action-panel { margin:12px 12px 12px; padding:14px 16px !important; border-radius:16px; max-height:46%; }
+html.sp-land #action-panel { padding:12px !important; }
+html.sp #action-panel .ap-title { font-size:18px; font-weight:800; margin-bottom:8px; }
+html.sp #action-panel .ap-info, html.sp #action-panel .ap-status { font-size:14px !important; line-height:1.65; color:#cfd4f5; }
+html.sp #action-panel .team-reveal-box { font-size:14px; }
+html.sp #action-panel .ww-skip-vote, html.sp #action-panel #vc-cast, html.sp #action-panel #vc-total, html.sp #action-panel #vc-left { display:none; }
+
+/* ---------- 下の補助（仲間・結果・最新の発言） ---------- */
+html.sp[data-tab=act] #sp-last:not(:empty) { display:block; flex:none; box-sizing:border-box; font-size:14px; line-height:1.55; color:#d5d9f7; }
+html.sp-port #sp-last { margin:0 12px 10px; padding:9px 13px; border-radius:13px; background:var(--pn); max-height:30%; overflow-y:auto; }
+html.sp-land #sp-last { padding:11px; overflow-y:auto; }
+#sp-last .ln { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#sp-last .ln b, #sp-last .rs b, #sp-last .tm b { color:#fff; }
+#sp-last .ln b { margin-right:.7em; }
+#sp-last .cp { display:flex; justify-content:space-between; width:100%; padding:0; margin:0; border:none; background:none; font:inherit; font-size:12px; font-weight:700; color:var(--t2); cursor:pointer; min-height:22px; }
+#sp-last > * + .cp, #sp-last > * + .rt { margin-top:7px; }
+#sp-last .rt { font-size:12px; font-weight:700; color:var(--t2); }
+#sp-last .w { color:#ff8a8a; } #sp-last .v { color:#7df0a0; }
+html.sp-land #sp-last .ln { white-space:normal; overflow-wrap:anywhere; margin-bottom:4px; }
+html.sp-land #sp-last .ln b { display:block; font-size:12.5px; }
+html.sp[data-tab=act] #sp-foot:not(:empty) { display:flex; flex-direction:column; gap:8px; flex:none; box-sizing:border-box; }
+html.sp-port #sp-foot { padding:0 12px 10px; }
+html.sp-port[data-tab=act] #sp-foot:not(:empty) { flex-direction:row; }
+/* 背の低い画面：カードを1人でも多く見せる */
+html.sp-tight.sp-port #sp-head p, html.sp-tight.sp-port #sp-last .ln:not(:last-child) { display:none; }
+html.sp-tight.sp-port #sp-head:not(:empty) { padding:9px 14px 7px !important; }
+html.sp-tight.sp-port #sp-last { margin-bottom:8px; padding:6px 12px; }
+html.sp-tight.sp-many #players-list { grid-auto-rows:minmax(42px,72px); gap:7px; }
+html.sp-tight #sp-foot button { min-height:44px; font-size:15px; }
+html.sp-land #sp-foot { padding:8px 11px 11px; }
+#sp-foot button { width:100%; min-height:50px; border-radius:14px; border:1.5px solid #4a5290; background:none; color:#dfe3fb; font:inherit; font-size:16px; font-weight:700; cursor:pointer; padding:6px 10px; overflow-wrap:anywhere; }
+#sp-foot button:active { background:rgba(255,255,255,.08); }
+#sp-foot button.go { border-color:transparent; background:var(--a); color:#120b22; font-weight:800; }
+#sp-foot button.go:disabled { background:#2a2548; color:#9a94c4; }
+#sp-foot button.on { border-color:var(--a); background:var(--sel); color:#fff; }
+#sp-foot button.ac { border-color:#b0702a; color:#ffd9a0; }
+html.sp-land #sp-foot button { min-height:46px; font-size:15px; }
+
+/* ---------- 参加者の列 ---------- */
+html.sp[data-tab=chat] #sp-strip, html.sp-land[data-tab=log] #sp-strip { display:flex; flex:none; gap:10px; box-sizing:border-box; background:var(--pn); }
+html.sp-port #sp-strip { padding:9px 12px 8px; overflow-x:auto; scrollbar-width:none; }
+html.sp-port #sp-strip::-webkit-scrollbar { display:none; }
+html.sp-land[data-tab] #sp-strip { flex-wrap:wrap; align-content:flex-start; justify-content:space-around; padding:11px; gap:8px 4px; overflow-y:auto; }
+#sp-strip div { flex:none; width:50px; text-align:center; font-size:11px; line-height:1.25; color:#c9ceee; }
+#sp-strip div > span { display:flex; align-items:center; justify-content:center; width:38px; height:38px; margin:0 auto 3px; font-size:24px; }
+#sp-strip div.d { opacity:.42; }
+#sp-strip div.m { color:#9fb4ff; font-weight:700; }
+#sp-strip i { font-style:normal; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+html.sp-kb #sp-strip, html.sp-kb.sp-port #sp-tabs { display:none !important; }
+
+/* ---------- チャット ---------- */
+html.sp #chat-messages { padding:12px 12px 8px; background:none; }
+html.sp #chat-messages .cm { font-size:16px; line-height:1.5; padding:0; margin-bottom:11px; }
+html.sp #chat-messages .cm.cm-av { display:flex; gap:9px; align-items:flex-end; }
+html.sp .cm-ic { width:34px; height:34px; }
+html.sp .cm-ic-e { font-size:22px; }
+html.sp .cm-ic .sp-ini { width:32px; height:32px; font-size:13px; }
+html.sp .cm-body { flex:none; max-width:min(76%,440px); min-width:0; padding:8px 13px 9px; border-radius:16px 16px 16px 5px; background:#22274a; color:#eef0ff; overflow-wrap:anywhere; }
+html.sp .cm-body > b { display:block; font-size:12px; font-weight:700; color:#aeb6e6; line-height:1.35; }
+html.sp .cm-body .sp-co { display:none; }
+html.sp .cm.sp-me { justify-content:flex-end; }
+html.sp .cm.sp-me .cm-ic, html.sp .cm.sp-me .cm-body > b { display:none; }
+html.sp .cm.sp-me .cm-body { background:#3766dc; color:#fff; border-radius:16px 16px 5px 16px; }
+html.sp .cm.wolf-chat .cm-body { background:#5a1a26; } html.sp .cm.vamp-chat .cm-body { background:#4a1a5e; }
+html.sp .cm.fox-chat .cm-body { background:#5a3a10; } html.sp .cm.love-chat .cm-body { background:#6a3350; } html.sp .cm.share-chat .cm-body { background:#0f4a4c; }
+html.sp .cm.sys { text-align:center; font-size:13px !important; font-style:normal; color:var(--t2); }
+html.sp #chat-row { align-items:center; gap:8px; padding:8px 10px; background:var(--pn); border-top:1px solid var(--ln); }
+html.sp #sp-rx { display:flex; align-items:center; justify-content:center; flex:none; width:46px; height:46px; border-radius:23px; border:none; background:#22274a; font-size:21px; padding:0; cursor:pointer; }
+html.sp #sp-rx:disabled { opacity:.35; }
+html.sp #chat-input, html.sp #spec-input { flex:1; min-width:0; height:46px; padding:0 16px; box-sizing:border-box; border-radius:23px; font-size:16px; }
+html.sp #btn-send, html.sp #btn-spec { height:46px; padding:0 17px; border-radius:23px; font-size:15px; font-weight:800; }
+html.sp #reaction-bar { display:none !important; }
+html.sp.sp-rxon #reaction-bar { display:flex !important; padding:9px 10px 2px; background:var(--pn); }
+html.sp #reaction-bar .rxn-btn { height:50px; padding:0; font-size:25px; border-radius:13px; }
+html.sp-land #chat-messages { padding-top:9px; }
+html.sp-land #chat-messages .cm { font-size:15px; margin-bottom:8px; }
+html.sp-land #chat-row { padding:6px 10px; }
+html.sp-land #sp-rx, html.sp-land #chat-input, html.sp-land #btn-send, html.sp-land #spec-input, html.sp-land #btn-spec { height:40px; }
+html.sp-land #sp-rx { width:42px; }
+/* 死亡した人：観戦チャット */
+html.sp #spec-bar { flex:1 1 50%; min-height:0; }
+html.sp #spec-messages, html.sp #spec-messages:empty { display:block; flex:1; min-height:0; max-height:none; height:auto; }
+/* 横画面で文字を打っている時：上のバーと右側をたたんで、発言と入力欄だけにする */
+html.sp-kb.sp-land #game-header { display:none; }
+html.sp-kb.sp-land #chat-area { grid-column:1/3; }
+
+/* ---------- メニュー（下から出る） ---------- */
+html.sp .gm-menu.show { position:static; }
+html.sp .gm-panel { position:fixed; z-index:8890; left:0; right:0; bottom:0; max-height:86%; overflow-y:auto; box-sizing:border-box; margin:0 auto; max-width:520px; gap:9px; padding:18px 16px calc(18px + env(safe-area-inset-bottom, 0px)); border-radius:22px 22px 0 0; background:#151936; border:1px solid #333c78; border-bottom:none; box-shadow:0 0 0 200vmax rgba(3,4,14,.62); }
+html.sp .gm-panel button { min-height:50px; padding:0 16px; border-radius:13px; font-size:15.5px; white-space:normal; }
+html.sp .gm-panel .sp-only { display:flex; flex-direction:column; gap:9px; order:-1; }
+html.sp .gm-panel .sp-only .sp-ttl { display:flex; align-items:center; justify-content:space-between; font-size:18px; font-weight:800; color:#fff; }
+html.sp .gm-panel .sp-x { min-height:40px; width:44px; padding:0; text-align:center; background:none; border:none; font-size:20px; }
+html.sp .gm-panel .sp-vol { display:flex; align-items:center; gap:12px; min-height:42px; font-size:14.5px; font-weight:700; color:#dde4ff; }
+html.sp .gm-panel .sp-vol span { flex:none; width:84px; }
+html.sp .gm-panel .sp-vol input { flex:1; min-width:0; height:32px; accent-color:#8b9bff; }
+html.sp .gm-panel .sp-two { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+html.sp-land .gm-panel.open { max-width:640px; max-height:94%; padding-top:8px; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+html.sp-land .gm-panel .sp-only { grid-column:1/3; display:grid; grid-template-columns:1fr 1fr; gap:8px 14px; }
+html.sp-land .gm-panel .sp-ttl { grid-column:1/3; }
+html.sp-land .gm-panel .sp-two { display:contents; }
+html.sp-land .gm-panel button { min-height:44px; }
+
+/* ---------- ほかの部品の場所 ---------- */
+html.sp .lw-memo-panel { left:8px !important; right:8px; width:auto; bottom:calc(68px + env(safe-area-inset-bottom, 0px)) !important; height:min(340px,56%); }
+html.sp .lw-memo-ta { font-size:16px; }
+html.sp-land .lw-memo-panel { left:66px !important; bottom:8px !important; height:78%; }
+html.sp .role-tooltip { top:auto !important; left:10px !important; right:10px !important; bottom:calc(70px + env(safe-area-inset-bottom, 0px)) !important; max-width:none; width:auto; max-height:62vh; overflow-y:auto; z-index:8700; }
+html.sp-land .role-tooltip { left:68px !important; bottom:10px !important; }
+html.sp #rt-desc { font-size:14.5px !important; }
+@media (max-width:350px) {
+  html.sp #game-header { gap:6px; padding:0 8px; }
+  html.sp #role-badge { padding:0 9px; font-size:12.5px; }
+  html.sp #sp-time { font-size:18px; }
+  html.sp #timer-box { gap:5px; }
+  html.sp .hbtn { padding:0 9px; }
+  html.sp .ww-extend-btn { padding:0 7px; font-size:11px; }
+}

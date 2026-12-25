@@ -100,7 +100,7 @@
         try {
           if (st || !api.leader() || !api.phase() || !api.timed() || localStorage.getItem('lwPauseHint')) return;
           localStorage.setItem('lwPauseHint', '1');
-          if (window.LwDialog) LwDialog.toast('⏸ 左下の☰メニューから、一時停止できます', 5000);
+          if (window.LwDialog) LwDialog.toast('⏸ ☰メニューから、一時停止できます', 5000);
         } catch (e) { /* 無視 */ }
       }, 3500);
     },
