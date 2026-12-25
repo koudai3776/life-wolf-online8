@@ -8,12 +8,14 @@
  *    log  ：スクロールするログ本体（広げた時に一番下まで移動）
  *    chats：新着を見張るチャット欄のid一覧 */
 (function () {
+  // スマホの横画面では、右下の⛶🔊に重ならないようにボタンを左へずらす
   const css = `
 .logmax-wrap{position:relative;flex-shrink:0;display:flex;flex-direction:column}
 .logmax-btn{position:absolute;top:6px;right:18px;z-index:5;height:24px;min-width:26px;padding:0 7px;border-radius:7px;
   border:1px solid #2c3366;background:rgba(14,17,38,.92);color:#9fb0e8;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;
   box-shadow:0 2px 6px rgba(0,0,0,.4);transition:background .15s,color .15s}
 .logmax-btn:hover{background:#1c2250;color:#fff}
+@media (orientation:landscape) and (max-height:500px){.logmax-btn{right:112px}}
 .logmax-new{display:none;font-size:11px;font-weight:700;color:#ffd36a;white-space:nowrap}
 .logmax-btn.has-new .logmax-new{display:inline;animation:logmaxPulse 1.2s ease-in-out infinite}
 @keyframes logmaxPulse{50%{opacity:.45}}

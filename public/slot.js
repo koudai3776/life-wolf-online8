@@ -102,7 +102,7 @@
 #sl-ov .ttl{position:absolute;top:14px;left:0;right:0;text-align:center;font-size:22px;font-weight:900;letter-spacing:.12em;color:#ffd56a;text-shadow:0 0 12px rgba(255,200,90,.5);pointer-events:none}
 #sl-ov .wrap{display:flex;gap:22px;align-items:center;margin-top:24px}
 #sl-ov canvas.main{height:min(84vh,1200px,calc((100vw - 310px) * ${H} / ${W}));aspect-ratio:${W}/${H};display:block;touch-action:none}
-#sl-ov .side{width:240px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 70px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding-right:2px}
+#sl-ov .side{width:240px;display:flex;flex-direction:column;gap:10px;max-height:calc(calc(100vh / var(--z, 1)) - 70px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding-right:2px}
 #sl-ov .side>*{flex-shrink:0}
 @media (max-height:860px){#sl-ov .side{gap:7px}#sl-ov .card{padding:7px 12px}#sl-ov .big{font-size:25px}#sl-ov .help{display:none}}
 #sl-ov .card{background:linear-gradient(180deg,#24143a,#140a22);border:1px solid #5a3a7a;border-radius:14px;padding:10px 14px;text-align:center}
@@ -131,7 +131,7 @@
 @media (max-height:660px){#sl-ov .side{gap:6px}#sl-ov .card{padding:6px 10px}#sl-ov .big{font-size:21px}}
 @media (max-width:820px){#sl-ov{align-items:flex-start;overflow-y:auto}#sl-ov .wrap{flex-direction:column;gap:8px;margin:60px 0 20px}#sl-ov .side{max-height:none;overflow:visible}#sl-ov canvas.main{height:min(60vh,540px)}#sl-ov .side{width:min(92vw,560px);flex-direction:row;flex-wrap:wrap}#sl-ov .side>*{flex:1 1 40%}#sl-ov .help{display:none}}
 
-@media (orientation:landscape) and (max-height:500px){#sl-ov{align-items:center;overflow:hidden}#sl-ov .ttl{font-size:14px;top:6px}#sl-ov .wrap{flex-direction:row;gap:12px;margin:22px 0 0}#sl-ov canvas.main{height:min(calc(100vh - 34px),calc((100vw - 250px) * ${H} / ${W}))}#sl-ov .side{width:220px;max-height:calc(100vh - 34px);overflow-y:auto;flex-direction:column;flex-wrap:nowrap;gap:6px}#sl-ov .side>*{flex:0 0 auto}#sl-ov .help{display:none}}
+@media (orientation:landscape) and (max-height:500px){#sl-ov{align-items:center;overflow:hidden}#sl-ov .ttl{font-size:14px;top:6px}#sl-ov .wrap{flex-direction:row;gap:12px;margin:22px 0 0}#sl-ov canvas.main{height:min(calc(calc(100vh / var(--z, 1)) - 34px),calc((100vw - 250px) * ${H} / ${W}))}#sl-ov .side{width:220px;max-height:calc(calc(100vh / var(--z, 1)) - 34px);overflow-y:auto;flex-direction:column;flex-wrap:nowrap;gap:6px}#sl-ov .side>*{flex:0 0 auto}#sl-ov .help{display:none}}
 `;
   let ov = null, S = null;
   const calm = () => document.documentElement.classList.contains('lw-calm');

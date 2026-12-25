@@ -1166,7 +1166,7 @@ socket.on("resync",d=>{
   showScreen("s-game");
   // フェーズのBGM・夜の雰囲気（第1夜は出さない）
   if(sp==="night"){ if(G.round>1){ wwScene("night"); wwNight(true); } else { if(window.LwAudio) LwAudio.scene(null); wwFirstNightSound(true); } }
-  else if(sp==="vote") { wwNight(false); wwScene("vote"); }
+  else if(sp==="vote"||(["resultAck","transition","night-wait"].includes(sp)&&fr==="vote")||sp==="night-wait") { wwNight(false); wwScene("vote"); }   // 投票の結果を見ている間も、投票の曲のまま
   else { wwNight(false); if(G.round>1||sp==="discuss") wwScene("werewolf"); }
   if(d.remain>0) startCountdown(d.total,Date.now()-(d.total-d.remain)*1000); else stopCountdown();
   wwResetExtendBtn(d.extended);

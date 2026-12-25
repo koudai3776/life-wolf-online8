@@ -1,11 +1,11 @@
 /* ===== BASE ===== */
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;font-size:14px}
-.screen{min-height:100vh}
+body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-serif;min-height:calc(100vh / var(--z, 1));font-size:14px}
+.screen{min-height:calc(100vh / var(--z, 1))}
 ::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:#060810}::-webkit-scrollbar-thumb{background:#2a2f50;border-radius:2px}
 
 /* ===== LOBBY ===== */
-.lobby-wrap{display:flex;flex-direction:column;align-items:center;padding:40px 16px;min-height:100vh}
+.lobby-wrap{display:flex;flex-direction:column;align-items:center;padding:40px 16px;min-height:calc(100vh / var(--z, 1))}
 .lw-logo{font-size:42px;font-weight:900;background:linear-gradient(135deg,#ff8833,#ee44aa,#9944ff);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:2px;margin-bottom:4px}
 .lw-sub{font-size:14px;color:#5060a0;margin-bottom:28px;letter-spacing:2px}
 .lw-card{background:#0d1025;border:1px solid #1c2040;border-radius:16px;padding:28px;width:100%;max-width:480px}
@@ -111,7 +111,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .game-main {
   display: flex;
   gap: 0;
-  height: calc(100vh - 44px);
+  height: calc(calc(100vh / var(--z, 1)) - var(--lw-hh, 44px));
   overflow: hidden;
 }
 .board-area {
@@ -129,7 +129,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .lw-board {
   position: relative;
   width: 100%;
-  max-width: min(calc((100vh - 68px) * 1275 / 832), 100%);
+  max-width: min(calc((calc(100vh / var(--z, 1)) - 68px) * 1275 / 832), 100%);
   aspect-ratio: 1275 / 832;
   background: url('/image/lifeWolfmap.png') center / cover no-repeat;
   border-radius: 14px;
@@ -398,7 +398,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 
 /* ===== RESPONSIVE ===== */
 @media (max-width: 900px) {
-  .game-main { flex-direction: column; height: auto; min-height: 100vh; }
+  .game-main { flex-direction: column; height: auto; min-height: calc(100vh / var(--z, 1)); }
   .board-area { height: auto; padding: 8px; flex: none; }
   .lw-board {
     max-width: 100%;
@@ -487,7 +487,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .gp-wolf-icon { font-size:11px; filter:drop-shadow(0 0 2px #ff444488); }
 
 /* 役職確認：画面からはみ出さないように、並びはそのまま、すき間だけつめる（画面がとても低い時は、窓の中をスクロール） */
-#role-modal-card, #rules-modal-card { max-height:calc(100vh - 16px); max-height:calc(100dvh - 16px); overflow:auto; box-sizing:border-box; }
+#role-modal-card, #rules-modal-card { max-height:calc(calc(100vh / var(--z, 1)) - 16px); max-height:calc(calc(100dvh / var(--z, 1)) - 16px); overflow:auto; box-sizing:border-box; }
 #role-modal-card { padding:16px 26px 12px; }
 #role-modal-card .rmc-header { margin-bottom:8px; }
 #role-modal-card .rmc-icon { font-size:58px; margin-bottom:6px; }
@@ -540,7 +540,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
    ============================================ */
 .lb-center {
   display:flex; flex-direction:column; align-items:center;
-  justify-content:center; min-height:100vh; padding:24px 16px;
+  justify-content:center; min-height:calc(100vh / var(--z, 1)); padding:24px 16px;
 }
 .lb-back {
   display:block; text-align:center; font-size:16px;
@@ -1023,7 +1023,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .res-voters span{display:inline-block;max-width:100%}   /* 名前の途中で行が変わらないように */
 .res-voters .more{color:#c0a8ff;font-weight:700;white-space:nowrap}
 /* 結果ウィンドウ：画面からはみ出さない（得票数の所だけスクロール。確認ボタンはいつも見える） */
-#res-card { max-height:calc(100vh - 16px); max-height:calc(100dvh - 16px); overflow:auto; box-sizing:border-box; padding:20px 26px 14px; }
+#res-card { max-height:calc(calc(100vh / var(--z, 1)) - 16px); max-height:calc(calc(100dvh / var(--z, 1)) - 16px); overflow:auto; box-sizing:border-box; padding:20px 26px 14px; }
 #res-card .rmc-header { margin-bottom:10px; }
 #res-card .res-sub { margin-bottom:12px; }
 #res-card .res-tally { margin-bottom:12px; }
@@ -1354,7 +1354,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 
 /* ══ スマホ：会議・投票などのフェーズ画面は、画面の高さぴったりに収める（チャット欄と送信ボタンが下に隠れないように） ══ */
 @media (max-width: 900px) {
-  #lw-view-phase.game-main { height: calc(100vh - var(--lw-hh, 64px)); height: calc(100dvh - var(--lw-hh, 64px)); min-height: 0; }
+  #lw-view-phase.game-main { height: calc(calc(100vh / var(--z, 1)) - var(--lw-hh, 64px)); height: calc(calc(100dvh / var(--z, 1)) - var(--lw-hh, 64px)); min-height: 0; }
   .lwp-chat-area { min-height: 0; }
 }
 @media (max-width: 900px) and (max-height: 500px) {
@@ -1369,7 +1369,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
   .gh-round-phase { flex-direction: row; gap: 6px; align-items: baseline; }
   .gh-timer-bar-wrap { width: 50px; }
   .gh-right { width: auto; margin-left: auto; }
-  .game-main { flex-direction: row; height: calc(100vh - var(--lw-hh, 44px)); height: calc(100dvh - var(--lw-hh, 44px)); min-height: 0; }
+  .game-main { flex-direction: row; height: calc(calc(100vh / var(--z, 1)) - var(--lw-hh, 44px)); height: calc(calc(100dvh / var(--z, 1)) - var(--lw-hh, 44px)); min-height: 0; }
   .board-area { height: auto; padding: 4px; flex: 1; }
   .lw-board { width: auto; height: 100%; max-width: 100%; max-height: 100%; }
   .side-panel { width: 230px; height: auto; flex-direction: column; overflow-y: auto; border-left: 1px solid #10132a; border-top: none; padding-bottom: 60px; }
@@ -1378,6 +1378,10 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
   .lwp-main { flex-direction: row; }
   .lwp-players { width: 32%; min-width: 0; max-height: none; border-right: 1px solid #1c2040; border-bottom: none; padding: 8px 8px 60px; }
   .lwp-action { padding: 6px 12px; }
+  /* ボタンが2つ（投票と護衛）ある行は、名前を上の段・ボタンを下の段に */
+  .lwp-pc:has(.lwp-vote-btn.guard) { flex-wrap: wrap; row-gap: 5px; }
+  .lwp-pc:has(.lwp-vote-btn.guard) > div:nth-child(2) { flex: 1 1 calc(100% - 50px) !important; }
+  .lwp-pc-name { overflow-wrap: anywhere; }
   .lwp-log { height: 48px; }
 }
 
@@ -1557,3 +1561,15 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .gameover-row.gone { opacity:.62; }
 .gameover-row.gone.lose { opacity:.45; }
 .gor-dead { color:#b8a0c8; font-weight:800; }
+/* スマホ：名前を上の段、役職と金額を下の段に（名前が細く折れたり、「勝ち」が枠の外に出たりしないように） */
+@media (max-width:600px) {
+  .gameover-row, .gameover-row.no-rank { grid-template-columns:28px minmax(0,1fr) auto; gap:3px 10px; }
+  .gor-icon { grid-row:1 / 3; }
+  .gor-name { grid-column:2 / -1; text-align:left; overflow-wrap:anywhere; }
+  .gor-role { grid-column:2; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+}
+@media (max-width:360px) {   /* 幅のせまいスマホ：役職と金額の間をつめる */
+  .gameover-row, .gameover-row.no-rank { grid-template-columns:20px minmax(0,1fr) auto; gap:3px 7px; padding:9px 8px; }
+  .gor-asset { font-size:12px; }
+  .gor-wl { margin-left:4px; padding:1px 5px; font-size:10px; }
+}

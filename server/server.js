@@ -124,6 +124,7 @@ function sanitize(room, full) {
     const show = full || (room.infoMode || 'full') === 'full';
     return {
         phase:      room.engine.phase,
+        gameKey:    room._gameKey || null,   // 🏆 ゲームごとの番号（実績・戦績を1ゲームに1回だけ数えるため）
         hostId:     room.host,
         ownerId:    room.ownerId || null,   // 部屋を作った人（ホストが移っても変わらない。「自分が作った部屋」の実績に使う）
         leaderId:   Leader.idOf(room),   // 👑 右上の「次へ進むボタン」を押せる人（ふだんはホスト）
@@ -225,6 +226,7 @@ function gameOverPayload(room, winner) {
     })();
     const cause = (winner === 'wolf' && detail?.cause === 'saint') ? 'saint' : undefined;
     return {
+        gameKey: room._gameKey || null, voted: room.voteMode === 'count' ? [] : Object.keys(room._votedIds || {}), anon: room.voteMode === 'count',   // 🏆 実績用：一度でも票を入れられた人
         winner, specialName, cause,
         // 同じ役職でも、勝ちになるのは条件を満たした本人だけ（恋人は生き残った組・ジョーカーとてるてる坊主は本人）
         winnerIds: winner === 'lover' ? room.engine.getSurvivingLoverPairs().flat().map(p => p.id)
@@ -369,7 +371,7 @@ function wwAttach(socket, room, rid, p) {
     }
     if (room._over) {
         socket.emit('resync', wwResyncPayload(room, rid, p));
-        if (room._overPayload) socket.emit('gameOver', Object.assign({}, room._overPayload, { replay: true }));   // replay：エンディングを流し直さず・実績を2回数えない
+        if (room._overPayload) socket.emit('gameOver', Object.assign({}, room._overPayload, { replay: true }));   // replay：エンディングを流し直さない（実績は、まだ数えていない時だけ数える）
         return;
     }
     socket.emit('resync', wwResyncPayload(room, rid, p));
@@ -673,6 +675,7 @@ function wwStartGame(rid, socket) {
 
     const im = room.infoMode || 'full';   // 隠す設定の時は、役職の内訳そのものを送らない
     const summary = im === 'full' ? roleSummary : im === 'faction' ? Object.entries(wwFactions(roleCounts)).map(([team, count]) => ({ team, count })) : [];
+    room._gameKey = wwToken(); room._votedIds = {};
     io.to(rid).emit('gameStarted', { ...sanitize(room), roleSummary: summary, totalPlayers: room.players.length, infoMode: room.infoMode || 'full', opening: room._movies });
     room._over = false;
     // オープニングを流す時は、全員が見終わる（スキップを含む）か時間切れになってから役職確認へ
@@ -1540,6 +1543,8 @@ function phaseFinishVote(rid) {
         voteMap[target.name].voters.push(voter.name + (voter.cpu ? ' 🤖' : '') + (w > 1 ? `（${w}票）` : ''));
         voteMap[target.name].count += w;
     });
+    room._votedIds = room._votedIds || {};
+    Object.values(rawVotes).forEach(id => { if (id) room._votedIds[id] = 1; });
     const breakdown = Object.entries(voteMap)
         .sort(([, a], [, b]) => b.count - a.count)
         .map(([targetName, v]) => ({ targetName, voters: v.voters, count: v.count }));
@@ -3089,6 +3094,8 @@ function lwFinalizeGame(room, roomId, result) {
     // エンディングムービーの最後に出す数字（ラウンド・陣営の平均資産）
     const avgs = room.teamAssetAverages();
     lwPub(room, roomId, 'lw:gameOver', {
+        gameKey: room._gameKey || null,
+        convicted: room.players.filter(p => p.convictions).map(p => p.id),   // 🏆 実績用：罰則を受けた人
         results,
         teamWinner,
         reason,
@@ -3174,6 +3181,7 @@ function lwStartGame(socket, room, roomId, params) {
     // OP・ED は、設定が「あり」の時、ルームの最初のゲームだけ流す
     // （ゲームの数は resetForNewGame で消えないよう「_」なしの名前で覚える）
     room.gamesStarted = (room.gamesStarted || 0) + 1;
+    room._gameKey = wwToken();
     room._worstRank = null; room._rankN = 0;   // 実績「逆転の人生」用の順位の記録もゲームごとに消す
     room._movies = room.ending !== false && room.gamesStarted === 1;
     room.phase          = room._movies ? 'opening' : 'roleReveal';
@@ -3342,7 +3350,7 @@ function lwResync(socket, room, roomId, pid) {
         ? { type: 'wolf', members: wolves.map(w => ({ id: w.id, name: w.name })) } : null;
     socket.emit('lw:resync', {
         roomId, room: room.sanitize(), isHost: room.host === pid, myId: pid, myName: me.name, myToken: me.token,
-        info, allies, inventory: (me.inventory || []).slice(), phase: room.phase,
+        info, allies, inventory: (me.inventory || []).slice(), phase: room.phase, last: ((room._pub || {}).main || {}).ev || null,
         memo: { abilities: memoOf(room, pid).abilities || [], priest: memoOf(room, pid).priest || [], bino: memoOf(room, pid).bino || [] },
         ack: room.phase === 'resultAck' ? wwAckInfo(room, pid) : null,   // 結果ウィンドウの途中で戻ってきた時
     });
@@ -3351,7 +3359,7 @@ function lwResync(socket, room, roomId, pid) {
         if (allies) socket.emit('lw:teamReveal', allies);
         return;
     }
-    if (room.phase === 'gameover') { if (room._pub && room._pub.over) socket.emit('lw:gameOver', Object.assign({}, room._pub.over, { replay: true })); return; }   // replay：エンディングを流し直さず・実績を2回数えない
+    if (room.phase === 'gameover') { if (room._pub && room._pub.over) socket.emit('lw:gameOver', Object.assign({}, room._pub.over, { replay: true })); return; }   // replay：エンディングを流し直さない（実績は、まだ数えていない時だけ数える）
     const live = ['rolling', 'moving', 'event', 'advancing', 'shop', 'ability', 'council', 'voting', 'wolfAction'];
     if (!live.includes(room.phase)) return;   // フェーズの切り替え中・結果表示中は、次のフェーズの通知を待つ
     // 🎲 マスの出来事の途中：サイコロの画面ではなく、出来事のカードをもう一度出す（お金はもう動いているので、表示だけ）

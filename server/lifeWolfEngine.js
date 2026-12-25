@@ -1319,6 +1319,7 @@ class LifeWolfRoom {
     return {
       id          : this.id,
       host        : this.host,
+      gameKey     : this._gameKey || null,       // 🏆 ゲームごとの番号（実績・戦績を1ゲームに1回だけ数えるため）
       ownerId     : this.ownerId || null,        // 部屋を作った人（ホストが移っても変わらない）
       leaderId    : this._leader || this.host,   // 👑 右上の「次へ進むボタン」を押せる人
       started     : this.started,

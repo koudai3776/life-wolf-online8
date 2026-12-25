@@ -31,7 +31,7 @@
   #s-game { box-sizing:border-box; }
   body:has(> #s-game.active) { padding-bottom:0; }
   #s-game:has(> #game-main) { padding-bottom:var(--pb); }
-  #lw-view-phase.game-main { height:calc(100vh - var(--lw-hh, 64px) - var(--pb)); height:calc(100dvh - var(--lw-hh, 64px) - var(--pb)); }
+  #lw-view-phase.game-main { height:calc(calc(100vh / var(--z, 1)) - var(--lw-hh, 64px) - var(--pb)); height:calc(calc(100dvh / var(--z, 1)) - var(--lw-hh, 64px) - var(--pb)); }
   #log-area, .lwp-log { padding-left:14px; padding-right:48px; }
   .sp-log { padding-bottom:12px; }
   .log-max .logmax-log { padding-bottom:10px !important; }
@@ -82,3 +82,21 @@
   .lwp-players:has(.lwp-vote-btn) + .lwp-right .lwp-chat-area { flex-basis:92px; }
   #players-panel:has(.pb) + #right-panel #action-panel, .lwp-players:has(.lwp-vote-btn) + .lwp-right .lwp-action { padding-top:7px; padding-bottom:7px; min-height:0; }
 }
+
+/* スマホの横画面：説明が長い時は説明の方をスクロールにして、チャットの入力欄と送信ボタンを必ず見せる */
+@media (orientation:landscape) and (max-height:500px) {
+  #right-panel:not(.log-max) > #action-panel, .lwp-right:not(.log-max):not(.shop-mode) > .lwp-action { flex:0 1 auto; min-height:0; overflow-y:auto; }
+  #right-panel:not(.log-max) > #chat-area { flex:1 0 104px; }
+  .lwp-right:not(.log-max):not(.shop-mode) > .lwp-chat-area { flex:1 0 84px; }
+  #players-panel:has(.pb) + #right-panel #action-panel .ap-info,
+  .lwp-players:has(.lwp-vote-btn) + .lwp-right .lwp-action > .ap-info { display:none; }
+}
+
+/* 小さいスマホで文字の大きさが「大」の時：選ぶ時間だけリアクションの列をたたんで、チャットの入力欄を見せる */
+@media (max-width:768px) and (min-height:501px) and (max-height:600px) {
+  html.lw-big #players-panel:has(.pb) + #right-panel #reaction-bar { display:none !important; }
+  html.lw-big #players-panel:has(.pb) + #right-panel #chat-area { flex-basis:76px; flex-shrink:0; }
+}
+
+/* 演出の名前：半角の長い名前が画面からはみ出さないように */
+.ld-name, #ld-name, .fx-title { overflow-wrap:anywhere; }

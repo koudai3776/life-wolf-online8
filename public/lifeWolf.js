@@ -2249,8 +2249,11 @@ socket.on('lw:resync', (d) => {
   }
   $('role-modal').style.display = 'none';
   lwBgmTag  = null;
-  lwHoldBgm = d.phase === 'roleReveal';
+  lwHoldBgm = ['opening', 'roleReveal'].includes(d.phase);
   showScreen('s-game');
+  // 🎵 戻ってきた場面の曲にする（結果の確認中・切り替え中は、その前のフェーズの曲）
+  const bgm = { 'lw:voteStart': ['vote', 'vote'], 'lw:wolfPhaseStart': ['night', 'wolf'] }[d.last];
+  if (bgm && ['resultAck', 'transition'].includes(d.phase)) lwScene(bgm[0], bgm[1]);
   buildBoard();
   renderPieces(G.players);
   renderGameHeader();
@@ -3043,7 +3046,7 @@ function lwRenderShop() {
   box.innerHTML = `<div class="sh-scroll">
     <div class="sh-top"><div class="sh-title">🛒 買い物の時間です</div>
       <div class="sh-open" id="sh-open">OPEN</div>
-      <div class="sh-note">購入は1ラウンド1回まで ・ 買ったアイテムは右上の「🧳 持ち物」からいつでも使えます</div></div>
+      <div class="sh-note">購入は1ラウンド1回まで ・ 買ったアイテムは右上の「🧳 持ち物」から、アイテムごとに決まったフェーズで使えます</div></div>
     <div class="sh-cols">${cols}</div>
     <div class="sh-foot" id="sh-foot"></div></div>
     <div class="sh-shutter" id="sh-shutter"><div class="sh-shutter-txt" id="sh-shutter-txt"></div></div>`;

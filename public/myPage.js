@@ -14,11 +14,17 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v2.3.0';
-  const VERSION_DATE = '2026/12/21';
+  const VERSION = 'v2.4.0';
+  const VERSION_DATE = '2026/12/25';
   // 新しいものを上に足していく。表示するのは上から CHANGES_SHOW 個だけ（古いものは自動で出なくなる）
   const CHANGES_SHOW = 7;
   const CHANGES = [
+    '⏸ ゲームを一時停止できるように（☰メニューから。1回につき最大3分）',
+    '👑 待合室で、ホストを渡す・部屋から外すことができるように',
+    '👑 ホストが死亡・脱落したら、「次へ進むボタン」を生きている人に自動で交代',
+    '🏆 再読み込みしたり、終わった時に通信が切れていたりしても、実績・戦績がちゃんと残るように',
+    '🔤 文字の大きさを「大」にした時や、小さいスマホ・横向きでの画面の崩れを修正',
+    '🛠️ 細かい不具合をたくさん修正',
     '🔓 新しい役職が解放されたら通知でお知らせ',
     '🎬 エンディングを3本追加（🦇吸血鬼陣営の勝利・💰成金キツネの勝利 脱落あり／なし）。全14本のエンディングに効果音',
     '🏆 実績を入れ替え（新しい役職の解放・吸血鬼／成金キツネで勝つ・ミニゲームなど9個を追加、似た実績9個を整理。100個のまま）',
@@ -34,7 +40,7 @@
     '🔁 記録の引き継ぎを追加（コードで実績・戦績を別のアドレスや端末へ移せる）',
     '🔑 秘密の合言葉を追加（何が起きるかはお楽しみ）',
   ];
-  const K_PREFS = 'lwPrefs', K_ACH = 'lwAch', K_STATS = 'lwStats';
+  const K_PREFS = 'lwPrefs', K_ACH = 'lwAch', K_STATS = 'lwStats', K_TRACK = 'lwTrack', K_DONE = 'lwDone';   // lwTrack：途中の記録／lwDone：もう数えたゲーム
   // sakura・snow・blood・retro・chip8 は合言葉で切り替える見た目・音（初期値はすべてオフ）
   const DEF_PREFS = { name: '', avatar: '', introOnce: false, shortFx: false, calm: false, textSize: 'm', sakura: false, snow: false, blood: false, retro: false, chip8: false, unlimited: false };
   const load = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : def; } catch (e) { return def; } };
@@ -242,7 +248,9 @@ html.lw-retro img{image-rendering:pixelated}`;
   }
   function applyPrefs() {
     const p = prefs(), h = document.documentElement;
+    h.style.setProperty('--z', p.textSize === 's' ? '0.9' : p.textSize === 'l' ? '1.12' : '1');   // 画面の高さの計算（100vh ÷ --z）に使う
     h.style.zoom = p.textSize === 's' ? '0.9' : p.textSize === 'l' ? '1.12' : '';
+    h.classList.toggle('lw-big', p.textSize === 'l');
     h.classList.toggle('lw-calm', !!p.calm);
     if (!document.getElementById('lw-calm-css')) { const s = document.createElement('style'); s.id = 'lw-calm-css'; s.textContent = CALM_CSS + '\n' + SECRET_CSS; (document.head || h).appendChild(s); }
     if (!document.body) { document.addEventListener('DOMContentLoaded', applyPrefs, { once: true }); return; }
@@ -453,11 +461,21 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     setTimeout(() => { el.classList.remove('on'); setTimeout(() => { el.remove(); showing = false; pump(); }, 550); }, def.rank === 'role' ? 5200 : 3600);
   }
 
+  /* ───────── 遊んでいる途中の記録 ─────────
+     再読み込みや切断で戻ってきても続きから数えられるように、ゲームごとに保存する（新しい6ゲーム分だけ） */
+  function saveTrack(key, d) {
+    const all = load(K_TRACK, {}); all[key] = { at: Date.now(), d };
+    Object.keys(all).sort((x, y) => all[y].at - all[x].at).slice(6).forEach(k => delete all[k]);
+    save(K_TRACK, all);
+  }
+  const loadTrack = key => (load(K_TRACK, {})[key] || {}).d || null;
+
   /* ───────── 戦績の記録（ゲームが終わった時に1回） ─────────
      info：{ key（同じゲームを2回数えないため）, role, roleName, roleIcon, team, won, alive, players, mode, asset, rank } */
   function recordGame(game, info) {
-    const a0 = ach();
-    if (info.key && a0.lastGameKey === info.key) return false;
+    const a0 = ach(), done = load(K_DONE, { keys: [] });
+    if (info.key && (a0.lastGameKey === info.key || (done.keys || []).includes(info.key))) return false;
+    if (info.key) save(K_DONE, { keys: [info.key].concat(done.keys || []).slice(0, 40) });
     a0.lastGameKey = info.key || null; save(K_ACH, a0);
     const st = stats(), g = st[game];
     g.plays++; if (info.won) g.wins++;
@@ -1187,5 +1205,5 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   // ゲームの画面（TOPページの中で開いたもの）で実績が解除されたら、TOPページのボタンにも反映する
   window.addEventListener('storage', e => { if (e.key === K_ACH) notifyBadge(); if (e.key === K_PREFS) applyPrefs(); });
 
-  window.MyPage = { VERSION, prefs, setPref, AVATARS, avatarImg, myAvatar, achN: () => achCount(ach()), fxScale, unlock, add, collect, recordGame, endingWatched, open, close, hasNew, onBadge, notifyBadge, achievements: ACH };
+  window.MyPage = { VERSION, prefs, setPref, AVATARS, avatarImg, myAvatar, achN: () => achCount(ach()), fxScale, unlock, add, collect, recordGame, saveTrack, loadTrack, endingWatched, open, close, hasNew, onBadge, notifyBadge, achievements: ACH };
 })();

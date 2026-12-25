@@ -463,7 +463,7 @@
 #pc-ov .ttl{position:absolute;top:14px;left:0;right:0;text-align:center;font-size:22px;font-weight:900;letter-spacing:.12em;color:#ffd56a;text-shadow:0 0 12px rgba(255,200,90,.5);pointer-events:none}
 #pc-ov .wrap{display:flex;gap:22px;align-items:center;margin-top:24px}
 #pc-ov canvas{height:min(84vh,1200px,calc((100vw - 310px) * ${BH} / ${BW}));aspect-ratio:${BW}/${BH};display:block;touch-action:none}
-#pc-ov .side{width:240px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 70px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding-right:2px}
+#pc-ov .side{width:240px;display:flex;flex-direction:column;gap:12px;max-height:calc(calc(100vh / var(--z, 1)) - 70px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding-right:2px}
 #pc-ov .side>*{flex-shrink:0}
 @media (max-height:860px){#pc-ov .side{gap:8px}#pc-ov .card{padding:8px 12px}#pc-ov .big{font-size:26px}#pc-ov .prob .pv b{font-size:22px}#pc-ov .fire{padding:10px}}
 #pc-ov.rush .help{display:none}
@@ -525,7 +525,7 @@
 @media (max-height:660px){#pc-ov .side{gap:6px}#pc-ov .card{padding:6px 10px}#pc-ov #pc-hint,#pc-ov #pc-sub,#pc-ov .prob small{display:none}#pc-ov .big{font-size:22px}#pc-ov .prob .pv b{font-size:19px}#pc-ov .fire{padding:8px;font-size:14px}#pc-ov .man{padding:6px}#pc-ov .kaku br+span+br+span{display:none}}
 @media (max-width:820px){#pc-ov{align-items:flex-start;overflow-y:auto}#pc-ov .wrap{flex-direction:column;gap:8px;margin:60px 0 20px}#pc-ov .side{max-height:none;overflow:visible}#pc-ov canvas{height:min(62vh,560px)}#pc-ov .side{width:min(92vw,560px);flex-direction:row;flex-wrap:wrap}#pc-ov .side>*{flex:1 1 40%}#pc-ov .help{display:none}}
 
-@media (orientation:landscape) and (max-height:500px){#pc-ov{align-items:center;overflow:hidden}#pc-ov .ttl{font-size:14px;top:6px}#pc-ov .wrap{flex-direction:row;gap:12px;margin:22px 0 0}#pc-ov canvas{height:min(calc(100vh - 34px),calc((100vw - 250px) * ${BH} / ${BW}))}#pc-ov .side{width:220px;max-height:calc(100vh - 34px);overflow-y:auto;flex-direction:column;flex-wrap:nowrap;gap:6px}#pc-ov .side>*{flex:0 0 auto}#pc-ov .help{display:none}}
+@media (orientation:landscape) and (max-height:500px){#pc-ov{align-items:center;overflow:hidden}#pc-ov .ttl{font-size:14px;top:6px}#pc-ov .wrap{flex-direction:row;gap:12px;margin:22px 0 0}#pc-ov canvas{height:min(calc(calc(100vh / var(--z, 1)) - 34px),calc((100vw - 250px) * ${BH} / ${BW}))}#pc-ov .side{width:220px;max-height:calc(calc(100vh / var(--z, 1)) - 34px);overflow-y:auto;flex-direction:column;flex-wrap:nowrap;gap:6px}#pc-ov .side>*{flex:0 0 auto}#pc-ov .help{display:none}}
 `;
   let ov = null, S = null;   // S：遊んでいる間の状態
   const calm = () => document.documentElement.classList.contains('lw-calm');

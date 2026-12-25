@@ -1,6 +1,6 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-tap-highlight-color:transparent}
-body{background:#0d0f1a;color:#e8eaf0;font-family:'Segoe UI','Hiragino Sans','Yu Gothic UI',sans-serif;min-height:100vh;min-height:100dvh;overflow-x:hidden}
+body{background:#0d0f1a;color:#e8eaf0;font-family:'Segoe UI','Hiragino Sans','Yu Gothic UI',sans-serif;min-height:calc(100vh / var(--z, 1));min-height:calc(100dvh / var(--z, 1));overflow-x:hidden}
 button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-family:inherit}
 .screen{display:none}.screen.active{display:block}
 #s-game.active{display:flex}
@@ -8,7 +8,7 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 /* ── ログイン画面：LIFE WOLFと同じ、画面中央に縦積みのレイアウト ── */
 #s-login.active{
   display:flex;flex-direction:column;align-items:center;justify-content:center;
-  min-height:100vh;min-height:100dvh;padding:24px 16px;
+  min-height:calc(100vh / var(--z, 1));min-height:calc(100dvh / var(--z, 1));padding:24px 16px;
 }
 .wf-logo{font-size:32px;font-weight:900;letter-spacing:2px;margin-bottom:16px;text-align:center}
 .top-back-link{
@@ -76,7 +76,7 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 .tc-btn.sel{background:#3b4e8a;border-color:#5577ee;color:#e0e8ff;font-weight:700}
 
 /* ── ゲーム画面 ── */
-#s-game{flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+#s-game{flex-direction:column;height:calc(100vh / var(--z, 1));height:calc(100dvh / var(--z, 1));overflow:hidden}
 #game-header{display:flex;align-items:center;gap:12px;padding:8px 16px;border-bottom:2px solid #252840;flex-shrink:0;min-height:56px;transition:background .5s,border-color .5s}
 #game-header.night  {background:#0e0622;border-color:#6e2888}
 #game-header.discuss{background:#001520;border-color:#006080}
@@ -120,7 +120,7 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 .pc-av-skull{position:absolute;right:-4px;bottom:-3px;font-size:12px;font-style:normal}
 .lobby-player .lw-avatar{margin:-6px 0}
 .res-av{display:inline-flex;vertical-align:middle;margin:-8px 6px -8px 0}
-.pc-name{flex:1;font-size:13px;font-weight:600}.pc-name.dn{text-decoration:line-through}
+.pc-name{flex:1;font-size:13px;font-weight:600;overflow-wrap:anywhere}.pc-name.dn{text-decoration:line-through}
 .pc-tag{font-size:10px;color:#7080a0;display:block}
 .pb{padding:4px 9px;border:none;border-radius:6px;font-size:11px;font-weight:600;background:#22274a;color:#b0c0f0;white-space:nowrap}
 .pb:hover{background:#2d3460}
@@ -546,6 +546,7 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
   #s-login .card,#s-lobby .card,#s-gameover .card{margin-bottom:76px}
 }
 #btn-send{white-space:nowrap;flex-shrink:0}
+#chat-input{min-width:0}   /* 幅のせまいスマホで、送信ボタンが右に切れないように */
 
 /* ══ スマホの横画面（高さ500px以下）：プレイヤー一覧を左、チャットを右に並べる（縦に積むとチャット欄が見えなくなるため） ══ */
 @media (orientation:landscape) and (max-height:500px){
@@ -623,7 +624,7 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 #ww-bite-fx.out{opacity:0}
 /* 役職確認：画面からはみ出さないように、並びはそのまま、すき間だけつめる */
 #ww-role-modal{padding:8px}
-#ww-role-modal .rr-card{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);box-sizing:border-box;padding:16px 24px 12px}
+#ww-role-modal .rr-card{max-height:calc(calc(100vh / var(--z, 1)) - 16px);max-height:calc(calc(100dvh / var(--z, 1)) - 16px);box-sizing:border-box;padding:16px 24px 12px}
 #ww-role-modal .rr-sub{margin-bottom:4px}
 #ww-role-modal .rr-icon{font-size:62px}
 #ww-role-modal .rr-name{font-size:31px;margin:2px 0;line-height:1.25}

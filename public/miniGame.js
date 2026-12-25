@@ -309,7 +309,7 @@
     const W = 420, H = 620, L = 20, R = 400, FLOOR = 600, LINE = 118, DROPY = 70;
     shell(`<div class="mg-stage" style="width:min(94vw,700px)"><div class="mg-hud"><span>🔮 <b id="mg-sc">0</b>点</span><span style="color:#ffd56a">🏆 ${rec('merge').best}点</span></div>
       <div style="display:flex;gap:16px;align-items:flex-start;justify-content:center;width:100%">
-        <canvas width="${W}" height="${H}" style="width:min(62vw,420px,calc((100vh - 170px) * ${W / H}));"></canvas>
+        <canvas width="${W}" height="${H}" style="width:min(62vw,420px,calc((calc(100vh / var(--z, 1)) - 170px) * ${W / H}));"></canvas>
         <div style="min-width:120px;font-size:12.5px;color:#aab1e6">
           <div style="margin-bottom:4px">つぎ</div><div id="mg-next" style="font-size:40px;height:56px;display:flex;align-items:center"></div>
           <div style="margin:10px 0 4px">しんか</div>
