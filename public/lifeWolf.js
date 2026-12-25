@@ -1976,6 +1976,7 @@ function lwApplyHostChange(room) {
 /* 「ルームに戻る」：部屋・メンバー・設定はそのままルーム画面へ */
 socket.on('lw:returnedToRoom', ({ room, aborted }) => {
   if (aborted) setTimeout(() => { const e = $('room-err') || $('lobby-err'); if (e) { e.textContent = 'ホストがゲームを中断しました。ルームに戻りました'; setTimeout(() => e.textContent = '', 5000); } }, 50);
+  $('role-modal').style.display = 'none';   // 役職の確認中に中断した時、窓が待合室に残らないように
   lwResetGameClient();
   lwHoldBgm = false;
   G.players = room.players;
