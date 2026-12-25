@@ -1,0 +1,219 @@
+/* =====================================================================
+ * 📱 スマホ用のゲーム画面（LIFE WOLF）
+ *   ・共通の部品（タブ・見出し・下のボタン・メニュー・定型文）の見た目は spWW.css。ここは LIFE WOLF だけの分
+ *   ・spLW.js が <html> に付ける印：data-view（board＝盤面／shop＝ショップ／phase＝能力・会議・投票・人狼行動）、data-tab、data-ph
+ * ===================================================================== */
+#sp-br { display:none; }
+html.sp { --a:#9a86ff; --hb:#14123a; --sel:#262056; }
+html.sp[data-ph=discuss] { --a:#4fd0e6; --hb:#0c2433; --sel:#123846; }
+html.sp[data-ph=vote] { --a:#ffb84a; --hb:#33220a; --sel:#3a2a10; }
+html.sp[data-ph=shop] { --a:#f0b94a; --hb:#2c1f0c; --sel:#3a2a10; }
+html.sp[data-ph=ability] { --a:#b59bff; --hb:#1f1444; --sel:#2c2058; }
+html.sp[data-ph=night] { --a:#ff7a86; --hb:#3a0e18; --sel:#4a1822; --bg:#150a12; --pn:#20111b; --cd:#26172a; --cb:#46283c; }
+
+html.sp #s-game { position:fixed; left:0; right:0; top:var(--spt, 0px); height:var(--sph, 100%); min-height:0; box-sizing:border-box; padding:0 !important; background:var(--bg); color:var(--tx); overflow:hidden; }
+html.sp #lw-view-board, html.sp #lw-view-phase, html.sp #lwp-right, html.sp .side-panel { display:contents !important; }
+/* まず全部かくして、いまのタブと場面で使うものだけ出す */
+html.sp .board-area, html.sp .side-panel > .sp-card, html.sp #lwp-players, html.sp #lwp-shop, html.sp #lwp-action, html.sp .lwp-chat-area, html.sp #lwp-log-wrap { display:none !important; }
+html.sp[data-tab=chat] .lwp-chat-area { display:flex !important; }
+html.sp[data-tab=log] #lwp-log-wrap { display:flex !important; }
+html.sp[data-tab=act][data-view=board] .board-area { display:flex !important; }
+html.sp[data-tab=act][data-view=board] #g-action { display:flex !important; }
+html.sp[data-tab=act][data-view=shop] #lwp-shop { display:block !important; }
+html.sp[data-tab=act][data-view=phase] #lwp-players { display:block !important; }
+html.sp[data-tab=act][data-view=phase]:not(.sp-pick):not([data-ph=discuss]) #lwp-action { display:block !important; }
+html.sp[data-view=board] #sp-head, html.sp[data-view=board] #sp-foot, html.sp[data-view=shop] #sp-head, html.sp[data-view=shop] #sp-last, html.sp[data-view=shop] #sp-foot { display:none !important; }
+
+/* ---------- 上のバー ---------- */
+html.sp #lw-game-header { position:relative; display:flex; flex-wrap:wrap; align-items:center; gap:7px 9px; min-height:52px; height:auto; padding:7px 11px 9px; box-sizing:border-box; background:var(--hb) !important; border:none !important; box-shadow:none; flex:none; }
+html.sp .gh-left, html.sp .gh-right, html.sp .gh-right-top { display:contents !important; }
+html.sp .gh-round-phase, html.sp .gh-center, html.sp #gh-elim-chip, html.sp #gh-shop-btns, html.sp #gh-timer-text { display:none !important; }
+html.sp #gh-role-badge { order:1; height:36px; display:flex; align-items:center; box-sizing:border-box; padding:0 12px; border-radius:18px; font-size:14px; white-space:nowrap; }
+html.sp #sp-phase { order:2; }
+html.sp #gh-timer-box:not([style*="none"]) { order:3; display:flex !important; align-items:center; gap:8px; margin-left:auto; position:static; }
+html.sp #gh-timer-box.urgent #sp-time { color:#ff6a78; }
+html.sp .gh-timer-bar-wrap { position:absolute; left:0; right:0; bottom:0; width:auto; height:3px; margin:0; border-radius:0; background:rgba(255,255,255,.08); }
+html.sp .gh-extend-btn { min-height:34px; padding:0 9px; border-radius:17px; font-size:12px; font-weight:700; border:1px solid rgba(255,255,255,.3); background:none; color:var(--tx); white-space:nowrap; }
+html.sp .gh-extend-btn[data-short] { font-size:0; } html.sp .gh-extend-btn[data-short]::after { content:'＋60'; font-size:12px; }
+html.sp #lw-host-btns { order:4; margin:0; }
+html.sp #gh-timer-box[style*="none"] ~ .gh-right #lw-host-btns { margin-left:auto; }
+html.sp .lw-hbtn { height:38px; padding:0 13px; border-radius:11px; font-size:0; background:var(--a) !important; color:#0b0d18 !important; }
+html.sp .lw-hbtn::after { font-size:14px; font-weight:800; }
+html.sp #lw-btn-shop-done::after { content:'閉店する'; } html.sp #lw-btn-ability-done::after { content:'会議へ'; }
+html.sp #lw-btn-council-done::after { content:'投票へ'; } html.sp #lw-btn-vote-done::after { content:'確定'; } html.sp #lw-btn-wolf-done::after { content:'次へ'; }
+html.sp #sp-br { order:5; display:block; flex:0 0 100%; height:0; }
+html.sp .gh-myasset { order:6; font-size:17px; font-weight:800; color:#ffd84a; white-space:nowrap; font-variant-numeric:tabular-nums; }
+html.sp #gh-inventory-chip { order:7; margin-left:auto; position:relative; display:flex; align-items:center; min-height:34px; padding:0 13px; box-sizing:border-box; border-radius:17px; font-size:13.5px; font-weight:700; background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.2); color:#fff; white-space:nowrap; }
+html.sp #gh-inventory-chip[data-n]::after { content:attr(data-n); margin-left:7px; min-width:19px; height:19px; padding:0 4px; box-sizing:border-box; border-radius:10px; background:#5a62b8; color:#fff; font-size:12px; font-weight:800; line-height:19px; text-align:center; }
+html.sp #gh-inventory-chip.sp-use::after { background:#ff4d5e; }   /* いま使えるアイテムがある */
+html.sp[data-view=board] #sp-br { display:none; }
+html.sp-port[data-view=board] #lw-game-header { flex-wrap:nowrap; }
+html.sp-port[data-view=board] #gh-inventory-chip { font-size:0; padding:0 11px; }
+html.sp-port[data-view=board] #gh-inventory-chip::before { content:'🧳'; font-size:18px; }
+html.sp-port[data-view=board] .gh-myasset { font-size:16px; }
+html.sp[data-view=board] .gh-myasset { margin-left:auto; } html.sp[data-view=board] #gh-inventory-chip { margin-left:0; }
+html.sp-kb #sp-br, html.sp-kb .gh-myasset, html.sp-kb #gh-inventory-chip { display:none !important; }
+
+/* ---------- 縦 ---------- */
+html.sp-port #s-game { display:flex !important; flex-direction:column; }
+html.sp-port #lw-game-header { order:1; } html.sp-port #sp-strip, html.sp-port #sp-head { order:2; }
+html.sp-port .board-area, html.sp-port #lwp-players, html.sp-port .lwp-chat-area, html.sp-port #lwp-log-wrap, html.sp-port #lwp-shop { order:3; }
+html.sp-port #lwp-action { order:4; } html.sp-port #sp-last { order:5; } html.sp-port #sp-foot, html.sp-port #g-action { order:6; } html.sp-port #sp-tabs { order:9; flex:none; }
+html.sp-port #lwp-players, html.sp-port .lwp-chat-area, html.sp-port #lwp-log-wrap, html.sp-port #lwp-shop { flex:1 1 0 !important; min-height:0; }
+
+/* ---------- 横 ---------- */
+html.sp-land #s-game { display:grid !important; grid-template:46px auto minmax(0,1fr) auto / calc(58px + env(safe-area-inset-left, 0px)) minmax(0,1fr) minmax(190px,31%); }
+html.sp-land #sp-tabs { grid-area:1/1/5/2 !important; }
+html.sp-land #lw-game-header { grid-area:1/2/2/4; flex-wrap:nowrap; height:46px; min-height:0; padding:0 11px; }
+html.sp-land #sp-br { display:none; }
+html.sp-land .gh-myasset { order:2; margin-left:4px !important; font-size:15px; } html.sp-land #gh-inventory-chip { order:2; margin-left:0; padding:0 10px; }
+html.sp-land .lw-hbtn { height:34px; }
+html.sp-land #sp-head { grid-area:2/2/3/3 !important; } html.sp-land #lwp-players { grid-area:3/2/5/3; }
+html.sp-land #lwp-action, html.sp-land #sp-last { grid-area:2/3/4/4 !important; } html.sp-land #sp-foot { grid-area:4/3/5/4 !important; }
+html.sp-land:not(.sp-pick) #lwp-players { grid-area:2/2/5/3; }
+html.sp-land:not(.sp-pick) #lwp-action { grid-area:2/3/3/4 !important; max-height:44vh; } html.sp-land:not(.sp-pick) #sp-last { grid-area:3/3/5/4 !important; }
+html.sp-land .lwp-chat-area, html.sp-land #lwp-log-wrap { grid-area:2/2/5/3; }
+html.sp-land #sp-strip { grid-area:2/3/5/4 !important; }
+html.sp-land #lwp-shop { grid-area:2/2/5/4; }
+html.sp-kb.sp-land .lwp-chat-area { grid-area:1/2/5/4; } html.sp-kb.sp-land #lw-game-header { display:none; }
+/* 横の盤面：盤面を画面の高さいっぱいに、残りを右に */
+html.sp-land[data-view=board][data-tab=act] #s-game { grid-template:auto minmax(0,1fr) / calc(58px + env(safe-area-inset-left, 0px)) minmax(0,calc(var(--sph, 360px) * 1.532)) minmax(178px,1fr); }
+html.sp-land[data-view=board][data-tab=act] #sp-tabs { grid-area:1/1/3/2 !important; }
+html.sp-land[data-view=board][data-tab=act] #lw-game-header { grid-area:1/3/2/4; flex-wrap:wrap; height:auto; padding:9px calc(11px + env(safe-area-inset-right, 0px)) 9px 11px; background:var(--pn) !important; }
+html.sp-land[data-view=board][data-tab=act] .gh-myasset { flex:0 0 100%; order:3; margin:0 !important; font-size:18px; }
+html.sp-land[data-view=board][data-tab=act] #gh-inventory-chip { order:4; flex:1 1 100%; justify-content:center; }
+html.sp-land .board-area { grid-area:1/2/3/3; }
+html.sp-land #g-action { grid-area:2/3/3/4; background:var(--pn) !important; padding:0 calc(11px + env(safe-area-inset-right, 0px)) 11px 11px !important; }
+html.sp-land[data-view=board] #sp-last { display:none !important; }
+html.sp-land.sp-ev[data-view=board][data-tab=act] #g-action { grid-area:1/3/3/4; justify-self:end; width:max(100%,290px); z-index:3; padding-top:11px !important; box-shadow:-14px 0 24px rgba(0,0,0,.5); }
+
+/* ---------- 盤面 ---------- */
+html.sp .board-area { flex:none !important; width:auto; height:auto; padding:3px; background:#04060e; overflow:hidden; }
+html.sp .lw-board { width:100%; height:auto; max-width:100%; max-height:none; border-radius:10px; }
+html.sp .board-area { position:relative; z-index:0; isolation:isolate; }   /* マスの数字が、できごとのカードの上に出ないように */
+html.sp-land .lw-board { max-width:min(100%, calc((var(--sph, 360px) - 6px) * 1.532)); }
+html.sp-port .sq { width:6.9%; } html.sp-port .sq-icon { font-size:15px; } html.sp-port .sq-num { font-size:7.5px; }
+html.sp-land .sq { width:5.6%; } html.sp-land .sq-icon { font-size:17px; } html.sp-land .sq-num { font-size:7.5px; }
+html.sp .piece { width:19px; height:19px; font-size:10px; }
+html.sp #g-action { flex-direction:column; justify-content:flex-end; border:none !important; background:none; min-height:0; box-sizing:border-box; padding:8px 12px 10px !important; overflow-y:auto; margin:0; }
+html.sp-port #g-action { flex:0 0 auto; }
+html.sp-port.sp-ev #g-action { flex:1 1 0; justify-content:flex-start; }
+html.sp #g-action > * { flex-shrink:0; }
+html.sp #g-action .dice-hint, html.sp #g-action .lw-action-btn span { display:none; }
+html.sp #g-action .dice-area { padding:0 0 8px; } html.sp #g-action .dice { font-size:44px; width:auto; height:auto; line-height:1.15; }
+html.sp #g-action .lw-action-btn { min-height:58px; margin:0 !important; border-radius:16px; font-size:18px; font-weight:800; }
+html.sp-land #g-action .lw-action-btn { font-size:16px; padding:0 6px; white-space:nowrap; }
+html.sp #lw-ack-btn { position:sticky; bottom:0; z-index:4; margin-top:9px !important; box-shadow:0 -8px 14px var(--bg); }
+html.sp #g-action .action-idle { padding:14px 0 12px; font-size:15px; color:#c3c8ea; } html.sp #g-action .moving-indicator { font-size:17px; text-align:center; padding:14px 0; }
+html.sp .evx-title { font-size:18px; } html.sp .evx-who, html.sp .evx-desc { font-size:13px; } html.sp .evx-amt { font-size:27px; }
+html.sp[data-view=board][data-tab=act].sp-port #sp-last:not(:empty) { display:block; flex:1 1 0; min-height:0; max-height:none; overflow:hidden; margin:8px 12px 0; font-size:13.5px; }
+html.sp.sp-port.sp-ev #sp-last { display:none !important; }
+/* 参加者の列：盤面でも出す（いまの番の人を光らせる） */
+html.sp-port[data-view=board][data-tab=act] #sp-strip { display:flex; flex:none; gap:8px; background:var(--pn); padding:7px 10px 6px; }
+#sp-strip small { display:block; font-size:10px; color:#8f96c4; white-space:nowrap; }
+#sp-strip div.cur { color:#fff; font-weight:800; } #sp-strip div.cur > span { border-radius:50%; box-shadow:0 0 0 3px var(--a),0 0 12px var(--a); }
+#sp-strip .gp-av, #sp-strip .lw-avatar { margin:0 !important; }
+
+/* ---------- カード（能力・投票・人狼行動） ---------- */
+html.sp #lwp-players { width:auto !important; min-width:0; max-height:none !important; box-sizing:border-box; padding:0 12px 8px !important; border:none; background:none; overflow-y:auto; }
+html.sp:not(.sp-pick) #lwp-players { padding-top:12px !important; }
+html.sp #lwp-players h3 { display:none; }
+html.sp #lwp-player-list { display:grid !important; height:100%; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:minmax(min-content,74px); gap:9px; align-content:start; padding:2px 0; box-sizing:border-box; }
+html.sp-land #lwp-player-list { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+html.sp .lwp-pc { position:relative; display:flex; flex-wrap:nowrap !important; align-items:center; gap:9px; margin:0 !important; padding:4px 10px !important; min-height:52px !important; min-width:0; border-radius:15px; background:var(--cd); border:2px solid var(--cb); box-sizing:border-box; overflow:hidden; }
+html.sp-land .lwp-pc { gap:7px; padding:3px 8px !important; }
+html.sp .lwp-pc.me { border-color:#5577ee; } html.sp.sp-pick .lwp-pc.me { display:none; }
+html.sp .lwp-pc.dead { order:1; opacity:.42; } html.sp .lwp-pc.dead.res, html.sp .lwp-pc.dead:has(.lwp-vote-btn) { opacity:.9; }
+html.sp .lwp-pc > div:not(.lwp-pc-dot) { flex:1 1 0 !important; min-width:0; }
+html.sp .lwp-pc-name { font-size:15.5px !important; font-weight:700; line-height:1.25; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; } html.sp .lwp-pc-name:has(.lw-conv, .lw-res-mark, .wolf-count) { display:block; }
+html.sp-land .lwp-pc-name { font-size:14px !important; }
+html.sp .lwp-pc-tag { font-size:11px; color:#969dca; }
+html.sp .lw-res-mark, html.sp .lw-conv { margin:2px 3px 0 0; font-size:10.5px; } html.sp .lwp-pc .wolf-count { display:block; max-width:100%; box-sizing:border-box; margin:2px 0 0; padding:1px 6px; font-size:11px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+html.sp .lwp-pc-dot { display:none; } html.sp .lwp-av { margin:0; flex:none; }
+html.sp .lwp-pc .sp-ini { flex:none; } html.sp-land .lwp-pc .sp-ini { width:30px; height:30px; font-size:13px; }
+html.sp .lwp-vote-btn { position:absolute; inset:0; width:100%; height:100%; min-height:0 !important; padding:0 !important; margin:0; border:none; border-radius:0; background:none !important; font-size:0 !important; color:transparent; }
+html.sp .lwp-vote-btn:active { background:rgba(255,255,255,.1) !important; }
+html.sp:not(.sp-grd) .lwp-vote-btn.guard, html.sp.sp-grd .lwp-vote-btn:not(.guard) { pointer-events:none; }
+html.sp .lwp-pc:has(.lwp-vote-btn.voted), html.sp .lwp-pc.sp-pend { border-color:var(--a); background:var(--sel); }
+html.sp .lwp-vote-btn.voted::after, html.sp .lwp-pc.sp-pend .lwp-vote-btn::after { content:'✓ 選択中'; position:absolute; right:-2px; top:-2px; padding:3px 9px; border-radius:0 13px 0 11px; background:var(--a); color:#0b0d18; font-size:11.5px; font-weight:800; line-height:1.3; }
+html.sp[data-ph=vote] .lwp-vote-btn.voted::after { content:'✓ 投票'; }
+html.sp[data-ph=vote] .lwp-vote-btn.guard.voted::after { content:'⚖️ 護衛'; top:auto; bottom:-2px; border-radius:11px 0 13px 0; background:#5fe0b0; }
+html.sp-land .lwp-vote-btn.voted::after, html.sp-land .lwp-pc.sp-pend .lwp-vote-btn::after { content:'✓' !important; }
+html.sp-land .lwp-vote-btn.guard.voted::after { content:'⚖️' !important; }
+
+/* ---------- 説明カード ---------- */
+html.sp #lwp-action { flex:none; min-height:0; border:none; background:var(--pn); overflow-y:auto; box-sizing:border-box; }
+html.sp-port #lwp-action { margin:4px 12px 12px; padding:14px 16px !important; border-radius:16px; max-height:44%; }
+html.sp-land #lwp-action { padding:12px !important; border-left:1px solid var(--ln); }
+html.sp #lwp-action .ap-title { font-size:17px !important; margin-bottom:7px; } html.sp #lwp-action .ap-info, html.sp #lwp-action .ap-status { font-size:14px !important; line-height:1.65; color:#cfd4f5; }
+html.sp #lwp-action .lw-action-btn { min-height:48px; font-size:15px; }
+html.sp-port #sp-foot .go { flex:2; } html.sp-port #sp-foot button:not(.go) { flex:1; }
+
+/* ---------- ショップ ---------- */
+html.sp #lwp-shop { position:relative; overflow:hidden; min-width:0; }
+html.sp .sh-scroll { height:100%; box-sizing:border-box; padding:10px 11px 0; overflow-y:auto; }
+html.sp .sh-top { display:none; }
+html.sp .sh-col { padding:10px 9px; } html.sp .sh-sign { margin-bottom:4px; }
+html.sp .sh-face { font-size:22px; } html.sp .sh-clerk { min-height:30px; margin-bottom:5px; }
+html.sp .sh-card { padding:8px 10px; } html.sp .sh-nm { font-size:15px; } html.sp .sh-desc { font-size:12px; } html.sp .sh-price { font-size:15px; }
+html.sp .sh-buy { min-height:40px; min-width:70px; font-size:14px; border-radius:11px; }
+html.sp-port .sh-cols { flex-direction:column; gap:10px; } html.sp-land .sh-cols { flex-direction:row; gap:9px; } html.sp-land .sh-col { flex:1; min-width:0; }
+html.sp .sh-foot { position:sticky; bottom:0; z-index:3; margin:8px -11px 0; padding:9px 11px 10px; background:linear-gradient(rgba(14,17,34,0),var(--bg) 26%); }
+html.sp .sh-done { min-height:50px; font-size:16px; }
+
+/* ---------- 持ち物（下から出る） ---------- */
+html.sp .lw-shop-modal { position:fixed; inset:auto 0 0 0; width:auto; max-width:560px; max-height:78%; margin:0 auto; z-index:8850; box-sizing:border-box; padding:16px 14px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius:22px 22px 0 0; background:#151936; border:1px solid #333c78; border-bottom:none; box-shadow:0 0 0 200vmax rgba(3,4,14,.62); }
+html.sp-land .lw-shop-modal { max-height:94%; }
+html.sp .lw-shop-modal-title { font-size:18px; } html.sp .lw-shop-modal-close { width:44px; height:40px; font-size:18px; background:none; }
+html.sp .lw-shop-modal-note { font-size:14px; line-height:1.6; }
+html.sp .lwp-shop-item { padding:12px 14px; border-radius:14px; } html.sp .lwp-shop-item-name { font-size:16px; } html.sp .lwp-shop-item-desc { font-size:13px; line-height:1.5; color:#b4bae0; }
+html.sp .lwp-shop-select { min-height:48px; font-size:16px; border-radius:12px; padding:0 12px; min-width:0; } html.sp .lwp-shop-buy-btn { min-height:48px; padding:0 22px; font-size:16px; border-radius:12px; }
+
+/* ---------- チャット・ログ ---------- */
+html.sp .lwp-chat-area { flex-direction:column; min-height:0; min-width:0; background:none; }
+html.sp .lwp-chat-messages { flex:1; min-height:0; padding:12px 12px 8px; background:none; }
+html.sp .lwp-cm { font-size:16px !important; line-height:1.5; padding:0 !important; margin-bottom:11px; border:none !important; }
+html.sp .lwp-cm.lwp-cm-av { display:flex; gap:9px; align-items:flex-end; background:none !important; }
+html.sp .lwp-cm-ic { width:34px; height:34px; } html.sp .lwp-cm-ic-e { font-size:22px; } html.sp .lwp-cm-ic .sp-ini { width:32px; height:32px; font-size:13px; }
+html.sp .lwp-cm-ic:has(.sp-ini) .lwp-cm-dot { display:none; }
+html.sp .lwp-cm-body { flex:none; max-width:min(76%,440px); min-width:0; padding:8px 13px 9px; border-radius:16px 16px 16px 5px; background:#22274a; color:#eef0ff; overflow-wrap:anywhere; }
+html.sp .lwp-cm-name { display:block; font-size:12px; line-height:1.35; } html.sp .lwp-cm-name .sp-co { display:none; }
+html.sp .lwp-cm.sp-me { justify-content:flex-end; } html.sp .lwp-cm.sp-me .lwp-cm-ic, html.sp .lwp-cm.sp-me .lwp-cm-name { display:none; }
+html.sp .lwp-cm.sp-me .lwp-cm-body { background:#5a3fd0; color:#fff; border-radius:16px 16px 5px 16px; }
+html.sp .lwp-cm-wolf .lwp-cm-body, html.sp .lwp-cm-wolf.sp-me .lwp-cm-body { background:#5a1a26; } html.sp .lwp-cm-ghost .lwp-cm-body { background:#2a2f44; }
+html.sp .lwp-cm-sys { text-align:center; font-size:13px !important; color:var(--t2); }
+html.sp #lwp-chat-row { align-items:center; gap:8px; padding:8px 10px; background:var(--pn); border-top:1px solid var(--ln); }
+html.sp #lwp-chat-input { flex:1; min-width:0; height:46px; padding:0 16px; box-sizing:border-box; border-radius:23px; font-size:16px; }
+html.sp .lwp-chat-send { flex:none; height:46px; padding:0 17px; border-radius:23px; font-size:15px; font-weight:800; white-space:nowrap; }
+html.sp .lwp-chat-note { font-size:13px; padding:9px 14px; text-align:center; background:var(--pn); }
+html.sp:not([data-view=phase]) #lwp-chat-row, html.sp:not([data-view=phase]) #lwp-chat-note { display:none !important; }
+html.sp:not([data-view=phase]) .lwp-chat-area::after { content:'🎲 いまは読むだけです（能力・会議・投票の時間に話せます）'; padding:13px 14px; text-align:center; font-size:13px; color:var(--t2); background:var(--pn); border-top:1px solid var(--ln); }
+html.sp-land .lwp-cm { font-size:15px !important; margin-bottom:8px; } html.sp-land #lwp-chat-row { padding:6px 10px; }
+html.sp-land #lwp-chat-input, html.sp-land .lwp-chat-send { height:40px; }
+html.sp #lwp-log { flex:1; height:auto !important; padding:12px 14px !important; border:none !important; background:none; overflow-y:auto; }
+html.sp #lwp-log .le { font-size:14.5px; line-height:1.6; padding:5px 0; color:#a9b2e2; }
+
+/* ---------- 役職の説明 ---------- */
+html.sp .lw-role-tooltip { top:auto !important; left:10px !important; right:10px !important; bottom:calc(70px + env(safe-area-inset-bottom, 0px)) !important; max-width:none; width:auto; max-height:62vh; overflow-y:auto; z-index:8700; }
+html.sp-land .lw-role-tooltip { left:68px !important; bottom:10px !important; } html.sp .lw-rt-desc { font-size:14.5px; }
+@media (max-width:350px) {
+  html.sp #lw-game-header { gap:6px; padding-left:8px; padding-right:8px; } html.sp #gh-role-badge { padding:0 9px; font-size:12.5px; }
+  html.sp #sp-time { font-size:18px; } html.sp #gh-timer-box { gap:5px !important; } html.sp .lw-hbtn { padding:0 9px; } html.sp .gh-extend-btn { padding:0 7px; }
+  html.sp .gh-myasset { font-size:15px; } html.sp[data-view=board] #sp-phase { display:none; }
+}
+/* ---------- 小さいスマホ・文字「大」 ---------- */
+html.sp-nar:not([data-view=board]) #gh-role-badge { display:block; width:36px; height:36px; line-height:34px; padding:0; text-indent:9px; letter-spacing:14px; overflow:hidden; flex:none; }   /* せまい時は役職の絵だけ（押すと説明） */
+html.sp-nar.sp-land:not([data-view=board]) #lw-game-header { gap:7px; }
+html.sp-tight.sp-port .lwp-pc-name, html.sp-nar .lwp-pc-name { font-size:14px !important; }
+html.sp-tight.sp-port .lwp-pc-tag, html.sp-nar.sp-land .lwp-pc-tag { display:none; }
+html.sp-nar .lwp-pc { gap:7px; padding:3px 7px !important; } html.sp-nar .lwp-pc .sp-ini { width:30px; height:30px; font-size:13px; }
+html.sp-nar .lwp-vote-btn.voted::after, html.sp-nar .lwp-pc.sp-pend .lwp-vote-btn::after { content:'✓' !important; right:auto; left:-2px; border-radius:13px 0 11px 0; }
+html.sp-nar .lwp-vote-btn.guard.voted::after { content:'⚖️' !important; }
+html.sp-nar #sp-foot button { white-space:nowrap; padding-left:8px; padding-right:8px; }
+html.sp-tight.sp-port .lw-board { max-width:min(100%, calc((var(--sph, 560px) - 328px) * 1.532)); margin:0 auto; }
+html.sp-tight.sp-port #g-action .dice { font-size:32px; } html.sp-tight.sp-port #g-action .dice-area { padding-bottom:3px; }
+html.sp-tight.sp-port #g-action .lw-action-btn { min-height:52px; } html.sp-nar.sp-land #g-action .lw-action-btn { font-size:14px; }
+html.sp-tight.sp-port[data-view=board]:not(.sp-ev) #g-action { flex:1 1 0; }
+html.sp-tight.sp-port.sp-ev .lw-board { max-width:min(100%, calc((var(--sph, 560px) - 352px) * 1.532)); }
+html.sp-tight.sp-port[data-view=board]:not(.sp-ev) #sp-last { display:none !important; }
+html.sp-tight.sp-port.sp-ev[data-view=board][data-tab=act] #sp-strip { display:none !important; }

@@ -5,125 +5,35 @@
  *   ・マイページの「📱 スマホの画面」か、ゲーム中のメニューから、前の画面に戻せる（prefs の spUI）
  * ===================================================================== */
 (function () {
+  if (!window.SpCore) return;
   const H = document.documentElement, $id = id => document.getElementById(id);
   const main = $id('game-main'), list = $id('players-list'), act = $id('action-panel'), chat = $id('chat-messages');
   if (!main || !list || !act || !chat) return;
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const el = (tag, id, parent, before) => { const e = document.createElement(tag); e.id = id; parent.insertBefore(e, before || null); return e; };
-  const wanted = () => !(window.MyPage && MyPage.prefs && MyPage.prefs().spUI === false);
-  const oldCss = document.querySelector('link[href="phoneUI.css"]');   // 前のスマホ画面の見た目。新しい画面の間は止める
+  const { esc, el, put, buzz } = SpCore;
 
   /* ---------- 部品を置く ---------- */
   const head = el('div', 'sp-head', main, main.firstChild), strip = el('div', 'sp-strip', main, head.nextSibling);
   const last = el('div', 'sp-last', main), foot = el('div', 'sp-foot', main);
-  const tabs = el('nav', 'sp-tabs', $id('s-game'));
   const phase = el('div', 'sp-phase', $id('game-header'), $id('timer-box')), time = el('div', 'sp-time', $id('timer-box'), $id('timer-box').firstChild);
   const rx = el('button', 'sp-rx', $id('chat-row'), $id('chat-input'));
   rx.type = 'button'; rx.textContent = '⚡'; rx.setAttribute('aria-label', '定型文とリアクション');
-  tabs.innerHTML = [['act', '👥', 'みんな'], ['chat', '💬', 'チャット'], ['log', '📋', 'ログ'], ['menu', '☰', 'メニュー']]
-    .map(([k, ic, t]) => `<button type="button" data-t="${k}"><span>${ic}</span>${t}<em></em></button>`).join('');
-
-  let on = false, tab = 'act', key = '', unread = 0, pend = null, acc = false, maxH = {};
-  const badge = (k, t) => { const e = tabs.querySelector(`[data-t=${k}] em`); if (e.textContent !== t) e.textContent = t; };
-  const put = (e, h) => { if (e._h !== h) { e._h = h; e.innerHTML = h; } };
-
-  /* ---------- スマホかどうか・向き ----------
-     文字を打つ時のキーボードで高さが変わっても、向きを取り違えないよう、幅を先に見る */
-  function shape() {
-    const w = innerWidth, h = innerHeight;
-    if (w < 560) return 'port';
-    if (h <= 500) return 'land';
-    return w <= 600 ? 'port' : '';
-  }
-  function fit() {
-    const kind = wanted() && $id('s-game').classList.contains('active') ? shape() : '';
-    if (!!kind !== on) {
-      on = !!kind;
-      H.classList.toggle('sp', on);
-      if (oldCss) oldCss.disabled = on;
-      try { if (window.LwAudio && LwAudio.setUiVisible) LwAudio.setUiVisible(!on); } catch (e) { /* 無視 */ }   // 🔊⛶はメニューの中に入れる
-      if (!on) { H.classList.remove('sp-kb', 'sp-pick', 'sp-acc', 'sp-tight', 'sp-wait'); const p = $id('gm-panel'); if (p) p.classList.remove('open'); }
-      if (window.LogMax) LogMax.collapse();
-    }
-    H.classList.toggle('sp-port', kind === 'port'); H.classList.toggle('sp-land', kind === 'land');
-    if (!on) return;
-    // キーボードが出ている間は、見えている高さに合わせる（iPhone はページの高さが変わらないため、外側の画面で測る）
-    let vv = window.visualViewport;
-    try { if (window.parent !== window && window.parent.visualViewport) vv = window.parent.visualViewport; } catch (e) { /* 無視 */ }
-    const z = +getComputedStyle(H).getPropertyValue('--z') || 1, zoomed = vv && vv.scale > 1.05;
-    const h = vv && !zoomed ? Math.min(vv.height, innerHeight) : innerHeight, top = vv && !zoomed ? vv.offsetTop : 0;
-    maxH[kind] = Math.max(maxH[kind] || 0, innerHeight, h);
-    H.style.setProperty('--sph', (h / z).toFixed(1) + 'px'); H.style.setProperty('--spt', (top / z).toFixed(1) + 'px');
-    H.classList.toggle('sp-tight', kind === 'port' && h / z < ((G.players || []).length > 10 ? 700 : 580));
-    const a = document.activeElement, typing = !!a && /^(chat-input|spec-input)$/.test(a.id);
-    H.classList.toggle('sp-kb', typing && maxH[kind] - h > 110);
-    sync();
-  }
-
-  /* ---------- タブ ---------- */
-  function setTab(t) {
-    tab = t; H.dataset.tab = t;
-    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-    if (t === 'chat') { unread = 0; badge('chat', ''); if (window.StickScroll) { StickScroll.down(chat); StickScroll.down($id('spec-messages')); } }
-    if (t === 'log' && window.StickScroll) StickScroll.down($id('log-area'));
-    if (t !== 'act') { acc = false; H.classList.remove('sp-acc'); }
-    if (quick) quick.close();
-    sync();
-  }
-  tabs.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.t === 'menu') { menu(); return; }
-    setTab(b.dataset.t);
+  let key = '', unread = 0, pend = null, acc = false, quick = null;
+  const c = SpCore.create({
+    tabs: [['act', '👥', 'みんな'], ['chat', '💬', 'チャット'], ['log', '📋', 'ログ'], ['menu', '☰', 'メニュー']],
+    active: () => $id('s-game').classList.contains('active'), typing: ['chat-input', 'spec-input'], count: () => (G.players || []).length,
+    toggleMenu: () => wwToggleMenu(), sync: () => sync(), onOff: () => H.classList.remove('sp-pick', 'sp-acc', 'sp-wait'),
+    onTab(t) {
+      if (t === 'chat') { unread = 0; badge('chat', ''); if (window.StickScroll) { StickScroll.down(chat); StickScroll.down($id('spec-messages')); } }
+      if (t === 'log' && window.StickScroll) StickScroll.down($id('log-area'));
+      if (t !== 'act') { acc = false; H.classList.remove('sp-acc'); }
+      if (quick) quick.close();
+    },
   });
+  const { badge, setTab, fit, ask } = c;
 
-  /* ---------- メニュー（一時停止・中断・抜ける は今までのボタンをそのまま使う） ---------- */
-  function menu() {
-    const p = $id('gm-panel'); if (!p) return;
-    let box = p.querySelector('.sp-only');
-    if (!box) {
-      box = document.createElement('div'); box.className = 'sp-only';
-      box.innerHTML = `<div class="sp-ttl">☰ メニュー<button type="button" class="sp-x" aria-label="閉じる">✕</button></div>
-        <label class="sp-vol"><span>🎵 BGM</span><input type="range" min="0" max="100" data-v="bgm"></label>
-        <label class="sp-vol"><span>🔔 効果音</span><input type="range" min="0" max="100" data-v="sfx"></label>
-        <div class="sp-two"><button type="button" data-a="memo">📝 推理メモ</button><button type="button" data-a="mute"></button></div>
-        <button type="button" data-a="vib"></button>
-        <button type="button" data-a="fs">⛶ 全画面</button>
-        <button type="button" data-a="old">📱 前の画面にもどす</button>`;
-      p.prepend(box);
-      box.addEventListener('input', e => { const v = e.target.dataset.v; if (v) LwAudio.setVolume(v, e.target.value / 100); });
-      box.addEventListener('change', e => { if (e.target.dataset.v === 'sfx') LwAudio.sfx('coin'); });
-      box.addEventListener('click', e => {
-        const b = e.target.closest('button'); if (!b) return;
-        const a = b.dataset.a;
-        if (a === 'mute') { LwAudio.setMuted(!LwAudio.settings.muted); vols(box); return; }
-        if (a === 'vib') { MyPage.setPref('spVib', MyPage.prefs().spVib === false); vols(box); if (window.SpBuzz) SpBuzz.hit('turn'); return; }
-        p.classList.remove('open');
-        if (a === 'memo') { const m = document.querySelector('.lw-memo-btn'); if (m) m.click(); }
-        if (a === 'fs') { const f = fsBtn(); if (f) f.click(); }
-        if (a === 'old') { MyPage.setPref('spUI', false); fit(); if (window.LwDialog) LwDialog.toast('📱 前の画面にもどしました。マイページの「スマホの画面」で、また変えられます', 4200); }
-      });
-    }
-    vols(box);
-    if (!p.classList.contains('open')) wwToggleMenu(); else p.classList.remove('open');
-  }
-  const fsBtn = () => { for (const w of [window, window.parent]) { try { const f = w.document.getElementById('lw-fs-btn'); if (f && f.style.display !== 'none') return f; } catch (e) { /* 無視 */ } } return null; };
-  function vols(box) {
-    if (!window.LwAudio) return;
-    const s = LwAudio.settings;
-    box.querySelector('[data-v=bgm]').value = Math.round(s.bgm * 100); box.querySelector('[data-v=sfx]').value = Math.round(s.sfx * 100);
-    box.querySelector('[data-a=mute]').textContent = s.muted ? '🔇 ミュート中' : '🔊 音あり';
-    const v = !(window.MyPage && MyPage.prefs().spVib === false), can = window.SpBuzz && SpBuzz.can;
-    box.querySelector('[data-a=vib]').textContent = can ? `📳 振動：${v ? 'あり' : 'なし'}` : '';
-    box.querySelector('[data-a=vib]').style.display = can ? '' : 'none';   // 振動できない iPhone では出さない
-    box.querySelector('[data-a=fs]').style.display = fsBtn() ? '' : 'none';
-  }
-  document.addEventListener('click', e => {   // メニューの外を押したら閉じる
-    if (!on) return;
-    const p = $id('gm-panel');
-    if (p && p.classList.contains('open') && !p.contains(e.target) && !tabs.contains(e.target)) { p.classList.remove('open'); e.preventDefault(); e.stopPropagation(); }
-  }, true);
+  /* ---------- チャットの入力 ---------- */
   // 送信を押しても、キーボードが閉じないように（続けて話せる）
-  ['btn-send', 'btn-spec'].forEach(id => $id(id).addEventListener('mousedown', e => { if (on) e.preventDefault(); }));
+  ['btn-send', 'btn-spec'].forEach(id => $id(id).addEventListener('mousedown', e => { if (c.on) e.preventDefault(); }));
 
   /* ---------- ⚡ 定型文 ----------
      昼：全員への言葉／夜（と「仲間」の画面）：仲間への言葉。
@@ -156,16 +66,15 @@
       { label: '💬 ひとこと', items: ['よろしく！', 'わたしは人狼じゃない！', '占い師は名乗り出て！', '霊媒師の結果は？', '賛成！', '反対！', 'まだ早くない？', 'ちょっと待って！', '情報が少ないね', '今日はスキップしよう', 'もっと話そう', 'そろそろ決めよう'] },
     ] };
   }
-  const quick = window.SpQuick && SpQuick.create({ btn: rx, before: $id('chat-row'), input: $id('chat-input'), reactions: REACTION_EMOJIS, state: phrases, react: r => sendReaction(r),
+  quick = window.SpQuick && SpQuick.create({ btn: rx, before: $id('chat-row'), input: $id('chat-input'), reactions: REACTION_EMOJIS, state: phrases, react: r => sendReaction(r),
     send(t) {
       if (!isAlive() || (G.subphase === 'night' && !wwNightChat())) return false;
       if (!chatGuard($id('chat-input'))) return false;   // 続けて送りすぎた時は、少し待ってもらう（打つ時と同じ決まり）
       socket.emit('chat', { roomId: G.roomId, message: t, team: wwTeamFlag() });
     } });
 
-  /* ---------- 📳 振動（スマホの大きさの時だけ。前の画面でも使う） ----------
+  /* ---------- 📳 振動 ----------
      夜の始まりは全員が同じように震える（震えた人の役職がばれないように）。夜の選び忘れは、光だけで知らせる */
-  const buzz = (k, quiet) => { if (!shape() || !window.SpBuzz) return; if (quiet) SpBuzz.flash(k); else SpBuzz.hit(k); };
   socket.on('nightStart', () => { if (isAlive()) buzz('soft'); });
   socket.on('discussStart', () => { if (isAlive()) buzz('soft'); });
   socket.on('votePhaseStart', () => { if (isAlive()) buzz('turn'); });
@@ -178,7 +87,7 @@
 
   /* ---------- 名前の1文字目のまる（アバターを選んでいない人） ---------- */
   const COL = ['#6b9bff', '#ff7a7a', '#ff9ed0', '#ffb84a', '#6fd6a0', '#8ad0ff', '#c79bff', '#ffd84a', '#7ae0d6', '#ff9a6a', '#f0a0ff', '#9ad05a', '#ffc0a0', '#a0b0ff', '#ff80a8'];
-  const ini = name => { const i = (G.players || []).findIndex(p => p.name === name); return `<span class="sp-ini" style="--ic:${COL[(i < 0 ? 0 : i) % COL.length]}">${esc(Array.from(name || '？')[0])}</span>`; };
+  const ini = name => { const i = (G.players || []).findIndex(p => p.name === name); return SpCore.ini(name, COL[(i < 0 ? 0 : i) % COL.length]); };
   function face(box, name) {
     if (!box || box.querySelector('.sp-ini, img') || box.textContent.trim() !== '😊') return;
     box.classList.add('sp-has-ini'); box.insertAdjacentHTML('beforeend', ini(name));
@@ -187,11 +96,10 @@
   /* ---------- 画面の中身を作る ---------- */
   const me = () => (G.players || []).find(p => p.name === G.myName), nameOf = id => ((G.players || []).find(p => p.id === id) || {}).name;
   const idOf = b => ((b && b.getAttribute('onclick') || '').match(/\('([^']+)'\)/) || [])[1];
-  let raf = 0;
-  const ask = () => { if (on && !raf) raf = requestAnimationFrame(() => { raf = 0; sync(); }); };
 
   function sync() {
-    if (!on) return;
+    if (!c.on) return;
+    const tab = c.tab;
     const sp = G.subphase, alive = isAlive(), players = G.players || [];
     H.dataset.ph = sp;
     // フェーズが変わったら、使うタブに切り替える（死亡した人はチャット）
@@ -252,16 +160,12 @@
     put(strip, players.map(p => `<div class="${p.alive ? '' : 'd'}${p.name === G.myName ? ' m' : ''}"><span>${!p.alive ? '💀' : p.cpu ? '🤖' : p.avatar ? wwAv(p, 32, ini(p.name)) : ini(p.name)}</span><i>${p.offline ? '📴' : ''}${esc(p.name)}</i></div>`).join(''));
     rx.disabled = $id('chat-input').disabled; if (quick) quick.draw();
   }
-  function clock() {
-    const m = /^(\d+)秒$/.exec($id('timer-text').textContent), t = m ? `${Math.floor(m[1] / 60)}:${String(m[1] % 60).padStart(2, '0')}` : $id('timer-text').textContent;
-    if (time.textContent !== t) time.textContent = t;
-    return m ? +m[1] : 0;
-  }
+  const clock = () => SpCore.clock($id('timer-text'), time);
 
   /* ---------- 押した時 ---------- */
   // 占いは、やり直せない → カードは「選ぶ」だけにして、下のボタンで決める
   list.addEventListener('click', e => {
-    if (!on || G.myRole !== 'seer' || G.subphase !== 'night') return;
+    if (!c.on || G.myRole !== 'seer' || G.subphase !== 'night') return;
     const b = e.target.closest('button.pb:not(.acc)'); if (!b) return;
     e.stopPropagation(); e.preventDefault();
     const id = idOf(b); pend = pend === id ? null : id;
@@ -291,18 +195,13 @@
       const mine = nm === G.myName; n.classList.toggle('sp-me', mine);
       if (/：$/.test(b.textContent)) b.innerHTML = `${esc(nm)}<i class="sp-co" style="font-style:normal">：</i>`;
       face(n.querySelector('.cm-ic'), nm);
-      if (!mine && tab !== 'chat' && (!spec || !isAlive())) { unread++; badge('chat', unread > 99 ? '99+' : String(unread)); }
+      if (!mine && c.tab !== 'chat' && (!spec || !isAlive())) { unread++; badge('chat', unread > 99 ? '99+' : String(unread)); }
     }
   }
   const seen = (box, spec) => box && new MutationObserver(ms => { ms.forEach(m => m.addedNodes.forEach(n => msg(n, spec))); ask(); }).observe(box, { childList: true });
   seen(chat); seen($id('spec-messages'), true);
   socket.on('gameStarted', () => { key = ''; unread = 0; pend = null; acc = false; badge('chat', ''); });
 
-  addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 250));
-  document.addEventListener('focusin', () => setTimeout(fit, 60)); document.addEventListener('focusout', () => setTimeout(fit, 60));
-  const vvs = [window.visualViewport]; try { if (window.parent !== window) vvs.push(window.parent.visualViewport); } catch (e) { /* 無視 */ }
-  vvs.forEach(v => { if (v) { v.addEventListener('resize', fit); v.addEventListener('scroll', fit); } });
-  addEventListener('pagehide', () => { try { if (on) LwAudio.setUiVisible(true); } catch (e) { /* 無視 */ } });
   fit();
-  window.SpWW = { fit, get on() { return on; }, get tab() { return tab; }, setTab };
+  window.SpWW = c;
 })();
