@@ -1099,7 +1099,7 @@ class LifeWolfRoom {
       const voter  = this.players.find(p => p.id === voterId);
       const target = this.players.find(p => p.id === targetId);
       if (!voter || !voter.alive || !isWolfTeam(voter) || voter.role === 'parasite') return;   // 🐀 寄生虫は襲撃に加わらない
-      if (!target || !target.alive || isWolfTeam(target)) return;
+      if (!target || !target.alive || targetId === voterId) return;   // 仲間の人狼も、わざと襲える（人狼ONLINEと同じ。CPUは自分からは狙わない）
       tally[targetId] = (tally[targetId] || 0) + 1;
       voter._attackRound = this.round;   // 🚓 警察官の張り込み用（襲撃に参加した）
     });

@@ -280,7 +280,7 @@ function onNight(H) {
 function onFollow(H, me, target, who) {
     const room = H.room; if (mode(room) === 'off') return;
     const s = memo(room), list = H.mates(me); if (!list.length || s.follow === room.engine.round + target.id) return;
-    s.follow = room.engine.round + target.id; const k = s.fseq = (s.fseq || 0) + 1, c = who || pick(H.canHunt ? list.filter(H.canHunt) : list); if (!c) return;
+    s.follow = room.engine.round + target.id; const k = s.fseq = (s.fseq || 0) + 1, c = who || pick(list.filter(q => q.id !== target.id && (!H.canHunt || H.canHunt(q)))); if (!c) return;
     H.later(() => { if (s.fseq !== k) return; const t = H.target(c); if (t && t.id === target.id) tell(H, c, line(room, c, 'wFollow', { n: t.name })); }, 1500 + rnd() * 900);
 }
 function onTeam(H, me, message) {

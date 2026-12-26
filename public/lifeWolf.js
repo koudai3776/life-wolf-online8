@@ -1465,8 +1465,27 @@ function renderWolfAbilityPanel() {
     <button class="lw-action-btn${G.myWolfSkipped ? ' voted-skip' : ''}" style="margin-top:10px" onclick="skipWolfAbility()">${G.myWolfSkipped ? '✅ 能力を使わない（選択済）' : '⏭ 能力を使わない'}</button>`;
 }
 
-function useWolfAbility(targetId) {
+/* 🐺 仲間の人狼を狙う時だけ、確認を出す（人狼ONLINEと同じ。押しまちがいを防ぐため）。時間が終わったら、確認は自動で閉じる */
+async function lwConfirmAlly(targetId) {
+  const ab = G.wolfAbilityInfo && G.wolfAbilityInfo.ability && G.wolfAbilityInfo.ability.id;
+  const m = G.myRoleTeam === 'wolf' && targetId !== G.myWolfAbilityTargetId && G.allies && (G.allies.members || []).find(x => x.id === targetId);
+  if (!m) return true;
+  const round = G.round, elim = G.elimination === 'elim', ENDS = ['lw:attackResult', 'lw:dawnResult', 'lw:gameOver'];
+  let over = false; const end = () => { over = true; };   // 進行役が早く進めた時も、結果が届いたら閉じる
+  ENDS.forEach(e => socket.on(e, end));
+  const live = () => !over && G.phase === 'wolfAction' && G.round === round && !G.myWolfAbilityLocked && !lwMyFxAbilityClosed();
+  const cpu = elim && G.players.some(p => p.cpu && p.alive && p.id !== targetId && G.allies.members.some(x => x.id === p.id));
+  const msg = elim ? `${m.name} は、仲間の人狼です。本当に狙いますか？\n仲間が脱落すると、人狼の数が減ります。${cpu ? '\nCPUの仲間も、同じ相手に合わせます。' : ''}`
+    : ab === 'gamble' ? `${m.name} は、仲間の人狼です。本当に勝負しますか？\n勝つと、仲間のお金が減ります。`
+    : `${m.name} は、仲間の人狼です。本当に狙いますか？\n仲間のお金が減ります。`;
+  const t = setInterval(() => { if (!live()) { const b = document.querySelector('#lwd-ov .lwd-no'); if (b) b.click(); } }, 250);
+  const ok = await (window.LwDialog ? LwDialog.confirm(msg, { danger: true, ok: ab === 'gamble' ? '勝負する' : '狙う', cancel: 'やめる', icon: '🐺' }) : Promise.resolve(confirm(msg)));
+  clearInterval(t); ENDS.forEach(e => socket.off(e, end));
+  return ok && live();
+}
+async function useWolfAbility(targetId) {
   if (G.myWolfAbilityLocked || lwMyFxAbilityClosed()) return;
+  if (!(await lwConfirmAlly(targetId))) return;
   G.myWolfAbilityTargetId = targetId; G.myWolfSkipped = false;
   socket.emit('lw:useWolfAbility', { roomId: G.roomId, targetId });
   renderWolfAbilityPanel();

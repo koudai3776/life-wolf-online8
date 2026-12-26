@@ -2881,7 +2881,7 @@ function lwWolfActionPhaseImpl(room, roomId) {
         const def = room.roles[p.role];
         const isAttacker = elim && isWolfTeam(p);
         let targetPlayers = room.players.filter(q => room.isActive(q) && q.id !== p.id);
-        if (isAttacker) targetPlayers = targetPlayers.filter(q => !isWolfTeam(q));            // 仲間は襲撃できない
+        if (isAttacker && p.cpu) targetPlayers = targetPlayers.filter(q => !isWolfTeam(q));   // CPUは、自分からは仲間を狙わない（人間は、わざと仲間も襲える）
         if (elim && def.ability === 'guardAttack') targetPlayers = targetPlayers.filter(q => !room.lastGuardBlocks(p, q.id)); // 連続護衛不可（前のラウンドに守った人だけ）
         const targets = targetPlayers.map(q => ({ id: q.id, name: q.name, color: q.color }));
         const abilityInfo = isAttacker
@@ -2940,12 +2940,7 @@ function lwQueueWolfAbility(room, roomId, actorId, targetId) {
     if (!actor || !room.isActive(actor) || !target || !room.isActive(target) || target.id === actor.id) return;
     if (room.elimination === 'elim') {
         const aDef = room.roles[actor.role] || {};
-        const isWolfTeam = q => (room.roles[q.role] || {}).team === 'wolf';
-        if (aDef.ability === 'guardAttack') {
-            if (room.lastGuardBlocks(actor, targetId)) return; // 前のラウンドに守った人は続けて守れない
-        } else if (isWolfTeam(target)) {
-            return; // 人狼陣営は仲間を襲撃できない
-        }
+        if (aDef.ability === 'guardAttack' && room.lastGuardBlocks(actor, targetId)) return; // 前のラウンドに守った人は続けて守れない
     }
     // 脱落なし：ギャンブラーの賭けは護衛と関係ないので、選んだ瞬間に勝負して結果を出す
     //（フェーズの終わりにまとめて出すと、次のフェーズへの切り替え演出と重なるため）
@@ -2965,7 +2960,7 @@ function lwQueueWolfAbility(room, roomId, actorId, targetId) {
     if (room.elimination === 'elim' && !actor.cpu && (room.roles[actor.role] || {}).ability !== 'guardAttack') {
         const isWT = q => (room.roles[q.role] || {}).team === 'wolf';
         room.players.filter(c => c.cpu && isWT(c) && c.role !== 'parasite' && room._wolfActors.has(c.id) && !(room._wolfLocked && room._wolfLocked.has(c.id)) && room._wolfQueue[c.id] !== targetId)
-            .forEach(c => lwQueueWolfAbility(room, roomId, c.id, targetId));
+            .forEach(c => c.id === targetId ? lwSkipWolfAbility(room, roomId, c.id) : lwQueueWolfAbility(room, roomId, c.id, targetId));   // 狙われた本人は、票を入れない（票が割れないように）
     }
     // 脱落なし：暗殺の狙いも人狼陣営の仲間にだけ共有（CPUの人狼の狙いも見えるように）
     if (room.elimination !== 'elim' && (room.roles[actor.role] || {}).ability === 'steal') {
@@ -2994,7 +2989,18 @@ function lwSkipWolfAbility(room, roomId, actorId) {
     if (room._wolfLocked && room._wolfLocked.has(actorId)) return;
     if (room._wolfQueue) delete room._wolfQueue[actorId];
     lwPriv(room, actorId, 'lw:wolfAbilitySelected', { targetId: null });
+    lwCpuLeaveAlly(room, roomId);
     lwSendWolfTally(room);
+}
+/** 🐺 脱落あり：仲間を狙っていた人間が全員やめたら、合わせていたCPUも仲間を狙うのをやめて、選び直す */
+function lwCpuLeaveAlly(room, roomId) {
+    if (room.elimination !== 'elim' || !room._wolfQueue || !room._wolfActors) return;
+    const Q = room._wolfQueue, find = id => room.players.find(p => p.id === id), isAlly = id => { const t = find(id); return !!t && lwTeam(room, t) === 'wolf'; };
+    const hunters = room.players.filter(p => room._wolfActors.has(p.id) && room.isActive(p) && lwIsHunter(room, p));
+    if (hunters.some(p => !p.cpu && isAlly(Q[p.id])) || !hunters.some(p => p.cpu && isAlly(Q[p.id]))) return;
+    const pool = room.players.filter(p => room.isActive(p) && lwTeam(room, p) !== 'wolf'), cpus = hunters.filter(p => p.cpu);
+    const t = lwCpuTopVoted(pool, Q) || lwCpuHardWolfTarget(room, cpus[0], pool, true) || lwCpuPickRichestPlayer(pool);
+    if (t) cpus.forEach(c => { if (Q[c.id] !== t.id) lwQueueWolfAbility(room, roomId, c.id, t.id); });
 }
 
 /** 脱落あり：人狼陣営の襲撃先の集計を、人狼陣営（人間）にだけ送る（襲撃先の印に使う） */
