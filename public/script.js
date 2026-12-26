@@ -53,6 +53,7 @@ const G={
   rolePool:{},
   timeConfig:{night:60,discuss:90,vote:30},
   infoMode:"full",  // "full" | "faction" | "hidden"
+  cpuTalk:"normal", // 💬 CPUのおしゃべり："off" | "normal" | "many"
   teamChat:"night", // 仲間だけのチャット："night"（夜だけ）| "always"（昼もいつでも）
   voteMode:"open",  // 投票の公開："open"（記名）| "count"（票数のみ）
   ending:true       // OP・ED（オープニング・エンディングのムービー）あり／なし。OPはルームの最初のゲームだけ、EDは毎回
@@ -288,6 +289,7 @@ function wwSetupState(){
     {t:{full:"🔍 役職構成を表示",faction:"🏳️ 陣営ごとに表示",hidden:"🙈 役職構成は非表示"}[im],d:INFO_MODE_HINTS[im]},
     {t:G.voteMode==="count"?"🔢 票数のみ":"📝 記名投票",d:VOTE_MODE_HINTS[G.voteMode==="count"?"count":"open"]},
     {t:G.teamChat==="always"?"🤫 仲間のチャット：いつでも":"🌙 仲間のチャット：夜だけ",d:TEAM_CHAT_HINTS[G.teamChat==="always"?"always":"night"]},
+    {t:CPU_TALK_LABEL[G.cpuTalk]||CPU_TALK_LABEL.normal,d:CPU_TALK_HINTS[G.cpuTalk]||CPU_TALK_HINTS.normal},
     {t:G.ending!==false?"🎬 OP・ED あり":"⏭ OP・ED なし",d:G.ending!==false?"オープニングはルームの最初のゲームだけ、エンディングは毎回流れます":"オープニングもエンディングも流しません"},
   ]};
 }
@@ -458,6 +460,21 @@ function setTeamChat(mode,noEmit){
   const c=$("tcb-teamchat");
   if(c) c.querySelectorAll(".tc-btn").forEach(btn=>btn.classList.toggle("sel", btn.dataset.val===G.teamChat));
   const hint=$("tm-hint"); if(hint) hint.textContent=TEAM_CHAT_HINTS[G.teamChat];
+  if(window.SetupUI) SetupUI.refresh("ww");
+}
+/* 💬 CPUのおしゃべり（ホストの設定）：なし／ふつう／多め */
+const CPU_TALK_HINTS={
+  off:   "CPUは、占い師・霊媒師の結果だけを話します",
+  normal:"議論中にCPUが意見を言い、話しかけると返事をします（人が多いほど、ひかえめに話します）",
+  many:  "CPUがたくさん話します。1人や少ない人数で遊ぶ時におすすめです"
+};
+const CPU_TALK_LABEL={off:"🤐 CPUのおしゃべり：なし",normal:"💬 CPUのおしゃべり：ふつう",many:"🗣️ CPUのおしゃべり：多め"};
+function setCpuTalk(mode,noEmit){
+  G.cpuTalk=CPU_TALK_HINTS[mode]?mode:"normal";
+  if(!noEmit) socket.emit("setCpuTalk",{roomId:G.roomId, cpuTalk:G.cpuTalk});
+  const c=$("tcb-cputalk");
+  if(c) c.querySelectorAll(".tc-btn").forEach(btn=>btn.classList.toggle("sel", btn.dataset.val===G.cpuTalk));
+  const hint=$("ct-hint"); if(hint) hint.textContent=CPU_TALK_HINTS[G.cpuTalk];
   if(window.SetupUI) SetupUI.refresh("ww");
 }
 /* OP・ED（ホストの設定）：あり／なし。「あり」なら、OPはルームの最初のゲームだけ、EDは毎回流れる */
@@ -1491,6 +1508,7 @@ socket.on("updateRoom",d=>{
   if(d.room.timeConfig){ G.timeConfig=d.room.timeConfig; renderTimerButtons(); }
   if(d.room.voteMode) setVoteMode(d.room.voteMode,true);
   if(d.room.teamChat) setTeamChat(d.room.teamChat,true);
+  if(d.room.cpuTalk) setCpuTalk(d.room.cpuTalk,true);
   if(typeof d.room.ending==="boolean") setEnding(d.room.ending,true);
   if($("s-lobby").classList.contains("active")) renderLobby(d.room);
 });

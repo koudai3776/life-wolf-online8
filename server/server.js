@@ -9,6 +9,7 @@ const cors       = require('cors');
 const { v4: uuidv4 } = require('uuid');
 const Leader     = require('./leader');   // 👑 進行役（右上のボタンを押せる人）
 const Pause = require('./pause');   // ⏸ 一時停止
+const CpuTalk = require('./cpuTalk');   // 💬 CPUのおしゃべり（人狼ONLINE）
 
 const app    = express();
 const server = http.createServer(app);
@@ -139,6 +140,7 @@ function sanitize(room, full) {
         infoMode:   room.infoMode   || 'full',   // 開始時の役職情報：'full' | 'faction' | 'hidden'
         deckLabel:  show ? room.deckLabel || '' : '',       // 📋 いまの設定カードに出すデッキ名
         teamChat:   room.teamChat   || 'night',  // 仲間だけのチャット：'night'（夜だけ）| 'always'（昼もいつでも）
+        cpuTalk:    room.cpuTalk    || 'normal', // 💬 CPUのおしゃべり：'off' | 'normal' | 'many'
         voteMode:   room.voteMode   || 'open',   // 投票の公開：'open'（記名）| 'count'（票数のみ）
         ending:     room.ending !== false,        // OP・ED（オープニング・エンディングのムービー）あり／なし
         hostAch:    room.hostAch || 0,            // 🔓 ホストの解除した実績の数（実績で解放される役職に使う）
@@ -809,8 +811,18 @@ const wwRand = arr => arr.length ? arr[Math.floor(Math.random() * arr.length)] :
 function wwCpuSay(room, rid, cpu, message, claim) {
     if (!room || room._over || !cpu.alive || !['discuss', 'vote'].includes(room.subphase)) return false;
     io.to(rid).emit('chat', { name: cpu.name, message, isWolfChat: false });
-    if (claim) (room._claims = room._claims || []).push(Object.assign({ by: cpu.id, round: room.engine.round }, claim));
+    if (claim) {
+        (room._claims = room._claims || []).push(Object.assign({ by: cpu.id, round: room.engine.round }, claim));
+        CpuTalk.onClaim(wwTalk(room, rid), { by: cpu.id, kind: claim.kind, target: claim.target, isWolf: claim.isWolf });
+    }
     return true;
+}
+/** 💬 おしゃべり（cpuTalk.js）に渡す道具。読むための関数と、話す・予約するだけ */
+function wwTalk(room, rid) {
+    const gen = room._gen;
+    return { room, heard: cpu => wwHeard(room, cpu), contradict: wwSeerContradict, knowsWolves: wwKnowsWolves, isWolf: isWolfRole, level: wwLv,
+        say: (cpu, text) => wwCpuSay(room, rid, cpu, text),
+        later: (fn, ms) => Pause.later(room, () => { if (room._gen === gen && !room._over && rooms[rid] === room) fn(); }, ms) };
 }
 /** そのCPUが聞いた発表（ふつうは2割を聞き逃す） */
 function wwHeard(room, cpu) {
@@ -1406,6 +1418,7 @@ function phaseFinishNight(rid) {
 
     room.engine.startDay();
     const died = wwDiedSince(room, aliveBefore, events, resolvedAttack);
+    room._diedNames = died.map(d => d.name || (room.players.find(p => p.id === d.id) || {}).name).filter(Boolean);   // 💬 朝のひとこと用
     const killedIds = died.map(d => d.id);   // この夜に死んだ人みんな（占いで死んだ妖狐なども含む）
     // ログだけでなく、夜明けの結果ウィンドウにも出す出来事（誰のことかは伏せたまま）
     const notes = eventsToLogs(events.filter(e => ['potion_saved', 'vampire_bite', 'pup_bonus_blocked'].includes(e.type)));
@@ -1497,6 +1510,7 @@ function phaseDiscuss(rid) {
     io.to(rid).emit('discussStart', sanitize(room));
     wwSyncLeader(rid);
     wwCpuDiscussTalk(room, rid);
+    CpuTalk.onDiscuss(wwTalk(room, rid), room._diedNames, room.timeConfig?.discuss || 0);
     startTimer(rid, room.timeConfig?.discuss || 0, () => wwCountdown(rid, 'vote', () => phaseVote(rid)));
 }
 
@@ -1511,6 +1525,7 @@ function phaseVote(rid) {
     wwSyncLeader(rid);
     // CPUは時間差で1人ずつ投票する（締め切りまでに投票していないCPUは、締め切りの時に投票する）
     wwCpuScheduleVotes(room, rid);
+    CpuTalk.onVote(wwTalk(room, rid));
 
     const cast  = Object.keys(room.engine.votes).length;
     const total = room.players.filter(p => p.alive).length;
@@ -3635,6 +3650,14 @@ io.on('connection', socket => {
         broadcast(roomId);
     });
 
+    /* 💬 CPUのおしゃべり（ホストのみ）：'off' なし ／ 'normal' ふつう ／ 'many' 多め */
+    socket.on('setCpuTalk', ({ roomId, cpuTalk } = {}) => {
+        const room = rooms[roomId];
+        if (!room || room.host !== wwSid(socket) || room.started) return;
+        room.cpuTalk = CpuTalk.MODES.includes(cpuTalk) ? cpuTalk : 'normal';
+        broadcast(roomId);
+    });
+
     /* OP・ED（オープニング・エンディングのムービー）（ホストのみ）：あり／なし */
     socket.on('setEnding', ({ roomId, ending }) => {
         const room = rooms[roomId];
@@ -3871,6 +3894,7 @@ io.on('connection', socket => {
             else socket.emit('teamChatClosed', { message });
         } else {
             io.to(roomId).emit('chat', { name: me.name, message, isWolfChat: false });
+            if (['discuss', 'vote'].includes(room.subphase)) CpuTalk.onHuman(wwTalk(room, roomId), me, message);   // 💬 CPUが返事をする
         }
     });
 
