@@ -34,6 +34,8 @@
 body:has(#end-fx) .lw-sound-ui{z-index:9700}
 /* スキップは、右下の🔊（音量ボタン・幅42px）の左に並べる（重ならないように） */
 #end-fx .ef-skip{position:absolute;right:74px;bottom:17px;padding:8px 16px;border-radius:20px;font-size:13px;cursor:pointer;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.3);color:rgba(255,255,255,.85)}
+/* スマホ・タブレットは🔊の左に⛶もあるので、その分も左へ */
+@media (pointer:coarse){#end-fx .ef-skip{right:126px}}
 #end-fx .ef-skip:hover{background:rgba(0,0,0,.6)}
 #end-fx .p{position:absolute;font-style:normal}
 #end-fx .ef-sil{position:absolute;bottom:0;left:0;width:100%;height:30%}
@@ -80,10 +82,10 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
   const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
   const eyes = (x, y) => `<div class="p" style="left:${x}%;top:${y}%;display:flex;gap:14px;animation:efGlow 2.4s infinite">${'<b style="width:14px;height:6px;border-radius:50%;background:#ff3b3b;box-shadow:0 0 12px 4px rgba(255,40,40,.7)"></b>'.repeat(2)}</div>`;
   // 月はゲームで使っている画像（image/moon_red.webp・moon_yellow.webp）
-  const redMoon = (r, t, sz) => `<div class="p" style="right:${r}%;top:${t}%;width:${sz}px;height:${sz}px;border-radius:50%;background:url(image/moon_red.webp) center/cover no-repeat;box-shadow:0 0 90px 24px rgba(230,30,40,.55),0 0 200px 60px rgba(200,0,20,.25)"></div>`;
-  const yellowMoon = (r, t, sz, op) => `<div class="p" style="right:${r}%;top:${t}%;width:${sz}px;height:${sz}px;border-radius:50%;opacity:${op};background:url(image/moon_yellow.webp) center/cover no-repeat;box-shadow:0 0 80px 20px rgba(255,230,160,.3)"></div>`;
+  const redMoon = (r, t, sz) => `<div class="p ef-moon" style="right:${r}%;top:${t}%;width:${sz}px;height:${sz}px;border-radius:50%;background:url(image/moon_red.webp) center/cover no-repeat;box-shadow:0 0 90px 24px rgba(230,30,40,.55),0 0 200px 60px rgba(200,0,20,.25)"></div>`;
+  const yellowMoon = (r, t, sz, op) => `<div class="p ef-moon" style="right:${r}%;top:${t}%;width:${sz}px;height:${sz}px;border-radius:50%;opacity:${op};background:url(image/moon_yellow.webp) center/cover no-repeat;box-shadow:0 0 80px 20px rgba(255,230,160,.3)"></div>`;
   // てるてる坊主（ひもで吊るされて、ゆらゆら揺れる）
-  const TERU = '<div class="p" style="left:9%;top:0;width:70px;transform-origin:50% 0;animation:efSwing 2.6s ease-in-out infinite;filter:drop-shadow(0 6px 10px rgba(0,0,0,.25))">'
+  const TERU = '<div class="p ef-teru" style="left:9%;top:0;width:70px;transform-origin:50% 0;animation:efSwing 2.6s ease-in-out infinite;filter:drop-shadow(0 6px 10px rgba(0,0,0,.25))">'
     + '<div style="width:2px;height:46px;background:#c8cfe0;margin:0 auto"></div>'
     + '<div style="position:relative;width:52px;height:50px;margin:0 auto;border-radius:50%;background:#fff;z-index:1">'
     + '<i style="position:absolute;left:14px;top:20px;width:5px;height:7px;border-radius:50%;background:#333"></i><i style="position:absolute;right:14px;top:20px;width:5px;height:7px;border-radius:50%;background:#333"></i>'
@@ -92,7 +94,7 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
     + '<div style="width:0;height:0;margin:-14px auto 0;border-left:34px solid transparent;border-right:34px solid transparent;border-bottom:50px solid #fff;border-radius:0 0 8px 8px"></div>'
     + '<div style="width:40px;height:4px;margin:-36px auto 0;background:#e88;border-radius:2px;position:relative"></div></div>';
   // 村人の勝利でのぼる太陽（image/sun.webp：光の筋つき、背景は透明）
-  const sunrise = (top, size) => { const w = Math.round(size * 1.35); return `<div class="p" style="left:50%;top:${top + 6}%;width:${w}px;height:${w}px;margin-left:-${w / 2}px;margin-top:-${Math.round(w * 0.2)}px;background:url(image/sun.webp) center/contain no-repeat;animation:efSunUp 9s ease-out forwards"></div>`; };
+  const sunrise = (top, size) => { const w = Math.round(size * 1.35); return `<div class="p ef-sunr" style="left:50%;top:${top + 6}%;width:${w}px;height:${w}px;margin-left:-${w / 2}px;margin-top:-${Math.round(w * 0.2)}px;background:url(image/sun.webp) center/contain no-repeat;animation:efSunUp 9s ease-out forwards"></div>`; };
 
   /* 場面ごとの設定：bg＝背景、color＝文字色、tag＝上の小さな英字、lines＝文章、hl＝光らせる行、deco＝背景の飾り */
   const SCENES = {
@@ -262,7 +264,7 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
   /* ════════ オープニング（物語の文章が下から上へ流れる） ════════ */
   const OP_LW_COMMON = ['サイコロを振って進む、', '人生という名の双六。', '', '働いて稼ぎ、ときには大損し、', '思わぬ縁に恵まれる。', '誰もが自分の人生を、懸命に生きていた。', '',
     '――だが、この村には', '*「人狼」が紛れ込んでいる。', '', '人の顔をして、', 'あなたのすぐ隣で笑いながら。'];
-  const OP_LW_DECO = () => `<div class="p" style="right:13%;top:7%;width:110px;height:110px;border-radius:50%;background:url(image/moon_red.webp) center/cover;opacity:.85;box-shadow:0 0 90px 24px rgba(230,30,40,.4),0 0 200px 60px rgba(200,0,20,.18);animation:efPulse 4s ease-in-out infinite"></div>`
+  const OP_LW_DECO = () => `<div class="p ef-moon" style="right:13%;top:7%;width:110px;height:110px;border-radius:50%;background:url(image/moon_red.webp) center/cover;opacity:.85;box-shadow:0 0 90px 24px rgba(230,30,40,.4),0 0 200px 60px rgba(200,0,20,.18);animation:efPulse 4s ease-in-out infinite"></div>`
     + '<svg class="ef-sil" viewBox="0 0 1000 400" preserveAspectRatio="none"><path d="M-50 400 C 250 300, 350 260, 500 230 S 850 170, 1050 140 L1050 400Z" fill="#0c140e"/><path d="M-50 400 C 250 320, 380 290, 520 260 S 860 200, 1050 175" stroke="#3a3428" stroke-width="44" fill="none" opacity=".9"/></svg>'
     + [['💼', .05, .93], ['🎉', .17, .9], ['🎲', .29, .87], ['🤝', .41, .845], ['💸', .53, .82], ['🏠', .65, .8], ['💼', .77, .78], ['🐺', .89, .76]].map(([ic, x, y], i) =>
       `<div class="op-sq" style="left:calc(${x * 100}% - 23px);top:calc(${y * 100}% - 23px);${ic === '🐺' ? 'background:#2a0a12;border-color:#ff3b4c;box-shadow:0 6px 0 #4a0a14,0 0 30px rgba(255,40,60,.75)' : `background:#2a2630;border-color:#4a4250;box-shadow:0 6px 0 #18141c;filter:grayscale(.85) brightness(.55);animation:efDimFlick ${(2 + i * .37).toFixed(2)}s infinite`}">${ic}</div>`).join('')
@@ -276,7 +278,7 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
   const OPENINGS = {
     ww: { sound: 'ww', howlAt: [9500, 23500], bg: 'radial-gradient(ellipse at 72% 18%,#1b2550 0%,#0a0f26 45%,#04060f 85%)', color: '#fff', em: '#ff6b6b', em2: '#ffe08a',
       deco: () => '<div class="op-stars"></div>'
-        + '<div class="p" style="right:12%;top:8%;width:130px;height:130px;border-radius:50%;background:url(image/moon_yellow.webp) center/cover;box-shadow:0 0 90px 24px rgba(255,230,160,.3)"></div>'
+        + '<div class="p ef-moon" style="right:12%;top:8%;width:130px;height:130px;border-radius:50%;background:url(image/moon_yellow.webp) center/cover;box-shadow:0 0 90px 24px rgba(255,230,160,.3)"></div>'
         + '<svg class="ef-sil" style="height:26%" viewBox="0 0 1000 300" preserveAspectRatio="none"><path fill="#03040c" d="M0 300V200l40-30 40 30v-40h30l50-60 50 60v20h40l35-35 35 35v60h30v-90l60-50 60 50v30h40l30-25 30 25v70h40v-120l70-60 70 60v50h50l40-40 40 40v30h40l45-45 45 45V300z"/><g fill="#ffcf6b" opacity=".75"><rect x="150" y="170" width="10" height="12"/><rect x="415" y="185" width="10" height="12"/><rect x="740" y="180" width="10" height="12"/></g></svg>',
       lines: ['山あいの小さな村。', '人々は畑を耕し、', '肩を寄せ合って暮らしていた。', '', 'ある満月の夜、村人が一人、姿を消した。', '残されていたのは、大きな獣の足跡だけ。', '',
         '*「この村の中に、人狼がいる」', '', '昼は話し合い、', '怪しい者を一人選んで処刑する。', '夜になれば、人狼が牙をむく。', '', '占い師は真実を見抜き、', '狩人は仲間を守る。', '', '疑え。信じろ。', '**そして――生き残れ。'],

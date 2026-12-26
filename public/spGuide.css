@@ -1,0 +1,72 @@
+/* ═══════════════════════════════════════════════════════════
+ * 📱 スマホ版：「遊び方説明」と「クレジット」の見た目
+ *   縦（幅600px以下）と、横（高さ500px以下のタッチ画面）だけ効く。PCは変わらない。文の内容は変えていない。
+ *   ・外側の余白をなくして、文字の幅を広く
+ *   ・上のボタン（人狼ONLINE／Life♥Wolf／閉じる）は、下まで読んでも上に残る
+ *   ・見出しのボタン（spGuide.js が作る）を押すと、その場所へ飛べる
+ * ═══════════════════════════════════════════════════════════ */
+#g-bar{ display:contents; }   /* PC：囲みは無いのと同じ扱い（見た目は今まで通り） */
+#g-jump{ display:none; }
+@media (max-width:600px), (max-height:500px) and (pointer:coarse){
+  html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; touch-action:manipulation; }
+  body{ padding:0; background:#fff; line-height:1.7; }
+  .container{ max-width:none; border-radius:0; box-shadow:none; box-sizing:border-box; min-height:100vh;
+    padding:0 calc(16px + env(safe-area-inset-right,0px)) calc(40px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px)); }
+  h1{ font-size:28px; letter-spacing:2px; margin:18px 0 12px; line-height:1.4; white-space:nowrap; }
+
+  /* ── 遊び方説明 ── */
+  #g-bar{ display:block; position:sticky; top:0; z-index:20; background:#fff; border-bottom:1px solid #d9e0ec; box-shadow:0 3px 10px rgba(30,50,90,.12);
+    margin:0 calc(-16px - env(safe-area-inset-right,0px)) 0 calc(-16px - env(safe-area-inset-left,0px));
+    padding:calc(8px + env(safe-area-inset-top,0px)) calc(10px + env(safe-area-inset-right,0px)) 0 calc(10px + env(safe-area-inset-left,0px)); }
+  #g-bar .tab-menu{ margin:0 0 8px; gap:7px; }
+  #g-bar :is(.tab,.back-btn){ min-height:44px; padding:0 13px; font-size:15px; font-weight:700; white-space:nowrap; }
+  #g-bar .back-btn{ background:#d9534f; }
+  #g-bar .tab.active{ background:#2478b5; }
+  #g-jump{ display:flex; gap:7px; overflow-x:auto; padding:0 0 8px; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+  #g-jump::-webkit-scrollbar{ display:none; }
+  #g-jump button{ flex:none; min-height:38px; padding:0 13px; border-radius:19px; border:1px solid #c3d3e6; background:#f2f7fc; color:#24577f; font:inherit; font-size:14px; font-weight:700; line-height:1; white-space:nowrap; }
+  #g-jump button.on{ background:#2478b5; border-color:#2478b5; color:#fff; }
+
+  .section{ margin-bottom:30px; scroll-margin-top:var(--gbar,112px); }
+  h2{ font-size:20px; line-height:1.45; margin:0 0 12px; padding:8px 10px; border-left-width:6px; background:#eef6fc; color:#1f6fa8; border-radius:0 8px 8px 0; }
+  .section h3{ font-size:17px; margin:18px 0 6px; }
+  .section p{ font-size:16px; font-weight:500; margin:6px 0 10px; }
+  .section p:empty{ margin:0; height:12px; }
+  .section li{ font-size:16px; margin:0; padding:7px 0; }
+  .section ul, .section ol{ padding-left:22px; margin:6px 0; }
+  .section :is(.mura,.jin,.note,.daisan,.koi){ padding:12px; border-radius:12px; }
+  .section :is(.mura,.jin,.note,.daisan,.koi) > h3{ margin:0 0 8px; }
+  /* 役職・アイテムは、1つずつ白いカードにして区切りを分かりやすく */
+  .section :is(.mura,.jin,.note,.daisan,.koi) > :is(ol,ul){ padding:0; margin:0; list-style-position:inside; }
+  .section :is(.mura,.jin,.note,.daisan,.koi) > :is(ol,ul) > li{ background:rgba(255,255,255,.82); border-radius:10px; padding:10px 12px; margin:0 0 8px; }
+  .section .note > ul{ list-style:none; }
+  .section :is(.mura,.jin,.note,.daisan,.koi) > ol > ul{ background:rgba(255,255,255,.55); border-radius:10px; padding:6px 12px 6px 32px; margin:-3px 0 8px 14px; }
+  .section li p{ margin:4px 0 0; }
+  .section li li{ padding:4px 0; }
+
+  .mode-btn{ min-height:46px; flex:1; font-size:16px; font-weight:700; color:#333; }
+  .mode-btn.active{ background:#2478b5; color:#fff; }
+  .mode-tabs + br{ display:none; }
+  #modeDescription{ padding:12px 14px; line-height:1.7; }
+  #modeDescription h3{ margin-top:0; }
+  .game-start-layout{ gap:12px; }
+  .carousel{ height:auto !important; aspect-ratio:16/9; }
+  .carousel-btn{ min-width:44px; min-height:44px; }
+  #carouselCaption{ font-size:16px; }
+
+  /* ── クレジット ── */
+  body.credit .container > .back-btn{ position:sticky; top:calc(10px + env(safe-area-inset-top,0px)); z-index:5; min-height:44px; margin-top:10px; background:#d9534f; font-weight:700; }
+  body.credit h1{ margin-top:0; }
+  body.credit h2{ background:none; padding:0; border:none; font-size:18px; margin:14px 0 2px; }
+  body.credit p{ font-size:17px; line-height:1.8; margin:2px 0 10px; overflow-wrap:anywhere; }
+}
+/* 横画面：上のボタンと見出しを1列にまとめて、文章の場所を広く */
+@media (max-height:500px) and (min-width:601px) and (pointer:coarse){
+  #g-bar{ display:flex; align-items:center; gap:10px; padding-top:calc(5px + env(safe-area-inset-top,0px)); padding-bottom:5px; }
+  #g-bar .tab-menu{ margin:0; display:contents; }
+  #g-bar .tab{ flex:none; }
+  #g-bar .back-btn{ flex:none; margin:0; order:3; }
+  #g-jump{ order:2; flex:1; min-width:0; padding:0; border-left:1px solid #d9e0ec; padding-left:10px; }
+  .section{ max-width:760px; margin-left:auto; margin-right:auto; }
+  .game-start-layout{ flex-direction:row; }
+}

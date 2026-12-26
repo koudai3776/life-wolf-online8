@@ -1,0 +1,120 @@
+/* ═══════════════════════════════════════════════════════════════════════
+ * 📱 スマホ版：演出（役職・処刑・夜明け・勝利）と、オープニング・エンディング
+ *   スマホ画面の時（html.sp ＝ゲーム中 ／ html.spr ＝TOP・ルーム）だけ効く。PCと「以前の画面」は変わらない。
+ *   ・縦：文字が端にくっつかない／1文字だけ次の行に落ちない／月が文章に重ならない
+ *   ・横：高さが足りずに切れていた絵を小さくして、全部おさめる
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+/* 文字の大きさ「大・小」の時は画面全体が拡大されるので、その分を割って画面からはみ出さないようにする */
+html:is(.sp,.spr) { --vw:calc(1vw / var(--z,1)); --vh:calc(1vh / var(--z,1)); }
+
+/* ───────── 役職ごとの演出（roleFx.js） ───────── */
+html:is(.sp,.spr) #rfx { box-sizing:border-box; padding:env(safe-area-inset-top,0px) calc(16px + env(safe-area-inset-right,0px)) calc(44px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px)); }
+html:is(.sp,.spr) #rfx > * { flex-shrink:0; }
+html:is(.sp,.spr) #rfx :is(.fx-title,.fx-sub,.fx-big,.gd-text,.gd-sub,.bk-text,.bk-sub,.med-name,.med-role,.card-name,.dead-sub) { text-wrap:balance; word-break:keep-all; overflow-wrap:anywhere; max-width:100%; }   /* keep-all：名前の途中ではなく、空白や「、」の所で折り返す */
+html:is(.sp,.spr) #rfx :is(.fx-title,.gd-text,.bk-text) { line-height:1.45; text-align:center; }
+html:is(.sp,.spr) #rfx .rfx-tag { font-size:14px; letter-spacing:3px; }
+html:is(.sp,.spr) #rfx :is(.fx-sub,.gd-sub,.bk-sub,.dead-sub) { font-size:15px; line-height:1.6; text-align:center; filter:brightness(1.15); }
+html:is(.sp,.spr) #rfx .rfx-hint { font-size:13px; color:#8d97cc; bottom:calc(16px + env(safe-area-inset-bottom,0px)); }
+html:is(.sp,.spr) #rfx .bag-item span { font-size:13px; }
+html:is(.sp,.spr) #rfx .card { padding:0; width:auto; border:none; background:none; box-shadow:none; }   /* 待合室用の .card の余白が付いて、横画面で上が切れていた */
+html:is(.sp,.spr) #rfx .card-name { font-size:20px; }
+html:is(.sp,.spr) #rfx .card-verdict { font-size:min(28px,calc(7 * var(--vw))); white-space:nowrap; }
+html:is(.sp-port,.spr-port) #rfx .bk-stage { width:min(220px,calc(32 * var(--vh))); height:min(220px,calc(32 * var(--vh))); }
+html:is(.sp-port,.spr-port) #rfx .fx-icon { font-size:min(96px,calc(15 * var(--vh))); }
+html:is(.sp-port,.spr-port) #rfx .orb { width:min(190px,calc(28 * var(--vh))); height:min(190px,calc(28 * var(--vh))); }
+html:is(.sp-port,.spr-port) #rfx :is(.fx-title,.gd-text,.bk-text) { font-size:min(24px,calc(6.4 * var(--vw))); }   /* 12文字の名前が1行に入る大きさ */
+html:is(.sp-port,.spr-port) #rfx .med-name { font-size:min(20px,calc(5.5 * var(--vw))); }
+html:is(.sp-port,.spr-port) #rfx .card-name { font-size:min(20px,calc(5.1 * var(--vw))); }
+html:is(.sp-port,.spr-port) #rfx .fx-big { font-size:min(34px,calc(8.1 * var(--vw))); white-space:nowrap; text-align:center; }
+html:is(.sp-port,.spr-port) #rfx .dead-sub { padding:0; font-size:min(15px,calc(5 * var(--vw))); }
+/* 縦：背の低いスマホで、月が勝利の文字に重ならない大きさ */
+html:is(.sp-port,.spr-port) :is(#ww-drama,#lw-drama) .ld-moon { --m:min(180px,calc(25 * var(--vh))); width:var(--m); height:var(--m); margin-left:calc(var(--m) / -2); }
+html:is(.sp-port,.spr-port) #ww-drama .vp-moon { --m:min(230px,calc(27 * var(--vh))); width:var(--m); height:var(--m); margin-left:calc(var(--m) / -2); top:11%; }
+/* 横：上下が切れないように小さく */
+html:is(.sp-land,.spr-land) #rfx { padding-bottom:calc(30px + env(safe-area-inset-bottom,0px)); }
+html:is(.sp-land,.spr-land) #rfx .rfx-hint { bottom:calc(8px + env(safe-area-inset-bottom,0px)); }
+html:is(.sp-land,.spr-land) #rfx .rfx-tag { margin-bottom:6px; }
+html:is(.sp-land,.spr-land) #rfx .orb { width:min(130px,calc(36 * var(--vh))); height:min(130px,calc(36 * var(--vh))); }
+html:is(.sp-land,.spr-land) #rfx .card { margin-top:12px; }
+html:is(.sp-land,.spr-land) #rfx .card-in { width:min(340px,calc(60 * var(--vw))); padding:12px 16px; }
+html:is(.sp-land,.spr-land) #rfx .card-name { margin-bottom:3px; }
+html:is(.sp-land,.spr-land) #rfx .bk-stage { width:min(130px,calc(38 * var(--vh))); height:min(130px,calc(38 * var(--vh))); }
+html:is(.sp-land,.spr-land) #rfx .bk-stage :is(.claw,.as-gash) { height:130px; margin-top:-65px; }
+html:is(.sp-land,.spr-land) #rfx .shield { font-size:min(88px,calc(25 * var(--vh))); }
+html:is(.sp-land,.spr-land) #rfx .fx-icon { font-size:min(72px,calc(20 * var(--vh))); }
+html:is(.sp-land,.spr-land) #rfx :is(.fx-title,.gd-text,.bk-text) { margin-top:8px; font-size:22px; line-height:1.35; }
+html:is(.sp-land,.spr-land) #rfx :is(.fx-big,.as-amt) { margin-top:4px; font-size:30px; }
+html:is(.sp-land,.spr-land) #rfx .pn-items { margin-top:8px; } html:is(.sp-land,.spr-land) #rfx .pn-items span { padding:5px 11px; font-size:15px; }
+html:is(.sp-land,.spr-land) #rfx .pn-lv { margin-bottom:4px; }
+html:is(.sp-land,.spr-land) #rfx .pn-stamp { margin-top:6px; font-size:22px; padding:2px 14px; border-width:3px; }
+html:is(.sp-land,.spr-land) #rfx .bag { margin-top:8px; }
+html:is(.sp-land,.spr-land) #rfx.t-kitsune .hm { width:min(120px,calc(34 * var(--vh))); height:min(126px,calc(36 * var(--vh))); }
+html:is(.sp-land,.spr-land) #rfx .lh { width:min(130px,calc(36 * var(--vh))); height:min(119px,calc(33 * var(--vh))); margin:4px 0 0; }
+html:is(.sp-land,.spr-land) #rfx.t-gray .ecg { height:min(90px,calc(24 * var(--vh))); }
+html:is(.sp-land,.spr-land) #rfx .lw-scales { width:min(150px,calc(30 * var(--vh))); }
+
+/* ───────── 処刑・夜明け・勝利（ww-drama ／ lw-drama） ───────── */
+html:is(.sp,.spr) :is(#ww-drama,#lw-drama) .ld-center { box-sizing:border-box; }
+/* 名前の長さ（--nl）に合わせて、1行に入る大きさにする */
+html:is(.sp,.spr) :is(#ww-drama,#lw-drama).exec .ld-name { white-space:nowrap; letter-spacing:.03em; font-size:min(56px,calc(18 * var(--vh)),calc((calc(100 * var(--vw)) - 48px) / (var(--nl,8) * 1.06))); }
+html:is(.sp,.spr) :is(#ww-drama,#lw-drama) :is(.ld-verdict,.ld-sub,.lf-sub) { text-wrap:balance; word-break:keep-all; overflow-wrap:anywhere; max-width:calc(92 * var(--vw)); line-height:1.5; }
+html:is(.sp,.spr) :is(#ww-drama,#lw-drama) .ld-sub { font-size:15px; letter-spacing:1px; }
+html:is(.sp,.spr) :is(#ww-drama,#lw-drama) .ld-title { white-space:nowrap; letter-spacing:1px; font-size:min(48px,calc(7.4 * var(--vw))); }
+html:is(.sp,.spr) #lw-drama.dawn .ld-center { padding:24px; }
+html:is(.sp,.spr) #lw-drama.dawn .ld-name { font-size:24px !important; letter-spacing:1px; line-height:1.4; text-wrap:balance; word-break:keep-all; overflow-wrap:anywhere; max-width:100%; }
+html:is(.sp,.spr) #lw-drama.win-fox .lf-was { font-size:min(38px,calc(7.4 * var(--vw))); white-space:nowrap; }
+html:is(.sp,.spr) #lw-round-banner > div { padding:18px 0 !important; width:100%; }
+html:is(.sp,.spr) #lw-rb-text { font-size:min(56px,calc(11.5 * var(--vw))) !important; letter-spacing:3px !important; white-space:nowrap; }
+/* 横：月や札を小さくして上へ、文字を下へ（重なって読めなくなっていた） */
+html:is(.sp-land,.spr-land) :is(#ww-drama,#lw-drama) .ld-moon { width:calc(38 * var(--vh)); height:calc(38 * var(--vh)); margin-left:calc(-19 * var(--vh)); top:calc(8 * var(--vh)); }
+html:is(.sp-land,.spr-land) :is(#ww-drama.win-wolf,#ww-drama.win-fox,#lw-drama.win-wolf) .ld-center { justify-content:flex-end; padding-bottom:calc(20 * var(--vh)); }
+html:is(.sp-land,.spr-land) #ww-drama .jk-main { scale:.68; top:35%; }
+html:is(.sp-land,.spr-land) #ww-drama .an-doll { width:calc(28 * var(--vh)); margin-left:calc(-14 * var(--vh)); }
+html:is(.sp-land,.spr-land) :is(#ww-drama.win-joker,#ww-drama.win-angel) .ld-center { padding-bottom:calc(6 * var(--vh)); }
+html:is(.sp-land,.spr-land) :is(#ww-drama.win-joker,#ww-drama.win-angel,#ww-drama.win-vampire) .ld-title { font-size:min(40px,calc(7 * var(--vw))); }
+html:is(.sp-land,.spr-land) #ww-drama .vp-moon { width:calc(40 * var(--vh)); height:calc(40 * var(--vh)); margin-left:calc(-20 * var(--vh)); top:calc(8 * var(--vh)); }
+html:is(.sp-land,.spr-land) #ww-drama.win-vampire .ld-center { justify-content:flex-end; padding-bottom:calc(9 * var(--vh)); }
+html:is(.sp-land,.spr-land) #lw-drama .ld-charm { width:90px; height:90px; margin:0 auto; } html:is(.sp-land,.spr-land) #lw-drama .ld-charm i { font-size:70px; }
+html:is(.sp-land,.spr-land) #lw-drama .lw-scales { width:130px; }
+html:is(.sp-land,.spr-land) #lw-drama .ld-verdict { margin-top:8px; }
+html:is(.sp-land,.spr-land) #lw-drama.win-fox .lf-fox { font-size:64px; line-height:1.2; }
+
+/* ───────── ゲームのオープニング・エンディング（endingFx.js） ───────── */
+html:is(.sp,.spr) #end-fx .ef-skip, html:is(.sp,.spr) #lwop .skip { right:calc(14px + env(safe-area-inset-right,0px)); bottom:calc(14px + env(safe-area-inset-bottom,0px)); min-height:44px; padding:8px 18px; border-radius:22px; font-size:14px; background:rgba(0,0,0,.55); color:#fff; opacity:1; }
+html:is(.sp,.spr) #end-fx.dark .ef-skip { opacity:0; }
+html:is(.sp,.spr) #end-fx .ef-moon { width:min(84px,calc(11 * var(--vh))) !important; height:min(84px,calc(11 * var(--vh))) !important; right:5% !important; top:2.5% !important; }
+html:is(.sp,.spr) #end-fx .ef-teru { scale:.68; left:4% !important; }
+html:is(.sp,.spr) #end-fx .ef-tag { top:14.5%; font-size:12px; letter-spacing:.4em; }
+html:is(.sp,.spr) #end-fx :is(.ef-lines,.op-in) { left:14px; right:14px; }
+html:is(.sp,.spr) #end-fx :is(.ef-lines p,.op-in p) { font-size:max(14.5px,min(18px,calc((calc(100 * var(--vw)) - 28px) / 22.8))); letter-spacing:.02em; text-wrap:balance; }
+html:is(.sp,.spr) #end-fx .op-crawl { -webkit-mask-image:linear-gradient(transparent 14%,#000 27%,#000 72%,transparent 94%); mask-image:linear-gradient(transparent 14%,#000 27%,#000 72%,transparent 94%); }
+html:is(.sp,.spr) #end-fx .ef-stat { min-width:120px; padding:9px 16px 11px; background:rgba(8,10,24,.74); box-sizing:border-box; max-width:calc(92 * var(--vw)); }
+html:is(.sp,.spr) #end-fx .ef-stat.vs { min-width:0; padding:0 2px; background:none; }
+html:is(.sp,.spr) #end-fx .ef-stat small { font-size:13px; white-space:nowrap; }
+html:is(.sp,.spr) #end-fx .ef-stat b { overflow-wrap:anywhere; }
+html:is(.sp-port,.spr-port) #end-fx .ef-lines p { line-height:1.85; margin:.45em 0; }
+html:is(.sp-port,.spr-port) #end-fx .ef-stats { top:50%; gap:9px; }
+html:is(.sp-port,.spr-port) #end-fx .ef-stat b { font-size:min(24px,calc(5.4 * var(--vw))); }
+/* 横 */
+html:is(.sp-land,.spr-land) #end-fx .ef-moon { width:calc(21 * var(--vh)) !important; height:calc(21 * var(--vh)) !important; right:calc(3% + env(safe-area-inset-right,0px)) !important; top:6% !important; }
+html:is(.sp-land,.spr-land) #end-fx .ef-tag { top:5%; }
+html:is(.sp-land,.spr-land) #end-fx .ef-lines { top:12%; }
+html:is(.sp-land,.spr-land) #end-fx :is(.ef-lines p,.op-in p) { font-size:min(18px,calc(2.6 * var(--vw))); letter-spacing:.06em; }
+html:is(.sp-land,.spr-land) #end-fx .ef-lines p { line-height:1.75; margin:.25em 0; }
+html:is(.sp-land,.spr-land) #end-fx .op-crawl { -webkit-mask-image:linear-gradient(transparent 4%,#000 22%,#000 74%,transparent 96%); mask-image:linear-gradient(transparent 4%,#000 22%,#000 74%,transparent 96%); }
+html:is(.sp-land,.spr-land) #end-fx .ef-stats { top:53%; flex-wrap:nowrap; gap:9px; }
+html:is(.sp-land,.spr-land) #end-fx .ef-stat { min-width:100px; padding:6px 14px 8px; } html:is(.sp-land,.spr-land) #end-fx .ef-stat b { font-size:18px; white-space:nowrap; } html:is(.sp-land,.spr-land) #end-fx .ef-stat.vs { min-width:0; }
+html:is(.sp-land,.spr-land) #end-fx .ef-sunr { width:calc(44 * var(--vh)) !important; height:calc(44 * var(--vh)) !important; margin-left:calc(-22 * var(--vh)) !important; margin-top:0 !important; }
+
+/* ───────── TOPのオープニングムービー（opening.js） ───────── */
+html.spr #lwop .line { font-size:min(20px,calc(calc(88 * var(--vw)) / 19)); letter-spacing:.12em; }
+html.spr #lwop .line.big { font-size:min(38px,calc(calc(88 * var(--vw)) / 13.6)); letter-spacing:.04em; white-space:nowrap; }
+html.spr #lwop .line.red { font-size:min(46px,calc(calc(88 * var(--vw)) / 11)); letter-spacing:.06em; white-space:nowrap; }
+html.spr #lwop .logo .sub { font-size:min(17px,calc(calc(88 * var(--vw)) / 19)); letter-spacing:.2em; }
+html.spr-land #lwop .moon { top:3%; }
+html.spr #lwop .word { font-size:min(110px,calc(17 * var(--vw))); letter-spacing:.04em; white-space:nowrap; }
+html.spr #lwop .logo .t { font-size:min(110px,calc(14.6 * var(--vw))); white-space:nowrap; }
+
+/* ───────── 吸血鬼に噛まれた・薬で助けた（script.js） ───────── */
+html.sp :is(#ww-bite-fx,#ww-lbite-fx,#ww-potion-fx) :is(h2,p) { box-sizing:border-box; max-width:100%; padding:0 18px; text-align:center; text-wrap:balance; word-break:keep-all; overflow-wrap:anywhere; line-height:1.45; }

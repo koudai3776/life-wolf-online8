@@ -234,7 +234,7 @@
       if (stopped) return;
       const el = document.createElement('div');
       el.id = 'rfx'; el.className = cls;
-      el.innerHTML = html + '<div class="rfx-hint">クリックで閉じる</div>';
+      el.innerHTML = html + `<div class="rfx-hint">${/(^| )spr?( |$)/.test(document.documentElement.className) ? 'タップ' : 'クリック'}で閉じる</div>`;
       document.body.appendChild(el);
       requestAnimationFrame(() => el.classList.add('on'));
       let done; const p = new Promise(r => { done = r; });

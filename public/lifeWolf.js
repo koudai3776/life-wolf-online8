@@ -3537,6 +3537,7 @@ async function lwDramaExecute({ executed, blocked, lawyer, charm, name, survive,
   await lwWait(900); if (tk !== lwDramaToken) return false;
   const nameEl = document.getElementById('ld-name');
   const text = name || (survive ? '罰則なし' : '処刑なし');
+  nameEl.style.setProperty('--nl', Math.max(4,[...String(text)].reduce((a,c)=>a+(/[WMwm@]/.test(c)?1:c.charCodeAt(0)<256?.66:c.length>1?1.3:1),0)));   // 名前の長さ（スマホで1行に入る大きさにする）
   for (const ch of [...text]) {
     nameEl.textContent += ch;
     if (window.LwAudio) LwAudio.sfx('tick');

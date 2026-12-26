@@ -914,7 +914,7 @@ async function wwDramaExecute(name){
   L.innerHTML='<div class="ld-center"><div class="ld-pre">投票の結果……</div><div class="ld-name" id="ld-name"></div><div class="ld-verdict" id="ld-verdict"></div></div>';
   sfx("phase");
   await wwWait(900); if(tk!==wwDramaToken) return false;
-  const nm=$("ld-name");
+  const nm=$("ld-name"); nm.style.setProperty("--nl",Math.max(4,[...String(name||"処刑者なし")].reduce((a,c)=>a+(/[WMwm@]/.test(c)?1:c.charCodeAt(0)<256?.66:c.length>1?1.3:1),0)));   // 名前の長さ（スマホで1行に入る大きさにする）
   for(const ch of [...(name||"処刑者なし")]){ nm.textContent+=ch; sfx("tick"); await wwWait(110); if(tk!==wwDramaToken) return false; }
   await wwWait(250); if(tk!==wwDramaToken) return false;
   const v=$("ld-verdict");
