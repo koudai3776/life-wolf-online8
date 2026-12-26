@@ -62,7 +62,7 @@
     if (!phrases() || !chatGuard($id('lwp-chat-input'))) return false;   // 続けて送りすぎた時は、少し待ってもらう（打つ時と同じ決まり）
     socket.emit('lw:phaseChat', { roomId: G.roomId, message: t, team: window.TeamChat ? TeamChat.flag() : G.phase === 'wolfAction' });
   }
-  if (window.PcQuick) PcQuick.create({ row: $id('lwp-chat-row'), input: $id('lwp-chat-input'), state: phrases, key: () => G.phase + '|' + G.round, to: lwTeamInfo, send: say });   // 💻 PCの画面
+  if (window.PcQuick) PcQuick.create({ row: $id('lwp-chat-row'), input: $id('lwp-chat-input'), header: $id('lw-game-header'), state: phrases, key: () => G.phase + '|' + G.round, to: lwTeamInfo, send: say });   // 💻 PCの画面
   quick = window.SpQuick && SpQuick.create({ btn: rx, before: $id('lwp-chat-row'), input: $id('lwp-chat-input'), reactions: ['😀', '👍', '❗', '🤔', '😂'], state: phrases, react: say, send: say });
 
   /* ---------- 📳 振動 ----------
