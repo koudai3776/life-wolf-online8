@@ -59,6 +59,7 @@ const G = {
   elimination : 'elim',  // 'elim' | 'survive'
   lwTimeConfig: { ability: 60, council: 90, vote: 60, wolf: 60 }, // 秒（0=無制限）
   lwMaxRounds : 10, // 3〜30
+  cpuTalk     : 'normal', // 💬 CPUのおしゃべり：'off' | 'normal' | 'many'
   teamChat    : 'night', // 人狼陣営だけのチャット：'night'（人狼行動フェーズだけ）| 'always'（いつでも）
   voteMode    : 'open', // 投票の公開：'open'（記名）| 'count'（票数のみ）
   ending      : true,   // OP・ED（オープニング・エンディングのムービー）あり／なし。OPはルームの最初のゲームだけ、EDは毎回
@@ -388,6 +389,14 @@ function setTeamChat(m, noEmit) {
   if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setTeamChat', { roomId: G.roomId, teamChat: G.teamChat });
 }
 
+/* 💬 CPUのおしゃべり：なし／ふつう／多め */
+function setCpuTalk(m, noEmit) {
+  G.cpuTalk = ['off', 'normal', 'many'].includes(m) ? m : 'normal';
+  ['off', 'normal', 'many'].forEach(id => { const el = $('rct-' + id); if (el) el.classList.toggle('active', id === G.cpuTalk); });
+  if (window.SetupUI) SetupUI.refresh('lw');
+  if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setCpuTalk', { roomId: G.roomId, cpuTalk: G.cpuTalk });
+}
+
 /* 最大ラウンド数・奪う割合は「脱落なし」のときだけ、ボタンのすぐ下に出す（脱落ありはラウンド制限なし・人数で決着） */
 function renderLwRoundsVisibility() {
   const box = $('rs-survive-box');
@@ -641,6 +650,7 @@ function lwSetupState() {
   if (survive) rules.push({ t: `🔁 ${G.lwMaxRounds}ラウンド`, d: 'このラウンド数が終わったら、ゲーム終了です' }, { t: `🐺 奪う割合 ${(lb && lb.stealPct) || 10}%`, d: '人狼の暗殺で奪う資産の割合です' });
   rules.push(G.voteMode === 'count' ? { t: '🔢 票数のみ', d: '誰が誰に入れたかは公開されません' } : { t: '📝 記名投票', d: '誰が誰に投票したかが、全員に公開されます' });
   rules.push(G.teamChat === 'always' ? { t: '🤫 仲間のチャット：いつでも', d: '能力・会議・投票の間も、人狼陣営だけでこっそり話せます' } : { t: '🌙 仲間のチャット：人狼行動フェーズだけ', d: '人狼陣営が仲間だけで話せるのは、人狼行動フェーズの間だけです' });
+  rules.push({ off: { t: '🤐 CPUのおしゃべり：なし', d: 'CPUは、占い師・神父・探偵などの結果だけを話します' }, many: { t: '🗣️ CPUのおしゃべり：多め', d: 'CPUがたくさん話します' } }[G.cpuTalk] || { t: '💬 CPUのおしゃべり：ふつう', d: '会議でCPUが意見を言い、話しかけると返事をします' });
   rules.push(G.ending !== false ? { t: '🎬 OP・ED あり', d: 'オープニングはルームの最初のゲームだけ、エンディングは毎回流れます' } : { t: '⏭ OP・ED なし', d: 'オープニングもエンディングも流しません' });
   rules.push({ t: `⏱ 能力 ${sec(tc.ability)}・会議 ${sec(tc.council)}・投票 ${sec(tc.vote)}・人狼 ${sec(tc.wolf)}`, d: 'それぞれのフェーズの制限時間です' });
   return { title: `${(lb && lb.label) || 'デフォルト'}（${n}人）`, chips, rules };
@@ -1985,6 +1995,7 @@ socket.on('lw:returnedToRoom', ({ room, aborted }) => {
   if (room.maxRounds) { G.lwMaxRounds = room.maxRounds; renderLwRoundsVal(); }
   if (room.voteMode) setVoteMode(room.voteMode, true);
   if (room.teamChat) setTeamChat(room.teamChat, true);
+  if (room.cpuTalk) setCpuTalk(room.cpuTalk, true);
   if (typeof room.ending === 'boolean') setEnding(room.ending, true);
   if (window.EndingFx) EndingFx.stop();
   showScreen('s-room');
@@ -2234,6 +2245,7 @@ socket.on('lw:resync', (d) => {
   if (d.room.maxRounds) G.lwMaxRounds = d.room.maxRounds;
   if (d.room.voteMode) setVoteMode(d.room.voteMode, true);
   if (d.room.teamChat) setTeamChat(d.room.teamChat, true);
+  if (d.room.cpuTalk) setCpuTalk(d.room.cpuTalk, true);
   const info = d.info || {};
   Object.assign(G, {
     myRole: info.role, myRoleName: info.roleName, myRoleIcon: info.roleIcon, myRoleColor: info.roleColor,
@@ -2297,6 +2309,7 @@ socket.on('lw:roomCreated', ({ roomId, room, myToken, myId }) => {
   if (room.maxRounds) { G.lwMaxRounds = room.maxRounds; renderLwRoundsVal(); }
   if (room.voteMode) setVoteMode(room.voteMode, true);
   if (room.teamChat) setTeamChat(room.teamChat, true);
+  if (room.cpuTalk) setCpuTalk(room.cpuTalk, true);
   if (room.timeConfig) G.lwTimeConfig = room.timeConfig;
   if (typeof room.ending === 'boolean') setEnding(room.ending, true);
 
@@ -2332,6 +2345,7 @@ socket.on('lw:roomJoined', ({ roomId, room, myToken, myId }) => {
   if (room.maxRounds) { G.lwMaxRounds = room.maxRounds; renderLwRoundsVal(); }
   if (room.voteMode) setVoteMode(room.voteMode, true);
   if (room.teamChat) setTeamChat(room.teamChat, true);
+  if (room.cpuTalk) setCpuTalk(room.cpuTalk, true);
 
   $('room-code-display').textContent = roomId;
 
@@ -2357,6 +2371,7 @@ socket.on('lw:roomUpdate', ({ room }) => {
   if (room.maxRounds) { G.lwMaxRounds = room.maxRounds; renderLwRoundsVal(); }
   if (room.voteMode) setVoteMode(room.voteMode, true);
   if (room.teamChat) setTeamChat(room.teamChat, true);
+  if (room.cpuTalk) setCpuTalk(room.cpuTalk, true);
   if (typeof room.ending === 'boolean') setEnding(room.ending, true);
   renderRoomPlayers(room.players, room);
 });

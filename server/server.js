@@ -10,6 +10,7 @@ const { v4: uuidv4 } = require('uuid');
 const Leader     = require('./leader');   // 👑 進行役（右上のボタンを押せる人）
 const Pause = require('./pause');   // ⏸ 一時停止
 const CpuTalk = require('./cpuTalk');   // 💬 CPUのおしゃべり（人狼ONLINE）
+const CpuTalkLW = require('./cpuTalkLW');   // 💬 CPUのおしゃべり（LIFE WOLF）
 
 const app    = express();
 const server = http.createServer(app);
@@ -1825,8 +1826,50 @@ const lwAbil = (room, p) => (room.roles[p.role] || {}).ability;
 function lwCpuSay(room, roomId, cpu, message, claim) {
     if (!room || room.phase !== 'council' || !room.isActive(cpu)) return false;
     io.to('lw:' + roomId).emit('lw:phaseChatMsg', { name: cpu.name, color: cpu.color, message });
-    if (claim) (room._claims = room._claims || []).push(Object.assign({ by: cpu.id, round: room.round }, claim));
+    if (claim) {
+        (room._claims = room._claims || []).push(Object.assign({ by: cpu.id, round: room.round }, claim));
+        CpuTalkLW.onClaim(lwTalk(room, roomId), { by: cpu.id, kind: claim.kind, target: claim.target, isWolf: claim.isWolf, rich: claim.rich });
+    }
     return true;
+}
+/** 💬 おしゃべり（cpuTalkLW.js）に渡す道具。読むための関数と、話す・予約するだけ */
+function lwTalk(room, roomId) {
+    const gen = room._gen, isWolf = role => (room.roles[role] || {}).team === 'wolf', canHunt = c => !!(room._wolfActors && room._wolfActors.has(c.id)) && lwIsHunter(room, c);
+    return { lw: room, isWolf, knowsWolves: p => isWolf(p.role), level: lwLv, canHunt,
+        // ふつうのCPUは発表の3割を聞き逃す（投票の計算 lwCpuVillageScore と同じ決め方）
+        heard: cpu => (room._claims || []).filter(c => c.by === cpu.id || lwLv(cpu) === 'hard' || wwHash(cpu.id + '|' + c.by + '|' + c.target + '|' + c.round + '|' + c.kind) % 10 >= 3),
+        say: (cpu, text) => {
+            if (!room.isActive(cpu) || !['ability', 'council', 'voting'].includes(room.phase)) return false;
+            io.to('lw:' + roomId).emit('lw:phaseChatMsg', { name: cpu.name, color: cpu.color, message: text }); return true;
+        },
+        later: (fn, ms) => Pause.later(room, () => { if (room._gen === gen && lwRooms[roomId] === room && room.started && room.phase !== 'gameover') fn(); }, ms),
+        // 🤫 人狼陣営だけのチャット（届くのは人狼陣営の人間だけ。会議などの間は、設定が「いつでも」の時だけ）
+        teamSay: (cpu, text) => {
+            if (!room.isActive(cpu) || !isWolf(cpu.role) || !(room.phase === 'wolfAction' || (room.teamChat === 'always' && ['ability', 'council', 'voting'].includes(room.phase)))) return false;
+            const to = room.players.filter(p => !p.cpu && room.isActive(p) && isWolf(p.role));
+            to.forEach(p => io.to(p.id).emit('lw:phaseChatMsg', { name: cpu.name, color: cpu.color, message: text, isWolfChat: true })); return to.length > 0;
+        },
+        mates: me => isWolf(me.role) ? room.players.filter(p => p.cpu && p.id !== me.id && room.isActive(p) && isWolf(p.role)) : [],
+        night: () => room.phase === 'wolfAction' && room.players.some(canHunt),
+        target: p => canHunt(p) && room.players.find(q => q.id === (room._wolfQueue || {})[p.id] && room.isActive(q)) || null,
+        aim: (me, x, who) => lwWolfAim(room, roomId, me, x, who), drop: (me, x) => lwWolfDrop(room, roomId, me, x) };
+}
+/** 🐺 人狼行動フェーズで、相手を選んで襲う（脱落あり）・お金を奪う（脱落なし）人か */
+const lwIsHunter = (room, p) => lwTeam(room, p) === 'wolf' && p.role !== 'parasite' && (room.elimination === 'elim' || lwAbil(room, p) === 'steal');
+/** 🐺 仲間チャットの「〇〇を狙おう」：言った人とCPUの仲間の狙いを変える（人間の仲間の狙いは変えない）。who＝名前を呼ばれたCPUだけ変える時 */
+function lwWolfAim(room, roomId, me, x, who) {
+    if (room.phase !== 'wolfAction' || !room.isActive(me) || !room.isActive(x) || lwTeam(room, x) === 'wolf' || fxLate(room)) return false;
+    const can = p => room.isActive(p) && room._wolfActors && room._wolfActors.has(p.id) && lwIsHunter(room, p), single = who && room.elimination !== 'elim';
+    const list = (single ? [who] : [me, ...room.players.filter(p => p.cpu)]).filter(can); if (!list.length) return false;
+    list.forEach(p => { if ((room._wolfQueue || {})[p.id] !== x.id) lwQueueWolfAbility(room, roomId, p.id, x.id); });   // 脱落ありは、言った人が選んだ時点でCPUもそろう
+    return true;
+}
+/** 🐺 「〇〇はやめよう」：ほかの人に変える。新しい相手を返す */
+function lwWolfDrop(room, roomId, me, x) {
+    const V = room._wolfQueue || {}, ok = id => id && id !== x.id && room.players.find(p => p.id === id && room.isActive(p) && lwTeam(room, p) !== 'wolf');
+    const pool = room.players.filter(p => ok(p.id)), cpu = room.players.find(p => p.cpu && room.isActive(p) && lwIsHunter(room, p));
+    const to = ok(V[me.id]) || room.players.filter(p => !p.cpu && lwIsHunter(room, p)).map(p => ok(V[p.id])).find(Boolean) || (cpu && lwCpuHardWolfTarget(room, cpu, pool, room.elimination === 'elim')) || lwCpuPickRichestPlayer(pool);
+    return to && lwWolfAim(room, roomId, me, to) ? to : null;
 }
 /** 会議フェーズ：CPUが結果を発表する（少しずつ時間をずらして） */
 function lwCpuCouncilTalk(room, roomId) {
@@ -2547,6 +2590,7 @@ function lwCouncilStartImpl(room, roomId) {
     lwPub(room, roomId, 'lw:councilStart', { round: room.round, duration: councilDuration });
     lwCpuUseItems(room, roomId, 'council');
     lwCpuCouncilTalk(room, roomId);   // 🤖 CPUが占い・神父・探偵の結果を発表する
+    CpuTalkLW.onCouncil(lwTalk(room, roomId), councilDuration);
     lwStartTimer(room, '_councilTimer', councilDuration, () => lwVoteStart(room, roomId));
 }
 
@@ -2576,6 +2620,8 @@ function lwVoteStartImpl(room, roomId) {
         const d = (0.1 + Math.random() * 0.45) * voteDuration * 1000;
         Pause.later(room, () => { if (room._cpuVotePending && room._cpuVotePending.delete(cpu.id)) lwCpuCastVote(room, roomId, cpu); }, d);
     });
+
+    CpuTalkLW.onVote(lwTalk(room, roomId));
 
     // CPUの投票を反映した初期の投票状況を通知（人間側のカウント表示をズレなく開始させる）
     lwPub(room, roomId, 'lw:voteProgress', { voted: Object.keys(room.votes).length, total: active.length });
@@ -2872,6 +2918,7 @@ function lwWolfActionPhaseImpl(room, roomId) {
         }
     });
 
+    CpuTalkLW.onWolf(lwTalk(room, roomId), elim && !room.canAttack());
     lwStartTimer(room, '_wolfTimer', wolfDuration, () => lwForceWolfPhase(room, roomId));
 }
 
@@ -3022,6 +3069,7 @@ function lwResolveWolfPhase(room, roomId) {
     // 🌅 夜明けの結果（全員）：誰が暗殺されたか／何も起きなかったか。
     //   護衛・お守りで防いだ時や、誰も暗殺しなかった時は、どれも「何も起きなかった」（区別がつかないようにする）
     //   本人だけの演出（暗殺成功・奪われた・護衛成功など）は、夜明けの演出のあと結果ウィンドウの前に流れる
+    lwTalkNews(room, victims);
     io.to('lw:' + roomId).emit('lw:dawnResult', {
         victims: victims.map(v => ({ id: v.id, name: v.name })),
         pct    : room.stealPct,
@@ -3029,6 +3077,8 @@ function lwResolveWolfPhase(room, roomId) {
     });
     lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId));
 }
+/** 💬 次の会議でCPUが話すために、全員に知らせた夜明けの結果だけを覚える */
+function lwTalkNews(room, list) { room._talkNews = { round: room.round, ids: list.map(v => v.id), names: list.map(v => v.name), jailed: room.players.filter(p => room.isJailed(p)).map(p => p.name) }; }
 /** 🚓 警察官の張り込みの結果を、警察官本人にだけ届ける（CPUは推理に使う） */
 function lwSendStakeouts(room) {
     room.stakeoutResults().forEach(r => {
@@ -3069,6 +3119,7 @@ function lwResolveNightAttack(room, roomId, queue) {
     const hadVotes = Object.keys(attackVotes).length > 0;
     const res = hadVotes ? room.resolveAttack(attackVotes) : { none: true };
 
+    lwTalkNews(room, res.victim && !res.blocked ? [res.victim] : []);
     io.to('lw:' + roomId).emit('lw:attackResult', {
         room      : room.sanitize(),
         none      : !!res.none,
@@ -3242,7 +3293,7 @@ function lwStartGame(socket, room, roomId, params) {
     if (stealPct !== undefined) room.stealPct = stealPct;
     room.assignRolesFromPool(pool);
     // 🤖 CPUの推理の記憶は、ゲームごとに最初から
-    room._claims = []; room._fakeSeerDecided = false; room._fakeSeerId = null; room._hardFakeTried = false; room._binoUsed = false;
+    room._claims = []; room._talkNews = null; room._fakeSeerDecided = false; room._fakeSeerId = null; room._hardFakeTried = false; room._binoUsed = false;
     room.players.forEach(p => { delete p._mind; delete p._cpuChecked; delete p._stolenRound; delete p._pickedRound; delete p.passportUsed; });
     room.started        = true;
     Leader.reset(room);
@@ -4098,6 +4149,14 @@ io.on('connection', socket => {
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
 
+    /* 💬 CPUのおしゃべり（ホストのみ） */
+    socket.on('lw:setCpuTalk', ({ roomId, cpuTalk } = {}) => {
+        const room = lwRooms[roomId];
+        if (!room || room.host !== lwSid(socket) || room.started) return;
+        room.cpuTalk = CpuTalk.MODES.includes(cpuTalk) ? cpuTalk : 'normal';
+        io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+    });
+
     /* 🤫 仲間のチャット（ホストのみ）：'night' 人狼行動フェーズだけ ／ 'always' いつでも */
     socket.on('lw:setTeamChat', ({ roomId, teamChat } = {}) => {
         const room = lwRooms[roomId];
@@ -4353,6 +4412,8 @@ io.on('connection', socket => {
         const room = lwRooms[roomId];
         if (!room || room.phase !== 'wolfAction') return;
         lwQueueWolfAbility(room, roomId, lwSid(socket), targetId);
+        const me = room.players.find(p => p.id === lwSid(socket)), x = room.players.find(p => p.id === targetId);
+        if (room.elimination === 'elim' && me && x && lwIsHunter(room, me) && (room._wolfQueue || {})[me.id] === x.id) CpuTalkLW.onFollow(lwTalk(room, roomId), me, x);   // 💬 合わせたCPUの返事
     });
     socket.on('lw:skipWolfAbility', ({ roomId }) => {
         const room = lwRooms[roomId];
@@ -4400,10 +4461,12 @@ io.on('connection', socket => {
             room.players
                 .filter(p => (room.roles[p.role] || {}).team === 'wolf' && !p.cpu)
                 .forEach(w => io.to(w.id).emit('lw:phaseChatMsg', { name: me.name, color: me.color, message: msg, isWolfChat: true }));
+            if (room.isActive(me)) CpuTalkLW.onTeam(lwTalk(room, roomId), me, msg);   // 💬 仲間のCPUが返事をする・狙いを合わせる
             return;
         }
 
         io.to('lw:' + roomId).emit('lw:phaseChatMsg', { name: me.name, color: me.color, message: msg });
+        CpuTalkLW.onHuman(lwTalk(room, roomId), me, msg);   // 💬 CPUが返事をする
     });
 
     /* ホスト専用：フェーズ強制終了 */

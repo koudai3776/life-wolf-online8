@@ -351,6 +351,22 @@
         </div>
       </div>
 
+      <!-- 💬 CPUのおしゃべり（ホストのみ） -->
+      <div id="rs-cputalk-section">
+        <div class="rs-mode-label">💬 CPUのおしゃべり</div>
+        <div class="rs-mode-btns">
+          <button class="rs-mode-btn" id="rct-off" onclick="setCpuTalk('off')">
+            🤐 なし<span>CPUは、占い師・神父・探偵などの結果だけを話す</span>
+          </button>
+          <button class="rs-mode-btn active" id="rct-normal" onclick="setCpuTalk('normal')">
+            💬 ふつう<span>会議でCPUが意見を言い、話しかけると返事をする。人狼陣営だけのチャットでも返事をする</span>
+          </button>
+          <button class="rs-mode-btn" id="rct-many" onclick="setCpuTalk('many')">
+            🗣️ 多め<span>CPUがたくさん話す。1人や少ない人数で遊ぶ時におすすめ</span>
+          </button>
+        </div>
+      </div>
+
       <!-- OP・ED（ホストのみ） -->
       <div id="rs-ending-section">
         <div class="rs-mode-label">🎬 OP・ED（オープニング・エンディング）</div>

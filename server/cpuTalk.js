@@ -77,13 +77,13 @@ const W = {
 /* ───────── 部屋ごとのメモ ───────── */
 const memo = room => { let s = ST.get(room); if (!s || s.gen !== room._gen) { s = { gen: room._gen, used: [], said: {}, last: {}, count: {}, gut: {}, died: [], lastHuman: 0 }; ST.set(room, s); } return s; };
 const mode = room => MODES.includes(room.cpuTalk) ? room.cpuTalk : 'normal';
-const alive = room => room.players.filter(p => p.alive);
+const alive = room => room.live || room.players.filter(p => p.alive);   // live … LIFE WOLF の部屋（cpuTalkLW.js）
 const cpus = room => alive(room).filter(p => p.cpu);
 const humans = room => alive(room).filter(p => !p.cpu).length;
 
 /** 言葉を選ぶ：そのCPUの話し方で。最近だれかが言った文は、なるべくさける */
 function line(room, cpu, kind, v) {
-    const s = memo(room), list = W[kind][hash(cpu.id) % 4], fresh = list.filter(t => !s.used.includes(t)), t = pick(fresh.length ? fresh : list);
+    const s = memo(room), list = ((room.words && room.words[kind]) || W[kind])[hash(cpu.id) % 4], fresh = list.filter(t => !s.used.includes(t)), t = pick(fresh.length ? fresh : list);
     s.used.push(t); if (s.used.length > 40) s.used.shift();
     return t.replace(/\{([nbmr])\}/g, (_, k) => (v && v[k]) || '').replace(/^.*$/, x => hash(cpu.id) % 4 ? x.replace('人狼ではありませんでした', '人狼じゃなかった').replace('人狼でした', '人狼だった') : x);
 }
@@ -128,7 +128,8 @@ function think(H, cpu) {
     }
     return Object.assign(best, { white, nm });
 }
-const opinion = (H, cpu) => { const t = think(H, cpu); return { t, text: line(H.room, cpu, t.why, { n: t.p && t.p.name, b: t.b }) }; };
+const mind = (H, cpu) => H.think ? H.think(cpu) : think(H, cpu);   // LIFE WOLF は、あやしい理由がちがうので別の考え方を使う
+const opinion = (H, cpu) => { const t = mind(H, cpu); return { t, text: line(H.room, cpu, t.why, { n: t.p && t.p.name, b: t.b }) }; };
 
 /** 話す（1人が続けて話しすぎないよう、時刻をおぼえる） */
 function speak(H, cpu, text) { if (!cpu.alive || !H.say(cpu, text)) return; const s = memo(H.room); s.last[cpu.id] = Date.now(); s.lastBy = cpu.id; }
@@ -151,10 +152,12 @@ function onDiscuss(H, died, limit) {
             const c = pick(cpus(room).filter(c => (s.count[c.id] || 0) < per && Date.now() - (s.last[c.id] || 0) > 4000)); if (!c) return;
             s.count[c.id] = (s.count[c.id] || 0) + 1;
             if (i === 0 || (many && i === 1)) {   // 最初は、あいさつか朝のひとこと
+                if (H.opener) return speak(H, c, H.opener(c));
                 if (first) return speak(H, c, line(room, c, 'greet'));
                 const dead = s.died.length && pick(s.died);
                 return speak(H, c, dead ? line(room, c, 'dead', { n: dead }) : line(room, c, 'peace'));
             }
+            const side = H.side && H.side(c); if (side) return speak(H, c, side);
             const { t, text } = opinion(H, c), key = t.why === 'vague' || t.why === 'split' ? t.why : t.p.id, k = s.said[key] = (s.said[key] || 0) + 1;
             if (k > 3) return;   // 同じ話ばかりにならないように
             speak(H, c, k > 1 && t.p && !['mine', 'accused', 'rival', 'doubt', 'gut'].includes(t.why) ? line(room, c, 'same', { n: t.p.name }) : text);
@@ -168,8 +171,8 @@ function onVote(H) {
 }
 /** 占い師・霊媒師が発表した時（cl … { by, kind, target, isWolf }） */
 function onClaim(H, cl) {
-    const room = H.room, m = mode(room); if (m === 'off' || cl.kind !== 'seer') return;
-    const t = room.players.find(p => p.id === cl.target && p.alive), h = humans(room); if (!t) return;
+    const room = H.room, m = mode(room); if (m === 'off' || !(room.claimKinds || ['seer']).includes(cl.kind)) return;
+    const t = alive(room).find(p => p.id === cl.target), h = humans(room); if (!t) return;
     if (cl.isWolf && t.cpu) H.later(() => speak(H, t, line(room, t, 'deny')), 1600 + rnd() * 1400);
     if (rnd() < (cl.isWolf ? 0.7 : 0.35) * (m === 'many' ? 1.5 : h <= 1 ? 1 : 0.5)) H.later(() => {
         const c = free(H, [cl.by, t.id]); if (!c) return;
@@ -219,7 +222,7 @@ function onHuman(H, me, message) {
     // 名前のない話は、人どうしの会話かもしれない → 人が多いほど、口をはさまない
     const join = rnd() < (m === 'many' ? 0.9 : solo ? 1 : h <= 3 ? 0.5 : 0.2);
     const anyone = not => free(H, not);
-    const about = (c, p) => { const o = think(H, c); return o.p && o.p.id === p.id && o.why !== 'gut' ? line(room, c, o.why, { n: p.name, b: o.b }) : o.p && o.p.id === p.id ? line(room, c, 'gut', { n: p.name }) : line(room, c, o.white.has(p.id) ? 'white' : 'unknown', { n: p.name }); };
+    const about = (c, p) => { const o = mind(H, c); return o.p && o.p.id === p.id && o.why !== 'gut' ? line(room, c, o.why, { n: p.name, b: o.b }) : o.p && o.p.id === p.id ? line(room, c, 'gut', { n: p.name }) : line(room, c, o.white.has(p.id) ? 'white' : 'unknown', { n: p.name }); };
     if (k === 'ask') {
         if (x && /(のこと|について|のことを|に関して)/.test(rest)) { const c = anyone([x.id]); by(c, t1, () => about(c, x)); return; }   // 「〇〇のこと、どう思う？」
         const asked = others.filter(p => p.cpu).slice(0, 2);
@@ -231,7 +234,7 @@ function onHuman(H, me, message) {
     if (k === 'accuse' || k === 'vote') {
         if (!x) { if (k === 'accuse' && join) { const c = anyone(); by(c, t1, () => opinion(H, c).text); } return; }
         if (x.cpu) by(x, t1, () => line(room, x, 'deny'));
-        if (rnd() < (solo ? 0.8 : 0.4)) { const c = anyone([x.id]); by(c, x.cpu ? t2 : t1, () => { const o = think(H, c); return o.p && o.p.id === x.id ? (k === 'vote' ? line(room, c, 'agree') : line(room, c, 'same', { n: x.name })) : k === 'vote' ? line(room, c, 'notYet') : about(c, x); }); }
+        if (rnd() < (solo ? 0.8 : 0.4)) { const c = anyone([x.id]); by(c, x.cpu ? t2 : t1, () => { const o = mind(H, c); return o.p && o.p.id === x.id ? (k === 'vote' ? line(room, c, 'agree') : line(room, c, 'same', { n: x.name })) : k === 'vote' ? line(room, c, 'notYet') : about(c, x); }); }
         return;
     }
     if (k === 'trust') { if (x && x.cpu) by(x, t1, () => line(room, x, 'thanks')); return; }
@@ -243,7 +246,7 @@ function onHuman(H, me, message) {
         return;
     }
     if (k === 'seer' || k === 'medium') {   // もう名乗っているCPUがいれば、その人が結果をくり返す。名乗っていない時は「まだいない」とだけ言う（だれが持っているかは言わない）
-        const said = (room._claims || []).filter(c => c.kind === k), c0 = pick(cpus(room).filter(c => said.some(q => q.by === c.id)));
+        const said = (room._claims || []).filter(c => c.kind === (k === 'medium' && room.medKind || k)), c0 = pick(cpus(room).filter(c => said.some(q => q.by === c.id)));
         if (c0) { by(c0, t1, () => { const q = said.filter(z => z.by === c0.id).pop(), n = (room.players.find(p => p.id === q.target) || {}).name; return line(room, c0, 'restate', { n, r: q.isWolf ? '人狼でした' : '人狼ではありませんでした' }); }); return; }
         if (join && !said.length) { const c = anyone(); by(c, t1, () => line(room, c, k === 'seer' ? 'noSeer' : room.engine.round > 1 ? 'noMed' : 'noExec')); }
         return;
@@ -260,7 +263,7 @@ function onHuman(H, me, message) {
    ・相手の人（仲間の人間）がいる時だけ話す。届くのも仲間だけ（server.js の wwTeamSay を通す）
    ・人狼：夜に「〇〇を狙おう」と言うと、言った人とCPUの仲間の狙いが変わる（ボタンで選んだ時と同じ結果）。「〇〇はやめよう」で別の人に変える。人間の仲間の狙いは変えない（おすすめの印だけ出す）
    H に足す道具 … teamSay(cpu, 文) / mates(p)＝仲間のCPU / hasHuman(cpu)＝生きている人間の仲間がいるか / target(p)＝今夜狙っている人 / aim(me, x)＝狙いを変える / drop(me, x)＝xをやめて別の人へ（新しい相手を返す） / night()＝相手を選べる夜か */
-const wPlan = (H, c) => { const t = H.target(c); if (!t) return null; const co = (H.room._claims || []).some(q => q.by === t.id && !H.isWolf(t.role)); return line(H.room, c, co ? 'wPlanSeer' : 'wPlan', { n: t.name }); };
+const wPlan = (H, c) => { const t = H.target(c); if (!t) return H.canHunt && H.canHunt(c) ? line(H.room, c, 'wRest') : null; const co = (H.room._claims || []).some(q => q.by === t.id && !H.isWolf(t.role)); return line(H.room, c, co ? 'wPlanSeer' : 'wPlan', { n: t.name }); };
 const tell = (H, c, text) => { if (text && c.alive && H.teamSay(c, text)) memo(H.room).last[c.id] = Date.now(); };
 /** 夜の始まり：1日目は仲間へのあいさつ、2日目からは人狼が狙いを相談する */
 function onNight(H) {
@@ -274,10 +277,10 @@ function onNight(H) {
     });
 }
 /** 人の人狼が相手を選んで、CPUが合わせた時（選び直しが続いたら、最後の1回だけ返事をする） */
-function onFollow(H, me, target) {
+function onFollow(H, me, target, who) {
     const room = H.room; if (mode(room) === 'off') return;
     const s = memo(room), list = H.mates(me); if (!list.length || s.follow === room.engine.round + target.id) return;
-    s.follow = room.engine.round + target.id; const k = s.fseq = (s.fseq || 0) + 1, c = pick(list);
+    s.follow = room.engine.round + target.id; const k = s.fseq = (s.fseq || 0) + 1, c = who || pick(H.canHunt ? list.filter(H.canHunt) : list); if (!c) return;
     H.later(() => { if (s.fseq !== k) return; const t = H.target(c); if (t && t.id === target.id) tell(H, c, line(room, c, 'wFollow', { n: t.name })); }, 1500 + rnd() * 900);
 }
 function onTeam(H, me, message) {
@@ -286,12 +289,12 @@ function onTeam(H, me, message) {
     // 狙いを変える言葉（おしゃべりが「なし」でも効く）
     if (wolf && H.night() && !/\?|どう/.test(t)) {
         if (/やめよ|やめて|やめとこ|やめる|狙わな|別の人|ほかの人|他の人/.test(t)) {
-            const now = x || H.target(me) || (c && H.target(c)), to = now && H.drop(me, now);
-            if (to && !quiet) { memo(room).follow = null; H.later(() => { const g = H.target(c); if (g && g.id === to.id) tell(H, c, line(room, c, 'wSwitch', { n: g.name })); }, 1700 + rnd() * 900); }
+            const now = x || H.target(me) || (c && H.target(c)), to = now && H.drop(me, now), r = to && (list.find(q => (H.target(q) || {}).id === to.id) || c);
+            if (to && !quiet) { memo(room).follow = null; H.later(() => { const g = H.target(r); if (g && g.id === to.id) tell(H, r, line(room, r, 'wSwitch', { n: g.name })); }, 1700 + rnd() * 900); }
             if (to) return;
         } else if (x && /狙お|狙う|狙いた|狙って|ねらお|ねらう|襲お|襲う|襲って|おそお|噛も|かもう|噛む|食べよ|でいこ|にしよ/.test(t)) {
             const same = list.every(q => (H.target(q) || {}).id === x.id);
-            if (H.aim(me, x)) { memo(room).follow = null; if (quiet) return; if (same) H.later(() => tell(H, c, line(room, c, 'wAlready', { n })), 1300 + rnd() * 900); else onFollow(H, me, x); return; }
+            if (H.aim(me, x, called)) { memo(room).follow = null; if (quiet) return; if (same) H.later(() => tell(H, c, line(room, c, 'wAlready', { n })), 1300 + rnd() * 900); else onFollow(H, me, x, called); return; }
         } else if (/賛成|それでいこ|それにしよ/.test(t) && !H.target(me) && c && H.target(c)) H.aim(me, H.target(c));   // CPUの案に「賛成！」→ 自分もその人を狙う
     }
     if (quiet) return;
@@ -316,4 +319,4 @@ function onTeam(H, me, message) {
     }
     if (/賛成|了解|わかった|分かった|オッケ|ok|目立た|名乗|まかせ|任せ|反対/.test(t)) return say(() => L('ok'));
 }
-module.exports = { MODES, onDiscuss, onVote, onClaim, onHuman, onNight, onFollow, onTeam, _t: { intent, mentioned, norm, think, W } };
+module.exports = { MODES, onDiscuss, onVote, onClaim, onHuman, onNight, onFollow, onTeam, _t: { intent, mentioned, norm, think, W, rnd, pick, hash, line, memo, mode, speak, free, tell, wPlan } };
