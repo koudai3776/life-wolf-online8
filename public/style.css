@@ -749,3 +749,8 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 .share-den #chat-input{background:#04100f !important;border-color:#1f7f80 !important;color:#d6fffa !important}
 .share-den #chat-input:focus{border-color:#3ad0c8 !important;box-shadow:0 0 10px rgba(20,120,120,.35)}
 .share-den #btn-send{background:#12787a !important}
+
+/* 💡 仲間チャットの「〇〇を狙おう」：人間の仲間への、おすすめの印 */
+.pb.wolf-sug,html.sp .pc:has(.pb.wolf-sug){border-color:#ffd84a !important;box-shadow:0 0 0 1px #ffd84a,0 0 14px rgba(255,216,74,.6);animation:wolfSug 1.1s ease-in-out infinite alternate}
+@keyframes wolfSug{to{box-shadow:0 0 0 2px #ffd84a,0 0 22px rgba(255,216,74,.95)}}
+.pc-tag.wolf-sug-t{color:#ffd84a}

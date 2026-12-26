@@ -53,6 +53,24 @@ const W = {
     divine: [['占い師さん、{n}さんをお願いします', '{n}さんを占うのは良さそうですね'], ['占い師、{n}をよろしく！', '{n}を占うの、いいね！'], ['{n}の結果、気になるな…', '{n}を占ってもらえるといいね…'], ['{n}を占う価値はある', '占い師、{n}を頼む']],
     divineMe: [['どうぞ占ってください。人狼ではありません', 'わたしでよければ占ってください'], ['占っていいよ！人狼じゃないから！', 'どうぞどうぞ、占って！'], ['占われるの、ちょっとこわいけど…いいよ', 'いいよ、わたしはちがうから…'], ['占えば分かる', '好きに占ってくれ']],
     hurry: [['そろそろ決めましょう', 'もうすぐ投票ですね'], ['そろそろ投票だ！みんな決めた？', 'もう時間ないよー！'], ['もうすぐ投票だね…', 'そろそろ決めないと…'], ['時間だ。そろそろ決めよう', 'もうすぐ投票だ']],
+    /* ── 🤫 仲間だけのチャット ── w：人狼 */
+    wHello: [['仲間ですね。よろしくお願いします', 'いっしょにがんばりましょう'], ['仲間だね！よろしくー！', 'おっ、仲間だ！がんばろう！'], ['仲間がいてよかった…よろしくね', 'よろしく…ばれないようにしようね'], ['仲間だな。よろしく', 'うまくやろう']],
+    wPlan: [['{n}さんを狙うつもりです。どうでしょう？', '今夜は{n}さんを考えています'], ['{n}を狙うよ！どうかな？', '今夜は{n}にしようと思う！'], ['{n}を狙おうと思うんだけど…どう？', '{n}かなって思ってる…'], ['{n}を狙う。意見はあるか？', '今夜は{n}だ']],
+    wPlanSeer: [['{n}さんは役職を名乗ったので、先に狙いたいです', '{n}さんが邪魔になりそうです。狙いますね'], ['{n}は役職を名乗ったから、先に狙うよ！', '{n}を残すとまずい！狙おう！'], ['{n}、役職を名乗ってたから…先に狙うね', '{n}がこわいから、狙おうかな…'], ['{n}は役職持ちだ。先に狙う', '{n}を残すと不利だ。狙う']],
+    wFollow: [['分かりました。{n}さんに合わせます', '{n}さんですね。合わせました'], ['オッケー！{n}に合わせたよ！', '{n}だね、了解！'], ['うん、{n}に合わせたよ…', '{n}だね、分かった…'], ['了解。{n}に合わせた', '{n}だな']],
+    wAlready: [['はい、もう{n}さんを狙っています', '同じです。{n}さんを狙っています'], ['もう{n}を狙ってるよ！', '気が合うね！{n}を狙ってる！'], ['うん、{n}を狙ってるところ…', 'もう{n}にしてあるよ…'], ['もう{n}を狙っている', '同じ考えだ。{n}だ']],
+    wPress: [['いいですね。名前のボタンで{n}さんを選んでくれたら、合わせます', '{n}さんですね。ボタンで選んでください。合わせます'], ['いいね！ボタンで{n}を選んで！合わせるから！', '{n}だね！名前のボタンを押してくれたら合わせるよ！'], ['{n}だね…ボタンで選んでくれたら合わせるよ', 'うん、いいと思う…{n}のボタンを押してね'], ['いいだろう。ボタンで{n}を選んでくれ。合わせる', '{n}か。選んでくれれば合わせる']],
+    wSwitch: [['では、{n}さんにします。どうでしょう？', '分かりました。{n}さんに変えました'], ['じゃあ{n}にする！どう？', 'オッケー、{n}に変えたよ！'], ['じゃあ…{n}にするね', '分かった、{n}に変えたよ…'], ['なら{n}に変える', '{n}に変えた。いいか？']],
+    wChange: [['では、別の人を名前のボタンで選んでください。合わせます', '分かりました。だれにするか選んでくれますか'], ['じゃあ、だれにする？ボタンで選んでくれたら合わせる！', '了解！ほかの人を選んで！'], ['そっか…ほかの人をボタンで選んでくれる？合わせるね', 'じゃあ、選んでもらっていい…？'], ['なら、ボタンでほかを選んでくれ。合わせる', '別の相手を選んでくれ']],
+    wNight: [['いいと思います。夜になったら、ボタンで選んでください', '{n}さんですね。夜に狙いましょう'], ['いいね！夜になったら選んで！', '{n}だね！夜を待とう！'], ['うん…夜になったら選んでね', '{n}だね…夜になったらね'], ['夜になったら選んでくれ', '{n}か。夜だな']],
+    wHint: [['{n}さんですか。気をつけましょう', 'たしかに、{n}さんはこわいですね'], ['{n}か！それはまずいね！', 'たしかに、{n}はあやしいかも！'], ['{n}がそうだったら、こわいな…', 'そうかも…気をつけるね'], ['{n}か。警戒しておく', 'ありえるな']],
+    wVote: [['なるほど。あやしまれないように気をつけます', '{n}さんですね。自然にいきましょう'], ['なるほどね！ばれないようにいこう！', '{n}か！自然にやろう！'], ['うん…ばれないようにするね', '{n}だね…どきどきする'], ['覚えておく。目立つなよ', '自然にやろう']],
+    wDay: [['今は{n}さんがじゃまですね', '役職を名乗った{n}さんに気をつけましょう'], ['{n}がじゃまだなあ！', '役職を名乗った{n}に注意だね！'], ['{n}がこわいな…', '{n}に見つかりそう…'], ['{n}がやっかいだ', '警戒するなら{n}だ']],
+    wQuiet: [['今は目立たないようにしましょう', '村人のふりをして、様子を見ます'], ['今は村人のふりだ！', '目立たないようにいこう！'], ['静かにしておこうかな…', 'ばれないようにしよう…'], ['今は動くな', '様子見だ']],
+    wFake: [['いいですね。お願いします', '分かりました。うまくいくといいですね'], ['おっ、いいね！まかせた！', 'やるね！応援してる！'], ['すごい…気をつけてね', 'うまくいくといいね…'], ['まかせる', 'うまくやれよ']],
+    wWhat: [['では、どうしましょうか', 'ほかの考えを聞かせてください'], ['えー、じゃあどうする？', 'ほかの案ある？'], ['そっか…どうしよう？', 'じゃあ、どうするのがいいかな…'], ['なら、どうする', '別の案を聞こう']],
+    tName: [['{n}さんですね。分かりました', 'なるほど、{n}さんですか'], ['{n}だね！なるほど！', '{n}か、オッケー！'], ['{n}だね…覚えておく', '{n}なんだ…'], ['{n}か。分かった', '{n}だな。覚えておく']],
+    welcome: [['どういたしまして', 'こちらこそ'], ['いえいえ！', 'こっちこそ！'], ['ううん、こちらこそ…', 'えへへ…'], ['気にするな', 'お互いさまだ']],
     vote: [['投票の時間ですね。よく考えましょう', 'むずかしいですが、決めましょう'], ['よし、投票だ！', 'だれに入れるか決めた！'], ['投票か…どきどきする', 'まちがえたらどうしよう…'], ['投票だ', '決めた']],
 };
 
@@ -237,4 +255,65 @@ function onHuman(H, me, message) {
     else if (k === 'info') by(c, t1, () => line(room, c, 'info'));
     else by(c, t1, () => line(room, c, 'ok'));
 }
-module.exports = { MODES, onDiscuss, onVote, onClaim, onHuman, _t: { intent, mentioned, norm, think, W } };
+
+/* ───────── 🤫 仲間だけのチャット ─────────
+   ・相手の人（仲間の人間）がいる時だけ話す。届くのも仲間だけ（server.js の wwTeamSay を通す）
+   ・人狼：夜に「〇〇を狙おう」と言うと、言った人とCPUの仲間の狙いが変わる（ボタンで選んだ時と同じ結果）。「〇〇はやめよう」で別の人に変える。人間の仲間の狙いは変えない（おすすめの印だけ出す）
+   H に足す道具 … teamSay(cpu, 文) / mates(p)＝仲間のCPU / hasHuman(cpu)＝生きている人間の仲間がいるか / target(p)＝今夜狙っている人 / aim(me, x)＝狙いを変える / drop(me, x)＝xをやめて別の人へ（新しい相手を返す） / night()＝相手を選べる夜か */
+const wPlan = (H, c) => { const t = H.target(c); if (!t) return null; const co = (H.room._claims || []).some(q => q.by === t.id && !H.isWolf(t.role)); return line(H.room, c, co ? 'wPlanSeer' : 'wPlan', { n: t.name }); };
+const tell = (H, c, text) => { if (text && c.alive && H.teamSay(c, text)) memo(H.room).last[c.id] = Date.now(); };
+/** 夜の始まり：1日目は仲間へのあいさつ、2日目からは人狼が狙いを相談する */
+function onNight(H) {
+    const room = H.room; if (mode(room) === 'off') return;
+    const done = new Set(), first = room.engine.round <= 1;
+    alive(room).filter(p => !p.cpu).forEach(me => {
+        const list = H.mates(me).filter(c => !done.has(c.id)); if (!list.length) return;
+        if (!first && !H.isWolf(me.role)) return;
+        list.forEach(c => done.add(c.id));
+        const c = pick(list); H.later(() => tell(H, c, first ? line(room, c, 'wHello') : wPlan(H, c)), 2600 + rnd() * 1800);
+    });
+}
+/** 人の人狼が相手を選んで、CPUが合わせた時（選び直しが続いたら、最後の1回だけ返事をする） */
+function onFollow(H, me, target) {
+    const room = H.room; if (mode(room) === 'off') return;
+    const s = memo(room), list = H.mates(me); if (!list.length || s.follow === room.engine.round + target.id) return;
+    s.follow = room.engine.round + target.id; const k = s.fseq = (s.fseq || 0) + 1, c = pick(list);
+    H.later(() => { if (s.fseq !== k) return; const t = H.target(c); if (t && t.id === target.id) tell(H, c, line(room, c, 'wFollow', { n: t.name })); }, 1500 + rnd() * 900);
+}
+function onTeam(H, me, message) {
+    const room = H.room, list = H.mates(me), wolf = H.isWolf(me.role), { list: named, rest: t } = mentioned(room, norm(message)), quiet = mode(room) === 'off' || !list.length;
+    const called = named.find(p => list.includes(p)), x = named.find(p => p.id !== me.id && !list.includes(p) && !(wolf && H.isWolf(p.role))), c = called || pick(list), n = x && x.name;
+    // 狙いを変える言葉（おしゃべりが「なし」でも効く）
+    if (wolf && H.night() && !/\?|どう/.test(t)) {
+        if (/やめよ|やめて|やめとこ|やめる|狙わな|別の人|ほかの人|他の人/.test(t)) {
+            const now = x || H.target(me) || (c && H.target(c)), to = now && H.drop(me, now);
+            if (to && !quiet) { memo(room).follow = null; H.later(() => { const g = H.target(c); if (g && g.id === to.id) tell(H, c, line(room, c, 'wSwitch', { n: g.name })); }, 1700 + rnd() * 900); }
+            if (to) return;
+        } else if (x && /狙お|狙う|狙いた|狙って|ねらお|ねらう|襲お|襲う|襲って|おそお|噛も|かもう|噛む|食べよ|でいこ|にしよ/.test(t)) {
+            const same = list.every(q => (H.target(q) || {}).id === x.id);
+            if (H.aim(me, x)) { memo(room).follow = null; if (quiet) return; if (same) H.later(() => tell(H, c, line(room, c, 'wAlready', { n })), 1300 + rnd() * 900); else onFollow(H, me, x); return; }
+        } else if (/賛成|それでいこ|それにしよ/.test(t) && !H.target(me) && c && H.target(c)) H.aim(me, H.target(c));   // CPUの案に「賛成！」→ 自分もその人を狙う
+    }
+    if (quiet) return;
+    const say = fn => H.later(() => tell(H, c, fn()), 1300 + rnd() * 1300), L = (k, v) => line(room, c, k, v);
+    if (/ありがと|助かる/.test(t)) return say(() => L('welcome'));
+    if (/よろしく/.test(t)) return say(() => L('wHello'));
+    if (wolf) {
+        if (/やめ|やめて|ほか(の|に)|別の/.test(t)) return say(() => { const g = H.target(c); return H.night() && (!x || (g && g.id === x.id)) ? L('wChange') : L('ok'); });
+        if (x && /狙|ねら|襲|おそ|噛|かも|食べ|いこう/.test(t) && !/っぽ/.test(t)) return say(() => { const g = H.target(c); return !H.night() ? L('wNight', { n }) : g && g.id === x.id ? L('wAlready', { n }) : L('wPress', { n }); });
+        if (x && /投票|合わせ|入れ|吊/.test(t)) return say(() => L('wVote', { n }));
+        if (/名乗る|名乗ろう|なりすま/.test(t) && !/名乗らない/.test(t)) return say(() => L('wFake'));
+        if (/目立た|名乗らない|静かに/.test(t)) return say(() => L('ok'));
+        if (/どうする|どうしよ|どう思|だれ|誰|まかせ|任せ|相談/.test(t)) return say(() => {
+            if (H.night()) return wPlan(H, c) || L('wQuiet');
+            const co = pick(alive(room).filter(p => !H.isWolf(p.role) && (room._claims || []).some(q => q.by === p.id && !q.fake))); return co ? L('wDay', { n: co.name }) : L('wQuiet');
+        });
+        if (/反対|だめ|ダメ/.test(t)) return say(() => L('wWhat'));
+        if (x && /っぽ|かも|だと思|あやし|怪し/.test(t)) return say(() => L('wHint', { n }));
+    } else {
+        if (/どうする|どう思|だれ|誰/.test(t)) return say(() => opinion(H, c).text);
+        if (x) return say(() => L('tName', { n }));
+    }
+    if (/賛成|了解|わかった|分かった|オッケ|ok|目立た|名乗|まかせ|任せ|反対/.test(t)) return say(() => L('ok'));
+}
+module.exports = { MODES, onDiscuss, onVote, onClaim, onHuman, onNight, onFollow, onTeam, _t: { intent, mentioned, norm, think, W } };

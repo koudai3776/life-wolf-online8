@@ -822,7 +822,59 @@ function wwTalk(room, rid) {
     const gen = room._gen;
     return { room, heard: cpu => wwHeard(room, cpu), contradict: wwSeerContradict, knowsWolves: wwKnowsWolves, isWolf: isWolfRole, level: wwLv,
         say: (cpu, text) => wwCpuSay(room, rid, cpu, text),
-        later: (fn, ms) => Pause.later(room, () => { if (room._gen === gen && !room._over && rooms[rid] === room) fn(); }, ms) };
+        later: (fn, ms) => Pause.later(room, () => { if (room._gen === gen && !room._over && rooms[rid] === room) fn(); }, ms),
+        // 🤫 仲間だけのチャット
+        teamSay: (cpu, text) => wwTeamCpuSay(room, cpu, text), mates: me => wwTeamCpus(room, me), night: () => room.subphase === 'night' && room.engine.round > 1,
+        target: p => room.players.find(q => q.id === room.engine.nightActions.attackVotes[p.id] && q.alive) || null,
+        aim: (me, x) => wwWolfAim(room, rid, me, x), drop: (me, x) => wwWolfDrop(room, rid, me, x) };
+}
+/** 🐺 夜の仲間チャットの「〇〇を狙おう」：言った人の狙いを変え、CPUの人狼も少しずつ合わせる。人間の仲間には、おすすめの印だけ出す（勝手には変えない） */
+function wwWolfAim(room, rid, me, x) {
+    if (room.subphase !== 'night' || room.engine.round <= 1 || !me.alive || !x.alive || isWolfRole(x.role)) return false;
+    if (room.engine.nightActions.attackVotes[me.id] !== x.id) {
+        if (!room.engine.nightAction(me.role, x.id, me.id)) return false;
+        notifyWolfTargetChange(room, me, x);
+    }
+    broadcastWolfTally(room, rid);
+    io.to(me.id).emit('aimSet', { targetId: x.id });
+    room.players.filter(p => !p.cpu && p.alive && p.id !== me.id && isWolfRole(p.role)).forEach(p => io.to(p.id).emit('wolfSuggest', { targetId: x.id, by: me.name }));
+    room._cpuFollow = x.id;
+    room.players.filter(p => p.cpu && p.alive && isWolfRole(p.role)).forEach((cpu, i) => Pause.later(room, () => {
+        if (rooms[rid] !== room || room.subphase !== 'night' || room._cpuFollow !== x.id || !cpu.alive || !x.alive || room.engine.nightActions.attackVotes[cpu.id] === x.id) return;
+        room.engine.nightAction(cpu.role, x.id, cpu.id); notifyWolfTargetChange(room, cpu, x); broadcastWolfTally(room, rid);
+    }, 500 + Math.min(i, 3) * 350));
+    return true;
+}
+/** 🐺 「〇〇はやめよう」：ほかの人間の仲間が選んだ人がいればその人、いなければCPUが選び直した人に変える。新しい相手を返す */
+function wwWolfDrop(room, rid, me, x) {
+    const V = room.engine.nightActions.attackVotes, ok = id => id && id !== x.id && room.players.find(p => p.id === id && p.alive && !isWolfRole(p.role));
+    const cpus = room.players.filter(p => p.cpu && p.alive && isWolfRole(p.role));
+    let to = ok(V[me.id]) || room.players.filter(p => !p.cpu && p.alive && isWolfRole(p.role)).map(p => ok(V[p.id])).find(Boolean);
+    for (let i = 0; !to && cpus.length && i < 12; i++) { const t = wwCpuAttackPick(room, cpus[0]); to = t && ok(t.id); }
+    if (!to) to = wwRand(room.players.filter(p => ok(p.id)));
+    return to && wwWolfAim(room, rid, me, to) ? to : null;
+}
+/** 🐺 合わせている途中で夜が終わった時：残りのCPUも、まとめて合わせる */
+function wwWolfFollowNow(room, rid) {
+    const t = room._cpuFollow && room.players.find(p => p.id === room._cpuFollow && p.alive); room._cpuFollow = null;
+    if (t) wwCpuFollowWolf(room, rid, t);
+}
+/** 🤫 その人と仲間だけのチャットができる、生きているCPU（本人が知らされている仲間だけ） */
+function wwTeamCpus(room, me) {
+    const list = room.players.filter(p => p.cpu && p.alive && p.id !== me.id);
+    if (isWolfRole(me.role)) return list.filter(p => isWolfRole(p.role));
+    if (isVampRole(me.role)) return list.filter(p => me._vampKnown && me._vampKnown.has(p.id) && isVampRole(p.role));
+    if (me.role === 'fox') return list.filter(p => p.role === 'fox');
+    const team = ['lover', 'shared'].includes(me.role) && (room._team || {})[me.id];
+    return team && team.type === me.role ? list.filter(p => p.role === me.role && team.members.some(m => m.id === p.id)) : [];
+}
+/** 🤫 CPUの発言を、仲間の人間にだけ届ける。話せる時間でなければ送らない（昼は、設定が「いつでも」の時だけ） */
+function wwTeamCpuSay(room, cpu, message) {
+    if (!cpu.alive || !(room.subphase === 'night' || (room.teamChat === 'always' && ['discuss', 'vote'].includes(room.subphase)))) return false;
+    const to = room.players.filter(p => !p.cpu && p.alive && wwTeamCpus(room, p).includes(cpu));
+    const flag = isWolfRole(cpu.role) ? 'isWolfChat' : isVampRole(cpu.role) ? 'isVampChat' : cpu.role === 'fox' ? 'isFoxChat' : cpu.role === 'lover' ? 'isLoverChat' : 'isSharedChat';
+    to.forEach(p => io.to(p.id).emit('chat', { name: cpu.name, message, [flag]: true }));
+    return to.length > 0;
 }
 /** そのCPUが聞いた発表（ふつうは2割を聞き逃す） */
 function wwHeard(room, cpu) {
@@ -1342,7 +1394,9 @@ function phaseNight(rid) {
 
     io.to(rid).emit('nightStart', sanitize(room));
     wwSyncLeader(rid);
+    room._cpuFollow = null;
     wwCpuWolvesNow(room, rid);   // 🐺 CPUの人狼は、夜が始まった時点でもう狙いを決めている
+    CpuTalk.onNight(wwTalk(room, rid));
     if (room.engine.round > 1) broadcastWolfTally(room, rid);
     // 第1夜は誰も死なず、やることは占いくらいなので、時間の設定に関係なく30秒（延長もなし）
     const nightSec = room.engine.round === 1 ? WW_FIRST_NIGHT_SEC : (room.timeConfig?.night || 0);
@@ -1355,6 +1409,7 @@ const WW_DAWN_SEC = 8;
 function wwNightEnd(rid) {
     const room = rooms[rid];
     if (!room || room._over || room.subphase !== 'night') return;
+    wwWolfFollowNow(room, rid);
     if (room.engine.round > 1 && room._hasDawn) wwDawn(rid);
     else wwCountdown(rid, 'day', () => phaseFinishNight(rid));
 }
@@ -3830,7 +3885,7 @@ io.on('connection', socket => {
          // 人狼系：仲間（人間）にタリーと「誰を狙ったか」のログを通知
         if (ok && isWolfRole(me.role) && room.engine.round > 1) {
             const target = room.players.find(p => p.id === targetId);
-            if (target) { broadcastWolfTally(room, roomId); notifyWolfTargetChange(room, me, target); wwCpuFollowWolf(room, roomId, target); }
+            if (target) { broadcastWolfTally(room, roomId); notifyWolfTargetChange(room, me, target); room._cpuFollow = null; wwCpuFollowWolf(room, roomId, target); CpuTalk.onFollow(wwTalk(room, roomId), me, target); }
         }
         // 🦇 吸血鬼：仲間に「誰を噛もうとしているか」を知らせる
         if (ok && me.role === 'vampire') {
@@ -3888,9 +3943,10 @@ io.on('connection', socket => {
         const nightChat = room.subphase === 'night' || room.subphase === 'dawn' || (room.subphase === 'transition' && ['night', 'dawn'].includes(room._wwFrom));
         if (nightChat) {
             wwTeamSay(room, me, message);
+            if (room.subphase === 'night') CpuTalk.onTeam(wwTalk(room, roomId), me, message);   // 💬 仲間のCPUが返事をする・狙いを合わせる
         } else if (team) {
             // 昼に「仲間だけ」のつもりで送られた発言：設定が「いつでも」の時だけ仲間に届ける。だめな時も、決して全員には流さない
-            if (room.teamChat === 'always' && ['discuss', 'vote'].includes(room.subphase)) wwTeamSay(room, me, message);
+            if (room.teamChat === 'always' && ['discuss', 'vote'].includes(room.subphase)) { wwTeamSay(room, me, message); CpuTalk.onTeam(wwTalk(room, roomId), me, message); }
             else socket.emit('teamChatClosed', { message });
         } else {
             io.to(roomId).emit('chat', { name: me.name, message, isWolfChat: false });

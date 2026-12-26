@@ -465,7 +465,7 @@ function setTeamChat(mode,noEmit){
 /* 💬 CPUのおしゃべり（ホストの設定）：なし／ふつう／多め */
 const CPU_TALK_HINTS={
   off:   "CPUは、占い師・霊媒師の結果だけを話します",
-  normal:"議論中にCPUが意見を言い、話しかけると返事をします（人が多いほど、ひかえめに話します）",
+  normal:"議論中にCPUが意見を言い、話しかけると返事をします。仲間だけのチャットでも返事をします",
   many:  "CPUがたくさん話します。1人や少ない人数で遊ぶ時におすすめです"
 };
 const CPU_TALK_LABEL={off:"🤐 CPUのおしゃべり：なし",normal:"💬 CPUのおしゃべり：ふつう",many:"🗣️ CPUのおしゃべり：多め"};
@@ -606,7 +606,7 @@ function renderPlayers(){
           const s=p.id===G.myNightTarget;
           const wc=G.wolfTally[p.id]||0;
           const wb=wc>0?`<span class="vbadge">${wc}</span>`:"";
-          btn=`<button class="pb ${s?"sel-wolf":""}" onclick="doNight('${p.id}')">${s?"🎯狙中":"🗡️狙う"}${wb}</button>`;
+          btn=`<button class="pb ${s?"sel-wolf":G.wolfSuggest&&G.wolfSuggest.id===p.id?"wolf-sug":""}" onclick="doNight('${p.id}')">${s?"🎯狙中":"🗡️狙う"}${wb}</button>`;
         }else if(G.myRole==="seer"){
           if(G.seerDivineUsed){
             // 使用済み：対象だけ表示、他はボタンなし
@@ -657,6 +657,7 @@ function renderPlayers(){
       tags+=`<span class="pc-tag" style="color:${col}">${lbl}</span>`;
     }
 
+    if(sp==="night"&&!dead&&G.wolfSuggest&&G.wolfSuggest.id===p.id&&p.id!==G.myNightTarget&&isWolfRole(G.myRole)) tags+=`<span class="pc-tag wolf-sug-t">💡 ${escHtml(G.wolfSuggest.by)}のおすすめ</span>`;
     let mk="";
     if(markOn&&!dead&&!isWolfAlly&&!isMe&&((G.wolfTally[p.id]||0)>0||p.id===G.myNightTarget)){
       nowMarked.add(p.id);
@@ -1632,7 +1633,7 @@ socket.on("gameStarted",room=>{ G._over=false; G.leaderId=room.leaderId||null; G
   G.phase=room.phase; G.subphase=room.subphase||"night"; G.round=room.round; G.players=room.players; G.transitioning=true;  // 役職確認が終わるまで行動不可
   G.lastBiteRound=null;   // 🦇 前のゲームで噛んだ夜を持ち越さない（持ち越すと「今夜は噛めません」になる）
   G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.seerResults={}; G.mediumResults={};
-  G.mediumPending=null; G.voteCast=0; G.voteTotal=0; G.knightUsed=false; G.wolfTally={}; G.vampTally={};
+  G.mediumPending=null; G.voteCast=0; G.voteTotal=0; G.knightUsed=false; G.wolfSuggest=null; G.wolfTally={}; G.vampTally={};
   const specBox=$("spec-messages"); if(specBox) specBox.innerHTML="";
   // 再戦時に前のゲームのログ・チャット・状態を残さない
   ["game-logs","chat-messages"].forEach(id=>{ const e=$(id); if(e) e.innerHTML=""; });
@@ -1715,7 +1716,7 @@ socket.on("timerStart",({duration,ts})=>{
 socket.on("nightStart",room=>{
   G.dawn=false; G.transitioning=false; wwHideTransition(); wwHideRoleModal();
   G.phase=room.phase; G.subphase="night"; G.round=room.round; G.players=room.players;
-  G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.voteCast=0; G.voteTotal=0; G.wolfTally={}; G.vampTally={};
+  G.myVote=null; G.myNightTarget=null; G.seerDivineUsed=false; G.voteCast=0; G.voteTotal=0; G.wolfSuggest=null; G.wolfTally={}; G.vampTally={};
   // 第1夜は役職の確認が中心なので、BGM・遠吠え・赤黒い縁と霧は出さない（2夜目から）
   const firstNight=room.round<=1;
   sfx("night");
@@ -1736,6 +1737,9 @@ socket.on("wolfTargetUpdate",d=>{
 /* 🦇 吸血鬼陣営専用：仲間が誰を噛もうとしているか（仲間にだけ届く） */
 socket.on("vampTargetUpdate",d=>{ G.vampTally=d.tally||{}; renderPlayers(); });
 socket.on("vampTargetLog",d=>addLog(d.text,"kill"));
+/* 🐺 仲間チャットの「〇〇を狙おう」：言った本人の狙いが変わる／人間の仲間には「おすすめ」の印だけ出る */
+socket.on("aimSet",d=>{ if(G.subphase!=="night"||!d) return; G.myNightTarget=d.targetId; sfx("pop"); renderPlayers(); renderAction(); });
+socket.on("wolfSuggest",d=>{ if(G.subphase!=="night"||!d) return; G.wolfSuggest={id:d.targetId,by:d.by}; if(d.targetId!==G.myNightTarget) sfx("pop"); renderPlayers(); });
 socket.on("wolfTargetLog",d=>{
   if(d.blocked&&window.RoleFx){ if(!wwReplaying()) wwQueueResFx(()=>RoleFx.blocked({name:d.name})); }else{ sfx("pop"); }
   addLog(d.text,"kill");
