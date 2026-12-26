@@ -97,8 +97,12 @@
     H.classList.toggle('sp-ev', view === 'board' && !!board.querySelector('.event-card, .evx-flip'));
     H.classList.toggle('sp-many', ps.length > 10);
     // 参加者の列
-    put(strip, ps.map(p => `<div class="${p.alive ? '' : 'd'}${p.id === G.myId ? ' m' : ''}${view === 'board' && p === cur ? ' cur' : ''}"><span>${!p.alive ? '💀' : !p.cpu && p.avatar ? lwAv(p, 32, ini(p)) : ini(p)}</span><i>${p.offline ? '📴' : ''}${esc(p.name)}</i>${view === 'board' ? `<small>${esc(lwPosLabel(p.position))}</small>` : ''}</div>`).join(''));
+    put(strip, ps.map(p => `<div style="--pc:${p.color}" class="${p.alive ? '' : 'd'}${p.id === G.myId ? ' m' : ''}${view === 'board' && p === cur ? ' cur' : ''}"><span>${!p.alive ? '💀' : !p.cpu && p.avatar ? lwAv(p, 32, ini(p)) : ini(p)}</span><i>${p.offline ? '📴' : ''}${esc(p.name)}</i>${view === 'board' ? `<small>${esc(lwPosLabel(p.position))}</small>` : ''}</div>`).join(''));
     if (c.kind === 'port' && strip._cur !== G.currentTurn + view) { strip._cur = G.currentTurn + view; const e = strip.querySelector('.cur'); if (e) strip.scrollTo({ left: e.offsetLeft - strip.clientWidth / 2 + e.offsetWidth / 2, behavior: 'smooth' }); }
+    if (c.kind === 'land' && view === 'board' && c.tab === 'act') {   // 横の盤面：入りきらない人数なら2列。それでも多い時は、手番の人が見える所まで動かす
+      const h = strip.clientHeight, n = ps.length; if (h) { strip.classList.toggle('sm', n * 30 + 4 > h && n * 25 + 6 <= h); strip.classList.toggle('two', n * 25 + 6 > h); }
+      const e = strip.querySelector('.cur'), k = G.currentTurn + '|' + h; if (e && strip._land !== k) { strip._land = k; strip.scrollTop = Math.max(0, e.offsetTop - strip.offsetTop - (h - e.offsetHeight) / 2); }
+    } else strip.classList.remove('two', 'sm');
     if (view === 'board') {   // 盤面：最近のできごと
       const logs = [...$id('lwp-log').querySelectorAll('.le')].slice(-6).reverse();
       put(last, logs.length ? `<button type="button" class="cp" data-go="log"><span>📋 最近のできごと</span><span>開く ›</span></button>${logs.map(x => `<div class="ln">${esc(x.textContent)}</div>`).join('')}` : '');
