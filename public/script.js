@@ -797,8 +797,21 @@ function renderAction(){
 /* ══════════════════════════════════
    ゲームアクション
 ══════════════════════════════════ */
-function doNight(targetId){
+/* 🐺 仲間の人狼を狙う時だけ、確認を出す（わざと襲うこともできるルール。押しまちがいを防ぐため）。夜が終わったら、確認は自動で閉じる */
+async function wwConfirmAlly(targetId){
+  const m=isWolfRole(G.myRole)&&targetId!==G.myNightTarget&&G.allies&&G.allies.type==="wolf"&&(G.allies.members||[]).find(x=>x.id===targetId);
+  if(!m) return true;
+  const round=G.round, live=()=>G.subphase==="night"&&!G.transitioning&&G.round===round&&isAlive();
+  const cpu=G.players.some(p=>p.cpu&&p.alive&&p.id!==targetId&&G.allies.members.some(x=>x.id===p.id));
+  const msg=`${m.name} は、仲間の人狼です。本当に狙いますか？\n仲間が死亡すると、人狼の数が減ります。${cpu?"\nCPUの仲間も、同じ相手に合わせます。":""}`;
+  const t=setInterval(()=>{ if(!live()){ const b=document.querySelector("#lwd-ov .lwd-no"); if(b) b.click(); } },250);
+  const ok=await (window.LwDialog?LwDialog.confirm(msg,{danger:true,ok:"狙う",cancel:"やめる",icon:"🐺"}):Promise.resolve(confirm(msg)));
+  clearInterval(t);
+  return ok&&live();
+}
+async function doNight(targetId){
   if(G.subphase!=="night"||!isAlive()||G.transitioning)return;
+  if(!(await wwConfirmAlly(targetId))) return;
   if(G.myRole==="seer"&&G.seerDivineUsed)return; // 占い済み
   if(G.myRole==="seer"&&wwFxClosed())return;     // 残り5秒：受付終了
   socket.emit("nightAction",{roomId:G.roomId,targetId});
