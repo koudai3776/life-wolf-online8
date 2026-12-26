@@ -194,14 +194,17 @@ html.sp-kb #sp-strip, html.sp-kb.sp-port #sp-tabs { display:none !important; }
 html.sp #chat-messages { padding:12px 12px 8px; background:none; }
 html.sp #chat-messages .cm { font-size:16px; line-height:1.5; padding:0; margin-bottom:11px; }
 html.sp #chat-messages .cm.cm-av { display:flex; gap:9px; align-items:flex-end; }
-html.sp .cm-ic { width:34px; height:34px; }
-html.sp .cm-ic-e { font-size:22px; }
-html.sp .cm-ic .sp-ini { width:32px; height:32px; font-size:13px; }
+/* アバター：見やすい大きさ（縦42px・横36px）。自分の発言は右側に出す */
+html.sp .cm-ic { --av:42px; flex:none; width:var(--av); height:var(--av); }
+html.sp-land .cm-ic { --av:36px; }
+html.sp .cm-ic img { width:var(--av); height:var(--av); }
+html.sp .cm-ic-e { font-size:calc(var(--av) * .74); }
+html.sp .cm-ic .sp-ini { width:calc(var(--av) - 2px); height:calc(var(--av) - 2px); font-size:16px; }
 html.sp .cm-body { flex:none; max-width:min(76%,440px); min-width:0; padding:8px 13px 9px; border-radius:16px 16px 16px 5px; background:#22274a; color:#eef0ff; overflow-wrap:anywhere; }
 html.sp .cm-body > b { display:block; font-size:12px; font-weight:700; color:#aeb6e6; line-height:1.35; }
 html.sp .cm-body .sp-co { display:none; }
 html.sp .cm.sp-me { justify-content:flex-end; }
-html.sp .cm.sp-me .cm-ic, html.sp .cm.sp-me .cm-body > b { display:none; }
+html.sp .cm.sp-me .cm-ic { order:2; } html.sp .cm.sp-me .cm-body > b { display:none; }
 html.sp .cm.sp-me .cm-body { background:#3766dc; color:#fff; border-radius:16px 16px 5px 16px; }
 html.sp .cm.wolf-chat .cm-body { background:#5a1a26; } html.sp .cm.vamp-chat .cm-body { background:#4a1a5e; }
 html.sp .cm.fox-chat .cm-body { background:#5a3a10; } html.sp .cm.love-chat .cm-body { background:#6a3350; } html.sp .cm.share-chat .cm-body { background:#0f4a4c; }

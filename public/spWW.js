@@ -49,7 +49,7 @@
     const mate = G.subphase === 'night' || (window.TeamChat && TeamChat.mode === 'team' && !!wwTeamInfo());
     if (mate) {
       const wolf = isWolfRole(G.myRole), vamp = isVampRole(G.myRole);
-      return { names: others, cats: [
+      return { team: true, names: others, cats: [
         { label: '👉 人について', items: (wolf ? ['{n}を狙おう', '{n}はやめよう', '{n}は占い師っぽい', '{n}は狩人っぽい'] : vamp ? ['{n}を噛もう', '{n}はやめよう', '{n}は人狼っぽい', '{n}は占い師っぽい'] : ['{n}は人狼っぽい', '{n}は信じられる']).concat(['{n}に投票しよう', '{n}に合わせよう']) },
         { label: '💬 ひとこと', items: ['賛成！', '反対！', 'まかせる！', 'どうする？', 'わたしが占い師を名乗る', 'わたしが霊媒師を名乗る', '目立たないようにしよう', '名乗らないでいよう', '了解！', 'ありがとう！'] },
       ] };
@@ -66,12 +66,13 @@
       { label: '💬 ひとこと', items: ['よろしく！', 'わたしは人狼じゃない！', '占い師は名乗り出て！', '霊媒師の結果は？', '賛成！', '反対！', 'まだ早くない？', 'ちょっと待って！', '情報が少ないね', '今日はスキップしよう', 'もっと話そう', 'そろそろ決めよう'] },
     ] };
   }
-  quick = window.SpQuick && SpQuick.create({ btn: rx, before: $id('chat-row'), input: $id('chat-input'), reactions: REACTION_EMOJIS, state: phrases, react: r => sendReaction(r),
-    send(t) {
-      if (!isAlive() || (G.subphase === 'night' && !wwNightChat())) return false;
-      if (!chatGuard($id('chat-input'))) return false;   // 続けて送りすぎた時は、少し待ってもらう（打つ時と同じ決まり）
-      socket.emit('chat', { roomId: G.roomId, message: t, team: wwTeamFlag() });
-    } });
+  const sayWW = t => {
+    if (!isAlive() || (G.subphase === 'night' && !wwNightChat())) return false;
+    if (!chatGuard($id('chat-input'))) return false;   // 続けて送りすぎた時は、少し待ってもらう（打つ時と同じ決まり）
+    socket.emit('chat', { roomId: G.roomId, message: t, team: wwTeamFlag() });
+  };
+  if (window.PcQuick) PcQuick.create({ row: $id('chat-row'), input: $id('chat-input'), state: phrases, key: () => G.subphase + '|' + G.round, to: wwTeamInfo, send: sayWW });   // 💻 PCの画面
+  quick = window.SpQuick && SpQuick.create({ btn: rx, before: $id('chat-row'), input: $id('chat-input'), reactions: REACTION_EMOJIS, state: phrases, react: r => sendReaction(r), send: sayWW });
 
   /* ---------- 📳 振動 ----------
      夜の始まりは全員が同じように震える（震えた人の役職がばれないように）。夜の選び忘れは、光だけで知らせる */

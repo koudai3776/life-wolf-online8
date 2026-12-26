@@ -46,7 +46,7 @@
     if (!living() || !PH[G.phase] || ['board', 'shop'].includes(PH[G.phase]) || (G.phase === 'wolfAction' && G.myRoleTeam !== 'wolf')) return null;
     const ps = (G.players || []).filter(p => p.id !== G.myId), names = ps.filter(p => p.alive && !p.quit).map(p => p.name), all = ps.map(p => p.name), elim = G.elimination === 'elim';
     const hurt = ps.filter(p => elim ? !p.alive : p.convictions).map(p => p.name);
-    if (G.phase === 'wolfAction' || (window.TeamChat && TeamChat.mode === 'team' && !!lwTeamInfo())) return { names, cats: [
+    if (G.phase === 'wolfAction' || (window.TeamChat && TeamChat.mode === 'team' && !!lwTeamInfo())) return { team: true, names, cats: [
       { label: '👉 人について', items: ['{n}を狙おう', '{n}はやめよう', '{n}は占い師っぽい', '{n}は警備員っぽい', '{n}に投票しよう', elim ? '{n}に合わせよう' : '{n}はお金を持っていそう'] },
       { label: '💬 ひとこと', items: ['賛成！', '反対！', 'まかせる！', 'どうする？', 'わたしが占い師を名乗る', '目立たないようにしよう', '了解！', 'ありがとう！'] } ] };
     const mine = Object.entries(G.myRole === 'seer' ? G.seerMarks || {} : G.myRole === 'priest' ? G.priestMarks || {} : {}).map(([id, r]) => ({ n: nameOf(id), w: typeof r === 'boolean' ? r : r.isWolf })).filter(x => x.n);
@@ -62,6 +62,7 @@
     if (!phrases() || !chatGuard($id('lwp-chat-input'))) return false;   // 続けて送りすぎた時は、少し待ってもらう（打つ時と同じ決まり）
     socket.emit('lw:phaseChat', { roomId: G.roomId, message: t, team: window.TeamChat ? TeamChat.flag() : G.phase === 'wolfAction' });
   }
+  if (window.PcQuick) PcQuick.create({ row: $id('lwp-chat-row'), input: $id('lwp-chat-input'), state: phrases, key: () => G.phase + '|' + G.round, to: lwTeamInfo, send: say });   // 💻 PCの画面
   quick = window.SpQuick && SpQuick.create({ btn: rx, before: $id('lwp-chat-row'), input: $id('lwp-chat-input'), reactions: ['😀', '👍', '❗', '🤔', '😂'], state: phrases, react: say, send: say });
 
   /* ---------- 📳 振動 ----------
