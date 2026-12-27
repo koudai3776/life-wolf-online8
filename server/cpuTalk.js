@@ -4,8 +4,8 @@
        自分から話す（あいさつ・朝のひとこと・だれがあやしいか・投票前）／発表への反応／言い返す／人に話しかけられた時の返事
    ・返事は「CPUの名前＋合図の言葉」で決める（定型文 spWW.js の言葉がそのまま合図になる。手で打った文でも、言葉が入っていれば反応する）
    ・勝率を変えない決まり：
-       ここは「読むだけ」。投票・夜の行動に使う情報（_claims・_mind など）は書きかえない。Math.random も使わない（CPUの行動のくじを動かさないため）
-       話した内容も、人に言われたことも、CPUの投票には使わない
+       CPUどうしの会話は「読むだけ」。投票・夜の行動に使う情報（_claims・_mind など）は書きかえない。Math.random も使わない（CPUの行動のくじを動かさないため）
+       人間の「〇〇があやしい」「〇〇を信じる」だけは、H.sway を通して CPU の投票を少し動かす（cpuSway.js）。考えを変えたCPUは、口に出して言う
    ・役職をばらさない決まり：人狼のCPUも、村人のCPUと同じ言葉で話す。占いで「人狼」と出た仲間のことも、村人に合わせて半分以上は名指しする（いつもかばうと、それだけで人狼だとばれる）
    room.cpuTalk … 'off'（なし）| 'normal'（ふつう。生きている人が多いほど少なめ）| 'many'（多め）
 ════════════════════════════════════════════════════════════════ */
@@ -71,6 +71,11 @@ const W = {
     wWhat: [['では、どうしましょうか', 'ほかの考えを聞かせてください'], ['えー、じゃあどうする？', 'ほかの案ある？'], ['そっか…どうしよう？', 'じゃあ、どうするのがいいかな…'], ['なら、どうする', '別の案を聞こう']],
     tName: [['{n}さんですね。分かりました', 'なるほど、{n}さんですか'], ['{n}だね！なるほど！', '{n}か、オッケー！'], ['{n}だね…覚えておく', '{n}なんだ…'], ['{n}か。分かった', '{n}だな。覚えておく']],
     welcome: [['どういたしまして', 'こちらこそ'], ['いえいえ！', 'こっちこそ！'], ['ううん、こちらこそ…', 'えへへ…'], ['気にするな', 'お互いさまだ']],
+    /* ── 🗣️ 人の言葉で考えが変わった・変わらない ── */
+    swayed: [['たしかに、{n}さんが気になってきました', '{m}さんの話を聞いて、{n}さんがあやしく思えてきました'], ['たしかに！{n}、あやしい気がしてきた！', '{m}の言う通りかも！{n}に入れようかな！'], ['言われてみれば…{n}が気になってきた', '{m}がそう言うなら…{n}かも…'], ['たしかに、{n}が気になってきた', '{m}の言う通りかもな。{n}だ']],
+    unswayed: [['わたしは、そうは思いません', '{n}さんでしょうか…。まだ決められません'], ['えー、そうかな？', '{n}かなあ？ピンとこないな！'], ['そうかな…わたしは、ちがう気がする', 'うーん…{n}なのかな…'], ['そうは思わない', '{n}か？理由が弱いな']],
+    swayTrust: [['{m}さんがそう言うなら、{n}さんは信じてみます', '分かりました。{n}さんは残しましょう'], ['{m}がそう言うなら、{n}を信じる！', 'オッケー、{n}は残そう！'], ['じゃあ、{n}を信じてみるね…', '{m}がそう言うなら、{n}はちがうのかも…'], ['分かった。{n}は残す', '{m}の言葉を信じて、{n}は外す']],
+    told: [['{b}さんの話を聞いて、{n}さんが気になっています', '{b}さんと同じで、{n}さんだと思います'], ['{b}が言ってた{n}があやしいと思う！', '{n}かな！{b}の話を聞いてそう思った！'], ['{b}の話を聞いて、{n}かもって…', '{n}が気になる…{b}も言ってたし'], ['{b}の言う{n}が気になる', '{n}だ。{b}の話に乗る']],
     vote: [['投票の時間ですね。よく考えましょう', 'むずかしいですが、決めましょう'], ['よし、投票だ！', 'だれに入れるか決めた！'], ['投票か…どきどきする', 'まちがえたらどうしよう…'], ['投票だ', '決めた']],
 };
 
@@ -128,7 +133,11 @@ function think(H, cpu) {
     }
     return Object.assign(best, { white, nm });
 }
-const mind = (H, cpu) => H.think ? H.think(cpu) : think(H, cpu);   // LIFE WOLF は、あやしい理由がちがうので別の考え方を使う
+const mind = (H, cpu) => {
+    const t = H.think ? H.think(cpu) : think(H, cpu), q = H.pledged && H.pledged(cpu), p = q && alive(H.room).find(z => z.id === q.target);
+    return p && !(t.s > 60) ? Object.assign(t, { p, s: 60, why: 'told', b: t.nm(q.by) }) : t;   // 🗣️ 人の言葉で考えを変えたCPUは、その人のことを言い続ける
+};
+// LIFE WOLF は、あやしい理由がちがうので別の考え方を使う
 const opinion = (H, cpu) => { const t = mind(H, cpu); return { t, text: line(H.room, cpu, t.why, { n: t.p && t.p.name, b: t.b }) }; };
 
 /** 話す（1人が続けて話しすぎないよう、時刻をおぼえる） */
@@ -195,6 +204,14 @@ function mentioned(room, text) {
     });
     return { list: out.sort((a, b) => a[0] - b[0]).map(x => x[1]), rest: t };
 }
+/** だれの話か。「CPU1、CPU2があやしいよ」のように呼びかけが先に付く時は、合図の言葉のすぐ前の名前（「CPU1とCPU2が」は、はじめの人） */
+function aimed(rest, list, me) {
+    const others = list.filter(p => p.id !== me.id); if (others.length < 2) return others[0];
+    let i = 0; const at = list.map(p => { const s = rest.indexOf('\u0000', i); i = s + norm(p.name).length; return { p, end: i }; }).filter(a => a.p.id !== me.id);   // 名前のあった場所
+    const key = rest.search(/あやし|怪し|疑|うたが|うそつき|嘘つき|人狼(だ|でしょ|っぽ|かも|です|じゃ|では|\?|!|$)|投票し|に投票|に入れ|吊|処刑し|信じ|信用|まだ残そ|味方/), before = at.filter(a => a.end <= key);
+    if (key < 0 || before.length < 2 || /^(と|や|か|も)/.test(rest.slice(before[0].end))) return others[0];
+    return before[before.length - 1].p;
+}
 function intent(t, named) {
     if (/(あやし|怪し)く(は)?な|人狼(じゃ|では)な(い|さそう)|(疑って|うたがって)(い)?な/.test(t)) return named ? 'trust' : 'innocent';
     if (/【占い師】|(私|わたし|僕|ぼく|俺|おれ)(は|が)占い師/.test(t)) return 'co';
@@ -216,12 +233,21 @@ function intent(t, named) {
 function onHuman(H, me, message) {
     const room = H.room, m = mode(room); if (m === 'off' || !cpus(room).length) return;
     const text = norm(message), { list, rest } = mentioned(room, text), others = list.filter(p => p.id !== me.id), k = intent(rest, others.length > 0); if (k === 'none') return;
-    const s = memo(room), h = humans(room), x = others[0], v = { m: me.name }, solo = h <= 1;
+    const s = memo(room), h = humans(room), x = aimed(rest, list, me), v = { m: me.name }, solo = h <= 1;
     const by = (c, ms, fn) => { if (c) { s.last[c.id] = Date.now() + ms; H.later(() => { const r = typeof fn === 'function' ? fn() : fn; if (r) speak(H, c, r); }, ms); } };
     const t1 = 1300 + rnd() * 1300, t2 = t1 + 1800 + rnd() * 1500;
     // 名前のない話は、人どうしの会話かもしれない → 人が多いほど、口をはさまない
     const join = rnd() < (m === 'many' ? 0.9 : solo ? 1 : h <= 3 ? 0.5 : 0.2);
     const anyone = not => free(H, not);
+    // 🗣️ 人の言葉で、CPUの投票が少し動く。考えを変えたCPU（2人まで）が、そう言う。だれも変えなければ no を行う
+    const wolfCO = k === 'co' && /🐺|人狼でした/.test(message) && !/ではありません/.test(message), kind = k === 'accuse' || k === 'vote' || wolfCO ? 'bad' : k === 'trust' || k === 'co' ? 'good' : null;
+    if (x && kind && H.sway) H.sway(me, x, kind);
+    const turn = (ms, no) => H.later(() => {
+        const a = !H.swayed || !me.alive || !x.alive ? [] : cpus(room).filter(c => c.id !== x.id).map(c => [rnd(), c]).sort((p, q) => p[0] - q[0]).map(p => p[1]).filter(c => H.swayed(c, me, x, kind)).slice(0, 2);
+        const fresh = a.filter(c => { const key = ['sw', room.engine.round, c.id, x.id, kind].join('|'); return s[key] ? false : (s[key] = 1); });
+        if (!a.length) { if (no) no(); return; }
+        fresh.forEach((c, i) => { const say = () => speak(H, c, line(room, c, kind === 'bad' ? 'swayed' : 'swayTrust', { n: x.name, m: me.name })); if (i) H.later(say, 1500 + rnd() * 900); else say(); });
+    }, ms);
     const about = (c, p) => { const o = mind(H, c); return o.p && o.p.id === p.id && o.why !== 'gut' ? line(room, c, o.why, { n: p.name, b: o.b }) : o.p && o.p.id === p.id ? line(room, c, 'gut', { n: p.name }) : line(room, c, o.white.has(p.id) ? 'white' : 'unknown', { n: p.name }); };
     if (k === 'ask') {
         if (x && /(のこと|について|のことを|に関して)/.test(rest)) { const c = anyone([x.id]); by(c, t1, () => about(c, x)); return; }   // 「〇〇のこと、どう思う？」
@@ -234,15 +260,16 @@ function onHuman(H, me, message) {
     if (k === 'accuse' || k === 'vote') {
         if (!x) { if (k === 'accuse' && join) { const c = anyone(); by(c, t1, () => opinion(H, c).text); } return; }
         if (x.cpu) by(x, t1, () => line(room, x, 'deny'));
-        if (rnd() < (solo ? 0.8 : 0.4)) { const c = anyone([x.id]); by(c, x.cpu ? t2 : t1, () => { const o = mind(H, c); return o.p && o.p.id === x.id ? (k === 'vote' ? line(room, c, 'agree') : line(room, c, 'same', { n: x.name })) : k === 'vote' ? line(room, c, 'notYet') : about(c, x); }); }
+        const talk = rnd() < (solo ? 0.8 : 0.4);
+        turn(x.cpu ? t2 : t1, () => { const c = talk && anyone([x.id]); if (!c) return; const o = mind(H, c); speak(H, c, o.p && o.p.id === x.id ? (k === 'vote' ? line(room, c, 'agree') : line(room, c, 'same', { n: x.name })) : k === 'vote' ? line(room, c, 'notYet') : !o.white.has(x.id) && rnd() < 0.5 ? line(room, c, 'unswayed', { n: x.name }) : about(c, x)); });
         return;
     }
-    if (k === 'trust') { if (x && x.cpu) by(x, t1, () => line(room, x, 'thanks')); return; }
+    if (k === 'trust') { if (x && x.cpu) by(x, t1, () => line(room, x, 'thanks')); if (x) turn(x.cpu ? t2 : t1); return; }
     if (k === 'divine') { if (!x) return; if (x.cpu) by(x, t1, () => line(room, x, 'divineMe')); else if (join) { const c = anyone(); by(c, t1, () => line(room, c, 'divine', { n: x.name })); } return; }
     if (k === 'co') {
-        const wolf = /🐺|人狼でした/.test(message) && !/ではありません/.test(message);
-        if (x && x.cpu && wolf) by(x, t1, () => line(room, x, 'deny'));
-        if (join) { const c = anyone(x ? [x.id] : []); by(c, x && wolf ? t2 : t1, () => line(room, c, 'humanCO', v)); }
+        if (x && x.cpu && wolfCO) by(x, t1, () => line(room, x, 'deny'));
+        if (join) { const c = anyone(x ? [x.id] : []); by(c, x && wolfCO ? t2 : t1, () => line(room, c, 'humanCO', v)); }
+        if (x) turn(t2 + 1700);
         return;
     }
     if (k === 'seer' || k === 'medium') {   // もう名乗っているCPUがいれば、その人が結果をくり返す。名乗っていない時は「まだいない」とだけ言う（だれが持っているかは言わない）
@@ -319,4 +346,4 @@ function onTeam(H, me, message) {
     }
     if (/賛成|了解|わかった|分かった|オッケ|ok|目立た|名乗|まかせ|任せ|反対/.test(t)) return say(() => L('ok'));
 }
-module.exports = { MODES, onDiscuss, onVote, onClaim, onHuman, onNight, onFollow, onTeam, _t: { intent, mentioned, norm, think, W, rnd, pick, hash, line, memo, mode, speak, free, tell, wPlan } };
+module.exports = { MODES, onDiscuss, onVote, onClaim, onHuman, onNight, onFollow, onTeam, _t: { aimed, intent, mentioned, norm, think, W, rnd, pick, hash, line, memo, mode, speak, free, tell, wPlan } };

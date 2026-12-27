@@ -2,7 +2,7 @@
    💬 CPUのおしゃべり（LIFE WOLF）
    ・話すタイミング・返事のしかた・話し方4種類は、人狼ONLINEと同じもの（cpuTalk.js）を使う。
      ここには LIFE WOLF だけのこと（部屋の読みかえ・あやしい理由・お金の話・神父／双眼鏡／探偵・仲間の狙い）だけを書く
-   ・勝率を変えない決まり・役職をばらさない決まりも cpuTalk.js と同じ（読むだけ・Math.random を使わない）
+   ・勝率を変えない決まり・役職をばらさない決まりも cpuTalk.js と同じ（人間の「あやしい」「信じる」だけが、cpuSway.js を通して投票を少し動かす）
    ・⚠️ お金の決まり：ほかの人の資産・持ち物は、画面では見えない情報。CPUの話にも絶対に使わない
        （使ってよいのは、全員に知らされたことだけ … 発表・だれが暗殺されたか・前科・収監・役職の構成）
    room.cpuTalk … 'off' | 'normal' | 'many'
@@ -131,7 +131,7 @@ function onHuman(T, me, message) {
     const H = wrap(T), room = H.room; if (mode(room) === 'off') return;
     const text = norm(message), { list, rest } = mentioned(room, text), x = list.find(p => p.id !== me.id);
     const by = (c, ms, k, v) => { if (c) H.later(() => speak(H, c, line(room, c, k, v)), ms); }, t1 = 1300 + rnd() * 1300, t2 = t1 + 1800 + rnd() * 1500;
-    if (/【神父】/.test(rest)) { const wolf = /人狼でした/.test(rest), d = wolf && x && x.cpu; if (d) by(x, t1, 'deny'); by(free(H, x ? [x.id] : []), d ? t2 : t1, 'humanPriest', { m: me.name }); return; }
+    if (/【神父】/.test(rest)) { const wolf = /人狼でした/.test(rest); if (x && H.sway) H.sway(me, x, wolf ? 'bad' : 'good'); const d = wolf && x && x.cpu; if (d) by(x, t1, 'deny'); by(free(H, x ? [x.id] : []), d ? t2 : t1, 'humanPriest', { m: me.name }); return; }
     if (!x && /(お金|金|資産)(を|が|は)?.{0,6}(取ら|とら|盗ま|ぬすま|奪わ|うばわ|減っ|へっ|やられ)/.test(rest)) {   // 「お金を取られた！」
         const d = room.engine.round > 1 && T.lw._talkNews; by(free(H), t1, d && d.ids.includes(me.id) ? 'sorry' : 'really', { m: me.name }); return;
     }

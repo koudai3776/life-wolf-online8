@@ -10,6 +10,7 @@ const { v4: uuidv4 } = require('uuid');
 const Leader     = require('./leader');   // 👑 進行役（右上のボタンを押せる人）
 const Pause = require('./pause');   // ⏸ 一時停止
 const CpuTalk = require('./cpuTalk');   // 💬 CPUのおしゃべり（人狼ONLINE）
+const CpuSway = require('./cpuSway');   // 🗣️ 人間の言葉で、CPUの投票が少し動く
 const CpuTalkLW = require('./cpuTalkLW');   // 💬 CPUのおしゃべり（LIFE WOLF）
 
 const app    = express();
@@ -819,10 +820,21 @@ function wwCpuSay(room, rid, cpu, message, claim) {
     return true;
 }
 /** 💬 おしゃべり（cpuTalk.js）に渡す道具。読むための関数と、話す・予約するだけ */
+/** 🗣️ そのCPUが、人の言葉で考えを変えたか（今の気持ちで投票するなら、言われた通りになるか）。「あやしい」で変えた時は、口に出したことを覚えて守る */
+function cpuSwayed(room, cpu, me, x, kind, targetOf) {
+    if (cpu.id === x.id || !CpuSway.believes(room, cpu, me.id, x.id)) return false;
+    const t = targetOf(room, cpu), hit = !!t && t.id === x.id;
+    if (kind !== 'bad') return !hit;
+    if (hit) CpuSway.pledge(room, cpu, me.id, x.id);
+    return hit;
+}
 function wwTalk(room, rid) {
     const gen = room._gen;
     return { room, heard: cpu => wwHeard(room, cpu), contradict: wwSeerContradict, knowsWolves: wwKnowsWolves, isWolf: isWolfRole, level: wwLv,
         say: (cpu, text) => wwCpuSay(room, rid, cpu, text),
+        // 🗣️ 人間の言葉で、CPUの投票が少し動く（cpuSway.js）
+        sway: (me, x, kind) => CpuSway.note(room, me, x, kind), pledged: cpu => CpuSway.pledged(room, cpu),
+        swayed: (cpu, me, x, kind) => wwSide(cpu.role) !== 'vampire' && room.engine.votes[cpu.id] === undefined && cpuSwayed(room, cpu, me, x, kind, wwCpuVoteTarget),
         later: (fn, ms) => Pause.later(room, () => { if (room._gen === gen && !room._over && rooms[rid] === room) fn(); }, ms),
         // 🤫 仲間だけのチャット
         teamSay: (cpu, text) => wwTeamCpuSay(room, cpu, text), mates: me => wwTeamCpus(room, me), night: () => room.subphase === 'night' && room.engine.round > 1,
@@ -1059,6 +1071,8 @@ function wwCpuVillageScore(room, cpu, p, tally) {
     // 占い師・霊媒師を名乗っていて信じられている人は、処刑しない
     if (live.length === 1 && live[0] === p.id) s -= 60;
     if (medBy.length === 1 && medBy[0] === p.id) s -= 50;
+    // 🗣️ 人間の言葉（「人狼」と言われている人の言葉は信じない）
+    s += CpuSway.score(room, cpu, p, by => m.know[by] === true || claims.some(c => c.kind === 'seer' && c.isWolf && c.target === by && trust(c.by) >= 0.7));
     return s;
 }
 /** 🦊 人狼から見た「妖狐かもしれない」度合い：襲撃が防がれた回数（狩人の護衛かもしれないので確実ではない）。
@@ -1085,6 +1099,7 @@ function wwCpuWolfScore(room, cpu, p, tally) {
     const hard = wwLv(cpu) === 'hard';
     const knows = wwKnowsWolves(cpu);
     let s = Math.random() * (hard ? 8 : 15) + (tally[p.id] || 0) * 10 * cpuFollow(room);
+    s += Math.max(0, CpuSway.score(room, cpu, p));   // 🗣️ 人間の「あやしい」には乗る（仲間の人狼は、投票先に入っていない）
     if (!knows) {
         // 狂人：誰が人狼かわからない。「人狼」と言われた人はかばい、占い師・霊媒師を名乗る人を疑う
         if (claims.some(c => c.kind === 'seer' && c.target === p.id && c.isWolf && c.by !== cpu.id)) s -= 30;
@@ -1130,6 +1145,8 @@ function wwCpuVoteTarget(room, cpu) {
     // 🦊 妖狐陣営：妖狐の正体を知っている（妖狐同士・背徳者）ので、妖狐には入れない。誰が背徳者かは知らない
     if (side === 'fox') { const fp = pool.filter(p => p.role !== 'fox'); if (fp.length) pool = fp; }
     if (wwLv(cpu) === 'easy' || side === 'other') {
+        const heard = CpuSway.heard(room, cpu, pool);   // 🗣️ かんたん：人間の「あやしい」をすぐ信じる
+        if (heard.length) return wwRand(heard);
         const withVotes = pool.filter(p => tally[p.id]);
         if (withVotes.length && Math.random() < CPU_FOLLOW_EASY) return withVotes.sort((a, b) => tally[b.id] - tally[a.id])[0];
         return wwRand(pool);
@@ -1847,6 +1864,9 @@ function lwTalk(room, roomId) {
             io.to('lw:' + roomId).emit('lw:phaseChatMsg', { name: cpu.name, color: cpu.color, message: text }); return true;
         },
         later: (fn, ms) => Pause.later(room, () => { if (room._gen === gen && lwRooms[roomId] === room && room.started && room.phase !== 'gameover') fn(); }, ms),
+        // 🗣️ 人間の言葉で、CPUの投票が少し動く（cpuSway.js）
+        sway: (me, x, kind) => CpuSway.note(room, me, x, kind), pledged: cpu => CpuSway.pledged(room, cpu),
+        swayed: (cpu, me, x, kind) => !(room.phase === 'voting' && room.votes[cpu.id] !== undefined) && cpuSwayed(room, cpu, me, x, kind, lwCpuVoteTarget),
         // 🤫 人狼陣営だけのチャット（届くのは人狼陣営の人間だけ。会議などの間は、設定が「いつでも」の時だけ）
         teamSay: (cpu, text) => {
             if (!room.isActive(cpu) || !isWolf(cpu.role) || !(room.phase === 'wolfAction' || (room.teamChat === 'always' && ['ability', 'council', 'voting'].includes(room.phase)))) return false;
@@ -1995,6 +2015,8 @@ function lwCpuVillageScore(room, cpu, p, tally) {
     // 自分（村人）を人狼だと言った占い師は嘘つき
     if (claims.some(c => c.kind === 'seer' && c.by === p.id && c.target === cpu.id && c.isWolf)) s += 110;
     s += lwCpuFoxWatch(room, cpu, p);   // 💰 とびぬけたお金持ちは成金キツネかも
+    // 🗣️ 人間の言葉（「人狼」と言われている人の言葉は信じない）
+    s += CpuSway.score(room, cpu, p, by => m.know[by] === true || claims.some(c => c.isWolf && c.target === by && (c.kind !== 'seer' || trust(c.by) >= 0.7)));
     return s;
 }
 /** 💰 成金キツネのCPU：村人のふりをしつつ（村人と同じ疑い方を半分だけ）、自分よりお金持ちの人ほど罰則・脱落に追い込む */
@@ -2008,6 +2030,7 @@ function lwCpuWolfScore(room, cpu, p, tally) {
     const claims = room._claims || [];
     const hard = lwLv(cpu) === 'hard';
     let s = Math.random() * (hard ? 8 : 15) + (tally[p.id] || 0) * 10 * cpuFollow(room);
+    s += Math.max(0, CpuSway.score(room, cpu, p));   // 🗣️ 人間の「あやしい」には乗る（仲間の人狼は、投票先に入っていない）
     s += lwCpuFoxWatch(room, cpu, p) * 0.6;   // 💰 人狼も、横取りされないよう、とびぬけたお金持ちを少し狙う
     if (claims.some(c => c.by === p.id && (c.kind === 'seer' || c.kind === 'priest' || c.kind === 'bino') && c.isWolf && room.players.some(q => q.id === c.target && lwTeam(room, q) === 'wolf'))) s += 60;
     if (claims.some(c => c.by === p.id && c.kind === 'seer' && !c.fake)) s += 20;
@@ -2085,16 +2108,20 @@ function lwCpuHardWolfTarget(room, cpu, pool, elim) {
 /** CPUの投票（時間差で1人ずつ） */
 function lwCpuCastVote(room, roomId, cpu) {
     if (room.phase !== 'voting' || !room.isActive(cpu) || room.votes[cpu.id] !== undefined) return;
+    const t = lwCpuVoteTarget(room, cpu);
+    if (t) lwSubmitVote(room, roomId, cpu.id, t.id);
+}
+/** CPUが投票したい相手 */
+function lwCpuVoteTarget(room, cpu) {
     const others = room.players.filter(p => room.isActive(p) && p.id !== cpu.id);
-    if (!others.length) return;
+    if (!others.length) return null;
     const tally = {};
     Object.values(room.votes || {}).forEach(id => { if (id) tally[id] = (tally[id] || 0) + 1; });
     let pool = others, score;
     if (lwLv(cpu) === 'easy') {
         const non = lwTeam(room, cpu) === 'wolf' ? others.filter(p => lwTeam(room, p) !== 'wolf') : others;
-        const t = lwCpuBandwagonPick(non.length ? non : others, room.votes, CPU_FOLLOW_EASY);
-        if (t) lwSubmitVote(room, roomId, cpu.id, t.id);
-        return;
+        const heard = CpuSway.heard(room, cpu, non.length ? non : others);   // 🗣️ かんたん：人間の「あやしい」をすぐ信じる
+        return heard.length ? wwRand(heard) : lwCpuBandwagonPick(non.length ? non : others, room.votes, CPU_FOLLOW_EASY);
     }
     if (lwTeam(room, cpu) === 'wolf') {
         const non = others.filter(p => lwTeam(room, p) !== 'wolf');
@@ -2104,7 +2131,7 @@ function lwCpuCastVote(room, roomId, cpu) {
     else score = p => lwCpuVillageScore(room, cpu, p, tally);
     let best = null, bs = -Infinity;
     pool.forEach(p => { const v = score(p); if (v > bs) { bs = v; best = p; } });
-    if (best) lwSubmitVote(room, roomId, cpu.id, best.id);
+    return best;
 }
 
 /** CPU用（情報系能力の対象）：まだ調べていない人を優先。疑いが出ている人がいれば、確かめるためにその人を */
