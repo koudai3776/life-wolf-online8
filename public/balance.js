@@ -18,6 +18,7 @@
   };
 
   const WW = {
+    1: { wolf: 1 }, 2: { wolf: 1 },   // 3人そろうまでの表示用（役職が人数より多くならないように）
     3: { wolf: 1, madman: 1 },   // 占い師がいると、すぐ見つかって村人が8割以上勝つ
     4: { wolf: 1, madman: 1, seer: 1, guard: 1 },
     5: { wolf: 1, madman: 1, seer: 1 },
@@ -28,7 +29,7 @@
   };
   /* 処刑は1日1人なので、人狼を人数に合わせて増やすと人狼が勝ちすぎる。大人数でも人狼は少しずつしか増やさない */
   function ww(n) {
-    if (n <= 9) return fill(WW[Math.max(3, n)], n);
+    if (n <= 9) return fill(WW[Math.max(1, n)], n);
     if (n <= 26) return fill({ wolf: 2, madman: 1, seer: 1, guard: 1, medium: 1, shared: n >= 12 ? 2 : 0 }, n);
     if (n < 90) return fill({ wolf: 3, seer: 4, guard: 4, medium: 2, shared: 4 }, n);   // 人狼3人の分、見抜く側と守る側を増やして狂人を外す
     if (n < 150) return fill({ wolf: 4, seer: 6, guard: 6, medium: 3, shared: 6 }, n);

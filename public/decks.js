@@ -237,6 +237,8 @@
       const t = a.deck.tune(n, s.api.mode(), k => Balance.stealFor(Math.max(4, Math.min(8, k)), rounds), rounds);
       return t.steal ? { ...t, steal: Math.max(5, Math.min(40, t.steal)) } : t;   // 奪う割合は 5〜40%
     },
+    /** 勝率を測って決めたデッキのままか（カオスなデッキ・マイデッキは除く） */
+    tuned(g) { const s = ST[g], a = s && s.active; return !!a && !a.deck.my && a.deck.tag !== 'chaos' && same(a.pool, s.api.pool()); },
     /** 📋 いまの設定カードに出す名前。デッキを使っていなければ '' */
     label(g) { const s = ST[g], a = s && s.active; return a ? `${a.deck.icon} ${a.deck.name}${same(a.pool, s.api.pool()) ? '' : '・変更あり'}` : ''; },
     _cat(g, k) { ST[g].cat = k; render(g); },
