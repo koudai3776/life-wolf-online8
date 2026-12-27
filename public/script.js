@@ -270,6 +270,8 @@ function wwDecksMount(){
 }
 /* 📋 いまの設定カード（setupUI.js）：ホスト以外の人にも出す。「役職情報」の設定が 陣営ごと／非表示 の時は、ホスト以外にはその分だけ見せる */
 const WW_WOLFISH=t=>t==="village"?"":t==="wolf"?"w":"t";
+/* 📋 いまの設定カードの並び：人狼陣営 → 村人陣営の役職 → そのほかの陣営 → ふつうの村人（ライフウルフと同じで、人狼が先頭） */
+function wwChipOrder(r){ return r.id==="villager"?3:r.team==="wolf"?0:r.team==="village"?1:2; }
 function wwSetupState(){
   const n=(G.room&&G.room.n)||G.players.length, sec=s=>s?s+"秒":"無制限", tc=G.timeConfig, im=G.infoMode||"full";
   const masked=!G.isHost&&im!=="full";   // 役職の構成は届いていない（陣営ごとの人数か、選ばれているかどうかだけ）
@@ -282,7 +284,7 @@ function wwSetupState(){
     title=`🏳️ 陣営だけ公開（${n}人）`;
     const F={village:"🏘️ 村人陣営",wolf:"🐺 人狼陣営",fox:"🦊 妖狐陣営",lover:"💕 恋人陣営",other:"✨ 第三陣営"}, c=G.factions||{};
     chips=Object.keys(F).filter(t=>c[t]).map(t=>({t:`${F[t]} ${c[t]}人`,cls:WW_WOLFISH(t)}));
-  }else chips=ROLES.filter(r=>pool[r.id]>0).map(r=>({t:`${r.icon} ${r.name}${pool[r.id]>1?"×"+pool[r.id]:""}`,cls:WW_WOLFISH(r.team),d:r.desc}));
+  }else chips=ROLES.filter(r=>pool[r.id]>0).sort((a,b)=>wwChipOrder(a)-wwChipOrder(b)).map(r=>({t:`${r.icon} ${r.name}${pool[r.id]>1?"×"+pool[r.id]:""}`,cls:WW_WOLFISH(r.team),d:r.desc}));
   const warn=!empty?"":G.isHost?"👇 デッキか役職を選ぶと、ゲームを始められます":"⏳ ホストが役職を選んでいます…";
   return { title, chips, warn, rules:[
     {t:`⏱ 夜 ${sec(tc.night)}・議論 ${sec(tc.discuss)}・投票 ${sec(tc.vote)}`,d:"それぞれのフェーズの制限時間です"},

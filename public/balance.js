@@ -20,11 +20,11 @@
   const WW = {
     1: { wolf: 1 }, 2: { wolf: 1 },   // 3人そろうまでの表示用（役職が人数より多くならないように）
     3: { wolf: 1, madman: 1 },   // 占い師がいると、すぐ見つかって村人が8割以上勝つ
-    4: { wolf: 1, madman: 1, seer: 1, guard: 1 },
+    4: { wolf: 1, madman: 1, guard: 1 },
     5: { wolf: 1, madman: 1, seer: 1 },
     6: { wolf: 1, madman: 1, seer: 1, medium: 1 },
     7: { wolf: 1, madman: 2, seer: 1, guard: 1, medium: 1 },
-    8: { wolf: 2, madman: 1, seer: 1, guard: 1, medium: 1, shared: 2 },
+    8: { wolf: 2, madman: 1, seer: 1, guard: 2, medium: 1 },   // 村人が必ず1人は入るようにする（どの人数も同じ）
     9: { wolf: 2, madman: 1, seer: 1, guard: 1, medium: 1, shared: 2 },
   };
   /* 処刑は1日1人なので、人狼を人数に合わせて増やすと人狼が勝ちすぎる。大人数でも人狼は少しずつしか増やさない */

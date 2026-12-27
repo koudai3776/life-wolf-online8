@@ -81,7 +81,7 @@
     { id: 'night', cat: 'fun', icon: '🦇', name: '恋と闇の夜', sub: '吸血鬼と恋人が夜をかき回す', min: 10, bal: 3, diff: 3,
       build: n => ({ wolf: 2, seer: 1, guard: 1, apothecary: 1, vampire: 2, lover: 2 }) },   // 吸血鬼は1人だとほとんど勝てないので2人
     { id: 'chaos', cat: 'fun', icon: '🌀', name: 'なんでもアリ', sub: '特殊役職てんこ盛り。何が起きるかわからない！', min: 11, bal: 1, diff: 3, tag: 'chaos',
-      build: n => ({ alpha: 1, fanatic: 1, seer: 2, medium: 1, guard: 1, knight: 1, cat: 1, fox: 1, joker: 1, angel: 1, avenger: n === 12 || n >= 14 ? 1 : 0, shared: n >= 13 ? 2 : 0 }) },   // 子狼・呪い師を入れると、村人がほとんど勝てない
+      build: n => ({ alpha: 1, fanatic: 1, seer: 2, medium: 1, guard: 1, knight: n >= 13 ? 1 : 0, cat: 1, fox: 1, joker: 1, angel: 1, avenger: n >= 12 && n !== 14 ? 1 : 0, shared: n >= 14 ? 2 : 0 }) },   // 子狼・呪い師を入れると、村人陣営がほとんど勝てない。ふつうの村人も1人は残す
     { id: 'all', cat: 'big', icon: '🎪', name: '全役職大集合', sub: '選べる役職が全員集合。秘密の部屋のお祭りデッキ', min: 25, bal: 1, diff: 3, tag: 'chaos', build: wwAllStars },
     { id: 'war', cat: 'big', icon: '⚔️', name: '三つ巴の大戦争', sub: '人狼・妖狐・吸血鬼がチームでぶつかる', min: 16, bal: 3, diff: 3, build: wwWar },
     { id: 'panic', cat: 'big', icon: '💥', name: '道連れパニック', sub: '1人倒れると次々に倒れる。決着が早い', min: 16, bal: 4, diff: 2, build: wwPanic },
@@ -100,7 +100,7 @@
       build: (n, m) => m === 'survive' ? { werewolf: n >= 8 ? 2 : 1, seer: 1, doctor: 1, police: ge(n, 6), guard: ge(n, 8) } : { werewolf: n >= 7 ? 2 : 1, seer: 1, doctor: 1, police: ge(n, 7), guard: ge(n, 7) },
       tune: (n, m, st) => m === 'survive' ? (n >= 8 ? { ct: 2, steal: st(8) } : { ct: 0, steal: st(Math.min(n, 6)) - (n === 5 ? 5 : 0) }) : { ct: n === 7 ? 2 : n === 8 ? 1 : 0 } },
     { id: 'trick', cat: 'fun', icon: '🎭', name: 'だまし合い', sub: '詐欺師が占いをすり抜ける。神父と探偵で見抜け', min: 6, bal: 3, diff: 3,
-      build: (n, m) => m === 'survive' ? { werewolf: 1, scammer: 1, seer: 1, detective: 1, guard: 1, priest: 1 } : { werewolf: ge(n, 8), scammer: 1, seer: 1, detective: 1, guard: n === 7 ? 0 : 1, priest: ge(n, 7), lawyer: ge(n, 8) },   // 脱落ありの6・7人は、詐欺師1人だけが人狼陣営
+      build: (n, m) => m === 'survive' ? { werewolf: 1, scammer: 1, seer: 1, detective: 1, guard: ge(n, 7), priest: 1 } : { werewolf: ge(n, 8), scammer: 1, seer: 1, detective: 1, guard: n === 7 ? 0 : 1, priest: ge(n, 7), lawyer: ge(n, 8) },   // 脱落ありの6・7人は、詐欺師1人だけが人狼陣営
       tune: (n, m, st) => m === 'survive' ? { ct: 2, steal: st(8) } : { ct: n >= 8 ? 2 : 0 } },
     { id: 'rich', cat: 'fun', icon: '💰', name: '成金パニック', sub: '成金キツネと寄生虫で、お金の奪い合い', min: 6, bal: 3, diff: 3,
       build: n => ({ werewolf: 1, richfox: 1, seer: 1, police: 1, parasite: ge(n, 8), guard: ge(n, 8) }),
