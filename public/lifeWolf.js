@@ -229,7 +229,8 @@ G.ctByMode = { elim: { ...LW_CT_DEFAULTS.elim }, survive: { ...LW_CT_DEFAULTS.su
 G.stealPct = 10;   // 脱落なし：人狼の暗殺で奪う割合の初期値（CPU同士の検証で、20%だと人狼がほぼ必ず勝つため10%に）
 
 /* ⚖️ 奪う割合と人狼のCTは、役職がスタンダードのままなら人数に合ったおすすめに自動で合わせる（中身は balance.js）。
-   ほかの構成（別のデッキ・手で変えた役職）の時は、元の初期値（10%・9人以上は5%、CT は LW_CT_DEFAULTS）。ホストが手で変えた項目は、そのまま残す */
+   ほかのデッキを選んだままの時は、そのデッキのおすすめに合わせる（8人まで。中身は decks.js の tune）。
+   それ以外（手で変えた役職・マイデッキ・大人数）の時は、元の初期値（10%・9人以上は5%、CT は LW_CT_DEFAULTS）。ホストが手で変えた項目は、そのまま残す */
 G.stealManual = false;
 G.wolfCtManual = { elim: false, survive: false };
 function lwAutoBalance() {
@@ -238,10 +239,11 @@ function lwAutoBalance() {
   const b = Balance.lw(n, mode, G.lwMaxRounds), pool = G.rolePool || {};
   const std = [...new Set([...Object.keys(pool), ...Object.keys(b.pool)])].every(k => (pool[k] || 0) === (b.pool[k] || 0));
   const base = mode === 'survive' && n > 8 ? 5 : 10;   // 大人数の脱落なしは、10%だと人狼が勝ちすぎる
-  if (!G.stealManual) G.stealPct = std ? b.steal : base;
-  if (!G.wolfCtManual[mode]) G.ctByMode[mode].werewolf = std ? b.ct : LW_CT_DEFAULTS[mode].werewolf;
+  const deck = !std && window.Decks && Decks.tune('lw', G.lwMaxRounds);
+  if (!G.stealManual) G.stealPct = std ? b.steal : (deck && deck.steal) || base;
+  if (!G.wolfCtManual[mode]) G.ctByMode[mode].werewolf = std ? b.ct : deck ? deck.ct : LW_CT_DEFAULTS[mode].werewolf;
   const note = $('rs-steal-auto');
-  if (note) note.textContent = G.stealManual ? '✏️ 手で変えた割合' : std ? `⚖️ ${n}人${n > 8 ? '' : `・${G.lwMaxRounds}ラウンド`}のおすすめに自動で合わせています` : n > 8 ? `⚖️ 大人数なので、${base}%にしています` : '⚖️ スタンダード以外の役職なので、いつもの10%です';
+  if (note) note.textContent = G.stealManual ? '✏️ 手で変えた割合' : std || (deck && deck.steal) ? `⚖️ ${n}人${n > 8 ? '' : `・${G.lwMaxRounds}ラウンド`}のおすすめに自動で合わせています` : n > 8 ? `⚖️ 大人数なので、${base}%にしています` : '⚖️ おすすめがない役職の組み合わせなので、いつもの10%です';
   renderStealPct();
 }
 
@@ -627,6 +629,7 @@ function lwDecksMount() {
     mode: () => G.elimination === 'survive' ? 'survive' : 'elim',
     big: () => !!(G.lwUnl && G.lwUnl.unlimited),   // ♾️ 人数制限解除の部屋だけ、大人数専用デッキを出す
     reset: () => setRoleDefault(),
+    stopped: () => { lwAutoBalance(); renderCtControls(); },   // デッキをやめた：割合とCTも、デッキのおすすめから戻す
     roleName: id => (LW_DECK_META[id] || [id])[0], roleIcon: id => (LW_DECK_META[id] || [0, '❔'])[1], roleTeam: id => (LW_DECK_META[id] || [0, 0, 'village'])[2],
   });
 }

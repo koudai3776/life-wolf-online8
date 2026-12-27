@@ -18,13 +18,13 @@
   /* ♾️ 大人数（人狼ONLINE 16人〜・ライフウルフ 9人〜）の中身。20人・30人のところを CPU どうしで試して決めた
      WW: s = 16〜24人 ／ l = 25〜59人。60人からは l を少しずつ増やす（人狼はゆっくり、村人側の役職は少し速く、1人勝ちの役職は増やさない） */
   const WW_BIG = {
-    first: { s: { wolf: 2, seer: 1, guard: 1 }, l: { wolf: 3, seer: 2, guard: 2 } },
+    first: { s: { wolf: 2, seer: 1, guard: 1 }, l: { wolf: 3, seer: 5, guard: 5 } },
     curse: { s: { wolf: 1, tatari: 1, madman: 2, seer: 1, guard: 1, medium: 1, apothecary: 1, mayor: 1 },
-      l: { wolf: 2, tatari: 1, madman: 1, seer: 3, guard: 2, medium: 2, apothecary: 2, mayor: 1 } },
+      l: { wolf: 2, tatari: 1, seer: 4, guard: 3, medium: 2, apothecary: 2, mayor: 1 } },
     fox: { s: { wolf: 2, madman: 1, seer: 2, guard: 1, medium: 1, shared: 2, fox: 1 }, l: { wolf: 3, madman: 1, seer: 3, guard: 3, medium: 2, shared: 3, fox: 1 } },
-    night: { s: { wolf: 2, seer: 1, guard: 1, medium: 1, apothecary: 1, vampire: 1, lover: 2 }, l: { wolf: 3, seer: 2, guard: 2, medium: 2, apothecary: 2, vampire: 1, lover: 4 } },
-    chaos: { s: { alpha: 1, pup: 1, fanatic: 1, seer: 2, knight: 1, cat: 2, cursed: 1, avenger: 1, fox: 1, joker: 1, angel: 1, shared: 2 },
-      l: { wolf: 1, alpha: 1, pup: 1, fanatic: 1, seer: 3, medium: 1, guard: 2, knight: 2, cat: 2, cursed: 1, avenger: 2, fox: 1, joker: 1, angel: 1, shared: 3 } },
+    night: { s: { wolf: 3, seer: 1, guard: 1, apothecary: 1, vampire: 2, lover: 4 }, l: { wolf: 3, seer: 2, guard: 2, medium: 2, apothecary: 2, vampire: 1, lover: 4 } },
+    chaos: { s: { alpha: 1, fanatic: 1, seer: 2, medium: 1, guard: 1, knight: 1, cat: 1, avenger: 1, fox: 1, joker: 1, angel: 1, shared: 2 },
+      l: { wolf: 1, alpha: 1, fanatic: 1, seer: 3, medium: 2, guard: 3, knight: 2, cat: 2, avenger: 2, fox: 1, joker: 1, angel: 1, shared: 3 } },
   };
   const WW_GROW = ['seer', 'medium', 'guard', 'knight', 'cat', 'shared', 'apothecary', 'avenger'], WW_ATK = ['wolf', 'alpha', 'pup', 'tatari'];
   function wwBig(id, n, base) {
@@ -41,9 +41,9 @@
   /* ライフウルフ：W = 人狼陣営の人数、c = 占い師の人数、d = そのほかの役職の人数 */
   function lwBig(id, n, m) {
     const sv = m === 'survive', c = Math.ceil(n / 10), d = n < 16 ? 1 : c;
-    const W = sv ? 2 : n <= 11 ? 2 : n <= 14 ? 3 : n >= 29 ? 9 : n >= 25 ? 7 : Math.floor((n + 1) / 4);
+    const W = sv ? 2 : n <= 11 ? 2 : n <= 15 ? 3 : n >= 29 ? (id === 'rich' ? 9 : 8) : n >= 25 ? 7 : Math.floor((n + 1) / 4);
     if (id === 'first') return { werewolf: Math.min(W, 8), seer: c, guard: d };
-    if (id === 'help') return { werewolf: W, seer: c, doctor: sv ? d : 1, police: d, guard: d };   // 脱落ありは、医者が多いと生き返りすぎる
+    if (id === 'help') return { werewolf: W, seer: c, doctor: sv ? d : 1, police: d, guard: d, priest: sv && n >= 11 ? Math.ceil(n / 15) : 0 };   // 脱落ありは、医者が多いと生き返りすぎる
     if (id === 'trick' && !sv && n >= 29) return { werewolf: 5, scammer: 2, seer: 4, detective: 3, guard: 4, priest: 2, lawyer: 3 };   // 詐欺師2人の分、見抜く側と守る側も増やす
     if (id === 'trick') { const w = sv ? 2 : Math.min(6, Math.max(2, W - 1)); return { werewolf: w - 1, scammer: 1, seer: c, detective: d, guard: d, priest: Math.min(2, d), lawyer: Math.min(sv && n < 25 ? 1 : 2, d) }; }
     const par = !sv && n >= 25 ? 2 : 1;   // rich
@@ -56,7 +56,7 @@
     ['seer', 'guard', 'knight', 'seer'].slice(0, Math.max(0, n - 26)).forEach(r => p[r]++);
     return wwBig('', n, p);
   }
-  const wwWar = n => wwBig('', n, n < 25 ? { wolf: 2, fox: 1, heretic: 1, vampire: 2, seer: 2, guard: 1, medium: 1, knight: 1 }
+  const wwWar = n => wwBig('', n, n >= 20 && n < 25 ? { wolf: 3, fox: 1, heretic: 1, vampire: 2, seer: 3, guard: 1, medium: 1, knight: 1 } : n >= 40 && n < 60 ? { wolf: 6, fox: 1, heretic: 2, vampire: 2, seer: 3, guard: 2, medium: 2, knight: 2 } : n < 25 ? { wolf: 2, fox: 1, heretic: 1, vampire: 2, seer: 2, guard: 1, medium: 1, knight: 1 }
     : { wolf: 4, fox: 1, heretic: 2, vampire: 2, seer: 3, guard: 2, medium: 2, knight: 2 });
   const wwPanic = n => wwBig('', n, n < 25 ? { wolf: 1, pup: 1, cat: 3, avenger: 2, knight: n < 20 ? 1 : 2, seer: 1, guard: 1 }
     : { wolf: 1, pup: 2, cat: 5, avenger: 3, knight: 4, seer: 3, guard: 3 });
@@ -71,17 +71,17 @@
   }
   const WW = [
     { id: 'first', cat: 'first', icon: '🔰', name: 'はじめての人狼', sub: '役職少なめ。ルールを覚えるのにぴったり', min: 4, bal: 5, diff: 1,
-      build: n => ({ wolf: n >= 8 ? 2 : 1, seer: 1, guard: ge(n, 5) }) },
+      build: n => ({ wolf: n >= 6 ? 2 : 1, madman: n === 5 ? 1 : 0, seer: 1, guard: ge(n, 6) }) },   // 5人だけ、狩人のかわりに狂人（人狼が弱くなりすぎるため）
     { id: 'std', cat: 'bal', icon: '⚖️', name: 'スタンダード', sub: 'いつもの構成。迷ったらこれ', min: 3, bal: 5, diff: 2, tag: 'rec',
       build: n => { const p = Balance.ww(n); delete p.villager; return p; } },   // 中身は balance.js
     { id: 'curse', cat: 'bal', icon: '☠️', name: '祟りの村', sub: '祟り狼・薬師・村長。占いも命がけ', min: 8, bal: 4, diff: 2,
-      build: n => ({ wolf: 1, tatari: 1, madman: ge(n, 11), seer: 1, guard: n < 11 ? 1 : 0, medium: ge(n, 11), apothecary: 1, mayor: 1 }) },
+      build: n => ({ wolf: 1, tatari: 1, madman: n === 12 || n === 14 ? 1 : 0, seer: 1, knight: n === 10 ? 1 : 0, medium: ge(n, 11), apothecary: 1, mayor: 1 }) },   // 偶数の人数は村人が勝ちやすいので、12・14人だけ狂人を入れる
     { id: 'fox', cat: 'fun', icon: '🦊', name: 'キツネのいたずら', sub: '妖狐が勝ちを横取り。3つの陣営で三つどもえ', min: 10, bal: 4, diff: 2,
       build: n => ({ wolf: 2, seer: 1, guard: 1, medium: ge(n, 12), shared: n >= 13 ? 2 : 0, fox: 1 }) },   // CPU同士で妖狐・村人・人狼が約3分の1ずつ（背徳者を入れると妖狐陣営が5割前後勝つので入れない）
     { id: 'night', cat: 'fun', icon: '🦇', name: '恋と闇の夜', sub: '吸血鬼と恋人が夜をかき回す', min: 10, bal: 3, diff: 3,
-      build: n => ({ wolf: 2, seer: 1, guard: 1, apothecary: 1, vampire: 1, lover: 2, medium: ge(n, 12) }) },
+      build: n => ({ wolf: 2, seer: 1, guard: 1, apothecary: 1, vampire: 2, lover: 2 }) },   // 吸血鬼は1人だとほとんど勝てないので2人
     { id: 'chaos', cat: 'fun', icon: '🌀', name: 'なんでもアリ', sub: '特殊役職てんこ盛り。何が起きるかわからない！', min: 11, bal: 1, diff: 3, tag: 'chaos',
-      build: n => ({ alpha: 1, pup: 1, fanatic: 1, seer: 1, knight: 1, cat: 1, cursed: 1, fox: 1, joker: 1, angel: 1, shared: n >= 13 ? 2 : 0 }) },
+      build: n => ({ alpha: 1, fanatic: 1, seer: 2, medium: 1, guard: 1, knight: 1, cat: 1, fox: 1, joker: 1, angel: 1, avenger: n === 12 || n >= 14 ? 1 : 0, shared: n >= 13 ? 2 : 0 }) },   // 子狼・呪い師を入れると、村人がほとんど勝てない
     { id: 'all', cat: 'big', icon: '🎪', name: '全役職大集合', sub: '選べる役職が全員集合。秘密の部屋のお祭りデッキ', min: 25, bal: 1, diff: 3, tag: 'chaos', build: wwAllStars },
     { id: 'war', cat: 'big', icon: '⚔️', name: '三つ巴の大戦争', sub: '人狼・妖狐・吸血鬼がチームでぶつかる', min: 16, bal: 3, diff: 3, build: wwWar },
     { id: 'panic', cat: 'big', icon: '💥', name: '道連れパニック', sub: '1人倒れると次々に倒れる。決着が早い', min: 16, bal: 4, diff: 2, build: wwPanic },
@@ -92,15 +92,19 @@
      CPU同士の対戦で、脱落ありの6〜7人に人狼陣営が2人いると人狼側が9割近く勝つので、脱落ありの少人数は人狼陣営を1人にしている */
   const LW = [
     { id: 'first', cat: 'first', icon: '🔰', name: 'はじめての人生', sub: '人狼・占い師・警備員だけのシンプル構成', min: 4, bal: 4, diff: 1,
-      build: (n, m) => ({ werewolf: (m === 'survive' ? n >= 6 : n >= 8) ? 2 : 1, seer: 1, guard: ge(n, 5) }) },
+      build: (n, m) => ({ werewolf: n >= 7 ? 2 : 1, seer: 1, guard: m === 'survive' ? ge(n, 5) : n === 7 ? 2 : n === 6 ? 0 : 1 }),
+      tune: (n, m, st) => m === 'survive' ? (n >= 7 ? { ct: 2, steal: st(8) } : { ct: 0, steal: st(n) + (n >= 5 ? 5 : 0) }) : { ct: n === 7 ? 2 : n === 8 ? 1 : 0 } },
     { id: 'std', cat: 'bal', icon: '⚖️', name: 'スタンダード', sub: 'いつもの構成。迷ったらこれ', min: 3, bal: 4, diff: 2, tag: 'rec',
       build: (n, m) => { const p = Balance.lw(n, m).pool; delete p.villager; return p; } },   // 中身は balance.js
     { id: 'help', cat: 'bal', icon: '🏥', name: '頼れる仲間', sub: '医者と警察官が村を支える', min: 5, bal: 4, diff: 2,
-      build: n => ({ werewolf: n >= 8 ? 2 : 1, seer: 1, doctor: 1, police: ge(n, 6), guard: ge(n, 8) }) },
+      build: (n, m) => m === 'survive' ? { werewolf: n >= 8 ? 2 : 1, seer: 1, doctor: 1, police: ge(n, 6), guard: ge(n, 8) } : { werewolf: n >= 7 ? 2 : 1, seer: 1, doctor: 1, police: ge(n, 7), guard: ge(n, 7) },
+      tune: (n, m, st) => m === 'survive' ? (n >= 8 ? { ct: 2, steal: st(8) } : { ct: 0, steal: st(Math.min(n, 6)) - (n === 5 ? 5 : 0) }) : { ct: n === 7 ? 2 : n === 8 ? 1 : 0 } },
     { id: 'trick', cat: 'fun', icon: '🎭', name: 'だまし合い', sub: '詐欺師が占いをすり抜ける。神父と探偵で見抜け', min: 6, bal: 3, diff: 3,
-      build: (n, m) => ({ werewolf: 1, scammer: m === 'survive' ? 1 : ge(n, 8), seer: 1, detective: 1, guard: m === 'survive' ? 1 : ge(n, 6), priest: ge(n, 8), lawyer: m === 'survive' ? 0 : ge(n, 8) }) },   // 脱落ありは、詐欺師が強すぎるので8人から
+      build: (n, m) => m === 'survive' ? { werewolf: 1, scammer: 1, seer: 1, detective: 1, guard: 1, priest: 1 } : { werewolf: ge(n, 8), scammer: 1, seer: 1, detective: 1, guard: n === 7 ? 0 : 1, priest: ge(n, 7), lawyer: ge(n, 8) },   // 脱落ありの6・7人は、詐欺師1人だけが人狼陣営
+      tune: (n, m, st) => m === 'survive' ? { ct: 2, steal: st(8) } : { ct: n >= 8 ? 2 : 0 } },
     { id: 'rich', cat: 'fun', icon: '💰', name: '成金パニック', sub: '成金キツネと寄生虫で、お金の奪い合い', min: 6, bal: 3, diff: 3,
-      build: n => ({ werewolf: 1, richfox: 1, seer: 1, police: 1, parasite: ge(n, 8), guard: ge(n, 8) }) },
+      build: n => ({ werewolf: 1, richfox: 1, seer: 1, police: 1, parasite: ge(n, 8), guard: ge(n, 8) }),
+      tune: (n, m, st, rounds) => m === 'survive' ? (n >= 8 ? { ct: 2, steal: st(8) + (rounds >= 18 ? 10 : rounds >= 13 ? 5 : 0) } : { ct: 0, steal: st(6) }) : { ct: n >= 8 ? 2 : 0 } },
   ];
   LW.forEach(d => { if (d.id !== 'std') { const small = d.build; d.build = (n, m) => n > 8 ? lwBig(d.id, n, m) : small(n, m); } });
   LW.push(
@@ -226,6 +230,13 @@
       render(g);
     },
     active(g) { const s = ST[g]; return s && s.active && same(s.active.pool, s.api.pool()) ? s.active.deck.name : null; },
+    /** ⚖️ 選んでいるデッキの、おすすめの { ct: 人狼のCT, steal: 奪う割合 }（ライフウルフ・8人まで）。デッキのままでなければ null */
+    tune(g, rounds) {
+      const s = ST[g], a = s && s.active, n = s ? s.api.players() : 0;
+      if (!a || !a.deck.tune || n > 8 || !same(a.pool, s.api.pool())) return null;
+      const t = a.deck.tune(n, s.api.mode(), k => Balance.stealFor(Math.max(4, Math.min(8, k)), rounds), rounds);
+      return t.steal ? { ...t, steal: Math.max(5, Math.min(40, t.steal)) } : t;   // 奪う割合は 5〜40%
+    },
     /** 📋 いまの設定カードに出す名前。デッキを使っていなければ '' */
     label(g) { const s = ST[g], a = s && s.active; return a ? `${a.deck.icon} ${a.deck.name}${same(a.pool, s.api.pool()) ? '' : '・変更あり'}` : ''; },
     _cat(g, k) { ST[g].cat = k; render(g); },
@@ -244,7 +255,7 @@
     _reset(g) {
       const s = ST[g], act = s.active; if (!act) return;
       if (!same(act.pool, s.api.pool())) { const p = poolFor(g, act.deck, s.api.players()); if (p) { act.pool = p; act.n = s.api.players(); act.key = act.n + '|' + (s.api.mode ? s.api.mode() : ''); s.api.setPool({ ...p }); } }
-      else s.active = null;
+      else { s.active = null; if (s.api.stopped) s.api.stopped(); }
       render(g);
     },
     async _save(g) {
