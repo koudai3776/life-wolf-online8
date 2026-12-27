@@ -2277,11 +2277,13 @@ function lwCpuUseItems(room, roomId, kind) {
 }
 
 /** CPU：今、買いたいアイテム（urgent＝身を守るために優先／extra＝余裕があれば）
- *  ふつうは急ぎの守りを6割の確率でしか思いつかない。つよいは毎回考える */
+ *  ふつうは急ぎの守りを6割の確率でしか思いつかない（少人数の1人だけの人狼は毎回）。つよいは毎回考える */
 function lwCpuShopWants(room, cpu) {
     const wolf = lwTeam(room, cpu) === 'wolf', inv = cpu.inventory || [];
     const has = id => inv.includes(id);
-    const think = () => lwLv(cpu) === 'hard' || Math.random() < 0.6;
+    // 🐺 脱落ありの5・6人で人狼陣営が1人だけの時は、占いで1回当てられるとほぼ負けになるので、「ふつう」の人狼も毎回考える（偽造パスポートを買い忘れない）
+    const lone = wolf && room.elimination === 'elim' && [5, 6].includes(room.players.length) && room.players.filter(p => lwTeam(room, p) === 'wolf').length === 1;
+    const think = () => lwLv(cpu) === 'hard' || lone || Math.random() < 0.6;
     const claims = room._claims || [];
     const urgent = [], extra = [];
     const add = (arr, id) => { if (!has(id) && !urgent.includes(id) && !extra.includes(id)) arr.push(id); };
