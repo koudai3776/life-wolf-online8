@@ -901,13 +901,13 @@ function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 /* 🧑 アバター（マイページで選んだもの。なし・CPU はこれまでどおり） */
 function lwAv(p, px, fb) { return (p && p.avatar && window.MyPage && MyPage.avatarImg) ? MyPage.avatarImg(p.avatar, px, { fallback: fb }) : fb; }
-/** コマの見た目：アバターがあればアバター（足もとにプレイヤーの色）、なければ色の丸に名前の1文字目 */
+/** コマの見た目：アバターがあればアバター（足もとにプレイヤーの色）、なければ色の丸に名前の1文字目（CPUは🤖） */
 function lwPieceFace(piece, p) {
   if (!p.cpu && p.avatar && window.MyPage && MyPage.avatarImg) {
     piece.classList.add('av'); piece.style.setProperty('--pc', p.color); piece.style.background = 'transparent';
     piece.innerHTML = MyPage.avatarImg(p.avatar, 32, { fallback: '' });
     if (!piece.firstChild) { piece.classList.remove('av'); piece.style.background = p.color; piece.textContent = p.name.charAt(0); }
-  } else { piece.style.background = p.color; piece.textContent = p.name.charAt(0); }
+  } else { piece.style.background = p.color; piece.textContent = p.cpu ? '🤖' : p.name.charAt(0); }
 }
 
 /* ===== ゲーム画面レンダリング ===== */
@@ -1226,7 +1226,7 @@ function renderPhasePlayerList() {
     return `<div class="lwp-pc${!p.alive ? ' dead' : ''}${isMe ? ' me' : ''}${mk}${!p.alive && lwHasMark(p) ? ' res' : ''}">
       ${!p.cpu && p.avatar ? `<span class="gp-av lwp-av" style="--pc:${p.color}">${lwAv(p, 32, '')}</span>` : `<div class="lwp-pc-dot" style="background:${p.color}"></div>`}
       <div style="flex:1;min-width:0">
-        <div class="lwp-pc-name">${p.quit ? '<span class="gp-offline" title="ゲームを抜けた">🚪</span>' : p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? ' 🤖' : ''}${cnt}${lwResultMark(p)}${lwPenaltyBadges(p)}</div>
+        <div class="lwp-pc-name">${p.quit ? '<span class="gp-offline" title="ゲームを抜けた">🚪</span>' : p.offline ? '<span class="gp-offline" title="切断中">📴</span>' : ''}${p.name}${isWolfAlly(p.id) ? ' <span class="gp-wolf-icon" title="仲間の人狼">🐺</span>' : ''}${isMe ? ' (自分)' : ''}${p.cpu ? '<span class="lwp-cpu-t"> 🤖</span>' : ''}${cnt}${lwResultMark(p)}${lwPenaltyBadges(p)}</div>
         <div class="lwp-pc-tag">${p.quit && p.alive ? '抜けた' : p.alive ? lwPosLabel(p.position) : '脱落'}</div>
       </div>
       ${actionBtn}

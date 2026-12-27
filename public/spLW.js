@@ -34,7 +34,7 @@
   const me = () => (G.players || []).find(p => p.id === G.myId), byId = id => (G.players || []).find(p => p.id === id), nameOf = id => (byId(id) || {}).name;
   const idOf = b => ((b && b.getAttribute('onclick') || '').match(/\('([^']+)'\)/) || [])[1];
   const living = () => { const m = me(); return !!m && m.alive && !m.quit; };
-  const ini = p => SpCore.ini(p ? p.name : '？', (p && p.color) || '#8ad0ff');
+  const ini = p => SpCore.ini(p ? (p.cpu ? '🤖' : p.name) : '？', (p && p.color) || '#8ad0ff');
   const PH = { ability: 'ability', council: 'discuss', voting: 'vote', wolfAction: 'night', shop: 'shop', shopClosed: 'shop', rolling: 'board', moving: 'board', event: 'board', jailSkip: 'board', waiting: 'board' };
   const LB = { ability: '能力', council: '会議', voting: '投票', wolfAction: '人狼行動', shop: 'ショップ', shopClosed: '閉店', rolling: '移動', moving: '移動中', event: 'できごと', jailSkip: '一回休み', resultAck: '結果確認' };
   const info = () => G.phase === 'ability' ? G.abilityInfo : G.phase === 'wolfAction' ? G.wolfAbilityInfo : null;

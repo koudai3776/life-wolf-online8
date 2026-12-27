@@ -155,6 +155,7 @@ html.sp-land .lwp-pc-name { font-size:14px !important; }
 html.sp .lwp-pc-tag { font-size:11px; color:#969dca; }
 html.sp .lw-res-mark, html.sp .lw-conv { margin:2px 3px 0 0; font-size:10.5px; } html.sp .lwp-pc .wolf-count { display:block; max-width:100%; box-sizing:border-box; margin:2px 0 0; padding:1px 6px; font-size:11px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 html.sp .lwp-pc-dot { display:none; } html.sp .lwp-av { margin:0; flex:none; }
+html.sp .lwp-pc:not(.dead) .lwp-cpu-t { display:none; }   /* スマホは丸が🤖なので、名前の横の🤖はいらない */
 html.sp .lwp-pc .sp-ini { flex:none; } html.sp-land .lwp-pc .sp-ini { width:30px; height:30px; font-size:13px; }
 html.sp .lwp-vote-btn { position:absolute; inset:0; width:100%; height:100%; min-height:0 !important; padding:0 !important; margin:0; border:none; border-radius:0; background:none !important; font-size:0 !important; color:transparent; }
 html.sp .lwp-vote-btn:active { background:rgba(255,255,255,.1) !important; }
