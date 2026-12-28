@@ -7,7 +7,7 @@
    ・CPUは希望を出さない。ランダムの時は、このファイルは何もしない（くじの回数も変わらない）
 ════════════════════════════════════════════════════════════════ */
 const MODES = ['random', 'wish', 'self'];
-const WEIGHT = 3;      // 希望した人は、ほかの人の3倍当たりやすい
+const WEIGHT = 10;     // 希望した人は、ほかの人の10倍当たりやすい
 const PICK_SEC = 10;   // カードを引ける時間（過ぎたら自動で引く）
 const EXTRA_SEC = 14;  // 「希望を出す」の時に、役職の確認の時間へ足す秒数（引く10秒＋めくる演出）
 
@@ -39,7 +39,7 @@ function deal(room, roles) {
     if (mode === 'self') {
         want.forEach((r, i) => { if (r && left.includes(r)) give(i, r); });
     } else {
-        // 希望が出ている役職から先に、1枠ずつくじを引く（希望した人は3枚・ほかの人は1枚のくじ）
+        // 希望が出ている役職から先に、1枠ずつくじを引く（希望した人は10枚・ほかの人は1枚のくじ）
         const slots = left.filter(r => want.includes(r));
         for (const r of slots) {
             const pool = free(), w = pool.map(i => want[i] === r ? WEIGHT : 1); let x = Math.random() * w.reduce((a, b) => a + b, 0), k = 0;
