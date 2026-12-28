@@ -10,6 +10,7 @@ const { v4: uuidv4 } = require('uuid');
 const Leader     = require('./leader');   // 👑 進行役（右上のボタンを押せる人）
 const Pause = require('./pause');   // ⏸ 一時停止
 const CpuTalk = require('./cpuTalk');   // 💬 CPUのおしゃべり（人狼ONLINE）
+const RoleWish = require('./roleWish.js');   // 🎯 役職の決め方
 const CpuSway = require('./cpuSway');   // 🗣️ 人間の言葉で、CPUの投票が少し動く
 const CpuTalkLW = require('./cpuTalkLW');   // 💬 CPUのおしゃべり（LIFE WOLF）
 
@@ -142,6 +143,7 @@ function sanitize(room, full) {
         infoMode:   room.infoMode   || 'full',   // 開始時の役職情報：'full' | 'faction' | 'hidden'
         deckLabel:  show ? room.deckLabel || '' : '',       // 📋 いまの設定カードに出すデッキ名
         teamChat:   room.teamChat   || 'night',  // 仲間だけのチャット：'night'（夜だけ）| 'always'（昼もいつでも）
+        dealMode:   RoleWish.shown(room),        // 🎯 役職の決め方：'random' | 'wish' | 'self'
         cpuTalk:    room.cpuTalk    || 'normal', // 💬 CPUのおしゃべり：'off' | 'normal' | 'many'
         voteMode:   room.voteMode   || 'open',   // 投票の公開：'open'（記名）| 'count'（票数のみ）
         ending:     room.ending !== false,        // OP・ED（オープニング・エンディングのムービー）あり／なし
@@ -511,11 +513,12 @@ function wwRoleReveal(rid) {
     if (!room) return;
     room.subphase = 'roleReveal';
     room._roleAck = new Set();
-    room._rrEnd   = Date.now() + WW_ROLE_REVEAL_SEC * 1000;
+    const sec = WW_ROLE_REVEAL_SEC + RoleWish.extraSec(room);   // 🃏 カードを引く時間を足す
+    room._rrEnd   = Date.now() + sec * 1000;
     const total = room.players.filter(p => !p.cpu).length;
-    io.to(rid).emit('roleRevealStart', { seconds: WW_ROLE_REVEAL_SEC, total });
+    io.to(rid).emit('roleRevealStart', { seconds: sec, total });
     if (room._rrTimer) clearTimeout(room._rrTimer);
-    room._rrTimer = setTimeout(() => wwRoleRevealDone(rid), WW_ROLE_REVEAL_SEC * 1000);
+    room._rrTimer = setTimeout(() => wwRoleRevealDone(rid), sec * 1000);
 }
 /** 抜けた人を待たない：役職の確認・オープニング・結果の確認で、残りの全員がもう済ませていれば、すぐ次へ */
 function wwQuitCheck(rid, room, pid) {
@@ -591,7 +594,7 @@ function wwRemovePlayer(rid, pid) {
     if (wasHost) hostPassed(rid, 'hostPassed', room, gone, gone.connected === false ? 'offline' : 'left');
 }
 
-function wwStartGame(rid, socket) {
+function wwStartGame(rid, socket, wished = false) {
     const room = rooms[rid];
     if (!room) return;
     if (room.players.length < 3) { socket.emit('errorMessage', '3人以上必要です'); return; }
@@ -617,6 +620,12 @@ function wwStartGame(rid, socket) {
         socket.emit('errorMessage', '背徳者は、妖狐がいる時だけ選べます。妖狐も1人以上選んでください'); return;
     }
 
+    // 🎯 希望を出す・自分で決める：先に選ぶ画面を出して、全員が決めたら、ここへ戻ってくる
+    if (!wished && RoleWish.open(room, { roomId: rid, alive: () => rooms[rid] === room && !room.started,
+        emit: (id, ev, d) => io.to(id).emit(ev, d),
+        roles: p => p.id === room.host || (room.infoMode || 'full') === 'full' ? pool : null,   // 構成を隠している部屋では、ホスト以外に教えない
+        go: () => wwStartGame(rid, { emit: (ev, d) => io.to(room.host).emit(ev, d) }, true) })) return;
+
     room.engine.startGame();
     room._hasDawn = room.players.some(p => p.role === 'apothecary');   // 🧪 「夜明け前」をはさむか。開始時に決める（途中で薬師が眷属になっても変えない。変えると噛まれたことがばれる）
     wwCpuReset(room);
@@ -631,7 +640,7 @@ function wwStartGame(rid, socket) {
     room.players.forEach(p => {
         if (p.cpu) return;
         const r = ri(p.role);
-        io.to(p.id).emit('yourRole', { role: p.role, roleName: r.name, roleIcon: r.icon, team: r.team, desc: r.desc });
+        io.to(p.id).emit('yourRole', { role: p.role, roleName: r.name, roleIcon: r.icon, team: r.team, desc: r.desc, deal: RoleWish.info(room, p.id) });
     });
 
     // 狼チーム情報
@@ -3294,7 +3303,7 @@ function lwEndGame(room, roomId) {
 }
 
 /** ゲーム開始（初回の「ゲーム開始」と「もう一度プレイ」で共通）。設定は room._lastStart に保存し、再戦で再利用する */
-function lwStartGame(socket, room, roomId, params) {
+function lwStartGame(socket, room, roomId, params, wished = false) {
     const { rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct, voteMode } = params;
     room._lastStart = { rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct, voteMode };
     if (voteMode === 'open' || voteMode === 'count') room.voteMode = voteMode;
@@ -3318,6 +3327,11 @@ function lwStartGame(socket, room, roomId, params) {
         socket.emit('lw:error', { message: '人狼陣営の役職が必要です' });
         return;
     }
+
+    // 🎯 希望を出す・自分で決める：先に選ぶ画面を出して、全員が決めたら、ここへ戻ってくる
+    if (!wished && total > 0 && RoleWish.open(room, { roomId, alive: () => lwRooms[roomId] === room && !room.started,
+        emit: (id, ev, d) => io.to(id).emit('lw:' + ev, d), roles: () => pool,
+        go: () => lwStartGame({ emit: (ev, d) => io.to(room.host).emit(ev, d) }, room, roomId, params, true) })) return;
 
     // 脱落設定・役職プール・タイム設定・最大ラウンド数を反映
     if (elimination === 'elim' || elimination === 'survive') room.elimination = elimination;
@@ -3388,10 +3402,12 @@ function lwOpeningDone(room, roomId) {
 
 /** 役職を配って、役職確認（全員が確認 or 15秒）を始める */
 function lwBeginRoleReveal(room, roomId) {
+    const revealSec = 15 + RoleWish.extraSec(room);   // 🃏 カードを引く時間を足す
+    room._rrEnd = Date.now() + revealSec * 1000;
     // 各プレイヤーに役職を個別送信
     room.players.forEach(p => {
         const info = room.privateInfo(p.id);
-        if (info) io.to(p.id).emit('lw:roleReveal', info);
+        if (info) io.to(p.id).emit('lw:roleReveal', Object.assign({}, info, { deal: RoleWish.info(room, p.id), revealSec }));
     });
 
     // 人狼陣営チーム情報（陣営が複数人の場合、互いの正体を教える。人狼ONLINEと同一仕様）
@@ -3405,7 +3421,7 @@ function lwBeginRoleReveal(room, roomId) {
     room._roleRevealTimer = setTimeout(() => {
         if (room.phase !== 'roleReveal') return;
         lwRoleRevealDone(room, roomId);
-    }, 15000);
+    }, revealSec * 1000);
 }
 /** 役職の確認が終わった → 1番目の人の手番へ（2番目からの手番と同じ仕組み：CPUは自動で振る・抜けた人は飛ばす・切断中の人は少し待って自動で振る） */
 function lwRoleRevealDone(room, roomId) {
@@ -3525,7 +3541,7 @@ function lwResync(socket, room, roomId, pid) {
         ack: room.phase === 'resultAck' ? wwAckInfo(room, pid) : null,   // 結果ウィンドウの途中で戻ってきた時
     });
     if (room.phase === 'roleReveal') {
-        socket.emit('lw:roleReveal', info);
+        socket.emit('lw:roleReveal', Object.assign({}, info, { revealSec: Math.max(1, Math.ceil(((room._rrEnd || 0) - Date.now()) / 1000)) }));   // 戻ってきた時は、カードは引かずに役職の説明だけ
         if (allies) socket.emit('lw:teamReveal', allies);
         return;
     }
@@ -3693,6 +3709,7 @@ io.on('connection', socket => {
             if (room.players.some(p => p.quit && p.name === name)) { socket.emit('errorMessage', QUIT_MSG); return; }
             socket.emit('errorMessage', 'ゲームはすでに開始されています（切断したプレイヤーは同じ名前で入ると復帰できます）'); return;
         }
+        if (RoleWish.gating(room)) { socket.emit('errorMessage', 'ゲームが始まるところなので、今は入れません'); return; }
         if (room.players.find(p => p.name === name)) {
             socket.emit('errorMessage', 'その名前はすでに使われています'); return;
         }
@@ -3805,6 +3822,17 @@ io.on('connection', socket => {
         broadcast(roomId);
     });
 
+    /* 🎯 役職の決め方（ホストのみ）と、やりたい役職（本人だけ。ほかの人には送らない） */
+    socket.on('setDealMode', ({ roomId, dealMode } = {}) => {
+        const room = rooms[roomId];
+        if (!room || room.host !== wwSid(socket) || room.started) return;
+        room.dealMode = RoleWish.MODES.includes(dealMode) ? dealMode : 'random';
+        broadcast(roomId);
+    });
+    socket.on('setWish', ({ roomId, role } = {}) => { const room = rooms[roomId]; if (room && !room.started) RoleWish.set(room, wwSid(socket), role); });
+    socket.on('wishDone', ({ roomId, on } = {}) => { const room = rooms[roomId]; if (room) RoleWish.decide(room, wwSid(socket), on !== false); });
+    socket.on('wishCancel', ({ roomId } = {}) => { const room = rooms[roomId]; if (room && room.host === wwSid(socket)) RoleWish.cancel(room, 'host'); });
+
     /* 💬 CPUのおしゃべり（ホストのみ）：'off' なし ／ 'normal' ふつう ／ 'many' 多め */
     socket.on('setCpuTalk', ({ roomId, cpuTalk } = {}) => {
         const room = rooms[roomId];
@@ -3831,20 +3859,20 @@ io.on('connection', socket => {
     /* ゲーム開始 */
     socket.on('startGame', rid => {
         const room = rooms[rid];
-        if (!room || room.host !== wwSid(socket) || room.started) return;   // もう始まっている（「開始」の連打）
+        if (!room || room.host !== wwSid(socket) || room.started || RoleWish.gating(room)) return;   // もう始まっている（「開始」の連打）
         wwStartGame(rid, socket);
     });
 
     /* ゲーム終了後：もう一度プレイ（ホストのみ。同じメンバー・同じ設定で役職を配り直して再開） */
     socket.on('rematch', rid => {
         const room = rooms[rid];
-        if (!room || room.host !== wwSid(socket) || !room._over) return;
+        if (!room || room.host !== wwSid(socket) || (room.started && !room._over) || RoleWish.gating(room)) return;
         const total = Object.values(room.rolePool || {}).reduce((t, n) => t + n, 0);
         if (total !== room.players.length) {
             socket.emit('rematchError', 'メンバーの人数が変わったため、そのままでは再開できません。「ルームに戻る」から役職を設定し直してください');
             return;
         }
-        wwResetRoom(room);
+        if (room._over) wwResetRoom(room);
         wwStartGame(rid, socket);
     });
 
@@ -4106,6 +4134,7 @@ io.on('connection', socket => {
             socket.emit('lw:error', { message: 'すでに開始されています（切断したプレイヤーは同じ名前で入ると復帰できます）' }); return;
         }
         if (room.players.length >= (room.maxPlayers || 8)) { socket.emit('lw:error', { message: `満員です（最大${room.maxPlayers || 8}人）` }); return; }
+        if (RoleWish.gating(room)) { socket.emit('lw:error', { message: 'ゲームが始まるところなので、今は入れません' }); return; }
         const trimmedName = (name || '').trim();
         if (room.players.find(p => p.name === trimmedName)) {
             socket.emit('lw:error', { message: 'その名前はすでに使われています' }); return;
@@ -4198,6 +4227,17 @@ io.on('connection', socket => {
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
 
+    /* 🎯 役職の決め方（ホストのみ）と、やりたい役職（本人だけ。ほかの人には送らない） */
+    socket.on('lw:setDealMode', ({ roomId, dealMode } = {}) => {
+        const room = lwRooms[roomId];
+        if (!room || room.host !== lwSid(socket) || room.started) return;
+        room.dealMode = RoleWish.MODES.includes(dealMode) ? dealMode : 'random';
+        io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+    });
+    socket.on('lw:setWish', ({ roomId, role } = {}) => { const room = lwRooms[roomId]; if (room && !room.started) RoleWish.set(room, lwSid(socket), role); });
+    socket.on('lw:wishDone', ({ roomId, on } = {}) => { const room = lwRooms[roomId]; if (room) RoleWish.decide(room, lwSid(socket), on !== false); });
+    socket.on('lw:wishCancel', ({ roomId } = {}) => { const room = lwRooms[roomId]; if (room && room.host === lwSid(socket)) RoleWish.cancel(room, 'host'); });
+
     /* 💬 CPUのおしゃべり（ホストのみ） */
     socket.on('lw:setCpuTalk', ({ roomId, cpuTalk } = {}) => {
         const room = lwRooms[roomId];
@@ -4238,14 +4278,14 @@ io.on('connection', socket => {
     /* ゲーム開始 */
     socket.on('lw:startGame', (params) => {
         const room = lwRooms[params && params.roomId];
-        if (!room || room.host !== lwSid(socket) || room.started) return;   // もう始まっている（「開始」の連打）
+        if (!room || room.host !== lwSid(socket) || room.started || RoleWish.gating(room)) return;   // もう始まっている（「開始」の連打）
         lwStartGame(socket, room, params.roomId, params);
     });
 
     /* ゲーム終了後：もう一度プレイ（ホストのみ）。メンバーとルール設定はそのまま、ゲーム内のデータだけ初期化して再開 */
     socket.on('lw:rematch', ({ roomId }) => {
         const room = lwRooms[roomId];
-        if (!room || room.host !== lwSid(socket) || !room._lastStart) return;
+        if (!room || room.host !== lwSid(socket) || !room._lastStart || RoleWish.gating(room)) return;
         if (room.phase !== 'gameover' && room.phase !== 'lobby') return;
         const poolTotal = Object.values(room._lastStart.rolePool || {}).reduce((t, n) => t + (n || 0), 0);
         if (poolTotal > 0 && poolTotal !== room.players.length) {

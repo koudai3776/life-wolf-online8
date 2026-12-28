@@ -683,7 +683,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 
 /* ゲームモード */
 .rs-mode-label {
-  font-size:10px; font-weight:700; color:#4050a0;
+  font-size:12px; font-weight:700; color:#98a4dc;
   text-transform:uppercase; letter-spacing:1px; margin-bottom:8px;
 }
 .rs-mode-btns { display:flex; flex-direction:column; gap:8px; }
@@ -695,12 +695,13 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
   display:flex; align-items:center; gap:8px;
   transition:border-color .15s, background .15s;
 }
-.rs-mode-btn span { display:block; font-size:10px; font-weight:400; color:#4050a0; }
+.rs-mode-btn span { display:block; font-size:12px; line-height:1.5; font-weight:400; color:#98a4dc; }
+.rs-mode-btn:disabled { opacity:.45; cursor:not-allowed; }
 /* 見出し（「🎬 あり」など）は1行のまま。説明が長い時は説明の方だけ折り返す */
 .rs-mode-btn { white-space:nowrap; }
 .rs-mode-btn span { white-space:normal; flex:1 1 auto; min-width:0; }
 .rs-mode-btn.active { border-color:#7744cc; background:#110e2a; color:#c0aaff; }
-.rs-mode-btn.active span { color:#7060a0; }
+.rs-mode-btn.active span { color:#b9a9f0; }
 .rs-mode-view-text { font-size:13px; color:#8898cc; padding:10px 14px; background:#0a0d1e; border:1px solid #1c2040; border-radius:10px; }
 
 /* 「脱落なし」だけの設定（最大ラウンド数・奪う割合）：ボタンのすぐ下に、線でつないで出す */

@@ -65,14 +65,15 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 
 /* ── タイマー設定 ── */
 #timer-config{margin-top:14px;background:#0a0c18;border-radius:9px;padding:12px 14px}
-#info-mode-config,#vote-mode-config,#team-chat-config,#cpu-talk-config,#ending-config{margin-top:10px;background:#0a0c18;border-radius:9px;padding:12px 14px}
-.im-hint{font-size:11px;color:#5060a0;margin-top:6px;padding-left:2px}
+#deal-config,#info-mode-config,#vote-mode-config,#team-chat-config,#cpu-talk-config,#ending-config{margin-top:10px;background:#0a0c18;border-radius:9px;padding:12px 14px}
+.im-hint{font-size:12px;line-height:1.6;color:#98a4dc;margin-top:6px;padding-left:2px}
 .tc-title{font-size:12px;font-weight:700;color:#7888a8;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px}
 .tc-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
 .tc-label{font-size:13px;min-width:70px;flex-shrink:0}
 .tc-btns{display:flex;gap:5px;flex-wrap:wrap}
 .tc-btn{padding:4px 10px;background:#1a1d35;border:1px solid #303560;border-radius:6px;color:#8898b8;font-size:12px;transition:all .15s}
 .tc-btn:hover{background:#252840;color:#c0d0f0}
+.tc-btn:disabled{opacity:.45;cursor:not-allowed}
 .tc-btn.sel{background:#3b4e8a;border-color:#5577ee;color:#e0e8ff;font-weight:700}
 
 /* ── ゲーム画面 ── */

@@ -1,4 +1,5 @@
 'use strict';
+const RoleWish = require('./roleWish.js');   // 🎯 役職の決め方
 
 /* ===== 30マスのボード定義（楕円配置・タイプのみ使用） ===== */
 const SQUARES = [
@@ -517,6 +518,7 @@ class LifeWolfRoom {
     this._eliminationSeq     = 0;   // 脱落順カウンター（脱落ありモードで処刑された順に採番）
     this.votes               = {};
     this.teamChat            = 'night'; // 人狼陣営だけのチャット：'night'（人狼行動フェーズだけ）| 'always'（いつでも）
+    this.dealMode            = 'random'; // 🎯 役職の決め方：'random' | 'wish' | 'self'
     this.cpuTalk             = 'normal'; // 💬 CPUのおしゃべり：'off' | 'normal' | 'many'
     this.voteMode            = 'open';  // 投票の公開：'open'（記名）| 'count'（票数のみ）
     this.ending              = true;    // 勝敗が決まった時のエンディングムービー（あり／なし）
@@ -595,8 +597,9 @@ class LifeWolfRoom {
       const j = Math.floor(Math.random() * (i + 1));
       [list[i], list[j]] = [list[j], list[i]];
     }
+    const dealt = RoleWish.deal(this, list);   // 🎯 希望を出す・自分で決める（ランダムの時は、そのまま）
     this.players.forEach((p, i) => {
-      p.role                      = list[i] || 'villager';
+      p.role                      = dealt[i] || 'villager';
       p.abilityCooldown           = 0;
       p.lastAction                = 'まだ行動していない';
       p.protectedFromExecution    = false;
@@ -1331,6 +1334,7 @@ class LifeWolfRoom {
       maxRounds   : this.maxRounds,
       teamChat    : this.teamChat || 'night',
       cpuTalk     : this.cpuTalk || 'normal',
+      dealMode    : RoleWish.shown(this),        // 🎯 役職の決め方：'random' | 'wish' | 'self'
       voteMode    : this.voteMode || 'open',
       ending      : this.ending !== false,
       timeConfig  : this.lwTimeConfig || { ability:60, council:90, vote:60, wolf:60 },

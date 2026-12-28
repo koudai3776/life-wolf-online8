@@ -110,6 +110,19 @@
       </div>
 
       <div class="su-pane" data-tab="rule">
+        <div id="deal-config">
+          <div class="tc-title">🎯 役職の決め方</div>
+          <div class="tc-row">
+            <span class="tc-label" style="white-space:nowrap">配り方</span>
+            <div class="tc-btns" id="tcb-deal">
+              <button class="tc-btn sel" data-val="random" onclick="setDealMode('random')">🎲 ランダム</button>
+              <button class="tc-btn"     data-val="wish"   onclick="setDealMode('wish')">🎯 希望を出す</button>
+              <button class="tc-btn"     data-val="self"   onclick="setDealMode('self')">✋ 自分で決める</button>
+            </div>
+          </div>
+          <div id="dl-hint" class="im-hint"></div>
+        </div>
+
         <div id="info-mode-config">
           <div class="tc-title">📋 ゲーム開始時の役職情報</div>
           <div class="tc-row">
@@ -278,6 +291,7 @@
 <script src="myPage.js"></script>
 <script src="roomIdInput.js"></script>
 <script src="setupUI.js"></script>
+<script src="roleWish.js"></script>
 <script src="balance.js"></script>
 <script src="decks.js"></script>
 <script src="teamChat.js"></script>

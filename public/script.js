@@ -59,7 +59,7 @@ const G={
   ending:true       // OP・ED（オープニング・エンディングのムービー）あり／なし。OPはルームの最初のゲームだけ、EDは毎回
 };
 
-const socket=io();
+const socket=io(); if(window.RoleWish) RoleWish.bind();
 const $=id=>document.getElementById(id);
 
 /* ══════════════════════════════════
@@ -272,6 +272,7 @@ function wwDecksMount(){
 const WW_WOLFISH=t=>t==="village"?"":t==="wolf"?"w":"t";
 /* 📋 いまの設定カードの並び：人狼陣営 → 村人陣営の役職 → そのほかの陣営 → ふつうの村人（ライフウルフと同じで、人狼が先頭） */
 function wwChipOrder(r){ return r.id==="villager"?3:r.team==="wolf"?0:r.team==="village"?1:2; }
+const wwDealNow=()=>G.dealMode==="self"&&wwHumans()>1?"random":G.dealMode||"random";
 function wwSetupState(){
   const n=(G.room&&G.room.n)||G.players.length, sec=s=>s?s+"秒":"無制限", tc=G.timeConfig, im=G.infoMode||"full";
   const masked=!G.isHost&&im!=="full";   // 役職の構成は届いていない（陣営ごとの人数か、選ばれているかどうかだけ）
@@ -287,6 +288,7 @@ function wwSetupState(){
   }else chips=ROLES.filter(r=>pool[r.id]>0).sort((a,b)=>wwChipOrder(a)-wwChipOrder(b)).map(r=>({t:`${r.icon} ${r.name}${pool[r.id]>1?"×"+pool[r.id]:""}`,cls:WW_WOLFISH(r.team),d:r.desc}));
   const warn=!empty?"":G.isHost?"👇 デッキか役職を選ぶと、ゲームを始められます":"⏳ ホストが役職を選んでいます…";
   return { title, chips, warn, rules:[
+    {t:RoleWish.LABEL[wwDealNow()],d:RoleWish.HINT[wwDealNow()]},
     {t:`⏱ 夜 ${sec(tc.night)}・議論 ${sec(tc.discuss)}・投票 ${sec(tc.vote)}`,d:"それぞれのフェーズの制限時間です"},
     {t:{full:"🔍 役職構成を表示",faction:"🏳️ 陣営ごとに表示",hidden:"🙈 役職構成は非表示"}[im],d:INFO_MODE_HINTS[im]},
     {t:G.voteMode==="count"?"🔢 票数のみ":"📝 記名投票",d:VOTE_MODE_HINTS[G.voteMode==="count"?"count":"open"]},
@@ -310,6 +312,7 @@ function wwSetupMount(room){
     G.deckLabel=Decks.label("ww")||(G.rolesCustom?"":"📋 デフォルト");
     if(G.deckLabel!==G._sentLabel){ G._sentLabel=G.deckLabel; socket.emit("setDeckLabel",{roomId:G.roomId,label:G.deckLabel}); }
   }});
+  setDealMode(room.dealMode||G.dealMode,true);
   SetupUI.refresh("ww");
 }
 function toggleRoleConfig(){
@@ -469,6 +472,20 @@ function setTeamChat(mode,noEmit){
   const hint=$("tm-hint"); if(hint) hint.textContent=TEAM_CHAT_HINTS[G.teamChat];
   if(window.SetupUI) SetupUI.refresh("ww");
 }
+/* 🎯 役職の決め方（ホストの設定）：ランダム／希望を出す／自分で決める（人間が1人の時だけ） */
+const wwHumans=()=>(G.players||[]).filter(p=>!p.cpu).length;
+function setDealMode(mode,noEmit){
+  if(mode==="self"&&!noEmit&&wwHumans()>1) return;
+  G.dealMode=["random","wish","self"].includes(mode)?mode:"random";
+  if(!noEmit) socket.emit("setDealMode",{roomId:G.roomId, dealMode:G.dealMode});
+  const c=$("tcb-deal"), many=wwHumans()>1, eff=G.dealMode==="self"&&many?"random":G.dealMode;
+  if(c) c.querySelectorAll(".tc-btn").forEach(btn=>{ btn.classList.toggle("sel", btn.dataset.val===eff); if(btn.dataset.val==="self") btn.disabled=many; });
+  const hint=$("dl-hint"); if(hint&&window.RoleWish) hint.textContent=RoleWish.HINT[eff]+(many?"。「自分で決める」は、人間が1人の部屋だけで使えます":"");
+  if(window.SetupUI) SetupUI.refresh("ww");
+}
+/** 役職を選ぶ画面に並べる役職。構成を隠している部屋（pool が届かない）では、全部の役職を並べる（一覧から構成が分からないように） */
+if(window.RoleWish) RoleWish.setup({ game:"ww", roomId:()=>G.roomId, roles:pool=>
+  ROLES.filter(r=>!r.hidden&&(pool?pool[r.id]>0:!(r.unlock>((G.room&&G.room.hostAch)||0)))).sort((a,b)=>wwChipOrder(a)-wwChipOrder(b)).map(r=>({id:r.id,name:r.name,icon:r.icon,cls:WW_WOLFISH(r.team),n:pool?pool[r.id]:undefined})) });
 /* 💬 CPUのおしゃべり（ホストの設定）：なし／ふつう／多め */
 const CPU_TALK_HINTS={
   off:   "CPUは、占い師・霊媒師の結果だけを話します",
@@ -915,7 +932,7 @@ function wwShowRoleModal(seconds,total){
   const tick=()=>{ const e=$("rr-sec"); if(e) e.textContent=Math.max(0,Math.ceil((_rrEnd-Date.now())/1000)); };
   tick(); if(_rrTimer) clearInterval(_rrTimer); _rrTimer=setInterval(tick,250);
 }
-function wwHideRoleModal(){ if(_rrTimer){clearInterval(_rrTimer);_rrTimer=null;} const m=$("ww-role-modal"); if(m) m.style.display="none"; }
+function wwHideRoleModal(){ if(window.RoleWish) RoleWish.stop(); if(_rrTimer){clearInterval(_rrTimer);_rrTimer=null;} const m=$("ww-role-modal"); if(m) m.style.display="none"; }
 function wwRoleAck(){
   const b=$("rr-btn"); if(!b||b.disabled) return;
   b.disabled=true; b.textContent="✅ 確認済み"; sfx("pop");
@@ -926,7 +943,10 @@ socket.on("roleRevealStart",({seconds,total})=>{
   if(window.EndingFx&&EndingFx.isPlaying()&&!G._over) EndingFx.stop();   // 念のため：オープニングが残っていたら閉じる
   if(G._revealSfx){ G._revealSfx=false; sfx("reveal"); }                 // オープニング中に届いた役職の効果音は、ここで鳴らす
   // yourRole / teamReveal と同時に届くので、少し待ってから描画する
-  setTimeout(()=>wwShowRoleModal(seconds,total),60);
+  setTimeout(()=>{ wwShowRoleModal(seconds,total);
+    const dl=G.deal; G.deal=null;   // 🃏 希望を出す：先にカードを引く（役職の説明は、その下で待っている）
+    if(dl&&dl.mode==="wish"&&window.RoleWish) RoleWish.draw(dl,{icon:G.myRoleIcon||"❓",name:G.myRoleName||"？",team:WW_TEAM_LABEL[G.myTeam]||"",cls:WW_WOLFISH(G.myTeam||"village")});
+  },60);
 });
 socket.on("roleAckProgress",({done,total})=>{ const p=$("rr-prog"); if(p&&total>1) p.textContent=`${done} / ${total} 人が確認しました`; });
 
@@ -1539,7 +1559,8 @@ socket.on("errorMessage",msg=>{ ["login-err","lobby-err"].forEach(id=>{const e=$
 socket.on("yourRole",d=>{
   G.allies={};   // 前のゲームの仲間情報を消す（この直後に teamReveal が届く）
   // 役職はゲーム開始の知らせより先に届く。オープニングが始まったら効果音は役職確認の時まで待たせる
-  G._revealSfx=true;
+  G.deal=d.deal||null;
+  G._revealSfx=!(d.deal&&d.deal.mode==="wish");   // 🃏 カードを引く時は、めくった時に鳴らす
   setTimeout(()=>{ if(G._revealSfx&&!(window.EndingFx&&EndingFx.isPlaying())){ G._revealSfx=false; sfx("reveal"); } },80);
   G.myRole=d.role; G.myRoleName=d.roleName; G.myRoleIcon=d.roleIcon; G.myTeam=d.team; G.myRoleDesc=d.desc||"";
   if((d.cursed||d.bitten)&&$("s-game").classList.contains("active")) updateGameScreen();   // 呪い師→人狼：役職表示・行動を切り替える

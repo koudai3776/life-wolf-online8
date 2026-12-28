@@ -214,7 +214,7 @@ function lwHostFinishCouncil()    { socket.emit('lw:hostFinishCouncil',    { roo
 function lwHostFinishVote()       { socket.emit('lw:hostFinishVote',       { roomId: G.roomId }); }
 function lwHostFinishWolfAction() { socket.emit('lw:hostFinishWolfAction', { roomId: G.roomId }); }
 
-const socket = io();
+const socket = io(); if (window.RoleWish) RoleWish.bind();
 const $  = id => document.getElementById(id);
 const fmt = n  => n.toLocaleString('ja-JP');
 
@@ -390,6 +390,21 @@ function setTeamChat(m, noEmit) {
   if (window.SetupUI) SetupUI.refresh('lw');
   if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setTeamChat', { roomId: G.roomId, teamChat: G.teamChat });
 }
+
+/* 🎯 役職の決め方：ランダム／希望を出す／自分で決める（人間が1人の時だけ） */
+const lwHumans = () => (G.players || []).filter(p => !p.cpu).length;
+const lwDealNow = () => G.dealMode === 'self' && lwHumans() > 1 ? 'random' : G.dealMode || 'random';
+function setDealMode(m, noEmit) {
+  const many = lwHumans() > 1;
+  if (m === 'self' && !noEmit && many) return;
+  G.dealMode = ['random', 'wish', 'self'].includes(m) ? m : 'random';
+  ['random', 'wish', 'self'].forEach(id => { const el = $('rdl-' + id); if (el) { el.classList.toggle('active', id === lwDealNow()); if (id === 'self') el.disabled = many; } });
+  if (window.SetupUI) SetupUI.refresh('lw');
+  if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setDealMode', { roomId: G.roomId, dealMode: G.dealMode });
+}
+/** 役職を選ぶ画面に並べる役職 */
+if (window.RoleWish) RoleWish.setup({ game: 'lw', roomId: () => G.roomId, roles: pool =>
+  Object.keys(LW_DECK_META).filter(id => (pool || {})[id] > 0).map(id => ({ id, name: LW_DECK_META[id][0], icon: LW_DECK_META[id][1], cls: { wolf: 'w', other: 't' }[LW_DECK_META[id][2]] || '', n: pool[id] })) });
 
 /* 💬 CPUのおしゃべり：なし／ふつう／多め */
 function setCpuTalk(m, noEmit) {
@@ -651,6 +666,7 @@ function lwSetupState() {
   const rules = [survive ? { t: '🟡 脱落なし', d: '誰も脱落しません。投票では罰則（前科が増えるほど重くなる）。規定ラウンドが終わったら資産の平均で勝負' }
     : { t: '🔴 脱落あり', d: '処刑・襲撃で脱落。人数で決着がつきます（ラウンド制限なし）' }];
   if (survive) rules.push({ t: `🔁 ${G.lwMaxRounds}ラウンド`, d: 'このラウンド数が終わったら、ゲーム終了です' }, { t: `🐺 奪う割合 ${(lb && lb.stealPct) || 10}%`, d: '人狼の暗殺で奪う資産の割合です' });
+  if (window.RoleWish) rules.push({ t: RoleWish.LABEL[lwDealNow()], d: RoleWish.HINT[lwDealNow()] });
   rules.push(G.voteMode === 'count' ? { t: '🔢 票数のみ', d: '誰が誰に入れたかは公開されません' } : { t: '📝 記名投票', d: '誰が誰に投票したかが、全員に公開されます' });
   rules.push(G.teamChat === 'always' ? { t: '🤫 仲間のチャット：いつでも', d: '能力・会議・投票の間も、人狼陣営だけでこっそり話せます' } : { t: '🌙 仲間のチャット：人狼行動フェーズだけ', d: '人狼陣営が仲間だけで話せるのは、人狼行動フェーズの間だけです' });
   rules.push({ off: { t: '🤐 CPUのおしゃべり：なし', d: 'CPUは、占い師・神父・探偵などの結果だけを話します' }, many: { t: '🗣️ CPUのおしゃべり：多め', d: 'CPUがたくさん話します' } }[G.cpuTalk] || { t: '💬 CPUのおしゃべり：ふつう', d: '会議でCPUが意見を言い、話しかけると返事をします' });
@@ -666,6 +682,7 @@ function lwLobbyInfo() {
 function lwSetupMount(room) {
   if (!window.SetupUI) return;
   if (room && !G.isHost) G.lobbyInfo = room.lobbyInfo || null;
+  setDealMode((room && room.dealMode) || G.dealMode, true);
   if (G.isHost && !G._decksOn) { G._decksOn = true; lwDecksMount(); }
   SetupUI.mount('lw', { card: () => $('lw-setup-card'), state: lwSetupState, send() {
     if (!G.isHost || !G.roomId || $('s-room').style.display === 'none') return;
@@ -2465,7 +2482,9 @@ socket.on('lw:gameStarted', ({ room, opening }) => {
 socket.on('lw:roleReveal', (info) => {
   // オープニングのあと真っ暗で待っていたら、明るく戻して役職確認の画面を見せる
   if (window.EndingFx && EndingFx.isPlaying() && G.phase !== 'gameover') EndingFx.stop();
-  if (window.LwAudio) LwAudio.sfx('reveal');
+  // 🃏 希望を出す：先にカードを引く（役職の説明は、その下で待っている）
+  if (info.deal && info.deal.mode === 'wish' && window.RoleWish) RoleWish.draw(info.deal, { icon: info.roleIcon, name: info.roleName, team: info.roleTeam === 'wolf' ? '🐺 人狼陣営' : info.roleTeam === 'fox' ? '💰 第三陣営' : '🏘 村人陣営', cls: info.roleTeam === 'wolf' ? 'w' : info.roleTeam === 'fox' ? 't' : '' });
+  else if (window.LwAudio) LwAudio.sfx('reveal');
   G.myRole        = info.role;
   G.myRoleName    = info.roleName;
   G.myRoleIcon    = info.roleIcon;
@@ -2514,11 +2533,11 @@ socket.on('lw:roleReveal', (info) => {
   $('role-modal-card').style.boxShadow   = `0 0 60px ${info.roleColor}33`;
 
   // カウントダウン開始
-  let sec = 15;
+  let sec = info.revealSec || 15;
   $('rmc-timer-count').textContent = sec;
   const timerInterval = setInterval(() => {
     sec--;
-    if ($('rmc-timer-count')) $('rmc-timer-count').textContent = sec;
+    if ($('rmc-timer-count')) $('rmc-timer-count').textContent = Math.max(0, sec);
     if (sec <= 0) clearInterval(timerInterval);
   }, 1000);
 });
@@ -2614,6 +2633,7 @@ socket.on('lw:roleRevealProgress', ({ confirmed, total }) => {
 
 /* 全員確認 → ルール確認モーダルへ */
 socket.on('lw:allRoleConfirmed', () => {
+  if (window.RoleWish) RoleWish.stop();
   $('role-modal').style.display = 'none';
   fillRulesModal();
   $('rules-modal').style.display = '';

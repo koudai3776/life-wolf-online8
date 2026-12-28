@@ -325,6 +325,22 @@
         </div>
       </div>
 
+      <!-- 🎯 役職の決め方（ホストのみ） -->
+      <div id="rs-deal-section">
+        <div class="rs-mode-label">🎯 役職の決め方</div>
+        <div class="rs-mode-btns">
+          <button class="rs-mode-btn active" id="rdl-random" onclick="setDealMode('random')">
+            🎲 ランダム<span>いつも通り、ランダムに配られる</span>
+          </button>
+          <button class="rs-mode-btn" id="rdl-wish" onclick="setDealMode('wish')">
+            🎯 希望を出す<span>ゲーム開始を押すと、全員がやりたい役職を1つ選べる。希望した人は3倍当たりやすい（必ずなれるわけではない）</span>
+          </button>
+          <button class="rs-mode-btn" id="rdl-self" onclick="setDealMode('self')">
+            ✋ 自分で決める<span>ゲーム開始を押したあと、選んだ役職に必ずなれる。人間が1人の部屋だけ（役職の実績は数えない）</span>
+          </button>
+        </div>
+      </div>
+
       <!-- 投票の公開（ホストのみ） -->
       <div id="rs-vote-section">
         <div class="rs-mode-label">🗳️ 投票の公開</div>
@@ -601,6 +617,7 @@
 <script src="myPage.js"></script>
 <script src="roomIdInput.js"></script>
 <script src="setupUI.js"></script>
+<script src="roleWish.js"></script>
 <script src="balance.js"></script>
 <script src="decks.js"></script>
 <script src="teamChat.js"></script>

@@ -1,6 +1,9 @@
 /* 🏆 LIFE WOLF の実績・戦績（ゲームのイベントを見て MyPage に伝えるだけ。ゲームの動きには関わらない） */
 (function () {
   if (!window.MyPage || typeof socket === 'undefined') return;
+  // ✋ 「自分で決める」で始めた試合は、役職の実績だけ数えない（遊んだ回数・戦績・そのほかの実績は、いつも通り）
+  const ROLE_ACH = new Set('steal steal30 steal3 seer gamble guard lawyer richfox'.split(' ').map(x => 'lw_' + x));
+  const M = {}; ['unlock', 'add', 'collect'].forEach(k => { M[k] = (id, ...a) => T && T.self && ROLE_ACH.has(id) ? false : MyPage[k](id, ...a); });
   let T = null;   // 今のゲームの記録（次のゲームが始まるまで残す）
   /** ゲームの番号＋自分の番号。同じゲームなら、再読み込みしても同じになる */
   const keyOf = gk => 'lw_' + (gk ? gk + '_' + G.myId : Date.now() + '_' + Math.random().toString(36).slice(2, 7));
@@ -13,16 +16,16 @@
     if (!room || !room.gameKey) return;
     const key = keyOf(room.gameKey), old = T && T.key === key ? null : MyPage.loadTrack(key);
     if (old) T = Object.assign(old, { squares: new Set(old.squares || []) });
-    else if (!T || T.key !== key) reset(room.gameKey);
+    else if (!T || T.key !== key) { reset(room.gameKey); T.self = room.dealMode === 'self'; }
   };
   let playing = false;   // ゲームを遊んでいる最中か（結果画面では false）
   const money = a => { if (typeof a !== 'number') return;
-    if (a >= 2000000) MyPage.unlock('lw_rich2');
-    if (playing && a < 100000) MyPage.unlock('lw_broke'); };   // どん底：遊んでいる最中に10万円を下回った時だけ
+    if (a >= 2000000) M.unlock('lw_rich2');
+    if (playing && a < 100000) M.unlock('lw_broke'); };   // どん底：遊んでいる最中に10万円を下回った時だけ
   // 資産はいろいろな場面で変わるので、遊んでいる間は画面の自分の資産を1秒ごとに見る
-  setInterval(() => { try { if (playing && typeof G.myAsset === 'number' && G.myAsset < 100000) MyPage.unlock('lw_broke'); } catch (e) { /* 無視 */ } }, 1000);
+  setInterval(() => { try { if (playing && typeof G.myAsset === 'number' && G.myAsset < 100000) M.unlock('lw_broke'); } catch (e) { /* 無視 */ } }, 1000);
 
-  socket.on('lw:gameStarted', d => { reset(d && d.room && d.room.gameKey); playing = true; keep(); });
+  socket.on('lw:gameStarted', d => { reset(d && d.room && d.room.gameKey); T.self = !!(d && d.room) && d.room.dealMode === 'self'; playing = true; keep(); });
   socket.on('lw:resync', d => { resume(d && d.room); playing = !!d && d.phase !== 'gameover'; });
   socket.on('lw:myAssetUpdate', d => money(d && d.asset));
   socket.on('lw:squareEvent', d => {
@@ -33,42 +36,42 @@
     const sig = [G.round, sq, ev.name, d.myAsset].join('|');
     if (d.again && T.lastSq === sig) return;
     T.lastSq = sig;
-    if (sq) { T.squares.add(sq); if (['work', 'happen', 'social', 'fate', 'bond'].every(x => T.squares.has(x))) MyPage.unlock('lw_squares'); }
-    if (sq === 'fate') { T.lucky++; if (T.lucky >= 3) MyPage.unlock('lw_lucky3'); }
-    if (sq === 'work' && ++T.work >= 5) MyPage.unlock('lw_work5');
-    if (sq === 'happen' && ++T.happen >= 5) MyPage.unlock('lw_happen5');
-    if (sq === 'bond' && ++T.bond >= 3) MyPage.unlock('lw_bond3');
-    if (sq === 'social') MyPage.add('lw_social');
-    if (ev.giftItem) MyPage.unlock('lw_gift');
+    if (sq) { T.squares.add(sq); if (['work', 'happen', 'social', 'fate', 'bond'].every(x => T.squares.has(x))) M.unlock('lw_squares'); }
+    if (sq === 'fate') { T.lucky++; if (T.lucky >= 3) M.unlock('lw_lucky3'); }
+    if (sq === 'work' && ++T.work >= 5) M.unlock('lw_work5');
+    if (sq === 'happen' && ++T.happen >= 5) M.unlock('lw_happen5');
+    if (sq === 'bond' && ++T.bond >= 3) M.unlock('lw_bond3');
+    if (sq === 'social') M.add('lw_social');
+    if (ev.giftItem) M.unlock('lw_gift');
     keep();
   });
   socket.on('lw:abilityResult', r => {
     if (!r || r.error) return;
     money(r.myAsset);
-    if (r.isWolf === true) MyPage.unlock('lw_seer');
-    if (r.win === true) MyPage.unlock('lw_gamble');
+    if (r.isWolf === true) M.unlock('lw_seer');
+    if (r.win === true) M.unlock('lw_gamble');
     // 暗殺（占い・調査・賭けなどは除く）
     if (typeof r.amount === 'number' && r.win === undefined && r.revealAsset === undefined && r.amount > 0) {
-      MyPage.unlock('lw_steal');
-      if (r.amount >= 300000) MyPage.unlock('lw_steal30');
-      if (++ensure().steals >= 3) MyPage.unlock('lw_steal3');
+      M.unlock('lw_steal');
+      if (r.amount >= 300000) M.unlock('lw_steal30');
+      if (++ensure().steals >= 3) M.unlock('lw_steal3');
       keep();
     }
   });
-  socket.on('lw:guardSuccess', () => MyPage.unlock('lw_guard'));
-  socket.on('lw:lawyerSuccess', () => MyPage.unlock('lw_lawyer'));
-  socket.on('lw:charmSaved', () => MyPage.unlock('lw_charm'));
-  socket.on('lw:lockSaved', () => MyPage.unlock('lw_lock'));
+  socket.on('lw:guardSuccess', () => M.unlock('lw_guard'));
+  socket.on('lw:lawyerSuccess', () => M.unlock('lw_lawyer'));
+  socket.on('lw:charmSaved', () => M.unlock('lw_charm'));
+  socket.on('lw:lockSaved', () => M.unlock('lw_lock'));
   socket.on('lw:pickpocketed', d => { money(d && d.asset); });
-  socket.on('lw:itemResult', r => { if (r && r.purchased && !r.error) MyPage.add('lw_buy'); });
-  socket.on('lw:turnStart', d => { playing = true; if (d && d.jailSkip && d.player && d.player.id === G.myId) MyPage.unlock('lw_jail'); });
+  socket.on('lw:itemResult', r => { if (r && r.purchased && !r.error) M.add('lw_buy'); });
+  socket.on('lw:turnStart', d => { playing = true; if (d && d.jailSkip && d.player && d.player.id === G.myId) M.unlock('lw_jail'); });
   socket.on('lw:voteResult', d => {
     if (!d) return;
     if (d.executed && d.targetId === G.myId) {
       ensure().penalized = true; keep();   // 処刑・罰則を受けた
-      if (d.penalty && d.penalty.kind === 'jail') MyPage.unlock('lw_jail');   // 最後のラウンドで収監された時も数える
+      if (d.penalty && d.penalty.kind === 'jail') M.unlock('lw_jail');   // 最後のラウンドで収監された時も数える
     }
-    if (d.blockedByCharm && d.targetName === G.myName) MyPage.unlock('lw_charm');   // お守りで処刑・罰則を防いだ
+    if (d.blockedByCharm && d.targetName === G.myName) M.unlock('lw_charm');   // お守りで処刑・罰則を防いだ
   });
   socket.on('lw:gameOver', d => {
     playing = false;   // 結果画面の資産（脱落した人は0円になる）では「どん底」にしない
@@ -84,15 +87,15 @@
     const topAsset = Math.max(...res.map(p => p.asset || 0));
     const first = MyPage.recordGame('lw', { key: T.key, role: me.role, roleName: me.roleName, roleIcon: me.roleIcon, team: me.team, won, alive: me.alive, mode, asset: me.asset, players: res.length, friends, host: !!G.ownerId && G.ownerId === G.myId, top: (me.asset || 0) >= topAsset && topAsset > 0 });
     if (!first) return;   // 同じゲームを2回数えない
-    MyPage.unlock('lw_first');
+    M.unlock('lw_first');
     money(me.asset);
     const top = res[0] && res[0].id === G.myId;
-    if (won && me.role === 'richfox') MyPage.unlock('lw_richfox');
-    if (won) { MyPage.unlock('lw_win1'); MyPage.collect('lw_winmodes', mode === 'survive' ? 'survive' : 'elim'); }
-    if (mode === 'survive' && top) MyPage.unlock('lw_top');
-    if (mode === 'survive' && won && !T.penalized && !(d.convicted || []).includes(me.id)) MyPage.unlock('lw_clean');
+    if (won && me.role === 'richfox') M.unlock('lw_richfox');
+    if (won) { M.unlock('lw_win1'); M.collect('lw_winmodes', mode === 'survive' ? 'survive' : 'elim'); }
+    if (mode === 'survive' && top) M.unlock('lw_top');
+    if (mode === 'survive' && won && !T.penalized && !(d.convicted || []).includes(me.id)) M.unlock('lw_clean');
     // 逆転の人生：途中のラウンドで最下位だったのに、資産1位で終わった（各ラウンドの順位はゲームの終わりにサーバーから届く）
-    if (mode === 'survive' && top && d.worstRank && d.rankN >= 3 && d.worstRank[G.myId] >= d.rankN) MyPage.unlock('lw_comeback');
-    if (mode !== 'survive' && won && me.alive) MyPage.unlock('lw_alive');
+    if (mode === 'survive' && top && d.worstRank && d.rankN >= 3 && d.worstRank[G.myId] >= d.rankN) M.unlock('lw_comeback');
+    if (mode !== 'survive' && won && me.alive) M.unlock('lw_alive');
   });
 })();

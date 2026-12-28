@@ -1,4 +1,5 @@
 const Balance = require('../public/balance.js');   // 人数ごとの役職の構成
+const RoleWish = require('./roleWish.js');
 
 class GameEngine {
     constructor(room) {
@@ -46,6 +47,8 @@ class GameEngine {
             const j=Math.floor(Math.random()*(i+1));
             [pool[i],pool[j]]=[pool[j],pool[i]];
         }
+
+        pool = RoleWish.deal(this.room, pool);   // 🎯 希望を出す・自分で決める（ランダムの時は、そのまま）
 
         players.forEach((p,i) => { p.role=pool[i]; p.origRole=pool[i]; p.alive=true; p.loverId=null; });
 
