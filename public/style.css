@@ -13,9 +13,9 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 .wf-logo{font-size:32px;font-weight:900;letter-spacing:2px;margin-bottom:16px;text-align:center}
 .top-back-link{
   display:block;text-align:center;font-size:16px;
-  color:#4050a0;margin-bottom:20px;text-decoration:none;
+  color:#98a4dc;margin-bottom:20px;text-decoration:none;
 }
-.top-back-link:hover{color:#7080c0}
+.top-back-link:hover{color:#c4ccf2}
 
 /* ── カード ── */
 .card{max-width:540px;margin:44px auto;background:#161828;border-radius:16px;padding:34px;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,.5)}

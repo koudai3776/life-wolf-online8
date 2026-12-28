@@ -544,9 +544,9 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 }
 .lb-back {
   display:block; text-align:center; font-size:16px;
-  color:#4050a0; margin-bottom:20px; text-decoration:none;
+  color:#98a4dc; margin-bottom:20px; text-decoration:none;
 }
-.lb-back:hover { color:#7080c0; }
+.lb-back:hover { color:#c4ccf2; }
 .lb-card {
   background:#0d1025; border:1px solid #1c2040; border-radius:16px;
   padding:28px 24px; width:100%; max-width:480px;
@@ -591,7 +591,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
   background:#0d1025; border:1px solid #1c2040; border-radius:12px;
   padding:14px 18px; display:flex; align-items:center; gap:10px;
 }
-.rs-id-label { font-size:12px; color:#4050a0; white-space:nowrap; }
+.rs-id-label { font-size:12px; color:#98a4dc; white-space:nowrap; }
 .rs-id-val {
   font-size:22px; font-weight:800; color:#9966ff;
   letter-spacing:4px; flex:1;
@@ -731,7 +731,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .rs-rounds-unit { font-size:12px; color:#8898cc; }
 
 /* 待機メッセージ */
-.rs-waiting { text-align:center; font-size:12px; color:#3a4060; margin-top:4px; }
+.rs-waiting { text-align:center; font-size:14px; color:#a9b3da; margin-top:4px; }
 
 /* ===== 能力使用フェーズ ===== */
 .ability-panel { display:flex; flex-direction:column; gap:10px; }
