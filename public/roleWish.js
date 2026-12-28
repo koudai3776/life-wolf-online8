@@ -17,7 +17,7 @@
 
   const HINT = {
     random: '役職は、いつも通りランダムに配られます',
-    wish: 'ゲーム開始を押すと、全員がやりたい役職を1つ選べます。希望した人は10倍当たりやすくなります（必ずなれるわけではありません）',
+    wish: 'ゲーム開始を押すと、全員がやりたい役職を1つ選べます。希望した役職に、なりやすくなります（必ずではありません）',
     self: 'ゲーム開始を押したあと、選んだ役職に必ずなれます。人間が1人の部屋だけで使えます（役職の実績は数えません）',
   };
   const LABEL = { random: '🎲 役職：ランダム', wish: '🎯 役職：希望を出す', self: '✋ 役職：自分で決める' };
@@ -42,7 +42,7 @@
     const any = self ? '🎲 ランダム' : '🎲 なんでもいい';
     const btn = (r, sel) => `<button type="button" class="rw-o ${r.cls || ''}${sel ? ' on' : ''}" data-r="${esc(r.id)}" aria-pressed="${sel}"${g.ok ? ' disabled' : ''}><i>${esc(r.icon)}</i>${esc(r.name)}${r.n > 1 ? `<small>×${r.n}</small>` : ''}</button>`;
     el.classList.toggle('ok', !!g.ok);
-    put('.rw-h', `<h2>${self ? '✋ なりたい役職を選んでください' : '🎯 やりたい役職は？'}</h2><p>${self ? '選んだ役職で始まります（役職の実績は数えません）' : '希望した人は、10倍当たりやすくなります<br> 🔒 何を選んだかは、ほかの人には見えません'}</p>`);
+    put('.rw-h', `<h2>${self ? '✋ なりたい役職を選んでください' : '🎯 やりたい役職は？'}</h2><p>${self ? '選んだ役職で始まります（役職の実績は数えません）' : '希望した役職に、なりやすくなります<span style="display:inline-block">（必ずではありません）</span><br> 🔒 何を選んだかは、ほかの人には見えません'}</p>`);
     put('.rw-g', btn({ id: '', icon: '🎲', name: self ? 'ランダム' : 'なんでもいい' }, !on) + roles.map(r => btn(r, r === on)).join(''));
     put('.rw-n', (g.ok ? '✅ ' : '') + (on ? `${esc(on.icon)} ${esc(on.name)}` : any) + (g.ok ? ' に決めました' : ''));
     put('.rw-btns', (g.host ? '<button type="button" class="rw-x" data-a="cancel">やめる</button>' : '') + (g.ok ? '<button type="button" class="rw-x" data-a="undo">選び直す</button>' : '<button type="button" class="rw-go" data-a="ok">これにする</button>'));
