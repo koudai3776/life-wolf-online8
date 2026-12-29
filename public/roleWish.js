@@ -101,11 +101,12 @@
         el.querySelectorAll('.rd-c').forEach(x => { x.disabled = true; x.classList.add(x === b ? 'up' : 'off'); });
         el.querySelector('p').textContent = ' ';
         at(750, () => {
-          sfx('reveal');
           const top = info.hit ? '<div class="rd-hit">🎯 希望どおり！</div>' : info.wish ? '<div class="rd-mis">今回は、こちらの役職です</div>' : '<div class="rd-mis">あなたの役職は…</div>';
-          el.innerHTML = `${top}<div class="rd-big ${esc(role.cls || '')}"><i>${esc(role.icon)}</i><b>${esc(role.name)}</b><em>${esc(role.team)}</em></div><button type="button" class="rd-b">役職を確認する</button>`;
-          el.querySelector('.rd-b').addEventListener('click', stop);
-          at(4500, stop);   // 押さなくても、少したったら役職の説明へ進む
+          el.innerHTML = `${top}<div class="rd-big ${esc(role.cls || '')}"><i>${esc(role.icon)}</i><b>${esc(role.name)}</b><em>${esc(role.team)}</em></div>`;
+          // 少し見せたら、そのまま役職の確認画面へ（確認のボタンは次の画面の1回だけ。発表の音も、次の画面が出た時に鳴らす）
+          const next = () => { stop(); sfx('reveal'); };
+          at(2600, next);
+          at(500, () => el.addEventListener('click', next, { once: true }));   // 待てない人は、画面を押せばすぐ進む
         });
       }
     });
@@ -140,9 +141,8 @@
 .rd-big{width:min(250px,58vw,38vh);aspect-ratio:.7;border-radius:20px;border:4px solid #ffe08a;background:linear-gradient(170deg,#3b3390,#191544);box-shadow:0 0 60px rgba(255,210,100,.6);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;animation:rdFlip .6s cubic-bezier(.2,1,.4,1)}
 .rd-big i{font-style:normal;font-size:min(86px,13vh);line-height:1.1}.rd-big b{font-size:clamp(22px,4vh,32px)}.rd-big em{font-style:normal;font-size:13px;color:#8df0b4;border:1px solid #3f9f6a;border-radius:20px;padding:3px 14px}.rd-big.w{background:linear-gradient(170deg,#7a2040,#2a0c1c)}.rd-big.w em{color:#ff9fae;border-color:#a04058}.rd-big.t{background:linear-gradient(170deg,#7a5a18,#2a1c08)}.rd-big.t em{color:#ffd98a;border-color:#a08040}
 .rd-hit{font-size:clamp(23px,3.4vw,34px);font-weight:900;color:#ffe27a;text-shadow:0 0 22px #ffb52e;animation:rdPop .6s cubic-bezier(.2,1.6,.4,1)}.rd-mis{font-size:20px;font-weight:800;color:#c5ccf4}
-.rd-b{min-height:50px;padding:0 34px;border:0;border-radius:14px;background:linear-gradient(90deg,#ffe48a,#ffb347);color:#2a1800;font-family:inherit;font-weight:900;font-size:17px;cursor:pointer}
 @media(max-width:640px) and (orientation:portrait){.rd-cs{grid-template-columns:repeat(var(--m),minmax(0,84px))}}
-@media(max-height:480px){#role-draw{gap:10px;padding:10px}.rd-cs{grid-template-columns:repeat(var(--c),minmax(0,78px));padding:12px 4px 4px}.rd-big{width:min(170px,40vh);gap:4px}.rd-b{min-height:42px}}
+@media(max-height:480px){#role-draw{gap:10px;padding:10px}.rd-cs{grid-template-columns:repeat(var(--c),minmax(0,78px));padding:12px 4px 4px}.rd-big{width:min(170px,40vh);gap:4px}}
 #role-draw.calm *{animation:none!important;transition:none!important}
 @keyframes rdIn{from{opacity:0;transform:translateY(40px) rotate(-6deg)}}@keyframes rdFlip{from{transform:rotateY(90deg) scale(.8)}}@keyframes rdPop{from{transform:scale(.4);opacity:0}}`;
     document.head.appendChild(st);

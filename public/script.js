@@ -1564,7 +1564,7 @@ socket.on("yourRole",d=>{
   G.allies={};   // 前のゲームの仲間情報を消す（この直後に teamReveal が届く）
   // 役職はゲーム開始の知らせより先に届く。オープニングが始まったら効果音は役職確認の時まで待たせる
   G.deal=d.deal||null;
-  G._revealSfx=!(d.deal&&d.deal.mode==="wish");   // 🃏 カードを引く時は、めくった時に鳴らす
+  G._revealSfx=!(d.deal&&d.deal.mode==="wish");   // 🃏 カードを引く時は、引き終わって役職の確認画面が出た時に鳴らす（roleWish.js）
   setTimeout(()=>{ if(G._revealSfx&&!(window.EndingFx&&EndingFx.isPlaying())){ G._revealSfx=false; sfx("reveal"); } },80);
   G.myRole=d.role; G.myRoleName=d.roleName; G.myRoleIcon=d.roleIcon; G.myTeam=d.team; G.myRoleDesc=d.desc||"";
   if((d.cursed||d.bitten)&&$("s-game").classList.contains("active")) updateGameScreen();   // 呪い師→人狼：役職表示・行動を切り替える
