@@ -92,6 +92,8 @@
   addEventListener('pagehide', () => hide(true));   // TOPページの中で開いている時：画面を閉じたら、音も止める
 
   /* ── 🃏 カードを引く ── */
+  /** 役職の確認の窓は、カードの下でもう開き終わっている → 出てくる動きを最初からやり直す（ランダムの時と同じ見た目） */
+  function popRole() { ['rr-card', 'role-modal-card'].forEach(id => { const e = document.getElementById(id); if (e) { e.style.animation = 'none'; void e.offsetWidth; e.style.animation = ''; e.scrollTop = 0; } }); }
   function stop() { if (cur) { const c = cur; cur = null; c.timers.forEach(clearTimeout); clearInterval(c.iv); c.el.remove(); c.done(); } }
   function draw(info, role) {
     css(); stop();
@@ -112,7 +114,7 @@
           const top = info.hit ? '<div class="rd-hit">🎯 希望どおり！</div>' : info.wish ? '<div class="rd-mis">今回は、こちらの役職です</div>' : '<div class="rd-mis">あなたの役職は…</div>';
           el.innerHTML = `${top}<div class="rd-big ${esc(role.cls || '')}"><i>${esc(role.icon)}</i><b>${esc(role.name)}</b><em>${esc(role.team)}</em></div>`;
           // 少し見せたら、そのまま役職の確認画面へ（確認のボタンは次の画面の1回だけ。発表の音も、次の画面が出た時に鳴らす）
-          const next = () => { stop(); sfx('reveal'); };
+          const next = () => { stop(); popRole(); sfx('reveal'); };
           at(2600, next);
           at(500, () => el.addEventListener('click', next, { once: true }));   // 待てない人は、画面を押せばすぐ進む
         });
