@@ -34,7 +34,8 @@
       el.innerHTML = '<div class="rw-box"><div class="rw-h"></div><div class="rw-g"></div><div class="rw-f"><div class="rw-n" aria-live="polite"></div><div class="rw-btns"></div><div class="rw-w"></div></div></div>';
       el.addEventListener('click', onClick); document.body.appendChild(el);
     }
-    if (first) { const w = d.lead > 400 ? d.lead : 0; snd('start', w); if (w) lead(el, w); const o = document.getElementById('rw-note'); if (o) o.remove(); }
+    if (first) { const w = d.lead > 400 ? d.lead : 0; snd('start', w + 900);   // 🎵 曲は、選ぶ画面が全部出そろってから（浮かび上がるのに0.5秒 → ひと呼吸おいて始める）
+      if (w) lead(el, w); const o = document.getElementById('rw-note'); if (o) o.remove(); }
     paint();
   }
   /** 選ぶ画面が出る前の「間」：部屋が暗くなって、ひと呼吸おいてから、選ぶ画面が浮かび上がる */
