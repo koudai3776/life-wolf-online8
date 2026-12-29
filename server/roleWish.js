@@ -11,6 +11,7 @@ const WEIGHT = 10;     // 希望した人は、ほかの人の10倍当たりや�
 const PICK_SEC = 10;   // カードを引ける時間（過ぎたら自動で引く）
 const EXTRA_SEC = 14;  // 「希望を出す」の時に、役職の確認の時間へ足す秒数（引く10秒＋めくる演出）
 
+const LEAD_MS = 2500;  // 「ゲーム開始」を押してから、選ぶ画面が出るまでの間（暗くなって、ひと呼吸おく）
 const WISH_SEC = 30;   // 希望を選ぶ画面の時間（「自分で決める」は1人用なので、時間の制限なし）
 
 const W = new WeakMap();   // room → { 希望した人のid: 役職id }
@@ -70,7 +71,7 @@ function close(room) { const g = GATE.get(room); if (g) { clearInterval(g.iv); G
 function gateState(room, p) {
     const g = GATE.get(room), hs = humans(room);
     return { roomId: g.roomId, mode: g.mode, roles: g.roles(p), wish: get(room, p.id), ok: g.done.has(p.id), done: hs.filter(q => g.done.has(q.id)).length, total: hs.length,
-        left: g.end ? Math.max(0, Math.ceil((g.end - Date.now()) / 1000)) : null, host: room.host === p.id };
+        left: g.end ? Math.min(WISH_SEC, Math.max(0, Math.ceil((g.end - Date.now()) / 1000))) : null, lead: Math.max(0, g.at - Date.now()), host: room.host === p.id };
 }
 function sendGate(room) { const g = GATE.get(room); if (g) humans(room).forEach(p => g.emit(p.id, 'wishGate', gateState(room, p))); }
 /** 画面を開く。開いた（または、もう開いている）なら true、ランダムの時は false
@@ -79,7 +80,7 @@ function open(room, o) {
     if (gating(room)) return true;
     const mode = modeOf(room); if (mode === 'random') return false;
     const ids = () => room.players.map(p => p.id).join();
-    const g = Object.assign({ mode, done: new Set(), end: mode === 'self' ? 0 : Date.now() + WISH_SEC * 1000, ids: ids(), beat: 0 }, o);
+    const g = Object.assign({ mode, done: new Set(), at: Date.now() + LEAD_MS, end: mode === 'self' ? 0 : Date.now() + LEAD_MS + WISH_SEC * 1000, ids: ids(), beat: 0 }, o);
     GATE.set(room, g);
     g.check = () => {
         if (!g.alive()) return close(room);
@@ -100,4 +101,4 @@ function decide(room, pid, on) {
 }
 function cancel(room, why) { const g = close(room); if (g) humans(room).forEach(p => g.emit(p.id, 'wishCancel', { roomId: g.roomId, why })); }
 
-module.exports = { WISH_SEC, open, gating, decide, cancel, MODES, WEIGHT, modeOf, set, get, deal, info, extraSec, shown };
+module.exports = { WISH_SEC, LEAD_MS, open, gating, decide, cancel, MODES, WEIGHT, modeOf, set, get, deal, info, extraSec, shown };

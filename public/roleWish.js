@@ -34,8 +34,15 @@
       el.innerHTML = '<div class="rw-box"><div class="rw-h"></div><div class="rw-g"></div><div class="rw-f"><div class="rw-n" aria-live="polite"></div><div class="rw-btns"></div><div class="rw-w"></div></div></div>';
       el.addEventListener('click', onClick); document.body.appendChild(el);
     }
-    if (first) { snd('start'); const o = document.getElementById('rw-note'); if (o) o.remove(); }
+    if (first) { const w = d.lead > 400 ? d.lead : 0; snd('start', w); if (w) lead(el, w); const o = document.getElementById('rw-note'); if (o) o.remove(); }
     paint();
+  }
+  /** 選ぶ画面が出る前の「間」：部屋が暗くなって、ひと呼吸おいてから、選ぶ画面が浮かび上がる */
+  function lead(el, ms) {
+    el.classList.add('lead');
+    const c = document.createElement('div'); c.className = 'rw-lead'; c.innerHTML = '<i>🔮</i><b>役職を選ぶ時間です</b>'; el.appendChild(c);
+    setTimeout(() => c.classList.add('out'), Math.max(0, ms - 450));
+    setTimeout(() => { el.classList.remove('lead'); c.remove(); }, ms);
   }
   function paint() {
     const el = document.getElementById('role-wish'); if (!el || !g) return;
@@ -117,6 +124,10 @@
     const st = document.createElement('style'); st.id = 'rw-css';
     st.textContent = `
 #role-wish{position:fixed;inset:0;z-index:99980;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:radial-gradient(ellipse at 50% 30%,#2b2470,#0b0a24 62%,#05050f);color:#fff;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif;animation:rwIn .35s ease-out}
+.rw-lead{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .45s}.rw-lead.out{opacity:0}
+.rw-lead i{font-style:normal;font-size:clamp(54px,9vh,84px);line-height:1;filter:drop-shadow(0 0 26px rgba(170,140,255,.9));animation:rwOrb 1.6s .35s both ease-out}.rw-lead b{font-size:clamp(20px,3vw,30px);letter-spacing:.12em;text-shadow:0 0 18px rgba(150,130,255,.8);animation:rwUp .8s .75s both ease-out}
+#role-wish .rw-box{transition:opacity .5s,transform .5s}#role-wish.lead .rw-box{opacity:0;transform:translateY(14px);visibility:hidden}
+@keyframes rwOrb{from{opacity:0;transform:scale(.6)}}@keyframes rwUp{from{opacity:0;transform:translateY(12px)}}
 .rw-box{width:min(720px,100%);max-height:100%;display:flex;flex-direction:column;text-align:center}
 .rw-h h2{margin:0;font-size:clamp(21px,3vw,31px);letter-spacing:.03em;text-shadow:0 0 18px rgba(150,130,255,.8);text-wrap:balance}.rw-h p{margin:8px 0 0;font-size:14px;line-height:1.7;color:#c5ccf4;text-wrap:balance}
 .rw-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:4px -16px 0;padding:18px 16px;overflow:auto;min-height:60px}
@@ -131,7 +142,7 @@
 #rw-note{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:99995;width:max-content;max-width:86vw;box-sizing:border-box;padding:14px 22px;border-radius:14px;background:#1c1a48;border:1.5px solid #7b6cff;color:#fff;font-weight:700;font-size:15px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
 @media(max-width:640px){.rw-g{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.rw-o{padding:6px 10px}}
 @media(max-height:480px){#role-wish{padding:8px 16px}.rw-h p br{display:none}.rw-h p{margin-top:2px;font-size:12.5px}.rw-h h2{font-size:19px}.rw-g{margin-top:0;padding:10px 16px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:7px}.rw-o{min-height:44px;font-size:14px;padding:4px 10px}.rw-f{display:flex;align-items:center;justify-content:center;gap:16px;padding-top:6px}.rw-btns{margin:0}.rw-btns button{min-height:44px}}
-@media(prefers-reduced-motion:reduce){#role-wish{animation:none}}@keyframes rwIn{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){#role-wish,.rw-lead i,.rw-lead b{animation:none}}@keyframes rwIn{from{opacity:0}}
 #role-draw{text-wrap:balance;position:fixed;inset:0;z-index:99990;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:20px;box-sizing:border-box;overflow:auto;background:radial-gradient(ellipse at 50% 42%,#2b2470,#0b0a24 62%,#05050f);color:#fff;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif;text-align:center}
 #role-draw h2{margin:0;font-size:clamp(20px,3.2vw,34px);letter-spacing:.05em;text-shadow:0 0 18px rgba(150,130,255,.8)}#role-draw p{margin:0;min-height:1.6em;color:#c5ccf4;font-size:15px}
 .rd-cs{display:grid;grid-template-columns:repeat(var(--c),minmax(0,112px));gap:clamp(8px,1.5vw,18px);padding:18px 4px 8px}

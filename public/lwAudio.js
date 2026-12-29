@@ -820,7 +820,7 @@
      loop：オルゴールのくり返し（BGMの音量） ／ end：残り10秒の盛り上がり（BGMの音量） ／ intro・pick・done：効果音 */
   const WISH_LOOP = 19.2, WISH_AT = 0.1;   // くり返しの長さ（秒）。mp3の頭に入る無音をよけるため、少し後ろから使う
   const wishBuf = {};
-  let wishOn = false, wishPrev = null, wishBed = null, wishIv = null;
+  let wishOn = false, wishPrev = null, wishBed = null, wishIv = null, wishT0 = 0, wishTm = null;
   function wishLoad() {
     if (!ensureCtx()) return;
     ['loop', 'end', 'intro', 'pick', 'done'].forEach(n => {
@@ -828,7 +828,7 @@
       wishBuf[n] = null;
       fetch('audio/wish/' + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
         .then(b => new Promise((ok, ng) => { const p = ctx.decodeAudioData(b, ok, ng); if (p && p.catch) p.catch(ng); }))
-        .then(b => { wishBuf[n] = b; if (n === 'loop' && wishOn && !wishBed) wishPlay('loop', 0); })
+        .then(b => { wishBuf[n] = b; if (n === 'loop' && wishOn && !wishBed && Date.now() >= wishT0) wishPlay('loop', 0); if (n === 'intro' && wishOn && Date.now() < wishT0 - 800) wishSfx('intro'); })
         .catch(() => { delete wishBuf[n]; });   // 読めなくてもゲームは止めない
     });
   }
@@ -853,18 +853,19 @@
     if (!wishBuf[n] || !ready() || sfxGain() <= 0) return;
     const src = ctx.createBufferSource(), gain = ctx.createGain(); src.buffer = wishBuf[n]; gain.gain.value = sfxGain() * 0.9; src.connect(gain); gain.connect(master); src.start();
   }
-  /** wish('load') 先に読み込む ／ 'start' ／ 'tail',たった秒数 … 残り10秒 ／ 'pick' ／ 'done' ／ 'stop',元の曲に戻すか */
+  /** wish('load') 先に読み込む ／ 'start',曲が始まるまでの間 ／ 'tail',たった秒数 … 残り10秒 ／ 'pick' ／ 'done' ／ 'stop',元の曲に戻すか */
   function wish(cmd, v) {
     if (cmd === 'load') return wishLoad();
     if (cmd === 'pick' || cmd === 'done') return wishSfx(cmd);
     if (cmd === 'start' && !wishOn) {
       wishPrev = currentScene; setScene(null); wishOn = true; wishLoad();
-      wishSfx('intro'); wishPlay('loop', 0);
+      wishT0 = Date.now() + (v || 0); wishSfx('intro');
+      if (v) wishTm = setTimeout(() => { if (wishOn && !wishBed) wishPlay('loop', 0); }, v); else wishPlay('loop', 0);   // v：曲が始まるまでの「間」（ミリ秒）
       wishIv = setInterval(() => { if (wishBed && Date.now() - wishBed.at > 1400) wishBed.gain.gain.setTargetAtTime(Math.max(0.0001, wishVol()), ctx.currentTime, 0.1); }, 250);   // 🔊で音量を変えたら、すぐ合わせる
     }
     if (cmd === 'tail' && wishOn && !(wishBed && wishBed.n === 'end')) wishPlay('end', Math.max(0, v || 0));
     if (cmd === 'stop' && wishOn) {
-      wishOn = false; clearInterval(wishIv); wishFade(wishBed, 0.5); wishBed = null;
+      wishOn = false; clearInterval(wishIv); clearTimeout(wishTm); wishFade(wishBed, 0.5); wishBed = null;
       if (v) setScene(wishPrev || 'lobby', true);
       wishPrev = null;
     }
