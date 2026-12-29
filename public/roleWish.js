@@ -11,6 +11,7 @@
   'use strict';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const sfx = n => { try { if (window.LwAudio) LwAudio.sfx(n); } catch (e) { /* 無視 */ } };
+  const snd = (c, v) => { try { if (window.LwAudio && LwAudio.wish) LwAudio.wish(c, v); } catch (e) { /* 音が鳴らなくても、ゲームは止めない */ } };   // 🎵 この画面専用の音
   const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
   let api = null, g = null, last = 0, cur = null;   // g：開いている「選ぶ画面」の様子（サーバーから2秒ごとに届く）
   const pre = () => api.game === 'lw' ? 'lw:' : '';
@@ -33,7 +34,7 @@
       el.innerHTML = '<div class="rw-box"><div class="rw-h"></div><div class="rw-g"></div><div class="rw-f"><div class="rw-n" aria-live="polite"></div><div class="rw-btns"></div><div class="rw-w"></div></div></div>';
       el.addEventListener('click', onClick); document.body.appendChild(el);
     }
-    if (first) { sfx('reveal'); const o = document.getElementById('rw-note'); if (o) o.remove(); }
+    if (first) { snd('start'); const o = document.getElementById('rw-note'); if (o) o.remove(); }
     paint();
   }
   function paint() {
@@ -50,19 +51,21 @@
   }
   function tick() {
     const el = document.getElementById('role-wish'); if (!el || !g) return;
-    if (Date.now() - last > 8000) return hide();   // 部屋がなくなった・通信が切れたまま
+    if (Date.now() - last > 8000) return hide(true);   // 部屋がなくなった・通信が切れたまま
     const left = g.left === null ? null : Math.max(0, g.left - Math.floor((Date.now() - last) / 1000));
+    if (left !== null && left <= 10 && left > 0) snd('tail', 10 - left);
     el.querySelector('.rw-w').innerHTML = [g.total > 1 ? `<b>${g.done} / ${g.total}人</b>が決めました` : '', left === null ? '' : `あと <b class="${left <= 10 ? 'hot' : ''}">${left}</b>秒`].filter(Boolean).join('<span>・</span>');
   }
   setInterval(tick, 500);
-  function hide() { g = null; const el = document.getElementById('role-wish'); if (el) el.remove(); }
+  /** back：始まらなかった時（部屋の曲に戻す） */
+  function hide(back) { if (g) snd('stop', back === true); g = null; const el = document.getElementById('role-wish'); if (el) el.remove(); }
   function onClick(e) {
     const b = e.target.closest('button'); if (!b || !g) return;
     const send = (ev, d) => socket.emit(pre() + ev, Object.assign({ roomId: g.roomId }, d));
     if (b.dataset.a === 'cancel') return send('wishCancel');
-    if (b.dataset.a) { g.ok = b.dataset.a === 'ok'; sfx('pop'); send('wishDone', { on: g.ok }); return paint(); }
+    if (b.dataset.a) { g.ok = b.dataset.a === 'ok'; if (g.ok) snd('done'); else sfx('pop'); send('wishDone', { on: g.ok }); return paint(); }
     if (g.ok || b.dataset.r === undefined || b.dataset.r === g.wish) return;
-    g.wish = b.dataset.r; sfx('pop'); send('setWish', { role: g.wish }); paint();
+    g.wish = b.dataset.r; snd('pick'); send('setWish', { role: g.wish }); paint();
   }
   function note(t) {
     css(); const o = document.getElementById('rw-note'); if (o) o.remove();
@@ -72,10 +75,13 @@
   function bind() {
     ['', 'lw:'].forEach(p => {
       socket.on(p + 'wishGate', show);
-      socket.on(p + 'wishCancel', d => { if (!g) return; const host = g.host; hide(); note(d && d.why === 'members' ? '⚠️ 部屋の人数が変わったため、開始を取りやめました' : host ? '開始を取りやめました' : '⏳ ホストが開始を取りやめました'); });
-      ['gameStarted', 'resync', 'kicked'].forEach(ev => socket.on(p + ev, hide));
+      socket.on(p + 'wishCancel', d => { if (!g) return; const host = g.host; hide(true); note(d && d.why === 'members' ? '⚠️ 部屋の人数が変わったため、開始を取りやめました' : host ? '開始を取りやめました' : '⏳ ホストが開始を取りやめました'); });
+      ['gameStarted', 'resync'].forEach(ev => socket.on(p + ev, () => hide()));
+      socket.on(p + 'kicked', () => hide(true));
     });
   }
+
+  addEventListener('pagehide', () => hide(true));   // TOPページの中で開いている時：画面を閉じたら、音も止める
 
   /* ── 🃏 カードを引く ── */
   function stop() { if (cur) { const c = cur; cur = null; c.timers.forEach(clearTimeout); clearInterval(c.iv); c.el.remove(); c.done(); } }
@@ -112,18 +118,18 @@
 #role-wish{position:fixed;inset:0;z-index:99980;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:radial-gradient(ellipse at 50% 30%,#2b2470,#0b0a24 62%,#05050f);color:#fff;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif;animation:rwIn .35s ease-out}
 .rw-box{width:min(720px,100%);max-height:100%;display:flex;flex-direction:column;text-align:center}
 .rw-h h2{margin:0;font-size:clamp(21px,3vw,31px);letter-spacing:.03em;text-shadow:0 0 18px rgba(150,130,255,.8);text-wrap:balance}.rw-h p{margin:8px 0 0;font-size:14px;line-height:1.7;color:#c5ccf4;text-wrap:balance}
-.rw-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:18px 0 0;padding:4px;overflow:auto;min-height:56px}
+.rw-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:4px -16px 0;padding:18px 16px;overflow:auto;min-height:60px}
 .rw-o{display:flex;align-items:center;gap:8px;min-height:54px;padding:6px 12px;border-radius:14px;background:#11132f;border:2px solid #3a4180;color:#e2e6ff;font-family:inherit;font-weight:700;font-size:15px;line-height:1.25;text-align:left;cursor:pointer}
 .rw-o i{font-style:normal;font-size:24px;line-height:1}.rw-o small{font-size:12px;opacity:.85;margin-left:auto}.rw-o:hover:not(:disabled),.rw-o:focus-visible{border-color:#8d7dff;outline:none}
 .rw-o.w{border-color:#7a3048;color:#ffaab7}.rw-o.t{border-color:#7a6430;color:#ffd994}.rw-o.on{background:linear-gradient(135deg,#ffd76a,#ffb03a);border-color:#fff0c0;color:#2a1700;box-shadow:0 0 18px rgba(255,200,90,.55)}
 #role-wish.ok .rw-o{cursor:default}#role-wish.ok .rw-o:not(.on){opacity:.35}
-.rw-f{flex:none;padding-top:14px}.rw-n{font-size:17px;font-weight:800;color:#ffe9b0}
+.rw-f{flex:none;padding-top:2px}.rw-n{font-size:17px;font-weight:800;color:#ffe9b0}
 .rw-btns{display:flex;justify-content:center;gap:12px;margin:12px 0 10px}.rw-btns button{min-height:52px;border-radius:14px;font-family:inherit;font-weight:900;font-size:17px;cursor:pointer}
 .rw-go{padding:0 44px;border:0;background:linear-gradient(90deg,#ffe48a,#ffb347);color:#2a1800}.rw-x{padding:0 22px;border:1.5px solid #5a62a8;background:#15183a;color:#d5dbf8}
 .rw-w{min-height:1.6em;font-size:15px;color:#c5ccf4}.rw-w b{color:#fff;font-size:17px}.rw-w b.hot{color:#ff8a8a}.rw-w span{margin:0 8px;opacity:.6}
 #rw-note{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:99995;width:max-content;max-width:86vw;box-sizing:border-box;padding:14px 22px;border-radius:14px;background:#1c1a48;border:1.5px solid #7b6cff;color:#fff;font-weight:700;font-size:15px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
 @media(max-width:640px){.rw-g{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.rw-o{padding:6px 10px}}
-@media(max-height:480px){#role-wish{padding:8px 16px}.rw-h p br{display:none}.rw-h p{margin-top:2px;font-size:12.5px}.rw-h h2{font-size:19px}.rw-g{margin-top:6px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:7px}.rw-o{min-height:44px;font-size:14px;padding:4px 10px}.rw-f{display:flex;align-items:center;justify-content:center;gap:16px;padding-top:6px}.rw-btns{margin:0}.rw-btns button{min-height:44px}}
+@media(max-height:480px){#role-wish{padding:8px 16px}.rw-h p br{display:none}.rw-h p{margin-top:2px;font-size:12.5px}.rw-h h2{font-size:19px}.rw-g{margin-top:0;padding:10px 16px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:7px}.rw-o{min-height:44px;font-size:14px;padding:4px 10px}.rw-f{display:flex;align-items:center;justify-content:center;gap:16px;padding-top:6px}.rw-btns{margin:0}.rw-btns button{min-height:44px}}
 @media(prefers-reduced-motion:reduce){#role-wish{animation:none}}@keyframes rwIn{from{opacity:0}}
 #role-draw{text-wrap:balance;position:fixed;inset:0;z-index:99990;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:20px;box-sizing:border-box;overflow:auto;background:radial-gradient(ellipse at 50% 42%,#2b2470,#0b0a24 62%,#05050f);color:#fff;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif;text-align:center}
 #role-draw h2{margin:0;font-size:clamp(20px,3.2vw,34px);letter-spacing:.05em;text-shadow:0 0 18px rgba(150,130,255,.8)}#role-draw p{margin:0;min-height:1.6em;color:#c5ccf4;font-size:15px}
@@ -142,5 +148,5 @@
     document.head.appendChild(st);
   }
 
-  window.RoleWish = { setup, draw, stop, HINT, LABEL, bind };
+  window.RoleWish = { setup, preload: () => snd('load'), draw, stop, HINT, LABEL, bind };
 })();

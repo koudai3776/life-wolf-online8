@@ -478,6 +478,7 @@ function setDealMode(mode,noEmit){
   if(mode==="self"&&!noEmit&&wwHumans()>1) return;
   G.dealMode=["random","wish","self"].includes(mode)?mode:"random";
   if(!noEmit) socket.emit("setDealMode",{roomId:G.roomId, dealMode:G.dealMode});
+  if(G.dealMode!=="random"&&window.RoleWish) RoleWish.preload();   // 🎵 選ぶ画面の音を先に読み込む
   const c=$("tcb-deal"), many=wwHumans()>1, eff=G.dealMode==="self"&&many?"random":G.dealMode;
   if(c) c.querySelectorAll(".tc-btn").forEach(btn=>{ btn.classList.toggle("sel", btn.dataset.val===eff); if(btn.dataset.val==="self") btn.disabled=many; });
   const hint=$("dl-hint"); if(hint&&window.RoleWish) hint.textContent=RoleWish.HINT[eff]+(many?"。「自分で決める」は、人間が1人の部屋だけで使えます":"");

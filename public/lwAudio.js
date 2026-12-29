@@ -501,6 +501,7 @@
   /** restart=true なら、同じ場面でも曲を最初から流し直す（フェーズが切り替わった時など） */
   function setScene(scene, restart) {
     if (scene !== null && !SCENES.includes(scene)) return;
+    if (wishOn && scene !== null) { wishPrev = scene; return; }   // 🎯 希望を選ぶ画面の間は、専用の音だけを流す（終わったら、この曲に戻す）
     if (scene === 'lobby') duckF = 1;   // ルームに戻ったら、小さくしていた音量を元に戻す
     currentScene = scene;
     if (scene === null) { startFade(); return; }
@@ -815,6 +816,60 @@
     }
     return a;
   }
+  /* ---------- 🎯 希望役職を選ぶ画面の音（オリジナルの合成音・audio/wish/） ----------
+     loop：オルゴールのくり返し（BGMの音量） ／ end：残り10秒の盛り上がり（BGMの音量） ／ intro・pick・done：効果音 */
+  const WISH_LOOP = 19.2, WISH_AT = 0.1;   // くり返しの長さ（秒）。mp3の頭に入る無音をよけるため、少し後ろから使う
+  const wishBuf = {};
+  let wishOn = false, wishPrev = null, wishBed = null, wishIv = null;
+  function wishLoad() {
+    if (!ensureCtx()) return;
+    ['loop', 'end', 'intro', 'pick', 'done'].forEach(n => {
+      if (wishBuf[n] !== undefined) return;
+      wishBuf[n] = null;
+      fetch('audio/wish/' + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
+        .then(b => new Promise((ok, ng) => { const p = ctx.decodeAudioData(b, ok, ng); if (p && p.catch) p.catch(ng); }))
+        .then(b => { wishBuf[n] = b; if (n === 'loop' && wishOn && !wishBed) wishPlay('loop', 0); })
+        .catch(() => { delete wishBuf[n]; });   // 読めなくてもゲームは止めない
+    });
+  }
+  const wishVol = () => targetVolume() * 1.6;
+  function wishFade(b, sec) {
+    if (!b) return;
+    const t = ctx.currentTime, g = b.gain.gain;
+    try { g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001, g.value), t); g.linearRampToValueAtTime(0.0001, t + sec); b.src.stop(t + sec + 0.05); } catch (e) { /* 無視 */ }
+  }
+  function wishPlay(n, from) {
+    if (!wishBuf[n] || !ready()) return;
+    wishFade(wishBed, 0.8);
+    const src = ctx.createBufferSource(), gain = ctx.createGain(), t = ctx.currentTime;
+    src.buffer = wishBuf[n];
+    if (n === 'loop') { src.loop = true; src.loopStart = WISH_AT; src.loopEnd = WISH_AT + WISH_LOOP; from = WISH_AT; }
+    src.connect(gain); gain.connect(master);
+    gain.gain.setValueAtTime(0.0001, t); gain.gain.linearRampToValueAtTime(Math.max(0.0001, wishVol()), t + (n === 'loop' ? 1.2 : 0.3));
+    src.start(t, Math.min(from, src.buffer.duration - 0.05));
+    wishBed = { src, gain, n, at: Date.now() };
+  }
+  function wishSfx(n) {
+    if (!wishBuf[n] || !ready() || sfxGain() <= 0) return;
+    const src = ctx.createBufferSource(), gain = ctx.createGain(); src.buffer = wishBuf[n]; gain.gain.value = sfxGain() * 0.9; src.connect(gain); gain.connect(master); src.start();
+  }
+  /** wish('load') 先に読み込む ／ 'start' ／ 'tail',たった秒数 … 残り10秒 ／ 'pick' ／ 'done' ／ 'stop',元の曲に戻すか */
+  function wish(cmd, v) {
+    if (cmd === 'load') return wishLoad();
+    if (cmd === 'pick' || cmd === 'done') return wishSfx(cmd);
+    if (cmd === 'start' && !wishOn) {
+      wishPrev = currentScene; setScene(null); wishOn = true; wishLoad();
+      wishSfx('intro'); wishPlay('loop', 0);
+      wishIv = setInterval(() => { if (wishBed && Date.now() - wishBed.at > 1400) wishBed.gain.gain.setTargetAtTime(Math.max(0.0001, wishVol()), ctx.currentTime, 0.1); }, 250);   // 🔊で音量を変えたら、すぐ合わせる
+    }
+    if (cmd === 'tail' && wishOn && !(wishBed && wishBed.n === 'end')) wishPlay('end', Math.max(0, v || 0));
+    if (cmd === 'stop' && wishOn) {
+      wishOn = false; clearInterval(wishIv); wishFade(wishBed, 0.5); wishBed = null;
+      if (v) setScene(wishPrev || 'lobby', true);
+      wishPrev = null;
+    }
+  }
+
   /** 遠くで狼が遠吠えする（オープニングの決まった場面で） */
   function distantHowl() { const o = { vol: 0.22, pitch: 0.9 + Math.random() * 0.1, pan: Math.random() * 1.4 - 0.7 }; if (!howlFile(o)) howl(o); }
 
@@ -825,11 +880,11 @@
     setUiVisible,
     sfx: playSfx,
     scene: setScene,
-    ambience, distantHowl, duck,
+    ambience, distantHowl, duck, wish,
     setVolume, setMuted,
     get settings() { return { ...settings }; },
     get sceneName() { return currentScene; },
-    get playing() { return { scene: pScene, paused: player.paused, vol: Math.round(pVol * 100) / 100, gain: !!gainNode }; },   // 確認用
+    get playing() { return { scene: pScene, paused: player.paused, vol: Math.round(pVol * 100) / 100, gain: !!gainNode, wish: wishOn ? (wishBed ? wishBed.n : 'wait') : '', wishVol: wishBed ? wishBed.gain.gain.value : 0 }; },   // 確認用
     get names() { return Object.keys(SFX); },
     isMissing(scene) { return missing[scene] ? true : (pScene === scene ? false : null); },
   };

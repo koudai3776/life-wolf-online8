@@ -400,6 +400,7 @@ function setDealMode(m, noEmit) {
   const many = lwHumans() > 1;
   if (m === 'self' && !noEmit && many) return;
   G.dealMode = ['random', 'wish', 'self'].includes(m) ? m : 'random';
+  if (G.dealMode !== 'random' && window.RoleWish) RoleWish.preload();   // 🎵 選ぶ画面の音を先に読み込む
   ['random', 'wish', 'self'].forEach(id => { const el = $('rdl-' + id); if (el) { el.classList.toggle('active', id === lwDealNow()); if (id === 'self') el.disabled = many; } });
   if (window.SetupUI) SetupUI.refresh('lw');
   if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setDealMode', { roomId: G.roomId, dealMode: G.dealMode });
