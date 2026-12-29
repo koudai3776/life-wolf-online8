@@ -435,7 +435,7 @@ function setTimer(phase, seconds){
 const INFO_MODE_HINTS={
   full:    "初心者向け：役職と人数が全員に見えます",
   faction: "経験者向け：陣営ごとの人数だけが見えます",
-  hidden:  "上級者向け：役職情報は一切表示されません"
+  hidden:  "上級者向け：何も見えません（ホストだけは、自分で選ぶので見えます）"
 };
 function setInfoMode(mode,noEmit){
   G.infoMode=mode;
@@ -486,6 +486,9 @@ function setDealMode(mode,noEmit){
 /** 役職を選ぶ画面に並べる役職。構成を隠している部屋（pool が届かない）では、全部の役職を並べる（一覧から構成が分からないように） */
 if(window.RoleWish) RoleWish.setup({ game:"ww", roomId:()=>G.roomId, roles:pool=>
   ROLES.filter(r=>!r.hidden&&(pool?pool[r.id]>0:!(r.unlock>((G.room&&G.room.hostAch)||0)))).sort((a,b)=>wwChipOrder(a)-wwChipOrder(b)).map(r=>({id:r.id,name:r.name,icon:r.icon,cls:WW_WOLFISH(r.team),n:pool?pool[r.id]:undefined})) });
+/* 📜 役職の構成（☰メニュー）。眷属は、始まった時にはいない役職なので出さない */
+if(window.RoleList) RoleList.setup({ pre:"", roomId:()=>G.roomId, area:()=>$("players-panel"),
+  roles:()=>ROLES.filter(r=>!r.hidden).sort((a,b)=>wwChipOrder(a)-wwChipOrder(b)).map(r=>({...r,lock:wwRoleLocked(r)})) });
 /* 💬 CPUのおしゃべり（ホストの設定）：なし／ふつう／多め */
 const CPU_TALK_HINTS={
   off:   "CPUは、占い師・霊媒師の結果だけを話します",
@@ -1251,7 +1254,7 @@ socket.on("resync",d=>{
 function wwMenuEl(){
   let m=$("gm-menu");
   if(!m){ m=document.createElement("div"); m.id="gm-menu"; m.className="gm-menu";
-    m.innerHTML='<button class="gm-toggle" title="メニュー" onclick="wwToggleMenu()">☰</button><div class="gm-panel" id="gm-panel"><button class="gm-abort" id="gm-abort" onclick="wwAbortGame()">⏹ ゲームを中断してルームへ</button><button onclick="wwQuitGame()">🚪 ゲームを抜ける</button></div>';
+    m.innerHTML='<button class="gm-toggle" title="メニュー" onclick="wwToggleMenu()">☰</button><div class="gm-panel" id="gm-panel"><button class="rl-menu" onclick="event.stopPropagation();RoleList.open()">📜 役職の構成</button><button class="gm-abort" id="gm-abort" onclick="wwAbortGame()">⏹ ゲームを中断してルームへ</button><button onclick="wwQuitGame()">🚪 ゲームを抜ける</button></div>';
     document.body.appendChild(m); }
   return m;
 }
@@ -1259,7 +1262,7 @@ function wwUpdateMenu(){
   const inGame=$("s-game").classList.contains("active");
   const m=wwMenuEl(); m.classList.toggle("show",inGame);
   if(window.LwMemo) LwMemo.show(inGame);   // 推理メモはゲーム中だけ
-  if(!inGame) $("gm-panel").classList.remove("open");
+  if(!inGame){ $("gm-panel").classList.remove("open"); if(window.RoleList) RoleList.close(); }
   $("gm-abort").style.display=G.isHost?"":"none";
 }
 function wwToggleMenu(){ $("gm-panel").classList.toggle("open"); if(window.Pause) Pause.menu(); }
@@ -1687,6 +1690,7 @@ socket.on("gameStarted",room=>{ G._over=false; G.leaderId=room.leaderId||null; G
   addLog(room.voteMode==="count"?"🗳️ 投票：票数のみ（誰が誰に入れたかは公開されません）":"🗳️ 投票：記名投票（誰が誰に入れたかが公開されます）","sys");
   G.teamChat=room.teamChat||"night"; if(window.TeamChat) TeamChat.reset();
   if(G.teamChat==="always") addLog("🤫 仲間のチャット：いつでも（昼も仲間だけで話せます）","sys");
+  addLog("📜 役職の構成は、☰メニューでいつでも見られます","sys");
 });
 
 /* 🦇 噛みつきの結果（噛んだ吸血鬼だけ） */

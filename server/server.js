@@ -11,6 +11,7 @@ const Leader     = require('./leader');   // 👑 進行役（右上のボタン
 const Pause = require('./pause');   // ⏸ 一時停止
 const CpuTalk = require('./cpuTalk');   // 💬 CPUのおしゃべり（人狼ONLINE）
 const RoleWish = require('./roleWish.js');   // 🎯 役職の決め方
+const RoleList = require('./roleList.js');   // 📜 役職の構成（ゲーム中に見られる一覧）
 const CpuSway = require('./cpuSway');   // 🗣️ 人間の言葉で、CPUの投票が少し動く
 const CpuTalkLW = require('./cpuTalkLW');   // 💬 CPUのおしゃべり（LIFE WOLF）
 
@@ -686,6 +687,7 @@ function wwStartGame(rid, socket, wished = false) {
         return { id, name: r.name, icon: r.icon, team: r.team, count };
     }).sort((a, b) => b.count - a.count); // 人数の多い順
 
+    RoleList.save(room, id => { const t = ri(id).team; return ['village', 'wolf', 'fox', 'lover'].includes(t) ? t : 'other'; });
     const im = room.infoMode || 'full';   // 隠す設定の時は、役職の内訳そのものを送らない
     const summary = im === 'full' ? roleSummary : im === 'faction' ? Object.entries(wwFactions(roleCounts)).map(([team, count]) => ({ team, count })) : [];
     room._gameKey = wwToken(); room._votedIds = {};
@@ -1988,6 +1990,7 @@ function lwCpuCouncilTalk(room, roomId) {
 /** 💰 成金キツネがいる構成：資産がとびぬけて1位の人（キツネかもしれない）を、2位との差が大きいほど警戒する */
 function lwCpuFoxWatch(room, cpu, p) {
     if (cpu.role === 'richfox' || !room.players.some(q => q.role === 'richfox')) return 0;
+    if (room.infoMode === 'hidden') return 0;   // 🙈 構成を隠している部屋では、CPUもキツネがいるとは知らない
     const act = room.players.filter(q => room.isActive(q)).sort((a, b) => b.asset - a.asset);
     if (act.length < 2 || act[0].id !== p.id) return 0;
     const lead = act[0].asset - act[1].asset;
@@ -3330,7 +3333,9 @@ function lwStartGame(socket, room, roomId, params, wished = false) {
 
     // 🎯 希望を出す・自分で決める：先に選ぶ画面を出して、全員が決めたら、ここへ戻ってくる
     if (!wished && total > 0 && RoleWish.open(room, { roomId, alive: () => lwRooms[roomId] === room && !room.started,
-        emit: (id, ev, d) => io.to(id).emit('lw:' + ev, d), roles: () => pool,
+        emit: (id, ev, d) => io.to(id).emit('lw:' + ev, d),
+        roles: p => p.id === room.host || RoleList.modeOf(room) === 'full' ? pool : null,   // 構成を隠している部屋では、ホスト以外に教えない
+       
         go: () => lwStartGame({ emit: (ev, d) => io.to(room.host).emit(ev, d) }, room, roomId, params, true) })) return;
 
     // 脱落設定・役職プール・タイム設定・最大ラウンド数を反映
@@ -3355,6 +3360,7 @@ function lwStartGame(socket, room, roomId, params, wished = false) {
     }
     if (stealPct !== undefined) room.stealPct = stealPct;
     room.assignRolesFromPool(pool);
+    RoleList.save(room, id => { const t = (LW_ROLES[id] || {}).team; return t === 'wolf' || t === 'village' ? t : 'other'; }, { ct: room.ctSettings, stealPct: room.stealPct });
     // 🤖 CPUの推理の記憶は、ゲームごとに最初から
     room._claims = []; room._talkNews = null; room._fakeSeerDecided = false; room._fakeSeerId = null; room._hardFakeTried = false; room._binoUsed = false;
     room.players.forEach(p => { delete p._mind; delete p._cpuChecked; delete p._stolenRound; delete p._pickedRound; delete p.passportUsed; });
@@ -3849,10 +3855,13 @@ io.on('connection', socket => {
         broadcast(roomId);
     });
 
+    /* 📜 役職の構成（ゲーム中・見せてよい分だけ） */
+    socket.on('getCompo', ({ roomId } = {}, cb) => { if (typeof cb === 'function') cb(RoleList.view(rooms[roomId], wwSid(socket))); });
+
     socket.on('setInfoMode', ({ roomId, infoMode }) => {
         const room = rooms[roomId];
         if (!room || room.host !== wwSid(socket)) return;
-        room.infoMode = infoMode || 'full';
+        room.infoMode = RoleList.MODES.includes(infoMode) ? infoMode : 'full';
         broadcast(roomId);
     });
 
@@ -4228,6 +4237,18 @@ io.on('connection', socket => {
     });
 
     /* 🎯 役職の決め方（ホストのみ）と、やりたい役職（本人だけ。ほかの人には送らない） */
+    /* 📋 役職の見せ方（ホストのみ）：役職と人数／陣営ごとの人数だけ／非表示 */
+    socket.on('lw:setInfoMode', ({ roomId, infoMode } = {}) => {
+        const room = lwRooms[roomId];
+        if (!room || room.host !== lwSid(socket) || room.started) return;
+        room.infoMode = RoleList.MODES.includes(infoMode) ? infoMode : 'full';
+        io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+    });
+    /* 隠している部屋では、みんなに送る情報に役職の構成が入っていない → 新しいホスト・再読み込みしたホストは、ここで受け取る */
+    socket.on('lw:getLobbyInfo', ({ roomId } = {}, cb) => { const room = lwRooms[roomId]; if (typeof cb === 'function') cb(room && room.host === lwSid(socket) ? room.lobbyInfo || null : null); });
+    /* 📜 役職の構成（ゲーム中・見せてよい分だけ） */
+    socket.on('lw:getCompo', ({ roomId } = {}, cb) => { if (typeof cb === 'function') cb(RoleList.view(lwRooms[roomId], lwSid(socket))); });
+
     socket.on('lw:setDealMode', ({ roomId, dealMode } = {}) => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || room.started) return;

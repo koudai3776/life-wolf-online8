@@ -1,5 +1,6 @@
 'use strict';
 const RoleWish = require('./roleWish.js');   // 🎯 役職の決め方
+const { modeOf: infoModeOf } = require('./roleList.js');   // 📋 役職の見せ方
 
 /* ===== 30マスのボード定義（楕円配置・タイプのみ使用） ===== */
 const SQUARES = [
@@ -1319,6 +1320,15 @@ class LifeWolfRoom {
   }
 
   /* 全員に見せる情報（役職・資産は隠す） */
+  /** 📋 いまの設定カードの中身。構成を隠している部屋では、役職・デッキ名・CTを入れない（ホストは lw:getLobbyInfo で受け取る） */
+  lobbyInfoShown() {
+    const lb = this.lobbyInfo, mode = infoModeOf(this);
+    if (!lb || mode === 'full') return lb || null;
+    const factions = {};
+    if (mode === 'faction') Object.entries(lb.rolePool || {}).forEach(([id, n]) => { if (n > 0) { const t = (ROLES[id] || {}).team, k = t === 'wolf' || t === 'village' ? t : 'other'; factions[k] = (factions[k] || 0) + n; } });
+    return { masked: true, rolePool: {}, ct: {}, label: '', stealPct: lb.stealPct, factions };
+  }
+
   sanitize() {
     return {
       id          : this.id,
@@ -1339,7 +1349,8 @@ class LifeWolfRoom {
       ending      : this.ending !== false,
       timeConfig  : this.lwTimeConfig || { ability:60, council:90, vote:60, wolf:60 },
       unlimited   : !!this.unlimited, maxPlayers: this.maxPlayers || 8, hostAch: this.hostAch || 0,   // 🔓 ホストの解除した実績の数   // ♾️ 人数制限解除の部屋
-      lobbyInfo   : this.started ? undefined : (this.lobbyInfo || null),   // 📋 いまの設定カード（待合室だけ）
+      infoMode    : infoModeOf(this),            // 📋 役職の見せ方：'full' | 'faction' | 'hidden'
+      lobbyInfo   : this.started ? undefined : this.lobbyInfoShown(),   // 📋 いまの設定カード（待合室だけ）
       players     : this.players.map(p => ({
         id       : p.id,
         name     : p.name,

@@ -74,6 +74,7 @@
       if (!box) {
         box = document.createElement('div'); box.className = 'sp-only';
         box.innerHTML = `<div class="sp-ttl">☰ メニュー<button type="button" class="sp-x" aria-label="閉じる">✕</button></div>
+          <button type="button" data-a="roles">📜 役職の構成</button>
           <label class="sp-vol"><span>🎵 BGM</span><input type="range" min="0" max="100" data-v="bgm"></label>
           <label class="sp-vol"><span>🔔 効果音</span><input type="range" min="0" max="100" data-v="sfx"></label>
           <div class="sp-two"><button type="button" data-a="memo">📝 推理メモ</button><button type="button" data-a="mute"></button></div>
@@ -89,6 +90,7 @@
           if (a === 'mute') { LwAudio.setMuted(!LwAudio.settings.muted); vols(box); return; }
           if (a === 'vib') { MyPage.setPref('spVib', MyPage.prefs().spVib === false); vols(box); if (window.SpBuzz) SpBuzz.hit('turn'); return; }
           p.classList.remove('open');
+          if (a === 'roles' && window.RoleList) RoleList.open();
           if (a === 'memo') { const m = document.querySelector('.lw-memo-btn'); if (m) m.click(); }
           if (a === 'fs') { const f = fsBtn(); if (f) f.click(); }
           if (a === 'old') { MyPage.setPref('spUI', false); fit(); if (window.LwDialog) LwDialog.toast('📱 前の画面にもどしました。マイページの「スマホの画面」で、また変えられます', 4200); }

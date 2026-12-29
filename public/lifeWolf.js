@@ -84,6 +84,7 @@ const G = {
 
 /* ===== ボード画面 ⇄ フェーズ画面の切り替え ===== */
 function showBoardView() {
+  if (window.RoleList && $('lw-view-phase').style.display !== 'none') RoleList.close();   // 画面が変わると、重ねる欄も変わる
   lwSetShopMode(false);
   $('lw-view-board').style.display = '';
   $('lw-view-phase').style.display = 'none';
@@ -93,6 +94,7 @@ function showBoardView() {
   const den = document.querySelector('.lwp-chat-area.wolf-den'); if (den) den.classList.remove('wolf-den');
 }
 function showPhaseView(phaseClass) {
+  if (window.RoleList && $('lw-view-phase').style.display === 'none') RoleList.close();
   lwSetShopMode(phaseClass === 'ph-shop');
   $('lw-view-board').style.display = 'none';
   $('lw-view-phase').style.display = '';
@@ -402,9 +404,33 @@ function setDealMode(m, noEmit) {
   if (window.SetupUI) SetupUI.refresh('lw');
   if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setDealMode', { roomId: G.roomId, dealMode: G.dealMode });
 }
-/** 役職を選ぶ画面に並べる役職 */
+/* 📋 役職の見せ方：役職と人数／陣営ごとの人数だけ／非表示 */
+const LW_INFO_RULE = {
+  full:    { t: '🔍 役職構成を表示', d: '役職と人数が、全員に見えます' },
+  faction: { t: '🏳️ 陣営ごとに表示', d: '陣営ごとの人数だけが見えます' },
+  hidden:  { t: '🙈 役職構成は非表示', d: 'どの役職が何人いるかは、ホスト以外には分かりません' },
+};
+function setInfoMode(m, noEmit) {
+  G.infoMode = LW_INFO_RULE[m] ? m : 'full';
+  Object.keys(LW_INFO_RULE).forEach(id => { const el = $('rim-' + id); if (el) el.classList.toggle('active', id === G.infoMode); });
+  if (window.SetupUI) SetupUI.refresh('lw');
+  if (!noEmit && G.isHost && G.roomId) socket.emit('lw:setInfoMode', { roomId: G.roomId, infoMode: G.infoMode });
+}
+/** 役職の説明文（ゲーム中）。CTと奪う割合は、このゲームの設定に合わせる */
+function lwRoleText(id, x) {
+  const survive = G.elimination === 'survive', name = LW_DECK_META[id][0], d = LW_ROLE_DESC[name], el = $('rc-' + id), card = el && el.closest('.rs-role-card').querySelector('.rs-role-desc');
+  let t = (d ? d[survive ? 'survive' : 'elim'] : card ? card.dataset.orig || card.textContent.trim() : '').replace(/（CTなし・([^）]*)）/, '（$1）').replace(/（CT[^）]*）/, '');
+  if (id === 'werewolf' && survive) t = t.replace(/\d+%/, ((x && x.stealPct) || 10) + '%');
+  const ct = ((x && x.ct) || {})[id];
+  return t + (LW_CT_ROLES.includes(id) && ct !== undefined && !(id === 'doctor' && !survive) ? `（CT：${ct || 'なし'}）` : '');
+}
+/* 📜 役職の構成（☰メニュー） */
+const lwRoleOpen = id => !(LW_DECK_UNLOCK[id] > (G.hostAch || 0));
+if (window.RoleList) RoleList.setup({ pre: 'lw:', roomId: () => G.roomId, area: () => $('lw-view-phase').style.display !== 'none' ? $('lwp-players') : document.querySelector('.side-panel'),
+  roles: x => Object.keys(LW_DECK_META).map(id => ({ id, lock: !lwRoleOpen(id), name: LW_DECK_META[id][0], icon: LW_DECK_META[id][1], team: LW_DECK_META[id][2], desc: lwRoleText(id, x) })) });
+/** 役職を選ぶ画面に並べる役職。構成を隠している部屋（pool が届かない）では、全部の役職を並べる */
 if (window.RoleWish) RoleWish.setup({ game: 'lw', roomId: () => G.roomId, roles: pool =>
-  Object.keys(LW_DECK_META).filter(id => (pool || {})[id] > 0).map(id => ({ id, name: LW_DECK_META[id][0], icon: LW_DECK_META[id][1], cls: { wolf: 'w', other: 't' }[LW_DECK_META[id][2]] || '', n: pool[id] })) });
+  Object.keys(LW_DECK_META).filter(id => pool ? pool[id] > 0 : lwRoleOpen(id)).map(id => ({ id, name: LW_DECK_META[id][0], icon: LW_DECK_META[id][1], cls: { wolf: 'w', other: 't' }[LW_DECK_META[id][2]] || '', n: pool ? pool[id] : undefined })) });
 
 /* 💬 CPUのおしゃべり：なし／ふつう／多め */
 function setCpuTalk(m, noEmit) {
@@ -661,18 +687,20 @@ function lwSetupState() {
     return t + (hasCt ? `（CT：${ct[id] || 'なし'}）` : '');
   };
   const order = Object.keys(LW_DECK_META);
-  const chips = order.filter(id => pool[id] > 0).map(id => ({
+  const secret = !G.isHost && !!lb && !!lb.masked, im = LW_INFO_RULE[G.infoMode] ? G.infoMode : 'full';   // 役職の構成は届いていない
+  const chips = secret ? [['village', '🏘️ 村人陣営', ''], ['wolf', '🐺 人狼陣営', 'w'], ['other', '✨ 第三陣営', 't']].filter(f => (lb.factions || {})[f[0]]).map(f => ({ t: `${f[1]} ${lb.factions[f[0]]}人`, cls: f[2] })) : order.filter(id => pool[id] > 0).map(id => ({
     t: `${LW_DECK_META[id][1]} ${LW_DECK_META[id][0]}${pool[id] > 1 ? '×' + pool[id] : ''}`, cls: { wolf: 'w', other: 't' }[LW_DECK_META[id][2]] || '', d: descOf(id) }));
   const rules = [survive ? { t: '🟡 脱落なし', d: '誰も脱落しません。投票では罰則（前科が増えるほど重くなる）。規定ラウンドが終わったら資産の平均で勝負' }
     : { t: '🔴 脱落あり', d: '処刑・襲撃で脱落。人数で決着がつきます（ラウンド制限なし）' }];
   if (survive) rules.push({ t: `🔁 ${G.lwMaxRounds}ラウンド`, d: 'このラウンド数が終わったら、ゲーム終了です' }, { t: `🐺 奪う割合 ${(lb && lb.stealPct) || 10}%`, d: '人狼の暗殺で奪う資産の割合です' });
   if (window.RoleWish) rules.push({ t: RoleWish.LABEL[lwDealNow()], d: RoleWish.HINT[lwDealNow()] });
+  rules.push(LW_INFO_RULE[im]);
   rules.push(G.voteMode === 'count' ? { t: '🔢 票数のみ', d: '誰が誰に入れたかは公開されません' } : { t: '📝 記名投票', d: '誰が誰に投票したかが、全員に公開されます' });
   rules.push(G.teamChat === 'always' ? { t: '🤫 仲間のチャット：いつでも', d: '能力・会議・投票の間も、人狼陣営だけでこっそり話せます' } : { t: '🌙 仲間のチャット：人狼行動フェーズだけ', d: '人狼陣営が仲間だけで話せるのは、人狼行動フェーズの間だけです' });
   rules.push({ off: { t: '🤐 CPUのおしゃべり：なし', d: 'CPUは、占い師・神父・探偵などの結果だけを話します' }, many: { t: '🗣️ CPUのおしゃべり：多め', d: 'CPUがたくさん話します' } }[G.cpuTalk] || { t: '💬 CPUのおしゃべり：ふつう', d: '会議でCPUが意見を言い、話しかけると返事をします' });
   rules.push(G.ending !== false ? { t: '🎬 OP・ED あり', d: 'オープニングはルームの最初のゲームだけ、エンディングは毎回流れます' } : { t: '⏭ OP・ED なし', d: 'オープニングもエンディングも流しません' });
   rules.push({ t: `⏱ 能力 ${sec(tc.ability)}・会議 ${sec(tc.council)}・投票 ${sec(tc.vote)}・人狼 ${sec(tc.wolf)}`, d: 'それぞれのフェーズの制限時間です' });
-  return { title: `${(lb && lb.label) || 'デフォルト'}（${n}人）`, chips, rules };
+  return { title: secret ? (im === 'faction' ? `🏳️ 陣営だけ公開（${n}人）` : `🙈 役職は秘密（${n}人）`) : `${(lb && lb.label) || 'デフォルト'}（${n}人）`, chips, rules };
 }
 /** ホストの役職・CT・奪う割合・デッキ名（開始するまではホストの画面にしかないので、変わるたびにサーバーへ送って全員に見せる） */
 function lwLobbyInfo() {
@@ -683,9 +711,10 @@ function lwSetupMount(room) {
   if (!window.SetupUI) return;
   if (room && !G.isHost) G.lobbyInfo = room.lobbyInfo || null;
   setDealMode((room && room.dealMode) || G.dealMode, true);
+  setInfoMode((room && room.infoMode) || G.infoMode, true);
   if (G.isHost && !G._decksOn) { G._decksOn = true; lwDecksMount(); }
   SetupUI.mount('lw', { card: () => $('lw-setup-card'), state: lwSetupState, send() {
-    if (!G.isHost || !G.roomId || $('s-room').style.display === 'none') return;
+    if (!G.isHost || !G.roomId || G._lbWait || $('s-room').style.display === 'none') return;
     const info = lwLobbyInfo(), key = G.roomId + JSON.stringify(info);
     if (key !== G._sentLobby) { G._sentLobby = key; socket.emit('lw:setLobbyInfo', { roomId: G.roomId, info }); }
   } });
@@ -1885,7 +1914,7 @@ function lwMenuEl() {
   let m = $('gm-menu');
   if (!m) {
     m = document.createElement('div'); m.id = 'gm-menu'; m.className = 'gm-menu';
-    m.innerHTML = '<button class="gm-toggle" title="メニュー" onclick="lwToggleMenu()">☰</button><div class="gm-panel" id="gm-panel"><button class="gm-abort" id="gm-abort" onclick="lwAbortGame()">⏹ ゲームを中断してルームへ</button><button onclick="lwQuitGame()">🚪 ゲームを抜ける</button></div>';
+    m.innerHTML = '<button class="gm-toggle" title="メニュー" onclick="lwToggleMenu()">☰</button><div class="gm-panel" id="gm-panel"><button class="rl-menu" onclick="event.stopPropagation();RoleList.open()">📜 役職の構成</button><button class="gm-abort" id="gm-abort" onclick="lwAbortGame()">⏹ ゲームを中断してルームへ</button><button onclick="lwQuitGame()">🚪 ゲームを抜ける</button></div>';
     document.body.appendChild(m);
   }
   return m;
@@ -1894,7 +1923,7 @@ function lwUpdateMenu() {
   const g = $('s-game'); const inGame = !!g && g.style.display !== 'none' && G.phase !== 'gameover' && G.phase !== 'lobby';
   const m = lwMenuEl(); m.classList.toggle('show', inGame);
   if (window.LwMemo) { LwMemo.setup({ left: 40, size: 30, bottom: 6 }); LwMemo.show(inGame); }   // 推理メモはゲーム中だけ
-  if (!inGame) $('gm-panel').classList.remove('open');
+  if (!inGame) { $('gm-panel').classList.remove('open'); if (window.RoleList) RoleList.close(); }
   $('gm-abort').style.display = G.isHost ? '' : 'none';
 }
 function lwToggleMenu() { $('gm-panel').classList.toggle('open'); if (window.Pause) Pause.menu(); }
@@ -1971,6 +2000,7 @@ function lwResetGameClient() {
     seerMarks: {}, priestMarks: {}, priestMemo: [],
     myWolfAbilityLocked: false, myWolfAbilityTargetId: null, myWolfSkipped: false, wolfAbilityInfo: null,
     voteGuardInfo: null, myVoteGuardTargetId: null, myGuardSkipped: false,
+    _compoDone: false,
     myInventory: [], allies: null, bannerRound: null, shopOnly: false, shopDone: false, shopProgress: null,
     extendVoted: false, extendDone: false,
   });
@@ -1978,6 +2008,11 @@ function lwResetGameClient() {
 
 /** ホストを引き継いだ時：前のホストの設定（役職・デッキ・CT・奪う割合）を、そのまま引き継ぐ */
 function lwTakeSettings(room) {
+  if (room.lobbyInfo && room.lobbyInfo.masked) {   // 📋 構成を隠している部屋：ホストだけがもらえる本物を、サーバーから受け取る（届くまでは送り返さない）
+    G._hostReady = true; G._lbWait = true;
+    socket.emit('lw:getLobbyInfo', { roomId: G.roomId || room.id }, lb => { G._lbWait = false; if (G.isHost) lwTakeSettings({ lobbyInfo: lb }); });
+    return;
+  }
   const lb = room.lobbyInfo, mode = G.elimination === 'survive' ? 'survive' : 'elim';
   G._sentLobby = null; G._hostReady = true;
   if (!lb || !Object.values(lb.rolePool || {}).some(v => v > 0)) return;
@@ -2659,6 +2694,7 @@ function confirmRules() {
   addLog(`あなたの役職：${G.myRoleName}`, 'log-sys');
   addLog(G.voteMode === 'count' ? '🗳️ 投票：票数のみ（誰が誰に入れたかは公開されません）' : '🗳️ 投票：記名投票（誰が誰に入れたかが公開されます）', 'log-sys');
   if (G.teamChat === 'always') addLog('🤫 仲間のチャット：いつでも（会議中も、人狼陣営だけで話せます）', 'log-sys');
+  addLog('📜 役職の構成は、☰メニューでいつでも見られます', 'log-sys');
   addLog(`最初の手番: ${G.players[0]?.name}`, 'log-sys');
 }
 
@@ -2713,6 +2749,7 @@ function lwApplyPendingAsset() {
 /* 新しいラウンドの始まり：収監中・減給中などの印を最新にする（この直後に届く lw:turnStart で描き直す） */
 socket.on('lw:roundBegin', ({ players }) => { if (players) G.players = players; });
 socket.on('lw:turnStart', ({ currentTurn, round, player, extraRoll, jailSkip }) => {
+  if (window.RoleList && player && player.id === G.myId) RoleList.close();   // 自分の番：サイコロのボタンを隠さない
   setTimeout(lwApplyPendingAsset, 0);
   if (jailSkip) {
     // 脱落なし：収監中の人は一回休み
@@ -3961,6 +3998,13 @@ socket.on('lw:dawnResult', ({ victims, pct, room }) => {
     <div class="ap-info">${names.length ? `${names.join('・')} が人狼に襲われた` : '平和な朝でした'}</div><div class="ap-info" style="margin-top:6px">次のラウンドへ進みます…</div>`;
 });
 
+/** 📜 最初の会議の始めに、役職の構成をチャットへ1回だけ出す（人狼ONLINEのゲーム開始と同じ見た目） */
+function lwCompoToChat() {
+  if (G._compoDone || !window.RoleList) return;
+  G._compoDone = true;
+  const box = $('lwp-chat-messages'), slot = document.createElement('div'); box.appendChild(slot);   // 先に場所を取っておく（返事が届く前に、だれかが話し始めても順番が変わらない）
+  RoleList.fetch(d => { const el = RoleList.block(d, '📜 この部屋の役職'); if (!el) return slot.remove(); slot.replaceWith(el); StickScroll.down(box); });
+}
 /* ===== ③ 会議フェーズ（画面切替・全員参加） ===== */
 socket.on('lw:councilStart', ({ round, duration }) => {
   if (window.LwAudio) LwAudio.sfx('phase');
@@ -3977,6 +4021,7 @@ socket.on('lw:councilStart', ({ round, duration }) => {
   updatePhaseChatAccess();
   addLogSep(`🐺 会議フェーズ（ラウンド${round}）`);
   addPhaseChatSep(`ラウンド${round} 会議フェーズ`);
+  lwCompoToChat();
   if (duration) startTimerUI(duration, '#dd4444');
 });
 
