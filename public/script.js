@@ -435,7 +435,7 @@ function setTimer(phase, seconds){
 const INFO_MODE_HINTS={
   full:    "初心者向け：役職と人数が全員に見えます",
   faction: "経験者向け：陣営ごとの人数だけが見えます",
-  hidden:  "上級者向け：何も見えません（ホストだけは、自分で選ぶので見えます）"
+  hidden:  "上級者向け：何も見えません（ホストも、見えるのは部屋で選ぶ時だけ）"
 };
 function setInfoMode(mode,noEmit){
   G.infoMode=mode;

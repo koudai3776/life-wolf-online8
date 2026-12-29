@@ -45,11 +45,10 @@
       document.body.appendChild(el);
     }
     const top = (el.querySelector('.rl-b') || {}).scrollTop || 0;
-    const sub = d.mine ? (d.mode === 'hidden' ? '🙈 ほかの人には秘密です' : '🏳️ ほかの人には、陣営の人数だけ見えます') + '（ホストだけ全部見えます）' : '';
     const body = d.roles ? list(gs, true)
       : d.mode === 'faction' ? gs.filter(g => g.n).map(g => `<div class="rl-big" style="color:${g.color}"><span>${g.label}</span><span>${g.n}人</span></div>`).join('') + '<div class="rl-g rl-c">くわしい役職は秘密です</div>' + '<div class="rl-g rl-c rl-may">📖 出るかもしれない役職</div>' + list(gs)
       : '<div class="rl-sec">🙈 この部屋では秘密です<small>どの役職が何人いるかは分かりません</small></div><div class="rl-g rl-c rl-may">📖 出るかもしれない役職</div>' + list(gs);
-    el.innerHTML = `<div class="rl-h"><span>📜 この部屋の役職</span><button type="button" class="rl-x" aria-label="閉じる">✕</button></div><div class="rl-s">全部で${d.total}人${d.mode === 'hidden' && !d.mine ? '' : '・始まった時の人数です'}${sub ? `<br>${sub}` : ''}</div><div class="rl-b">${body}</div>`;
+    el.innerHTML = `<div class="rl-h"><span>📜 この部屋の役職</span><button type="button" class="rl-x" aria-label="閉じる">✕</button></div><div class="rl-s">全部で${d.total}人${d.mode === 'hidden' ? '' : '・始まった時の人数です'}</div><div class="rl-b">${body}</div>`;
     el.querySelector('.rl-b').scrollTop = top;
     place(el, sp);
   }

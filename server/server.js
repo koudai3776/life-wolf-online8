@@ -624,7 +624,7 @@ function wwStartGame(rid, socket, wished = false) {
     // 🎯 希望を出す・自分で決める：先に選ぶ画面を出して、全員が決めたら、ここへ戻ってくる
     if (!wished && RoleWish.open(room, { roomId: rid, alive: () => rooms[rid] === room && !room.started,
         emit: (id, ev, d) => io.to(id).emit(ev, d),
-        roles: p => p.id === room.host || (room.infoMode || 'full') === 'full' ? pool : null,   // 構成を隠している部屋では、ホスト以外に教えない
+        roles: () => RoleList.modeOf(room) === 'full' || RoleWish.modeOf(room) === 'self' ? pool : null,   // 構成を隠している部屋では教えない（「自分で決める」は1人用で、選ぶために必要）
         go: () => wwStartGame(rid, { emit: (ev, d) => io.to(room.host).emit(ev, d) }, true) })) return;
 
     room.engine.startGame();
@@ -3334,7 +3334,7 @@ function lwStartGame(socket, room, roomId, params, wished = false) {
     // 🎯 希望を出す・自分で決める：先に選ぶ画面を出して、全員が決めたら、ここへ戻ってくる
     if (!wished && total > 0 && RoleWish.open(room, { roomId, alive: () => lwRooms[roomId] === room && !room.started,
         emit: (id, ev, d) => io.to(id).emit('lw:' + ev, d),
-        roles: p => p.id === room.host || RoleList.modeOf(room) === 'full' ? pool : null,   // 構成を隠している部屋では、ホスト以外に教えない
+        roles: () => RoleList.modeOf(room) === 'full' || RoleWish.modeOf(room) === 'self' ? pool : null,   // 構成を隠している部屋では教えない（「自分で決める」は1人用で、選ぶために必要）
        
         go: () => lwStartGame({ emit: (ev, d) => io.to(room.host).emit(ev, d) }, room, roomId, params, true) })) return;
 

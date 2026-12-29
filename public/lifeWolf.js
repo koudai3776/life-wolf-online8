@@ -408,7 +408,7 @@ function setDealMode(m, noEmit) {
 const LW_INFO_RULE = {
   full:    { t: '🔍 役職構成を表示', d: '役職と人数が、全員に見えます' },
   faction: { t: '🏳️ 陣営ごとに表示', d: '陣営ごとの人数だけが見えます' },
-  hidden:  { t: '🙈 役職構成は非表示', d: 'どの役職が何人いるかは、ホスト以外には分かりません' },
+  hidden:  { t: '🙈 役職構成は非表示', d: 'どの役職が何人いるかは、ゲーム中はだれにも見えません' },
 };
 function setInfoMode(m, noEmit) {
   G.infoMode = LW_INFO_RULE[m] ? m : 'full';
