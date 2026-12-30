@@ -1,4 +1,4 @@
-/* 役職の定義。desc はゲームが始まってから本人に見せる説明（短く。役職選択の画面の説明は public/script.js の ROLES） */
+/* 役職の定義。desc はゲームが始まってから本人に見せる説明（短く。役職選択の画面の説明は public/ww/script.js の ROLES） */
 module.exports = [
   /* ===== 村人陣営 ===== */
   {

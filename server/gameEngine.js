@@ -1,4 +1,4 @@
-const Balance = require('../public/balance.js');   // 人数ごとの役職の構成
+const Balance = require('../public/common/balance.js');   // 人数ごとの役職の構成
 const RoleWish = require('./roleWish.js');
 
 class GameEngine {
@@ -22,7 +22,7 @@ class GameEngine {
 
     /* ── デフォルト役職構成 ── */
     defaultPool(n) {
-        // 人数ごとの構成は public/balance.js（画面とサーバーで同じものを使う）
+        // 人数ごとの構成は public/common/balance.js（画面とサーバーで同じものを使う）
         const b = Object.entries(Balance.ww(n)).flatMap(([id, c]) => Array(c).fill(id));
         return b.slice(0, n);
     }

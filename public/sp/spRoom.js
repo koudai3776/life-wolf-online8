@@ -72,7 +72,7 @@
   }
 
   let raf = 0; const ask = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; fit(); }); };
-  const oldCss = document.querySelector('link[href="phoneUI.css"]');
+  const oldCss = document.querySelector('link[href="sp/phoneUI.css"]');
 
   function fit() {
     const kind = wanted() ? shape() : '', r = kind ? where() : '', was = on;

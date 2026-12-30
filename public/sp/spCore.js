@@ -20,7 +20,7 @@
   }
 
   function create(o) {
-    const oldCss = document.querySelector('link[href="phoneUI.css"]');   // 前のスマホ画面の見た目。新しい画面の間は止める
+    const oldCss = document.querySelector('link[href="sp/phoneUI.css"]');   // 前のスマホ画面の見た目。新しい画面の間は止める
     const tabs = el('nav', 'sp-tabs', $id('s-game'));
     tabs.innerHTML = o.tabs.map(([k, ic, t]) => `<button type="button" data-t="${k}"><span>${ic}</span>${t}<em></em></button>`).join('');
     const maxH = {};

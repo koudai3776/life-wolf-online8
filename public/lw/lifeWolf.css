@@ -1181,7 +1181,7 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 .gp-offline { margin-right:4px; filter:grayscale(.2); }
 
 /* 人狼陣営勝利の赤い月（写真の赤い月） */
-#lw-drama.win-wolf .ld-moon{background:url(image/moon_red.webp) center/cover no-repeat;box-shadow:0 0 90px 24px rgba(230,30,40,.55),0 0 200px 60px rgba(200,0,20,.25)}
+#lw-drama.win-wolf .ld-moon{background:url(../image/moon_red.webp) center/cover no-repeat;box-shadow:0 0 90px 24px rgba(230,30,40,.55),0 0 200px 60px rgba(200,0,20,.25)}
 
 /* ===== ゲーム中メニュー（抜ける／中断） ===== */
 .gm-menu{position:fixed;left:16px;bottom:14px;z-index:8800;display:none;flex-direction:column-reverse;align-items:flex-start;gap:6px;font-family:inherit}
