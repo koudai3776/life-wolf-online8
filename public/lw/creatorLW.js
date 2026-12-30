@@ -97,8 +97,8 @@
     delete G.rolePool.creator; delete G.rolePool.mystery; G.rolePool.villager = (G.rolePool.villager || 0) + 1; G.crWho = null; CreatorUI.close();
     if (G.isHost) { renderRoleCounters(); if (window.LwDialog) LwDialog.toast(`👑 ${CreatorUI.knows() ? '制作者' : '？？？'}を入れた人が部屋を出たので、市民に変わりました`, 3600); }
   });
-  /* 「もう一度プレイ」の前の警告（サーバーから言われて出す） */
-  socket.on('lw:creatorWarn', () => CreatorUI.warn(view({ mystery: 1 })).then(ok => { if (ok && G.isHost) socket.emit('lw:rematch', { roomId: G.roomId, crOk: true }); }));
+  /* 始める前の警告（サーバーから言われて出す。人数や役職の数が合わない時は、そちらの知らせが先に出て、この警告は出ない） */
+  socket.on('lw:mysteryWarn', d => CreatorUI.warn(view({ mystery: 1 })).then(ok => { if (!ok || !G.isHost) return; if (d && d.again) socket.emit('lw:rematch', { roomId: G.roomId, crOk: true }); else lwSendStart(true); }));
 
   const st = document.createElement('style');
   st.textContent = `
@@ -106,7 +106,7 @@
 html:not(.spr) #lw-cr-slot .cr-card{padding:12px;border-radius:10px}html:not(.spr) #lw-cr-slot .cr-pic{left:12px;top:12px}html:not(.spr) #lw-cr-slot .cr-d{font-size:12px;line-height:1.55;color:#a9b3da}html:not(.spr) #lw-cr-slot .cr-ab{font-size:11px}
 html:not(.spr) .rs-role-card:has(+#lw-cr-slot){align-self:start}
 .cr-ct{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:12px;color:#c3c9ee}.cr-ct select{min-height:26px;padding:3px 6px;border:1px solid #5a66a8;border-radius:7px;background:#11142e;color:#dfe4ff;font-size:12px}html.spr .cr-ct select{min-height:38px;font-size:14px}
-.res-note{margin:10px 0 12px;padding:7px 12px;border-radius:9px;background:#14122c;border:1px solid #3c3570;color:#cfc4f4;font-size:13px;font-weight:700}
+.res-note,.res-me.crn{text-wrap:balance}.res-note{margin:10px 0 12px;padding:7px 12px;border-radius:9px;background:#14122c;border:1px solid #3c3570;color:#cfc4f4;font-size:13px;font-weight:700}
 .res-me.crn{background:#241c08;border-color:#d9a93a;color:#ffe49a}
 html.sp #lwp-action .crv{display:none}
 .gob-creator{background:linear-gradient(135deg,#3a0612,#120208 60%,#4a300a);border-color:#ffd76a!important;color:#ffe08a}

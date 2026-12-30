@@ -2725,6 +2725,7 @@ function lwVoteStartImpl(room, roomId) {
     // survive モードは破産プレイヤーを投票から除外
     const active       = room.players.filter(p => room.isActive(p));
     const voteDuration = room.lwTimeConfig ? room.lwTimeConfig.vote : 60;
+    lwCreatorSend(room);   // 👑 今回使える票
     lwPub(room, roomId, 'lw:voteStart', {
         players  : active.map(p => ({ id: p.id, name: p.name, color: p.color })),
         duration : voteDuration,
@@ -2922,7 +2923,6 @@ function lwFinishVote(room, roomId) {
     // 投票結果ウィンドウを全員が確認（or 10秒）→ 勝敗判定 → 人狼行動フェーズへ
     lwResultGate(room, roomId, () => lwWolfActionPhase(room, roomId),
         payload && payload.executed && room.elimination === 'elim' ? [payload.targetId] : []);
-    lwCreatorSend(room);   // 👑 次に使える票
 }
 
 /** 結果ウィンドウ（投票結果・襲撃結果）の確認待ち。
@@ -3396,7 +3396,7 @@ function lwEndGame(room, roomId) {
 const lwCreatorInfo = room => { const s = room.creatorState(); return { votes: room.creatorVotes(), use: s.use, lives: s.lives, bless: Number.isFinite(s.blessAt) ? s.blessAt : null }; };
 function lwCreatorSend(room) { const c = room.creatorOf(); if (c && !c.cpu) io.to(c.id).emit('lw:creatorInfo', lwCreatorInfo(room)); }
 /** よみがえった・票が消えた：結果のウィンドウに出せるように、結果より先に送る */
-function lwCreatorNotify(room, d) { const c = room.creatorOf(); if (c && !c.cpu) { io.to(c.id).emit('lw:creatorFx', Object.assign({ asset: c.asset }, d)); lwCreatorSend(room); } }
+function lwCreatorNotify(room, d) { const c = room.creatorOf(); if (c && !c.cpu) io.to(c.id).emit('lw:creatorFx', Object.assign({ asset: c.asset }, d)); }
 function lwCreatorSight(room, me, targetId, r) {
     if (me.cpu) { const m = lwMind(me), t = room.players.find(p => p.id === targetId); (m.sight = m.sight || {})[targetId] = r.role; if (t) m.know[targetId] = r.roleTeam === 'wolf'; return; }
     const m = memoOf(room, me.id); (m.sight = m.sight || []).push(Object.assign({ round: room.round }, r));
@@ -3442,6 +3442,7 @@ function lwStartGame(socket, room, roomId, params, wished = false) {
         socket.emit('lw:error', { message: '人狼陣営の役職が必要です' });
         return;
     }
+    if (!wished && !params.crOk && Creator.inPool(pool)) { socket.emit('lw:mysteryWarn', {}); return; }   // 👑 人数や役職の数に問題がない時だけ、制作者の警告を出す（「それでも始める」で crOk が付いて戻ってくる）
 
     // 🎯 希望を出す・自分で決める：先に選ぶ画面を出して、全員が決めたら、ここへ戻ってくる
     if (!wished && total > 0 && RoleWish.open(room, { roomId, alive: () => lwRooms[roomId] === room && !room.started,
@@ -4455,9 +4456,9 @@ io.on('connection', socket => {
             socket.emit('lw:rematchError', { message: 'メンバーの人数が変わったため、そのままでは再開できません。「ルームに戻る」から役職を設定し直してください' });
             return;
         }
-        if (Creator.inPool(room._lastStart.rolePool) && crOk !== true) { socket.emit('lw:creatorWarn', { roomId }); return; }   // 👑 始める前に、必ず警告を出す
+        if (Creator.inPool(room._lastStart.rolePool) && crOk !== true) { socket.emit('lw:mysteryWarn', { again: true }); return; }   // 👑 始める前に、必ず警告を出す
         if (room.phase === 'gameover') room.resetForNewGame();
-        lwStartGame(socket, room, roomId, room._lastStart);
+        lwStartGame(socket, room, roomId, Object.assign({}, room._lastStart, { crOk: true }));
     });
 
     /* ゲーム終了後：ルームに戻る（押した人から順に。部屋・メンバー・設定は保存したまま） */

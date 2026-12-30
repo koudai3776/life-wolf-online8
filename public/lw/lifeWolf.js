@@ -776,11 +776,10 @@ function startGame() {
     showErr('3人以上必要です（CPUを追加するか、プレイヤーの参加を待ってください）');
     return;
   }
-  // 👑 制作者（？？？）が入っている時は、始める前に必ず警告を出す
-  CreatorUI.warn(G.rolePool).then(ok => { if (ok && G.isHost) lwSendStart(); });
+  lwSendStart();
 }
-function lwSendStart() {
-  socket.emit('lw:startGame', { roomId: G.roomId, rolePool: G.rolePool, elimination: G.elimination, timeConfig: G.lwTimeConfig, maxRounds: G.lwMaxRounds, voteMode: G.voteMode,
+function lwSendStart(crOk) {
+  socket.emit('lw:startGame', { crOk, roomId: G.roomId, rolePool: G.rolePool, elimination: G.elimination, timeConfig: G.lwTimeConfig, maxRounds: G.lwMaxRounds, voteMode: G.voteMode,
     ctSettings: G.ctByMode[G.elimination === 'survive' ? 'survive' : 'elim'], stealPct: G.stealPct });
 }
 
