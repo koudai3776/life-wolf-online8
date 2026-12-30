@@ -197,9 +197,9 @@ function wwUnlBadge(room){
   if(!el){ el=document.createElement("div"); el.id="ww-unl-badge"; el.className="ww-unl-badge"; const b=$("lobby-room-banner"); if(b) b.insertAdjacentElement("afterend",el); }
   el.innerHTML=`<span class="ww-unl-pill">♾️ 制限解除ルーム <small>（上限 ${room.maxPlayers||200}人）</small></span><div class="ww-unl-n">👥 ${room.players.length}人</div>`;
 }
-/** 👑 制作者（？？？）が入っている時は、始める前に必ず警告を出す */
-function wwCreatorOk(){ return window.CreatorUI?CreatorUI.warn(G.rolePool):Promise.resolve(true); }
-function startGame(){wwCreatorOk().then(ok=>{ if(ok&&G.isHost) socket.emit("startGame",G.roomId); });}
+function startGame(){ if(G.isHost) socket.emit("startGame",G.roomId); }
+/** 👑 制作者（？？？）が入っている時は、始める前に必ず警告を出す。人数や役職の数が合わない時は、サーバーがそちらを先に知らせる（この警告は出ない） */
+socket.on("mysteryWarn",d=>{ const ev=d&&d.again?"rematch":"startGame"; (window.CreatorUI?CreatorUI.warn(G.rolePool):Promise.resolve(true)).then(ok=>{ if(ok&&G.isHost) socket.emit(ev,G.roomId,true); }); });
 
 function renderLobby(room){
   $("lobby-rid").textContent=G.roomId;
@@ -1348,7 +1348,7 @@ function wwRenderGameOverBtns(){
   $("go-wait-host").style.display=G.isHost?"none":"";
   $("go-err").style.display="none";
 }
-function wwRematch(){ if(G.isHost) wwCreatorOk().then(ok=>{ if(ok&&G.isHost) socket.emit("rematch",G.roomId); }); }
+function wwRematch(){ if(G.isHost) socket.emit("rematch",G.roomId); }
 function wwBackToRoom(){ socket.emit("backToRoom",G.roomId); }
 function wwBackToTitle(){
   wwClearSession();
