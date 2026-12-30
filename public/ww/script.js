@@ -165,18 +165,21 @@ const WW_CPU_LEVELS={
   easy:  {label:"かんたん",icon:"🌱",desc:"あまり考えずに行動します。投票はみんなに合わせるかランダム。初めての人向け"},
   normal:{label:"ふつう",  icon:"🤖",desc:"占い・霊媒の結果を発表して推理します。ときどき見落としもあります"},
   hard:  {label:"つよい",  icon:"🧠",desc:"発表と結果の食い違いまで全部使って推理します。人狼ならなりすましや仲間かばいも"},
+  oni:   {label:"鬼",      icon:"👹",desc:"人狼の組み合わせを全部考えて、だれの嘘かを見抜きます。人狼なら、計画的にだましてきます。覚悟してください",need:100},
 };
+const wwCpuOpen=v=>!v.need||((G.room&&G.room.hostAch)||0)>=v.need;   // 👹 実績100個のホストだけ
 const WW_MAX_PLAYERS=15;
 const wwMaxPlayers=()=>(G.room&&G.room.maxPlayers)||WW_MAX_PLAYERS;
 function addCPU(){
   if((G.players||[]).length>=wwMaxPlayers()){if(window.LwDialog) LwDialog.alert(`これ以上は追加できません\n最大${wwMaxPlayers()}人までです`); else alert(`これ以上は追加できません（最大${wwMaxPlayers()}人）`);return;}
   let ov=document.getElementById("ww-cpu-level");
+  const oni=wwCpuOpen(WW_CPU_LEVELS.oni); if(ov&&ov._oni!==oni){ ov.remove(); ov=null; }   // 実績が100個になったら作り直す
   if(!ov){
-    ov=document.createElement("div");
+    ov=document.createElement("div"); ov._oni=oni;
     ov.id="ww-cpu-level";
     ov.innerHTML=`<div class="cl-card">
       <div class="cl-title">🤖 CPUの強さを選んでください</div>
-      ${Object.entries(WW_CPU_LEVELS).map(([k,v])=>`<button class="cl-btn cl-${k}" onclick="wwAddCpuWithLevel('${k}')">
+      ${Object.entries(WW_CPU_LEVELS).map(([k,v])=>!wwCpuOpen(v)?`<button class="cl-btn cl-lock" disabled><span class="cl-ic">🔒</span><span class="cl-txt"><b>？？？</b><small>実績100個で解放</small></span></button>`:`<button class="cl-btn cl-${k}" onclick="wwAddCpuWithLevel('${k}')">
         <span class="cl-ic">${v.icon}</span><span class="cl-txt"><b>${v.label}</b><small>${v.desc}</small></span></button>`).join("")}
       <button class="cl-cancel" onclick="wwCloseCpuLevel()">キャンセル</button>
     </div>`;

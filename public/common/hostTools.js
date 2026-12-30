@@ -13,7 +13,7 @@
   css.textContent = `
 .ht-b{margin:-6px 0 -6px auto;display:inline-flex;gap:6px;flex:none}   /* 上下のマイナス：ボタンが出ても、行の高さは変わらない */
 .ht-cpu{margin-left:auto;flex:none;font-size:11px;padding:2px 8px;border-radius:10px;border:1px solid #2a2f5a;color:#9aa6d8;background:#0d1022;white-space:nowrap}
-.ht-cpu.lv-easy{color:#7fe0a3;border-color:#2c5a3c}.ht-cpu.lv-hard{color:#ff8f9a;border-color:#6a2a33}
+.ht-cpu.lv-easy{color:#7fe0a3;border-color:#2c5a3c}.ht-cpu.lv-hard{color:#ff8f9a;border-color:#6a2a33}.ht-cpu.lv-oni{color:#ff4a60;border-color:#c2182f;background:#2a050b;font-weight:800}
 .ht-b button{font-family:inherit;font-weight:700;font-size:12px;line-height:16px;padding:4px 9px;border-radius:7px;cursor:pointer;white-space:nowrap;background:#2a2412;border:1px solid #8a6a2a;color:#ffdc7a}
 .ht-b button.x{background:#2a1420;border-color:#6a2a3a;color:#ff9aa8}
 .ht-b button:hover{filter:brightness(1.3)}
