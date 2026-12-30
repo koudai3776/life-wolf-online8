@@ -234,6 +234,7 @@
               C5: 523.3, D5: 587.3, E5: 659.3, G5: 784, A5: 880, C6: 1046.5 };
 
   /* ---------- 効果音の定義 ---------- */
+  let hopN = 0, hopT = 0;   // コマが何マス目か（跳ねる音の高さ）
   const SFX = {
     click()  { tone({ freq: 700, to: 500, type: 'triangle', dur: 0.05, vol: 0.18 }); },
     pop()    { tone({ freq: 520, to: 780, type: 'sine', dur: 0.07, vol: 0.2 }); },
@@ -246,6 +247,8 @@
       tone({ freq: 160, to: 90, type: 'triangle', start: 0.5, dur: 0.12, vol: 0.4 }); // 着地
     },
     step()   { tone({ freq: 380, to: 520, type: 'triangle', dur: 0.07, vol: 0.22 }); },
+    hop()    { const n = performance.now(); hopN = n - hopT < 600 ? hopN + 1 : 1; hopT = n; tone({ freq: 400 + hopN * 28, to: 600 + hopN * 28, type: 'triangle', dur: 0.09, vol: 0.22 }); },   // 進むほど少しずつ高くなる
+    land()   { tone({ freq: 150, to: 55, type: 'sine', dur: 0.22, vol: 0.5 }); tone({ freq: 900, to: 300, type: 'triangle', dur: 0.05, vol: 0.12 }); },
     gain()   { [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone({ freq: f, type: 'triangle', start: i * 0.08, dur: 0.18, vol: 0.32 })); },
     loss()   { [N.G4, N.E4, N.C4].forEach((f, i) => tone({ freq: f, type: 'sawtooth', start: i * 0.1, dur: 0.22, vol: 0.2 })); },
     social() { [N.G4, N.C5, N.E5, N.G5].forEach((f, i) => tone({ freq: f, type: 'sine', start: i * 0.1, dur: 0.5, vol: 0.28 })); },

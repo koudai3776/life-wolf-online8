@@ -897,6 +897,10 @@ function lwMarkTurn() {
 const LW_STACK_FROM = 9;
 function lwStackPieces(box) {
   if (!box) return;
+  lwStackBox(box);
+  if (window.LwBoardFx) LwBoardFx.mark(box);   // 今の番の人の、足元の光と名前の札
+}
+function lwStackBox(box) {
   const old = box.querySelector('.stk-n'); if (old) old.remove();
   const all = [...box.querySelectorAll('.piece')], many = all.length >= LW_STACK_FROM;
   const start = box.id === 'pieces-0', on = many && !start;   // START は最初に全員がいるので、重ねずに小さく並べる
@@ -918,29 +922,36 @@ async function animateMove(playerId, oldPos, newPos, stepMs = 220) {
   if (document.hidden) return;   // 見ていないウィンドウでは1マスずつの移動を省く（最後にまとめて配置し直す）
   // 1マスずつ順番に移動するアニメーション
   const steps = ((newPos - oldPos + 30) % 30), gen = G.gameGen;
+  const fx = window.LwBoardFx, hop = !!fx && stepMs > 100 && fx.can();   // 跳ねて進む（早送りの時は今までどおり）
   for (let i = 1; i <= steps; i++) {
     const pos = (oldPos + i) % 30;
     // 旧マスから削除
     const prevPos = (oldPos + i - 1) % 30;
-    const prevContainer = $(`pieces-${prevPos}`);
+    const prevContainer = $(`pieces-${prevPos}`), last = i === steps, ms = hop && last ? stepMs + 70 : stepMs;
+    const from = hop ? fx.spot(prevContainer) : null;
     if (prevContainer) {
       const oldPiece = prevContainer.querySelector(`#piece-${playerId}`);
       if (oldPiece) { oldPiece.remove(); lwStackPieces(prevContainer); }
     }
     if (G.gameGen !== gen) return;   // 途中でルームに戻った
-    if (window.LwAudio && (stepMs > 100 || i === steps)) LwAudio.sfx('step');   // 早送りの時は、止まった時だけ鳴らす
+    if (window.LwAudio && (stepMs > 100 || i === steps)) LwAudio.sfx(hop ? 'hop' : 'step');   // 早送りの時は、止まった時だけ鳴らす
     // 新マスに追加
     const container = $(`pieces-${pos}`);
     if (container) {
       const piece = document.createElement('div');
-      piece.className  = 'piece moving';
+      piece.className  = 'piece moving' + (playerId === G.players[G.currentTurn]?.id ? ' current-turn' : '');
       piece.id         = `piece-${playerId}`;
       const p = G.players.find(q => q.id === playerId);
-      if (p) lwPieceFace(piece, p);
+      if (p) { piece.title = p.name; lwPieceFace(piece, p); }
       container.appendChild(piece);
       lwStackPieces(container);
+      if (hop) fx.hop(container, from, ms, last);
     }
-    await sleep(stepMs);
+    await sleep(ms);
+    if (hop && container && G.gameGen === gen) {
+      fx.land(container, last);
+      if (last) { if (window.LwAudio) LwAudio.sfx('land'); await sleep(240); }
+    }
   }
 }
 
@@ -1325,8 +1336,10 @@ function showEventCard(playerName, ev, isMe, onReveal) {
 
   // 演出つきのカード（めくれて登場・マスごとの演出・金額のカウントアップ・大当たり／大損）
   if (window.LwEventFx) {
-    LwEventFx.card(panel, ev, { who: playerName, isMe, showAmount, amtText, amtColor, dirText, dirColor,
-      boosted: isMe && ev.boosted, paycut: isMe && ev.paycut, after, onReveal }).catch(e => console.error(e));
+    const o = { who: playerName, isMe, showAmount, amtText, amtColor, dirText, dirColor,
+      boosted: isMe && ev.boosted, paycut: isMe && ev.paycut, after, onReveal };
+    if (window.LwBoardFx && LwBoardFx.card(panel, ev, o)) return;   // 自分の番：マップの真ん中に大きく出す
+    LwEventFx.card(panel, ev, o).catch(e => console.error(e));
     return;
   }
   panel.innerHTML = html + after;
@@ -1337,6 +1350,7 @@ function showEventCard(playerName, ev, isMe, onReveal) {
 function ackEvent() {
   const b = $('lw-ack-btn');
   if (b) { if (b.disabled) return; b.disabled = true; }   // 二度押し（Enter連打）を防ぐ
+  if (window.LwBoardFx) LwBoardFx.closeCard();
   socket.emit('lw:eventAck', { roomId: G.roomId });
 }
 
@@ -2933,6 +2947,8 @@ function lwMyTurnFx(text) {
     { transform: 'translateY(0) scale(1.25)' }, { transform: 'translateY(-14px) scale(1.35)' },
     { transform: 'translateY(0) scale(1.25)' }, { transform: 'translateY(-7px) scale(1.3)' }, { transform: 'translateY(0) scale(1.25)' },
   ], { duration: 900, easing: 'ease-out' });
+  const tg = pc && !lwReduceMotion && pc.parentElement.querySelector('.lwt-n');   // 名前の札も一緒に跳ねる
+  if (tg) tg.animate([0, -16, 0, -8, 0].map(y => ({ transform: `translateY(${y}px)` })), { duration: 900, easing: 'ease-out' });
 }
 
 function lwHandleSquareEvent({ playerId, playerName, event: ev, room, myAsset, playerAssets, inventory }, tk) {

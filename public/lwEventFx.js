@@ -293,7 +293,7 @@
       if (lucky) {
         // 🍀 ラッキー：お金は動かない。もう一度振れる時は、自分の画面に「LUCKY!」
         amt.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.18)', opacity: 1, offset: .65 }, { transform: 'scale(1)', opacity: 1 }], { duration: 600, easing: 'cubic-bezier(.2,1.5,.4,1)', fill: 'both' });
-        if (ev.extraRoll) { sfx('extend'); float(front, ['🍀', '✨', '🎲'], isMe ? 12 : 6, { rise: 130 }); if (isMe) setTimeout(luckyFx, 350); }
+        if (ev.extraRoll) { sfx('extend'); float(front, ['🍀', '✨', '🎲'], isMe ? 12 : 6, { rise: 130 }); if (isMe) setTimeout(() => { if (o.onBig) o.onBig(2500); luckyFx(); }, 350); }
         else sfx('neutral');
         return;
       }
@@ -305,7 +305,7 @@
         amt.animate([{ transform: 'scale(.7)' }, { transform: 'scale(1.15)', offset: .7 }, { transform: 'scale(1)' }], { duration: isMe ? 900 : 500 });
       }
       // ④ 大当たり・大損（自分のイベントで、金額が大きい時だけ）
-      if (isMe && type !== 'goal' && type !== 'start' && Math.abs(ev.amount || 0) >= (o.bigAt || 300000)) setTimeout(() => bigFx(ev), 700);
+      if (isMe && type !== 'goal' && type !== 'start' && Math.abs(ev.amount || 0) >= (o.bigAt || 300000)) setTimeout(() => { if (o.onBig) o.onBig(2900); bigFx(ev); }, 700);
     },
     /** ③ ヘッダーの資産を動かして、増減を浮かべる */
     asset(from, to, current) {
