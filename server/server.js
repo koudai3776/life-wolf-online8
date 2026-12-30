@@ -67,6 +67,7 @@ app.get('/api/lan', (req, res) => {
 const GameEngine = require('./gameEngine');
 const CreatorCpu = require('./creatorCpu');
 const CreatorLw = require('./creatorLw');
+const CreatorCpuLw = require('./creatorCpuLw');
 const ROLES      = require('./roles');
 
 /* ── ルーム管理 ── */
@@ -2050,7 +2051,7 @@ function lwCpuCouncilTalk(room, roomId) {
 /** 村人陣営のCPUが、その人をどれくらい怪しいと思うか（高いほど投票したい） */
 /** 💰 成金キツネがいる構成：資産がとびぬけて1位の人（キツネかもしれない）を、2位との差が大きいほど警戒する */
 function lwCpuFoxWatch(room, cpu, p) {
-    if (cpu.role === 'richfox' || !room.players.some(q => q.role === 'richfox')) return 0;
+    if (cpu.role === 'richfox' || cpu.role === 'creator' || !room.players.some(q => q.role === 'richfox')) return 0;   // 👑 制作者は、ほかの人の資産を見て決めない
     if (room.infoMode === 'hidden') return 0;   // 🙈 構成を隠している部屋では、CPUもキツネがいるとは知らない
     const act = room.players.filter(q => room.isActive(q)).sort((a, b) => b.asset - a.asset);
     if (act.length < 2 || act[0].id !== p.id) return 0;
@@ -2178,14 +2179,29 @@ function lwCpuHardWolfTarget(room, cpu, pool, elim) {
     const safe = pool.filter(q => !claimant.has(q.id));
     return [...(safe.length ? safe : pool)].sort((a, b) => b.asset - a.asset)[0];
 }
+const lwIsCreator = (room, id) => { const c = room.creatorOf(); return c && c.id === id ? 1 : 0; };
 /** CPUの投票（時間差で1人ずつ） */
 function lwCpuCastVote(room, roomId, cpu) {
     if (room.phase !== 'voting' || !room.isActive(cpu) || room.votes[cpu.id] !== undefined) return;
+    if (cpu.role === 'creator') {   // 👑
+        const q = lwCpuCreatorPlan(room, cpu); if (!q) return;
+        if (!room.isJailed(cpu)) { if (q.shield) lwUseItem(room, roomId, cpu.id, 'voteShield'); if (q.boost) lwUseItem(room, roomId, cpu.id, 'voteBoost'); }
+        if (q.save) lwMind(cpu).savedRound = room.round;
+        lwSubmitVote(room, roomId, cpu.id, q.save ? null : q.t.id, q.n, q.save); return;
+    }
     const t = lwCpuVoteTarget(room, cpu);
     if (t) lwSubmitVote(room, roomId, cpu.id, t.id);
 }
 /** CPUが投票したい相手 */
+/** 👑 CPUの制作者：今回の投票の作戦（考え方は creatorCpuLw.js）。あやしさは、いつも「つよい」の計算を使う */
+function lwCpuCreatorPlan(room, cpu) {
+    const v = room.votes || {}, tally = {}, act = room.players.filter(p => room.isActive(p)), me = Object.create(cpu, { cpuLevel: { value: 'hard' } });
+    Object.values(v).forEach(id => { if (id && id !== CreatorLw.SAVE) tally[id] = (tally[id] || 0) + 1; });
+    return CreatorCpuLw.votePlan(room, cpu, lwMind(cpu), { tally, skips: act.filter(p => v[p.id] === null).length, waiting: act.filter(p => p.id !== cpu.id && v[p.id] === undefined).length,
+        guess: p => lwCpuVillageScore(room, me, p, tally), isWolf: r => (room.roles[r] || {}).team === 'wolf' });
+}
 function lwCpuVoteTarget(room, cpu) {
+    if (cpu.role === 'creator') { const q = lwCpuCreatorPlan(room, cpu); return q && q.t; }
     const others = room.players.filter(p => room.isActive(p) && p.id !== cpu.id);
     if (!others.length) return null;
     const tally = {};
@@ -2296,6 +2312,13 @@ function lwCpuUseItems(room, roomId, kind) {
         Pause.later(room, () => {
             if (!room.isActive(cpu) || room.isJailed(cpu)) return;
             const others = room.players.filter(q => room.isActive(q) && q.id !== cpu.id);
+            if (cpu.role === 'creator') {   // 👑 いつもかしこく（根回し・票買収は、投票する時に決める）
+                if (kind === 'move' && has('savingsPlan') && !cpu.workBoostActive) lwUseItem(room, roomId, cpu.id, 'savingsPlan');
+                const seen = CreatorCpuLw.sightOf(lwMind(cpu)), left = others.filter(q => !seen[q.id]);
+                if (kind === 'council' && has('pickpocket') && others.length) { const w = others.filter(q => (room.roles[seen[q.id]] || {}).team === 'wolf'); lwUseItem(room, roomId, cpu.id, 'pickpocket', wwRand(w.length ? w : others).id); }
+                if (kind === 'council' && has('binoculars') && left.length) { const t = wwRand(left), r = lwUseItem(room, roomId, cpu.id, 'binoculars', t.id), x = r && !r.error && lwRoleTeamByName(room, r.revealRole); if (x && x.id !== 'villager') seen[t.id] = x.id; }   // 「市民」は、変装かもしれないので信じない
+                return;
+            }
             if (lwLv(cpu) === 'easy') {   // かんたん：持っていれば何も考えずに使う
                 if (kind === 'move' && has('savingsPlan') && !cpu.workBoostActive) lwUseItem(room, roomId, cpu.id, 'savingsPlan');
                 if (kind === 'voting') { if (has('voteBoost')) lwUseItem(room, roomId, cpu.id, 'voteBoost'); if (has('voteShield')) lwUseItem(room, roomId, cpu.id, 'voteShield'); }
@@ -2394,6 +2417,11 @@ function lwCpuShopWants(room, cpu) {
  *  脱落なしは資産の多さで勝敗が決まるので、手元に資金を残せる時だけ買う */
 function lwCpuTryShopping(room, roomId, cpu) {
     if (room.phase !== 'shop' || !room.isActive(cpu) || room.isJailed(cpu)) return;
+    if (cpu.role === 'creator') {   // 👑
+        const w = CreatorCpuLw.shopWants(room, cpu), it = w.list.map(id => LW_ITEMS[id]).find(x => x && cpu.asset - x.price >= (x.id === 'charm' ? w.reserve : Math.max(w.reserve, w.keepFor || 0)));
+        if (it) room.buyItem(cpu.id, it.id);
+        return;
+    }
     if (lwLv(cpu) === 'easy') {   // かんたん：買えるものからランダム
         const aff = Object.values(LW_ITEMS).filter(it => (!it.elimOnly || room.elimination === 'elim') && cpu.asset >= it.price && !room.holdsMax(cpu, it.id));
         if (aff.length) room.buyItem(cpu.id, aff[Math.floor(Math.random() * aff.length)].id);
@@ -2541,7 +2569,10 @@ function lwRoundAbilityPhaseImpl(room, roomId) {
         if (p.cpu) {
             Pause.later(room, () => {
                 if (!room._abilityActors || !room._abilityActors.has(p.id)) return;
-                if (selfTargetable) {
+                if (def.ability === 'sight') {   // 👑 千里眼：毎ラウンド必ず使う
+                    const t = CreatorCpuLw.sightPick(room, p, lwMind(p));
+                    if (t) lwQueueAbility(room, roomId, p.id, t.id); else lwSkipAbility(room, roomId, p.id);
+                } else if (selfTargetable) {
                     lwQueueAbility(room, roomId, p.id, p.id);
                 } else if (def.ability === 'revive') {
                     // 🏥 CPUの医者（脱落あり）：いちばん最近脱落した人を、7割くらいでよみがえらせる
@@ -2736,7 +2767,7 @@ function lwVoteStartImpl(room, roomId) {
     room._cpuVotePending = new Set();
     active.filter(p => p.cpu).forEach(cpu => {
         room._cpuVotePending.add(cpu.id);
-        const d = (0.1 + Math.random() * 0.45) * voteDuration * 1000;
+        const d = (cpu.role === 'creator' ? 0.6 : 0.1 + Math.random() * 0.45) * voteDuration * 1000;   // 👑 みんなの票を見てから決める
         Pause.later(room, () => { if (room._cpuVotePending && room._cpuVotePending.delete(cpu.id)) lwCpuCastVote(room, roomId, cpu); }, d);
     });
 
@@ -2810,7 +2841,7 @@ function lwFinishVote(room, roomId) {
     if (room.phase !== 'voting') return;
     // まだ投票していないCPUは、締め切りの前に投票する
     if (room._cpuVotePending && room._cpuVotePending.size) {
-        [...room._cpuVotePending].forEach(id => { const c = room.players.find(p => p.id === id); if (c) lwCpuCastVote(room, roomId, c); });
+        [...room._cpuVotePending].sort((a, b) => lwIsCreator(room, a) - lwIsCreator(room, b)).forEach(id => { const c = room.players.find(p => p.id === id); if (c) lwCpuCastVote(room, roomId, c); });
     }
     room._cpuVotePending = null;
     room.phase = 'voteResolved';
@@ -3400,7 +3431,7 @@ function lwCreatorSend(room) { const c = room.creatorOf(); if (c && !c.cpu) io.t
 /** よみがえった・票が消えた：結果のウィンドウに出せるように、結果より先に送る */
 function lwCreatorNotify(room, d) { const c = room.creatorOf(); if (c && !c.cpu) io.to(c.id).emit('lw:creatorFx', Object.assign({ asset: c.asset }, d)); }
 function lwCreatorSight(room, me, targetId, r) {
-    if (me.cpu) { const m = lwMind(me), t = room.players.find(p => p.id === targetId); (m.sight = m.sight || {})[targetId] = r.role; if (t) m.know[targetId] = r.roleTeam === 'wolf'; return; }
+    if (me.cpu) { CreatorCpuLw.sightOf(lwMind(me))[targetId] = r.role; return; }   // CPU：覚えるだけ（だれにも言わない）
     const m = memoOf(room, me.id); (m.sight = m.sight || []).push(Object.assign({ round: room.round }, r));
 }
 const lwCreatorStats = (room, c) => { const s = room.creatorState(); return { sights: Object.keys(s.seen).length, erased: s.erased, reborn: s.lives < CreatorLw.LIVES, back: s.back, convictions: c.convictions || 0, asset: c.asset }; };
