@@ -149,6 +149,7 @@
     if (pick && P === 'voting') {
       if (law) f += grd ? '<button type="button" data-a="vot">🗳️ 投票を選ぶ</button>' : '<button type="button" class="ac" data-a="grd">⚖️ 守る人を選ぶ</button>';
       f += grd ? skip(G.myGuardSkipped, 'gskip', '⏭ 守らない', '✓ 守らない') : skip(G.myVoted && !G.myVoteTargetId, 'skip', '⏭ 投票をスキップ', '✓ スキップ中');
+      if (LwCreator.on()) f += LwCreator.voteBox();   // 👑
     } else if (pick) {
       if (self) f += `<button type="button" class="go" data-a="self">${cfg.icon || '🎯'} ${esc(I.ability.name)}を使う</button>`;
       else if (lock) f += `<button type="button" class="go" data-a="go"${pend ? '' : ' disabled'}>${pend ? `${esc(nameOf(pend))} に決める` : '選んでください'}</button>`;

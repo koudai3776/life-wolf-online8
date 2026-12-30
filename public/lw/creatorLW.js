@@ -5,6 +5,9 @@
  *   LwCreator.view(pool)   … 届いた役職の数を、自分に見せてよい名前に読みかえる
  *   LwCreator.draw()       … 役職の設定のカードを描き直す
  *   LwCreator.desc(id)     … 役職の説明（creator・mystery だけ。ほかは null）
+ *   LwCreator.voteBox()    … 投票の時に出す「投票権の継承」の箱（PC・スマホ共通）／use() … 使う票の数
+ *   LwCreator.memo(r)      … 千里眼のメモの1行／mark(p) … プレイヤー欄の印
+ *   LwCreator.notes(l)     … 結果のウィンドウに足す行：全員へのお知らせ＋自分だけの1行（一度出したら消える）
  * ═══════════════════════════════════════════════════════════════════ */
 (() => {
   'use strict';
@@ -29,6 +32,49 @@
     const ct = (G.ctByMode[mode()] || {}).creator || 0, h = CreatorUI.card({ on: has(), who: G.isHost ? G.crWho : null, text: TXT[mode()], ct });
     if (s._h !== h) { s._h = h; s.innerHTML = h; }
   }
+  /* ── 能力（中身とルールは server/creatorLw.js。ここは、本人に届いたものを出すだけ） ── */
+  let note = [];
+  const e = s => lwEsc(String(s ?? '')), COL = r => r.roleTeam === 'wolf' ? '#ff7a80' : r.roleTeam === 'village' ? '#70e890' : '#ffd76a';
+  const reset = () => { G.cr = { votes: 1, use: 1, lives: 1, bless: 0 }; G.sight = {}; note = []; };
+  reset();
+  const use = () => Math.max(1, Math.min(G.cr.votes, G.cr.use || 1));
+  const saving = () => G.myVoted && G.myVoteTargetId === 'SAVE';
+  const live = () => on() && G.phase === 'voting' && amIActive();
+  const voteBox = () => CreatorVote.box({ n: G.cr.votes, u: use(), save: saving(), day: '今回', next: '次のラウンド', tom: '次' });
+  const memo = r => `${r.round ? `R${r.round} ` : ''}${e(r.targetName)}：<b style="color:${COL(r)}">${r.roleIcon} ${e(r.roleName)}</b>`;
+  const mark = p => { const r = G.sight[p.id]; return r ? ` <span class="lw-res-mark" style="color:${COL(r)};border:1px solid ${COL(r)}66;background:${COL(r)}1a" title="千里眼の結果">👁️${r.roleIcon}${e(r.roleName)}</span>` : ''; };
+  const notes = l => { const h = (l || []).map(t => `<div class="res-note">${e(t)}</div>`).join('') + note.map(t => `<div class="res-me${on() ? ' crn' : ''}">${e(t)}</div>`).join(''); note = []; return h; };
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest && ev.target.closest('[data-crn],[data-crsave]'); if (!b || !live()) return;
+    if (b.dataset.crsave) { socket.emit('lw:vote', { roomId: G.roomId, targetId: null, save: true }); G.myVoted = true; G.myVoteTargetId = 'SAVE'; }
+    else {
+      G.cr.use = +b.dataset.crn;
+      if (saving()) { G.myVoted = false; G.myVoteTargetId = null; }   // ためるのをやめた：まだ相手を選んでいないので、サーバーの「ためる」はそのまま（時間切れでも、ためた時と同じ）
+      else if (G.myVoted && G.myVoteTargetId) socket.emit('lw:vote', { roomId: G.roomId, targetId: G.myVoteTargetId, n: G.cr.use });   // もう投票していたら、票の数だけ変える
+    }
+    renderVotePanel(); renderPhasePlayerList();
+  });
+  socket.on('lw:gameStarted', reset);
+  socket.on('lw:resync', d => { reset(); if (!d) return; if (d.cr) G.cr = d.cr; ((d.memo && d.memo.sight) || []).forEach(r => { G.sight[r.targetId] = r; G.abilityMemo.push(memo(r)); }); if (on()) { renderPlayerList(); renderPhasePlayerList(); } });
+  socket.on('lw:creatorInfo', d => { if (!d) return; G.cr = d; if (G.phase === 'voting' && on()) renderVotePanel(); });
+  // 千里眼の結果
+  socket.on('lw:abilityResult', r => {
+    if (!r || r.error) return;
+    if (r.sight) {
+      const m = Object.assign({ round: G.round }, r); G.sight[r.targetId] = m; G.abilityMemo.push(memo(m));
+      addLog(`👁️【千里眼】${r.targetName} の役職は ${r.roleIcon} ${r.roleName} です`, 'log-fate');
+      renderPlayerList(); renderPhasePlayerList(); if (G.phase === 'ability') renderAbilityPanel();
+      const tip = $('lw-role-tooltip'); if (tip && tip.style.display === 'block') fillLwRoleTooltip();
+    } else if (r.blocked && r.back > 0) { const t = `奪ったはずのお金が消え、あなたも ${fmt(r.back)}円 を失いました…`; addLog('💸 ' + t, 'log-happen'); note.push('💸 ' + t); }   // 奪った側：なぜ減ったのか分かるように（相手の役職は出さない）
+  });
+  // よみがえった・票を消した：すぐあとに届く結果のウィンドウに、自分だけの1行を足す
+  socket.on('lw:creatorFx', d => {
+    const t = d.kind !== 'rebirth' ? `創造主の加護が発動！ あなたへの${d.n}票を消しました${d.voters && d.voters.length ? `（投票した人：${d.voters.join('、')}）` : ''}`
+      : G.elimination === 'survive' ? `輪廻転生！ 奪われたお金がもどり、さらに ${fmt(d.back)}円 を奪った相手から受け取りました` : '輪廻転生！ あなたは、死の淵からよみがえりました';
+    addLog('👑 ' + t, 'log-fate'); note.push('👑 ' + t);
+    if (typeof d.asset === 'number' && d.asset !== G.myAsset) G._pendingAsset = d.asset;
+  });
+
   /* 実績の数を知らせる（部屋に入った時・100個になった時・元に戻した時） */
   let sent = '';
   setInterval(() => { if (!G.roomId || $('s-room').style.display === 'none') { sent = ''; return; } const k = G.roomId + '|' + ach(); if (k === sent) return; sent = k; socket.emit('lw:myAch', { roomId: G.roomId, achN: ach() }); if (G.lobbyInfo) G.lobbyInfo.rolePool = view(G.lobbyInfo.rolePool); draw(); if (window.SetupUI) SetupUI.refresh('lw'); }, 500);
@@ -60,7 +106,11 @@
 html:not(.spr) #lw-cr-slot .cr-card{padding:12px;border-radius:10px}html:not(.spr) #lw-cr-slot .cr-pic{left:12px;top:12px}html:not(.spr) #lw-cr-slot .cr-d{font-size:12px;line-height:1.55;color:#a9b3da}html:not(.spr) #lw-cr-slot .cr-ab{font-size:11px}
 html:not(.spr) .rs-role-card:has(+#lw-cr-slot){align-self:start}
 .cr-ct{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:12px;color:#c3c9ee}.cr-ct select{min-height:26px;padding:3px 6px;border:1px solid #5a66a8;border-radius:7px;background:#11142e;color:#dfe4ff;font-size:12px}html.spr .cr-ct select{min-height:38px;font-size:14px}
+.res-note{margin:10px 0 12px;padding:7px 12px;border-radius:9px;background:#14122c;border:1px solid #3c3570;color:#cfc4f4;font-size:13px;font-weight:700}
+.res-me.crn{background:#241c08;border-color:#d9a93a;color:#ffe49a}
+html.sp #lwp-action .crv{display:none}
+.gob-creator{background:linear-gradient(135deg,#3a0612,#120208 60%,#4a300a);border-color:#ffd76a!important;color:#ffe08a}
 .rmc-team.creator,.gh-role-badge.b-creator{color:#ffd76a!important;border-color:#ffd76a!important}`;
   document.head.appendChild(st);
-  window.LwCreator = { on, view, draw, desc, has };
+  window.LwCreator = { on, view, draw, desc, has, voteBox, use, saving, memo, mark, notes };
 })();
