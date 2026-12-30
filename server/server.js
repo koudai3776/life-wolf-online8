@@ -65,6 +65,7 @@ app.get('/api/lan', (req, res) => {
    🐺  人狼 ONLINE
 ════════════════════════════════════════════════════════════════ */
 const GameEngine = require('./gameEngine');
+const CreatorCpu = require('./creatorCpu');
 const ROLES      = require('./roles');
 
 /* ── ルーム管理 ── */
@@ -1164,7 +1165,14 @@ function wwCpuWolfScore(room, cpu, p, tally) {
 }
 
 /** CPU の投票先（スキップはしない） */
+/** 👑 CPUの制作者：今日の投票の作戦（考え方は creatorCpu.js）。あやしさは、いつも「つよい」の計算を使う */
+function wwCpuCreatorPlan(room, cpu) {
+    const m = wwMind(cpu), v = room.engine.votes, tally = voteTally(room.engine), alive = wwAlive(room);
+    const me = Object.create(cpu, { cpuLevel: { value: 'hard' } });
+    return CreatorCpu.votePlan(room, cpu, m, { tally, skips: alive.filter(p => v[p.id] === null).length, waiting: alive.filter(p => p.id !== cpu.id && v[p.id] === undefined).length, guess: p => wwCpuVillageScore(room, me, p, tally) });
+}
 function wwCpuVoteTarget(room, cpu) {
+    if (cpu.role === 'creator') { const q = wwCpuCreatorPlan(room, cpu); return q && q.t; }
     const others = wwAlive(room).filter(p => p.id !== cpu.id);
     if (!others.length) return null;
     const tally = voteTally(room.engine);
@@ -1201,9 +1209,16 @@ function wwCpuVoteTarget(room, cpu) {
 }
 function wwCpuCastVote(room, rid, cpu) {
     if (room.subphase !== 'vote' || room.voteFinished || !cpu.alive || room.engine.votes[cpu.id] !== undefined) return;
-    const t = wwCpuVoteTarget(room, cpu);
-    if (!t) return;
-    room.engine.vote(cpu.id, t.id);
+    if (cpu.role === 'creator') {
+        const q = wwCpuCreatorPlan(room, cpu);
+        if (!q) return;
+        if (q.save) wwMind(cpu).savedRound = room.engine.round;
+        room.engine.creatorVote(cpu.id, q.save ? GameEngine.SAVE : q.t.id, q.n);
+    } else {
+        const t = wwCpuVoteTarget(room, cpu);
+        if (!t) return;
+        room.engine.vote(cpu.id, t.id);
+    }
     io.to(rid).emit('voteUpdate', { cast: Object.keys(room.engine.votes).length, total: wwAlive(room).length });
 }
 /** 投票フェーズ：CPUは時間差で1人ずつ投票する（制限時間の前半のうちに） */
@@ -1212,6 +1227,7 @@ function wwCpuScheduleVotes(room, rid) {
     const limit = (room.timeConfig && room.timeConfig.vote) || 0;
     const span = limit > 0 ? Math.max(2000, Math.min(limit * 600, 12000)) : 9000;
     const order = cpus.slice().sort(() => Math.random() - 0.5);
+    const ci = order.findIndex(p => p.role === 'creator'); if (ci >= 0) order.push(...order.splice(ci, 1));   // 👑 みんなの票を見てから決める
     const gen = room._gen;
     room._cpuVotePending = new Set(order.map(c => c.id));
     order.forEach((cpu, i) => {
@@ -1227,7 +1243,8 @@ function wwCpuScheduleVotes(room, rid) {
 function wwCpuFlushVotes(room, rid) {
     const pend = room._cpuVotePending; room._cpuVotePending = null;
     if (!pend) return;
-    room.players.filter(p => pend.has(p.id)).forEach(cpu => wwCpuCastVote(room, rid, cpu));
+    const rest = room.players.filter(p => pend.has(p.id));
+    [...rest.filter(p => p.role !== 'creator'), ...rest.filter(p => p.role === 'creator')].forEach(cpu => wwCpuCastVote(room, rid, cpu));   // 👑 制作者は、みんなの票を見てから
 }
 
 /** 占い師CPU：まだ占っていない人。疑いが出ている人や、名乗っていない人を優先 */
@@ -1305,6 +1322,9 @@ function wwCpuNightAct(room, rid, cpu) {
             const res = room.engine.getSeerResult(t.id);
             if (res) { const m = wwMind(cpu); m.seer.push({ target: t.id, isWolf: res.isWolf, round }); m.know[t.id] = res.isWolf; }
         }
+    } else if (cpu.role === 'creator') {   // 👑 千里眼：正確な役職を覚える（だれにも言わない）
+        const m = wwMind(cpu), t = CreatorCpu.sightPick(room, cpu, m);
+        if (t && room.engine.nightAction('creator', t.id, cpu.id)) CreatorCpu.sightOf(m)[t.id] = t.role;
     } else if (cpu.role === 'guard' && round > 1) {
         const t = wwCpuGuardPick(room, cpu);
         if (t) room.engine.nightAction('guard', t.id, cpu.id);
