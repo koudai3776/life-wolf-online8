@@ -150,7 +150,7 @@ html.sp-land .lwp-pc { gap:7px; padding:3px 8px !important; }
 html.sp .lwp-pc.me { border-color:#5577ee; } html.sp.sp-pick .lwp-pc.me { display:none; }
 html.sp .lwp-pc.dead { order:1; opacity:.42; } html.sp .lwp-pc.dead.res, html.sp .lwp-pc.dead:has(.lwp-vote-btn) { opacity:.9; }
 html.sp .lwp-pc > div:not(.lwp-pc-dot) { flex:1 1 0 !important; min-width:0; }
-html.sp .lwp-pc-name { font-size:15.5px !important; font-weight:700; line-height:1.25; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; } html.sp .lwp-pc-name:has(.lw-conv, .lw-res-mark, .wolf-count) { display:block; }
+html.sp .lwp-pc-name { font-size:15.5px !important; font-weight:700; line-height:1.25; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; } html.sp .lwp-pc-name:has(.lw-conv, .lw-res-mark, .wolf-count) { display:block; }
 html.sp-land .lwp-pc-name { font-size:14px !important; }
 html.sp .lwp-pc-tag { font-size:11px; color:#969dca; }
 html.sp .lw-res-mark, html.sp .lw-conv { margin:2px 3px 0 0; font-size:10.5px; } html.sp .lwp-pc .wolf-count { display:block; max-width:100%; box-sizing:border-box; margin:2px 0 0; padding:1px 6px; font-size:11px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

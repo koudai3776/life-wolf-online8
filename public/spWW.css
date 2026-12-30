@@ -106,7 +106,7 @@ html.sp .pc.me { border-color:#5577ee; }
 html.sp.sp-pick .pc.me { display:none; }
 html.sp .pc.dead { order:1; opacity:.42; }
 html.sp .pc.dead.res { opacity:.8; }
-html.sp .pc-name { font-size:15.5px; font-weight:700; line-height:1.25; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+html.sp .pc-name { font-size:15.5px; font-weight:700; line-height:1.25; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; }
 html.sp.sp-many .pc-name { font-size:14.5px; }
 html.sp-land .pc-name { font-size:14px; }
 html.sp .pc-name small { display:none; }
