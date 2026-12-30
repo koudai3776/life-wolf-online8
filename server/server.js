@@ -11,6 +11,7 @@ const Leader     = require('./leader');   // 👑 進行役（右上のボタン
 const Pause = require('./pause');   // ⏸ 一時停止
 const CpuTalk = require('./cpuTalk');   // 💬 CPUのおしゃべり（人狼ONLINE）
 const RoleWish = require('./roleWish.js');   // 🎯 役職の決め方
+const Creator = require('./creator');   // 👑 制作者（見る人ごとに「？？？」と出し分ける）
 const RoleList = require('./roleList.js');   // 📜 役職の構成（ゲーム中に見られる一覧）
 const CpuSway = require('./cpuSway');   // 🗣️ 人間の言葉で、CPUの投票が少し動く
 const CpuTalkLW = require('./cpuTalkLW');   // 💬 CPUのおしゃべり（LIFE WOLF）
@@ -81,7 +82,7 @@ function ri(id)           { return ROLES.find(r => r.id === id) || { id, name: i
 function isWolfRole(role) { return ['wolf', 'alpha', 'pup', 'tatari'].includes(role); }
 const isVampRole = role => ['vampire', 'thrall'].includes(role);
 /* 🔓 実績で解放される役職：ホストの解除した実績の数（room.hostAch）が足りない役職は、役職構成に入れられない */
-const WW_ROLE_UNLOCK = Object.fromEntries(ROLES.filter(r => r.unlock).map(r => [r.id, r.unlock]));
+const WW_ROLE_UNLOCK = Object.fromEntries(ROLES.filter(r => r.unlock && r.id !== Creator.ID).map(r => [r.id, r.unlock]));
 const QUIT_MSG = 'このゲームは抜けたので戻れません（ゲームが終わって待合室に戻れば、また入れます）';
 const cleanAchN = n => Math.max(0, Math.min(999, parseInt(n, 10) || 0));
 /* ✏️ 名前とチャットの文字数・中身の決まり（入力欄の制限は抜けられるので、サーバーでも必ず確かめる） */
@@ -125,7 +126,7 @@ function wwFactions(pool) {
 }
 /** 部屋の情報（全員に送る用）。「役職情報」の設定が 陣営ごと／非表示 の時は、役職の構成とデッキ名を入れない。
  *  full = true はホスト本人に送る時だけ（役職の設定画面に必要） */
-function sanitize(room, full) {
+function sanitize(room, full, pid) {   // pid：受け取る人（👑 制作者の見え方だけに使う。全員に同じものを送る時はなし＝「？？？」）
     const show = full || (room.infoMode || 'full') === 'full';
     return {
         phase:      room.engine.phase,
@@ -136,7 +137,8 @@ function sanitize(room, full) {
         subphase:   room.subphase || 'night',
         round:      room.engine.round,
         players:    room.players.map(p => ({ id: p.id, name: p.name, avatar: p.avatar || '', cpu: p.cpu, cpuLevel: p.cpu ? wwLv(p) : undefined, alive: p.alive, offline: p.connected === false })),
-        rolePool:   show ? room.rolePool || {} : {},
+        rolePool:   show ? Creator.mask(room, pid, room.rolePool || {}) : {},
+        crMine:     pid ? Creator.mine(room, pid) : undefined,   // 👑 だれが制作者になるか（入れた本人だけ）
         roleTotal:  Object.values(room.rolePool || {}).reduce((t, n) => t + (+n || 0), 0),   // 役職が選ばれているか
         factions:   room.infoMode === 'faction' ? wwFactions(room.rolePool) : undefined,      // 陣営ごとの人数だけ
         unlimited:  !!room.unlimited, maxPlayers: wwMax(room),
@@ -198,6 +200,7 @@ function inRoom(list, pid) { return Object.values(list).some(r => r.players.some
 /** 部屋の情報を送る：役職の構成を隠す設定の時も、ホストにだけは構成を入れて送る */
 function sendRoom(rid, ev) {
     const room = rooms[rid];
+    if (Creator.inPool(room.rolePool)) { room.players.forEach(p => { if (!p.cpu && !p.quit) io.to(p.id).emit(ev, { roomId: rid, room: sanitize(room, p.id === room.host, p.id) }); }); return; }   // 👑 1人ずつ中身がちがう
     if ((room.infoMode || 'full') === 'full') { io.to(rid).emit(ev, { roomId: rid, room: sanitize(room) }); return; }
     io.to(rid).except(room.host).emit(ev, { roomId: rid, room: sanitize(room) });
     io.to(room.host).emit(ev, { roomId: rid, room: sanitize(room, true) });
@@ -372,7 +375,7 @@ function wwAttach(socket, room, rid, p) {
     p.connected = true;
     Leader.came(p);
     if (!room.started) {
-        socket.emit(room.host === p.id ? 'roomCreated' : 'joinedRoom', { roomId: rid, room: sanitize(room, room.host === p.id), myToken: p.token, myId: p.id, myName: p.name });
+        socket.emit(room.host === p.id ? 'roomCreated' : 'joinedRoom', { roomId: rid, room: sanitize(room, room.host === p.id, p.id), myToken: p.token, myId: p.id, myName: p.name });
         broadcast(rid);
         return;
     }
@@ -404,7 +407,7 @@ function wwResyncPayload(room, rid, p) {
     const na = room.engine.nightActions || {};
     return {
         roomId: rid, myId: p.id, myName: p.name, myToken: p.token, isHost: room.host === p.id,
-        room: sanitize(room, room.host === p.id),
+        room: sanitize(room, room.host === p.id, p.id),
         role: { role: p.role, roleName: r.name, roleIcon: r.icon, team: r.team, desc: r.desc },
         allies: (room._team || {})[p.id] || null,
         lastBiteRound: p.role === 'vampire' ? (room.engine.lastBites || {})[p.id] ?? null : null,   // 🦇 再接続しても噛める夜が分かるように（本人にだけ）
@@ -591,6 +594,7 @@ function wwRemovePlayer(rid, pid) {
     const gone = room.players.splice(idx, 1)[0], wasHost = room.host === pid;
     if (room.players.filter(p => !p.cpu).length === 0) { clearRoomTimer(rid); delete rooms[rid]; return; }
     if (wasHost) { const next = room.players.find(p => !p.cpu && p.connected !== false) || room.players.find(p => !p.cpu); if (next) room.host = next.id; }
+    const crGone = !room.started && Creator.orphan(room, room.rolePool); if (crGone) { room.rolePool = crGone; io.to(room.host).emit('creatorGone'); }   // 👑 制作者を入れた人がいなくなった：村人に変える
     broadcast(rid);
     if (wasHost) hostPassed(rid, 'hostPassed', room, gone, gone.connected === false ? 'offline' : 'left');
 }
@@ -600,6 +604,7 @@ function wwStartGame(rid, socket, wished = false) {
     if (!room) return;
     if (room.players.length < 3) { socket.emit('errorMessage', '3人以上必要です'); return; }
 
+    room.rolePool = Creator.orphan(room, room.rolePool) || room.rolePool;   // 👑 制作者を入れた人がいなければ、村人に変える
     const pool  = room.rolePool || {};
     const total = Object.values(pool).reduce((s, n) => s + n, 0);
     if (total === 0) {
@@ -624,7 +629,8 @@ function wwStartGame(rid, socket, wished = false) {
     // 🎯 希望を出す・自分で決める：先に選ぶ画面を出して、全員が決めたら、ここへ戻ってくる
     if (!wished && RoleWish.open(room, { roomId: rid, alive: () => rooms[rid] === room && !room.started,
         emit: (id, ev, d) => io.to(id).emit(ev, d),
-        roles: () => RoleList.modeOf(room) === 'full' || RoleWish.modeOf(room) === 'self' ? pool : null,   // 構成を隠している部屋では教えない（「自分で決める」は1人用で、選ぶために必要）
+        seat: Creator.seat(room, pool),
+        roles: () => RoleList.modeOf(room) === 'full' || RoleWish.modeOf(room) === 'self' ? Creator.without(pool) : null,   // 構成を隠している部屋では教えない（「自分で決める」は1人用で、選ぶために必要）。👑 制作者は選べない
         go: () => wwStartGame(rid, { emit: (ev, d) => io.to(room.host).emit(ev, d) }, true) })) return;
 
     room.engine.startGame();
@@ -689,9 +695,12 @@ function wwStartGame(rid, socket, wished = false) {
 
     RoleList.save(room, id => { const t = ri(id).team; return ['village', 'wolf', 'fox', 'lover'].includes(t) ? t : 'other'; });
     const im = room.infoMode || 'full';   // 隠す設定の時は、役職の内訳そのものを送らない
-    const summary = im === 'full' ? roleSummary : im === 'faction' ? Object.entries(wwFactions(roleCounts)).map(([team, count]) => ({ team, count })) : [];
+    const secret = r => r.id === Creator.ID ? Object.assign({}, r, (({ id, name, icon, team }) => ({ id, name, icon, team }))(ri(Creator.MASK))) : r;
+    const summaryFor = pid => im === 'full' ? roleSummary.map(r => Creator.knows(room, pid) ? r : secret(r)) : im === 'faction' ? Object.entries(wwFactions(roleCounts)).map(([team, count]) => ({ team, count })) : [];
     room._gameKey = wwToken(); room._votedIds = {};
-    io.to(rid).emit('gameStarted', { ...sanitize(room), roleSummary: summary, totalPlayers: room.players.length, infoMode: room.infoMode || 'full', opening: room._movies });
+    const startMsg = pid => ({ ...sanitize(room, false, pid), roleSummary: summaryFor(pid), totalPlayers: room.players.length, infoMode: room.infoMode || 'full', opening: room._movies });
+    if (Creator.inPool(room.rolePool)) room.players.forEach(p => { if (!p.cpu) io.to(p.id).emit('gameStarted', startMsg(p.id)); });   // 👑 1人ずつ中身がちがう
+    else io.to(rid).emit('gameStarted', startMsg());
     room._over = false;
     // オープニングを流す時は、全員が見終わる（スキップを含む）か時間切れになってから役職確認へ
     if (room._movies) wwOpeningWait(rid);
@@ -3695,13 +3704,14 @@ io.on('connection', socket => {
         };
         room.engine  = new GameEngine(room);
         rooms[rid]   = room;
+        Creator.setAch(room, wwSid(socket), hostAch);
         socket.join(rid);
         socket.roomId = rid;
         socket.emit('roomCreated', { roomId: rid, room: sanitize(room, true), myToken: room.players[0].token, myId: room.players[0].id, myName: name });
     });
 
     /* ルーム参加 */
-    socket.on('joinRoom', ({ roomId, playerName, avatar } = {}) => {
+    socket.on('joinRoom', ({ roomId, playerName, avatar, achN } = {}) => {
         const room = rooms[roomId];
         if (!room)        { socket.emit('errorMessage', 'ルームが見つかりません'); return; }
         if (inRoom({ room }, wwSid(socket))) return;   // 「参加する」の連打：もう入っている
@@ -3721,10 +3731,10 @@ io.on('connection', socket => {
         }
         if (room.players.length >= wwMax(room)) { socket.emit('errorMessage', `このルームは満員です（最大${wwMax(room)}人）`); return; }
         const me = { id: wwSid(socket), name, avatar: cleanAvatar(avatar), cpu: false, alive: true, role: null, token: wwToken(), connected: true };
-        room.players.push(me);
+        room.players.push(me); Creator.setAch(room, me.id, achN);
         socket.join(roomId);
         socket.roomId = roomId;
-        socket.emit('joinedRoom', { roomId, room: sanitize(room), myToken: me.token, myId: me.id, myName: name });
+        socket.emit('joinedRoom', { roomId, room: sanitize(room, false, me.id), myToken: me.token, myId: me.id, myName: name });
         broadcast(roomId);
     });
 
@@ -3779,10 +3789,15 @@ io.on('connection', socket => {
         if (!room || room.host !== wwSid(socket)) return;
         const sum = Object.values(rolePool || {}).reduce((t, n) => t + (+n || 0), 0);
         if (sum > wwMax(room)) return;   // 役職の合計は最大人数まで
-        room.rolePool = wwFilterLocked(room, rolePool);   // 🔓 まだ解放されていない役職は入れない
-        if ((room.infoMode || 'full') === 'full') io.to(roomId).emit('rolesUpdated', { rolePool: room.rolePool, roleTotal: sum });
+        room.rolePool = Creator.clean(room, wwSid(socket), wwFilterLocked(room, rolePool), room.rolePool);   // 🔓 まだ解放されていない役職は入れない（👑 制作者は1人まで・実績100個の人だけ）
+        if (Creator.inPool(room.rolePool)) broadcast(roomId);
+        else if ((room.infoMode || 'full') === 'full') io.to(roomId).emit('rolesUpdated', { rolePool: room.rolePool, roleTotal: sum });
         else broadcast(roomId);
     });
+
+    /* 👑 自分の実績の数を知らせる（制作者を「？？？」で見せるかどうか）／だれが制作者になるか（入れた本人だけ） */
+    socket.on('myAch', ({ roomId, achN } = {}) => { const room = rooms[roomId], me = wwSid(socket); if (room && room.players.some(p => p.id === me && !p.quit) && Creator.setAch(room, me, achN) && !room.started) broadcast(roomId); });
+    socket.on('setCreatorWho', ({ roomId, who } = {}) => { const room = rooms[roomId]; if (room && !room.started && Creator.setWho(room, wwSid(socket), who)) broadcast(roomId); });
 
     /* 🔓 ホストが移った時：新しいホストが、自分の実績の数を知らせる */
     socket.on('hostAch', ({ roomId, achN } = {}) => {
@@ -3892,7 +3907,7 @@ io.on('connection', socket => {
         if (room._over) wwResetRoom(room);
         if (room.started) return;
         const me = room.players.find(p => p.id === wwSid(socket));
-        socket.emit(room.host === wwSid(socket) ? 'roomCreated' : 'joinedRoom', { roomId: rid, room: sanitize(room, room.host === wwSid(socket)), back: true, myToken: me.token, myId: me.id, myName: me.name });
+        socket.emit(room.host === wwSid(socket) ? 'roomCreated' : 'joinedRoom', { roomId: rid, room: sanitize(room, room.host === wwSid(socket), wwSid(socket)), back: true, myToken: me.token, myId: me.id, myName: me.name });
         broadcast(rid);
     });
 

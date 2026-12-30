@@ -1,3 +1,4 @@
+const Creator = require('./creator');
 const Balance = require('../public/common/balance.js');   // 人数ごとの役職の構成
 const RoleWish = require('./roleWish.js');
 
@@ -49,6 +50,8 @@ class GameEngine {
         }
 
         pool = RoleWish.deal(this.room, pool);   // 🎯 希望を出す・自分で決める（ランダムの時は、そのまま）
+        pool = Creator.place(this.room, pool, this.room.rolePool);   // 👑 制作者を入れた人が、必ず制作者になる（「だれかにランダム」の時は、そのまま）
+        RoleWish.settle(this.room, pool);
 
         players.forEach((p,i) => { p.role=pool[i]; p.origRole=pool[i]; p.alive=true; p.loverId=null; });
 

@@ -119,6 +119,17 @@ module.exports = [
     desc:"投票で処刑されると人狼陣営が即座に勝利する。村人は絶対に処刑してはいけない要注意人物。",
     nightAction:null
   },
+  /* ===== 👑 制作者（実績100個で解放。ほかの役職とちがって、見る人ごとに「？？？」と出し分ける → creator.js） ===== */
+  {
+    id:"creator", name:"制作者", team:"other", icon:"👑", color:"#d9a93a",
+    desc:"この村を作った者。毎晩1人の正体を見破り、票をためてまとめて使える。襲われたり道連れになっても一度だけよみがえり、自分への票も一度だけ消せる。村人か人狼が勝った時に生きていれば、勝利はすべてあなたのもの。",
+    nightAction:"sight", unlock:100
+  },
+  {
+    id:"mystery", name:"？？？", team:"other", icon:"❔", color:"#6a4ab0", hidden:true,
+    desc:"正体不明。実績100個で明らかになる。",
+    nightAction:null
+  },
   /* ===== 吸血鬼陣営（第三陣営） ===== */
   {
     id:"vampire", name:"吸血鬼", team:"vampire", icon:"🦇", color:"#b0203a",

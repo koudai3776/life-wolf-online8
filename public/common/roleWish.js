@@ -47,6 +47,7 @@
   }
   function paint() {
     const el = document.getElementById('role-wish'); if (!el || !g) return;
+    if (g.seat) return seat(el);
     const self = g.mode === 'self', roles = api.roles(g.roles), on = roles.find(r => r.id === g.wish), put = (q, h) => { const e = el.querySelector(q); if (e._h !== h) { e._h = h; e.innerHTML = h; } };
     const any = self ? '🎲 ランダム' : '🎲 なんでもいい';
     const btn = (r, sel) => `<button type="button" class="rw-o ${r.cls || ''}${sel ? ' on' : ''}" data-r="${esc(r.id)}" aria-pressed="${sel}"${g.ok ? ' disabled' : ''}><i>${esc(r.icon)}</i>${esc(r.name)}${r.n > 1 ? `<small>×${r.n}</small>` : ''}</button>`;
@@ -56,6 +57,13 @@
     put('.rw-n', (g.ok ? '✅ ' : '') + (on ? `${esc(on.icon)} ${esc(on.name)}` : any) + (g.ok ? ' に決めました' : ''));
     put('.rw-btns', (g.host ? '<button type="button" class="rw-x" data-a="cancel">やめる</button>' : '') + (g.ok ? '<button type="button" class="rw-x" data-a="undo">選び直す</button>' : '<button type="button" class="rw-go" data-a="ok">これにする</button>'));
     tick();
+  }
+  /** 👑 制作者になる人：選ばずに、みんなが決めるのを待つ */
+  function seat(el) {
+    const put = (q, h) => { const e = el.querySelector(q); if (e._h !== h) { e._h = h; e.innerHTML = h; } };
+    el.classList.add('ok');
+    put('.rw-h', '<h2>👑 あなたは「制作者」になります</h2><p>ほかの人が、やりたい役職を選んでいます。<span style="display:inline-block">少し待ってください</span></p>'); put('.rw-g', ''); put('.rw-n', '');
+    put('.rw-btns', g.host ? '<button type="button" class="rw-x" data-a="cancel">やめる</button>' : ''); tick();
   }
   function tick() {
     const el = document.getElementById('role-wish'); if (!el || !g) return;

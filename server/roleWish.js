@@ -14,6 +14,8 @@ const EXTRA_SEC = 14;  // 「希望を出す」の時に、役職の確認の時
 const LEAD_MS = 2500;  // 「ゲーム開始」を押してから、選ぶ画面が出るまでの間（暗くなって、ひと呼吸おく）
 const WISH_SEC = 30;   // 希望を選ぶ画面の時間（「自分で決める」は1人用なので、時間の制限なし）
 
+const Creator = require('./creator');   // 👑 制作者は、希望できない・自分で決められない（なり方は creator.js）
+
 const W = new WeakMap();   // room → { 希望した人のid: 役職id }
 const wishes = room => { if (!W.has(room)) W.set(room, Object.create(null)); return W.get(room); };
 const humans = room => room.players.filter(p => !p.cpu && !p.quit);
@@ -25,7 +27,7 @@ function modeOf(room) {
 }
 function set(room, pid, role) {
     const me = room.players.find(p => p.id === pid && !p.cpu); if (!me) return false;
-    if (typeof role === 'string' && /^[a-z]{1,20}$/i.test(role)) wishes(room)[pid] = role; else delete wishes(room)[pid];
+    if (typeof role === 'string' && /^[a-z]{1,20}$/i.test(role) && role !== Creator.ID && role !== Creator.MASK) wishes(room)[pid] = role; else delete wishes(room)[pid];
     return true;
 }
 const get = (room, pid) => wishes(room)[pid] || '';
@@ -34,7 +36,7 @@ const get = (room, pid) => wishes(room)[pid] || '';
 function deal(room, roles) {
     const mode = modeOf(room); room._dealt = mode; room._dealRes = {};
     if (mode === 'random') return roles;
-    const n = room.players.length, out = Array(n).fill(null), left = roles.slice(), want = room.players.map(p => p.cpu || p.quit ? '' : get(room, p.id));
+    const n = room.players.length, out = Array(n).fill(null), left = roles.slice(), seat = Creator.seat(room, room.rolePool), want = room.players.map(p => p.cpu || p.quit || p.id === seat ? '' : get(room, p.id));
     const give = (i, r) => { out[i] = r; left.splice(left.indexOf(r), 1); };
     const free = () => room.players.map((p, i) => i).filter(i => out[i] === null);
     if (mode === 'self') {
@@ -49,8 +51,13 @@ function deal(room, roles) {
         }
     }
     free().forEach(i => { out[i] = left.shift(); });
-    room.players.forEach((p, i) => { if (!p.cpu) room._dealRes[p.id] = !!want[i] && out[i] === want[i]; });
+    settle(room, out);
     return out;
+}
+/** 希望どおりになったかを覚える（人狼ONLINEは、制作者の入れかえのあとに、もう一度呼ぶ） */
+function settle(room, roles) {
+    if (!room._dealt || room._dealt === 'random') return;
+    room.players.forEach((p, i) => { if (!p.cpu) room._dealRes[p.id] = !!get(room, p.id) && roles[i] === get(room, p.id); });
 }
 /** 本人にだけ送る、配った結果（ランダムの時は undefined） */
 function info(room, pid) {
@@ -70,8 +77,8 @@ const gating = room => GATE.has(room);
 function close(room) { const g = GATE.get(room); if (g) { clearInterval(g.iv); GATE.delete(room); } return g; }
 function gateState(room, p) {
     const g = GATE.get(room), hs = humans(room);
-    return { roomId: g.roomId, mode: g.mode, roles: g.roles(p), wish: get(room, p.id), ok: g.done.has(p.id), done: hs.filter(q => g.done.has(q.id)).length, total: hs.length,
-        left: g.end ? Math.min(WISH_SEC, Math.max(0, Math.ceil((g.end - Date.now()) / 1000))) : null, lead: Math.max(0, g.at - Date.now()), host: room.host === p.id };
+    return { roomId: g.roomId, mode: g.mode, roles: g.roles(p), wish: get(room, p.id), ok: g.done.has(p.id), done: hs.filter(q => g.done.has(q.id) && (q.id !== g.seat || Date.now() >= g.seatAt)).length, total: hs.length,
+        left: g.end ? Math.min(WISH_SEC, Math.max(0, Math.ceil((g.end - Date.now()) / 1000))) : null, lead: Math.max(0, g.at - Date.now()), host: room.host === p.id, seat: g.seat === p.id || undefined };   // seat：制作者になる人（選ばずに、みんなを待つ）
 }
 function sendGate(room) { const g = GATE.get(room); if (g) humans(room).forEach(p => g.emit(p.id, 'wishGate', gateState(room, p))); }
 /** 画面を開く。開いた（または、もう開いている）なら true、ランダムの時は false
@@ -79,8 +86,10 @@ function sendGate(room) { const g = GATE.get(room); if (g) humans(room).forEach(
 function open(room, o) {
     if (gating(room)) return true;
     const mode = modeOf(room); if (mode === 'random') return false;
+    if (o.seat && humans(room).every(p => p.id === o.seat)) return false;   // 👑 人間が、制作者になる人だけ：選ぶことがないので、すぐ始める
     const ids = () => room.players.map(p => p.id).join();
     const g = Object.assign({ mode, done: new Set(), at: Date.now() + LEAD_MS, end: mode === 'self' ? 0 : Date.now() + LEAD_MS + WISH_SEC * 1000, ids: ids(), beat: 0 }, o);
+    if (g.seat) { g.done.add(g.seat); g.seatAt = g.at + 3000 + Math.random() * 6000; }   // 「決めました」の人数には、少したってから数える（すぐ1人になると、制作者がいると気づかれる）
     GATE.set(room, g);
     g.check = () => {
         if (!g.alive()) return close(room);
@@ -96,9 +105,10 @@ function open(room, o) {
 }
 function decide(room, pid, on) {
     const g = GATE.get(room); if (!g || !humans(room).some(p => p.id === pid)) return;
+    if (pid === g.seat) return;
     if (on) g.done.add(pid); else g.done.delete(pid);
     sendGate(room); g.check();
 }
 function cancel(room, why) { const g = close(room); if (g) humans(room).forEach(p => g.emit(p.id, 'wishCancel', { roomId: g.roomId, why })); }
 
-module.exports = { WISH_SEC, LEAD_MS, open, gating, decide, cancel, MODES, WEIGHT, modeOf, set, get, deal, info, extraSec, shown };
+module.exports = { WISH_SEC, LEAD_MS, open, gating, decide, cancel, MODES, WEIGHT, modeOf, set, get, deal, settle, info, extraSec, shown };

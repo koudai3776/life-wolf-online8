@@ -261,7 +261,7 @@
       render(g);
     },
     async _save(g) {
-      const s = ST[g], pool = clean(s.api.pool()), n = s.api.players();
+      const s = ST[g], pool = clean(s.api.pool()), n = s.api.players(); if (pool.mystery) { pool.villager = (pool.villager || 0) + 1; delete pool.mystery; }   // 👑 「？？？」は覚えられない（村人にする）
       if (!sum(pool)) { if (window.LwDialog) LwDialog.toast('先に役職を選んでください'); return; }
       const ask = window.LwDialog ? LwDialog.prompt('マイデッキの名前', { placeholder: '例：金曜日のいつもの', icon: '⭐', ok: '保存' }) : Promise.resolve(prompt('マイデッキの名前'));
       let name = await ask; if (name == null) return;

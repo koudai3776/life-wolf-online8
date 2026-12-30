@@ -26,12 +26,14 @@ const ROLES=[
   {id:"apothecary",name:"薬師", team:"village",icon:"🧪",unlock:20,desc:"1回だけ、夜明け前に人狼に襲われた人を薬で助けられる（自分には使えない）。"},
   {id:"mayor",   name:"村長",  team:"village",icon:"🏛️",unlock:40,desc:"投票で1票が2票分になる（誰が村長かは秘密）。"},
   {id:"vampire", name:"吸血鬼",team:"vampire",icon:"🦇",unlock:80,desc:"2夜に1回、1人を噛んで眷属（仲間）にする。2人以上いる時は、お互いを知っている。生き残りが吸血鬼陣営だけになれば勝利。占いでは「人狼ではない」と出る。"},
-  {id:"thrall",  name:"眷属",  team:"vampire",icon:"🩸",hidden:true,desc:"吸血鬼に噛まれ、仲間になった（元の役職の力は失われた）。生き残りが吸血鬼陣営だけになれば勝利。先に人狼が全滅すると村人陣営の勝ちになるので、気をつけよう。"}
+  {id:"thrall",  name:"眷属",  team:"vampire",icon:"🩸",hidden:true,desc:"吸血鬼に噛まれ、仲間になった（元の役職の力は失われた）。生き残りが吸血鬼陣営だけになれば勝利。先に人狼が全滅すると村人陣営の勝ちになるので、気をつけよう。"},
+  {id:"creator", name:"制作者",  team:"other",icon:"👑",unlock:100,desc:"毎晩1人の正確な役職を見破り、投票しない日の票をためてまとめて使える。襲われたり道連れになっても一度だけよみがえり、自分への票も一度だけ消せる。村人陣営か人狼陣営が勝った時に生きていれば、代わりに1人だけの勝ち。"},
+  {id:"mystery", name:"？？？",  team:"other",icon:"❔",hidden:true,desc:"正体不明。実績100個で明らかになる。"},   // 👑 実績100個でない人には、制作者がこの名前で届く（creator.js）
 ];
 const ROLE_MAP=Object.fromEntries(ROLES.map(r=>[r.id,r]));
 /* 🔓 実績で解放される役職のうち、まだ作っていないもの（役職設定に🔒で並べるだけ） */
 const WW_FUTURE_ROLES=[];   // 🚧 まだ作っていない役職（今はなし）
-const wwRoleLocked=r=>!!r.unlock&&((G.room&&G.room.hostAch)||0)<r.unlock;
+const wwRoleLocked=r=>r.id==="creator"?!(window.CreatorUI&&CreatorUI.knows()):!!r.unlock&&((G.room&&G.room.hostAch)||0)<r.unlock;   // 👑 制作者だけは、部屋ではなく自分の実績で決まる
 const TEAM_COLORS={village:"b-village",wolf:"b-wolf",fox:"b-fox",other:"b-other",lover:"b-lover",vampire:"b-vampire"};
 
 /* ══════════════════════════════════
@@ -147,10 +149,11 @@ function createRoom(){
   if(!n){showErr("login-err","名前を入力してください");return;}
   G.myName=n; socket.emit("createRoom",{achN:(window.MyPage&&MyPage.achN?MyPage.achN():0),name:n,unlimited:!!(window.MyPage&&MyPage.prefs&&MyPage.prefs().unlimited),avatar:(window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'')});
 }
+const wwMyAch=()=>window.MyPage&&MyPage.achN?MyPage.achN():0;
 function joinRoom(){
   const n=$("inp-name").value.trim(),r=$("inp-room").value.trim().toUpperCase();
   if(!n||!r){showErr("login-err","名前とルームIDを入力してください");return;}
-  G.myName=n; socket.emit("joinRoom",{playerName:n,roomId:r,avatar:(window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'')});
+  G.myName=n; socket.emit("joinRoom",{achN:wwMyAch(),playerName:n,roomId:r,avatar:(window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'')});
 }
 
 /* ══════════════════════════════════
@@ -194,7 +197,9 @@ function wwUnlBadge(room){
   if(!el){ el=document.createElement("div"); el.id="ww-unl-badge"; el.className="ww-unl-badge"; const b=$("lobby-room-banner"); if(b) b.insertAdjacentElement("afterend",el); }
   el.innerHTML=`<span class="ww-unl-pill">♾️ 制限解除ルーム <small>（上限 ${room.maxPlayers||200}人）</small></span><div class="ww-unl-n">👥 ${room.players.length}人</div>`;
 }
-function startGame(){socket.emit("startGame",G.roomId);}
+/** 👑 制作者（？？？）が入っている時は、始める前に必ず警告を出す */
+function wwCreatorOk(){ return window.CreatorUI?CreatorUI.warn(G.rolePool):Promise.resolve(true); }
+function startGame(){wwCreatorOk().then(ok=>{ if(ok&&G.isHost) socket.emit("startGame",G.roomId); });}
 
 function renderLobby(room){
   $("lobby-rid").textContent=G.roomId;
@@ -209,7 +214,8 @@ function renderLobby(room){
   $("lobby-host-area").style.display=G.isHost?"block":"none";
   $("rc-players").textContent=room.players.length;
   const took=G.isHost&&G._rolesRoom!==G.roomId;   // 今ホストになった（部屋を作った・引き継いだ・渡された）
-  if(G.isHost){ wwInitRoles(room); updateRoleSummary(); } else { G._rolesRoom=null; G._sentLabel=null; }
+  if(G._achSent!==G.roomId+wwMyAch()){ G._achSent=G.roomId+wwMyAch(); socket.emit("myAch",{roomId:G.roomId,achN:wwMyAch()}); }   // 👑 制作者を「？？？」で見せるかどうか
+  if(G.isHost){ wwInitRoles(room); wwCreatorSync(room); updateRoleSummary(); } else { G._rolesRoom=null; G._sentLabel=null; }
   wwSetupMount(room);
   if(took) wwTookHost(room);
   // 🃏 人数が変わった：デッキのまま（手で変えていない）なら、新しい人数に合わせて入れ直す
@@ -226,6 +232,28 @@ function wwInitRoles(room){
   G.rolesCustom=sum>0&&!wwSamePool(p,wwDefaultPool(sum));
   if(!sum&&window.Decks) Decks.changed("ww",true);
 }
+/* ── 👑 制作者（creator.js）：設定のカードと、だれがなるか ── */
+function wwCreatorSync(room){
+  const who=(room.crMine||{}).who||null, sv=room.rolePool||{}, p=G.rolePool; let ch=who!==(G.crWho||null); G.crWho=who;
+  // 実績が100個になった・元に戻した：同じ1人分の呼び名（creator／mystery）が変わる
+  [["creator","mystery"],["mystery","creator"]].forEach(([a,b])=>{ if(sv[a]>0&&p[b]>0){ p[a]=1; delete p[b]; ch=true; } });
+  if(ch&&$("role-config-body").classList.contains("open")) renderRoleGrid();
+}
+function wwCreatorCard(){ return CreatorUI.card({on:CreatorUI.has(G.rolePool),who:G.crWho}); }
+if(window.CreatorUI) CreatorUI.onCard=a=>{
+  if(!G.isHost) return;
+  if(a==="me"||a==="rand"){ G.crWho=a; socket.emit("setCreatorWho",{roomId:G.roomId,who:a}); renderRoleGrid(); return; }
+  if(a==="add"){
+    if(!CreatorUI.knows()||CreatorUI.has(G.rolePool)) return;
+    if(Object.values(G.rolePool).reduce((s,n)=>s+n,0)>=wwMaxPlayers()){ if(window.LwDialog) LwDialog.toast(`役職は最大人数の${wwMaxPlayers()}人までしか選べません`); return; }
+    G.rolePool.creator=1; G.crWho="me";
+  }else{ delete G.rolePool.creator; delete G.rolePool.mystery; G.crWho=null; }
+  G.rolesCustom=true; renderRoleGrid(); if(window.Decks) Decks.changed("ww");
+  socket.emit("setRoles",{roomId:G.roomId,rolePool:G.rolePool});
+};
+/** 制作者を入れた人が部屋を出た：村人に変わった（サーバーと同じにする） */
+socket.on("creatorGone",()=>{ if(!CreatorUI.has(G.rolePool)) return; delete G.rolePool.creator; delete G.rolePool.mystery; G.rolePool.villager=(G.rolePool.villager||0)+1; G.crWho=null; CreatorUI.close();
+  if(G.isHost){ renderRoleGrid(); if(window.LwDialog) LwDialog.toast(`👑 ${CreatorUI.knows()?"制作者":"？？？"}を入れた人が部屋を出たので、村人に変わりました`,3600); } });
 /** ホストになった時：前のホストの設定（役職・デッキ・役職情報）を、画面のボタンにもそのまま引き継ぐ */
 function wwTookHost(room){
   if(!Object.values(G.rolePool).some(x=>x>0)) return;
@@ -317,7 +345,7 @@ function wwSetupMount(room){
 }
 function toggleRoleConfig(){
   const b=$("role-config-body"),open=b.classList.toggle("open");
-  if(open){ const ul=ROLES.filter(r=>r.unlock); G._newRoles=lwNewRolesOnOpen(ul.filter(r=>!wwRoleLocked(r)).map(r=>r.id),ul.filter(r=>wwRoleLocked(r)).map(r=>r.id)); }
+  if(open){ const ul=ROLES.filter(r=>r.unlock&&r.id!=="creator"); G._newRoles=lwNewRolesOnOpen(ul.filter(r=>!wwRoleLocked(r)).map(r=>r.id),ul.filter(r=>wwRoleLocked(r)).map(r=>r.id)); }
   $("role-config-arrow").textContent=open?"▲":"▼";
   if(open) renderRoleGrid();
 }
@@ -336,6 +364,7 @@ function renderRoleGrid(){
     if(!list.length&&!future.length) return;
     h+=`<div class="team-section"><div class="team-title ${cls}">${label}</div><div class="role-cards">`;
     list.forEach(r=>{
+      if(r.id==="creator"){ h+=window.CreatorUI?wwCreatorCard():""; return; }
       const cnt=G.rolePool[r.id]||0;
       if(wwRoleLocked(r)){ h+=wwLockedCard(r,`🔒 実績${r.unlock}個で解放`); return; }
       const isNew=!!r.unlock&&!!(G._newRoles&&G._newRoles.has(r.id));
@@ -486,10 +515,10 @@ function setDealMode(mode,noEmit){
 }
 /** 役職を選ぶ画面に並べる役職。構成を隠している部屋（pool が届かない）では、全部の役職を並べる（一覧から構成が分からないように） */
 if(window.RoleWish) RoleWish.setup({ game:"ww", roomId:()=>G.roomId, roles:pool=>
-  ROLES.filter(r=>!r.hidden&&(pool?pool[r.id]>0:!(r.unlock>((G.room&&G.room.hostAch)||0)))).sort((a,b)=>wwChipOrder(a)-wwChipOrder(b)).map(r=>({id:r.id,name:r.name,icon:r.icon,cls:WW_WOLFISH(r.team),n:pool?pool[r.id]:undefined})) });
+  ROLES.filter(r=>!r.hidden&&r.id!=="creator"&&(pool?pool[r.id]>0:!(r.unlock>((G.room&&G.room.hostAch)||0)))).sort((a,b)=>wwChipOrder(a)-wwChipOrder(b)).map(r=>({id:r.id,name:r.name,icon:r.icon,cls:WW_WOLFISH(r.team),n:pool?pool[r.id]:undefined})) });
 /* 📜 役職の構成（☰メニュー）。眷属は、始まった時にはいない役職なので出さない */
 if(window.RoleList) RoleList.setup({ pre:"", roomId:()=>G.roomId, area:()=>$("players-panel"),
-  roles:()=>ROLES.filter(r=>!r.hidden).sort((a,b)=>wwChipOrder(a)-wwChipOrder(b)).map(r=>({...r,lock:wwRoleLocked(r)})) });
+  roles:()=>ROLES.filter(r=>!r.hidden||r.id==="mystery").sort((a,b)=>wwChipOrder(a)-wwChipOrder(b)).map(r=>({...r,lock:r.id==="mystery"||wwRoleLocked(r)})) });
 /* 💬 CPUのおしゃべり（ホストの設定）：なし／ふつう／多め */
 const CPU_TALK_HINTS={
   off:   "CPUは、占い師・霊媒師の結果だけを話します",
@@ -1304,7 +1333,7 @@ function wwRenderGameOverBtns(){
   $("go-wait-host").style.display=G.isHost?"none":"";
   $("go-err").style.display="none";
 }
-function wwRematch(){ if(G.isHost) socket.emit("rematch",G.roomId); }
+function wwRematch(){ if(G.isHost) wwCreatorOk().then(ok=>{ if(ok&&G.isHost) socket.emit("rematch",G.roomId); }); }
 function wwBackToRoom(){ socket.emit("backToRoom",G.roomId); }
 function wwBackToTitle(){
   wwClearSession();
@@ -1490,6 +1519,7 @@ document.addEventListener("click", e=>{
   }
 });
 
+const WW_RES_TEAM={village:"村人陣営",wolf:"人狼陣営",fox:"妖狐陣営",lover:"恋人陣営",vampire:"吸血鬼陣営",other:"第三陣営"};
 function showGameOver(data){
   const {winner,specialName,cause,players,stolenFrom}=data;
   const titles={village:"🏘️ 村人陣営の勝利！",wolf:"🐺 人狼陣営の勝利！",
@@ -1512,7 +1542,7 @@ function showGameOver(data){
               isWolfRole(p.role)?"row-wolf":["fox","heretic"].includes(p.role)?"row-fox":
               ["joker","angel","vampire","thrall"].includes(p.role)?"row-other":"row-village";
     h+=`<tr class="${row}"><td>${p.cpu?"🤖 ":(p.avatar?`<span class="res-av">${wwAv(p,32,"")}</span>`:"")}${escHtml(p.name)}</td>
-        <td>${p.roleIcon||""} ${p.roleName}</td><td>${p.team}</td>
+        <td>${p.roleIcon||""} ${p.roleName}</td><td>${WW_RES_TEAM[p.team]||WW_RES_TEAM.other}</td>
         <td>${p.alive?"✅ 生存":"💀 死亡"}</td></tr>`;
   });
   h+="</table>";

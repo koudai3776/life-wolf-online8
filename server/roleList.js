@@ -14,11 +14,12 @@ function save(room, teamOf, extra) {
     room.players.forEach(p => { roles[p.role] = (roles[p.role] || 0) + 1; const t = teamOf(p.role); factions[t] = (factions[t] || 0) + 1; });
     room._compo = { mode: modeOf(room), total: room.players.length, roles, factions, extra };
 }
+const Creator = require('./creator');   // 👑 制作者は、実績100個の人にだけ本当の名前で見せる
 /** 見せてよい分だけを返す（部屋にいる人だけ） */
 function view(room, pid) {
     const c = room && room._compo;
     if (!c || !room.started || !room.players.some(p => p.id === pid)) return null;
     return Object.assign({ mode: c.mode, total: c.total, extra: c.extra },
-        c.mode === 'full' ? { roles: c.roles, factions: c.factions } : c.mode === 'faction' ? { factions: c.factions } : {});
+        c.mode === 'full' ? { roles: Creator.mask(room, pid, c.roles), factions: c.factions } : c.mode === 'faction' ? { factions: c.factions } : {});
 }
 module.exports = { MODES, modeOf, save, view };

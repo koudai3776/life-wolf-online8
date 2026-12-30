@@ -101,7 +101,7 @@
 
   /* 結果（人狼ONLINE）：陣営の名前を日本語で出す */
   const TEAM = { village: '村人陣営', wolf: '人狼陣営', fox: '妖狐陣営', lover: '恋人陣営', vampire: '吸血鬼陣営', other: '第三陣営' };
-  function teams() { document.querySelectorAll('#final-roles td:nth-child(3)').forEach(td => { const t = TEAM[td.textContent.trim()] || td.textContent.trim(); if (td.dataset.j !== t) { td.dataset.j = t; td.parentElement.dataset.tm = td.textContent.trim(); } }); }
+  function teams() { document.querySelectorAll('#final-roles td:nth-child(3)').forEach(td => { const t = TEAM[td.textContent.trim()] || td.textContent.trim(); if (td.dataset.j !== t) { td.dataset.j = t; td.parentElement.dataset.tm = Object.keys(TEAM).find(k => TEAM[k] === t) || td.textContent.trim(); } }); }
 
   /* 🔊 音と画面のメニュー */
   function menu() {
