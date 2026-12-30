@@ -546,6 +546,7 @@ function setEnding(on,noEmit){
 /* 勝敗が決まった：勝った陣営のエンディングムービー（OP・ED が「あり」なら毎回。サーバーが movies で知らせる）。
  * 全員の画面で同じムービーが流れる */
 function wwPlayEnding(d){
+  if(d&&d.winner==="creator") return WwCreator.ending(d);   // 👑 専用のエンディング（OP・ED が「なし」でも流れる）
   if(!d||!d.movies||!window.EndingFx) return Promise.resolve(true);
   const ps=(d&&d.players)||[], w=d&&d.winner, day=`${G.round||1}日目`;
   const alive=f=>ps.filter(p=>p.alive&&f(p));
@@ -891,6 +892,7 @@ function doVote(targetId){
   if(G.subphase!=="vote"||!isAlive()||G.transitioning)return;
   socket.emit("vote",{roomId:G.roomId,targetId:targetId||null,n:WwCreator.on()?WwCreator.use():undefined});
   G.myVote=targetId||"SKIP"; sfx("pop"); renderPlayers(); renderAction();
+  if(targetId&&WwCreator.on()) WwCreator.useFx();
 }
 async function knightAccuse(targetId){
   if(!isAlive()||G.knightUsed)return;
@@ -955,7 +957,7 @@ function wwRoleModalHtml(){
   const a=G.allies&&G.allies.members?G.allies.members.filter(m=>m.name!==G.myName):[];
   const allies=a.length?`<div class="rr-allies"><div class="rr-allies-t">${WW_ALLY_LABEL[G.allies.type]||"仲間"}</div>${a.map(m=>`<span>${escHtml(m.name)}</span>`).join("")}</div>`:"";
   return `<div class="rr-sub">あなたの役職</div>
-    <div class="rr-icon">${G.myRoleIcon||"❓"}</div>
+    <div class="rr-icon">${WwCreator.on()?'<span class="cr-face"></span>':G.myRoleIcon||"❓"}</div>
     <div class="rr-name t-${G.myTeam||"village"}">${escHtml(G.myRoleName||"？")}</div>
     <div class="rr-team t-${G.myTeam||"village"}">${WW_TEAM_LABEL[G.myTeam]||""}</div>
     <div class="rr-desc">${escHtml(G.myRoleDesc||"")}</div>
@@ -969,7 +971,7 @@ function escHtml(t){ return String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&
 function wwShowRoleModal(seconds,total){
   let m=$("ww-role-modal");
   if(!m){ m=document.createElement("div"); m.id="ww-role-modal"; m.innerHTML='<div class="rr-card" id="rr-card"></div>'; document.body.appendChild(m); }
-  $("rr-card").className="rr-card t-"+(G.myTeam||"village");
+  $("rr-card").className="rr-card t-"+(WwCreator.on()?"creator":G.myTeam||"village");
   $("rr-card").innerHTML=wwRoleModalHtml();
   m.style.display="flex";
   $("rr-prog").textContent=total>1?`0 / ${total} 人が確認しました`:"";
@@ -1045,7 +1047,7 @@ function wwAfterDeaths(ok,died){
   if(!ok) return false;
   const s=_resSeq;
   // 演出の間に次のフェーズへ進んでいたら「遅れて表示」（数秒で自動で閉じる）。ゲーム終了なら出さない
-  return wwDeathFx(died).then(()=>wwPlayResFx()).then(()=>s===_resSeq?true:(G._over||document.querySelector("#s-gameover.active")?false:"late"));
+  return wwDeathFx(died).then(()=>WwCreator.shows(G._crShows,"rise")).then(()=>wwPlayResFx()).then(()=>s===_resSeq?true:(G._over||document.querySelector("#s-gameover.active")?false:"late"));
 }
 /* 死因の短い言い方（結果ウィンドウで名前の横に出す。ログで全員に公開されている範囲だけ） */
 const WW_CAUSE={curse:"占いの力",tatari:"祟り",cat:"猫又の道連れ",avenger:"復讐者の道連れ",lover:"恋人の後追い",heretic:"妖狐の後追い"};
@@ -1129,6 +1131,7 @@ async function wwDramaVampire(tk,L,name){
 }
 async function wwDramaVictory(winner,d){
   const tk=++wwDramaToken, L=wwLayer();
+  if(winner==="creator"&&window.CreatorShow) return CreatorShow.title();
   if(winner==="joker") return wwDramaJoker(tk,L,d&&d.specialName);
   if(winner==="angel") return wwDramaAngel(tk,L,d&&d.specialName);
   if(winner==="vampire") return wwDramaVampire(tk,L,d&&d.specialName);
@@ -1548,17 +1551,17 @@ function showGameOver(data){
               lover:`${specialName} が最後まで生き残り、愛を成就させました！`,
               creator:`${({village:"村人陣営",wolf:"人狼陣営",fox:"妖狐陣営",lover:"恋人陣営",vampire:"吸血鬼陣営"})[stolenFrom]||"だれか"}が勝った…と思いきや、玉座の主が生きていた！勝利は、すべて王のものになりました`,
               vampire:"村はすべて闇に染まった…吸血鬼と眷属の勝利！"};
-  const cls={village:"wv",wolf:"ww",fox:"wf",joker:"wo",angel:"wo",lover:"wlv",vampire:"wo"};
+  const cls={village:"wv",wolf:"ww",fox:"wf",joker:"wo",angel:"wo",lover:"wlv",vampire:"wo",creator:"wcr"};
   const wb=$("winner-banner");
-  wb.textContent=titles[winner]||"ゲーム終了"; wb.className="winner-banner "+(cls[winner]||"");
+  wb.textContent=titles[winner]||"ゲーム終了"; wb.className="winner-banner "+(cls[winner]||""); $("s-gameover").classList.toggle("cr-win",winner==="creator");
   $("winner-sub").textContent=subs[winner]||"";
   let h=`<table class="rt"><tr><th>名前</th><th>役職</th><th>陣営</th><th>結果</th></tr>`;
-  players.forEach(p=>{
+  (winner==="creator"?[...players].sort((a,b)=>(b.role==="creator")-(a.role==="creator")):players).forEach(p=>{   // 👑 勝った制作者は、いちばん上に
     const row=p.role==="creator"?"row-creator":p.role==="lover"?"row-lover":
               isWolfRole(p.role)?"row-wolf":["fox","heretic"].includes(p.role)?"row-fox":
               ["joker","angel","vampire","thrall"].includes(p.role)?"row-other":"row-village";
     h+=`<tr class="${row}"><td>${p.cpu?"🤖 ":(p.avatar?`<span class="res-av">${wwAv(p,32,"")}</span>`:"")}${escHtml(p.name)}</td>
-        <td>${p.roleIcon||""} ${p.roleName}</td><td>${WW_RES_TEAM[p.team]||WW_RES_TEAM.other}</td>
+        <td>${p.role==="creator"?'<span class="cr-ic"></span>':p.roleIcon||""} ${p.roleName}</td><td>${WW_RES_TEAM[p.team]||WW_RES_TEAM.other}</td>
         <td>${p.alive?"✅ 生存":"💀 死亡"}</td></tr>`;
   });
   h+="</table>";
@@ -1567,7 +1570,7 @@ function showGameOver(data){
   // 自分が勝ったか（役職・陣営が勝者と一致すれば勝ち）
   const me=players.find(p=>p.name===G.myName);
   const won=!!me&&(data.winnerIds?data.winnerIds.includes(me.id):winner===me.role||winner===me.team||(winner==="fox"&&["fox","heretic"].includes(me.role)));
-  sfx(won?"win":"lose");
+  if(winner!=="creator"||data.replay) sfx(won?"win":"lose");   // 👑 制作者の勝利は、文字の音がそのまま続く
   try{ if(window.LwAudio&&LwAudio.duck) LwAudio.duck(1); }catch(e){}   // 🔉 エンディング中に小さくした曲の音量を戻す
   wwRenderGameOverBtns();
   showScreen("s-gameover");
@@ -1837,7 +1840,7 @@ socket.on("wolfTargetLog",d=>{
   addLog(d.text,"kill");
 });
 
-socket.on("dayStart",d=>{ wwFirstNightSound(false); G.dawn=false; wwPotionClose(); G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
+socket.on("dayStart",d=>{ G._crShows=d.shows; wwFirstNightSound(false); G.dawn=false; wwPotionClose(); G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
   G.phase=d.room.phase; G.round=d.room.round; G.players=d.room.players;
   G.myVote=null; G.voteCast=0; G.voteTotal=0; G.subphase="discuss";
   G.transitioning=false; wwHideTransition(); wwNight(false); wwBanner(`☀️ ${d.room.round}日目`,false);
@@ -1919,7 +1922,7 @@ socket.on("voteUpdate",d=>{
   else renderAction();
 });
 
-socket.on("voteResult",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
+socket.on("voteResult",d=>{ G._crShows=d.shows; G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
   G.players=d.room.players;
   // 投票内訳表示
   // 票数のみ（anon）の時は、誰が入れたかは届かないので票数だけを出す
@@ -1960,7 +1963,7 @@ socket.on("voteResult",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
     : `<div class="res-icon">🤝</div><div class="res-main">本日の処刑はありません</div><div class="res-sub">${skipWon?"スキップが最多票だったため、処刑を見送りました":"　"}</div>`;
   const me=notes+(meDied?`<div class="res-me">☠️ あなたは死亡しました</div>`:"");
   wwSaveResult("vote","🗳️ 投票結果",html+me+rows);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
-  wwDramaExecute(ex?ex.name:null)
+  WwCreator.shows(d.shows,"vanish").then(()=>wwDramaExecute(ex?ex.name:null))   // 👑 票が消える演出は、名前の発表の前に
     .then(ok=>wwAfterDeaths(ok,d.died||[]))
     .then(ok=>{ if(ok) wwShowResultModal("vote","🗳️ 投票結果",html+me+rows,ok==="late"); });
 });

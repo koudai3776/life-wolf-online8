@@ -220,8 +220,11 @@ function voteTally(engine) {
 /** 本人の画面に出す残り（使える票・復活・加護）。制作者でなければ undefined */
 const wwCreatorInfo = (room, p) => { if (!p || p.role !== 'creator') return undefined; const s = room.engine.creatorState(); return { votes: room.engine.creatorVotes(), use: s.use, lives: s.lives, bless: s.bless }; };
 function wwCreatorSend(room) { const c = room.engine.creatorOf(); if (c && !c.cpu) io.to(c.id).emit('creatorInfo', wwCreatorInfo(room, c)); }
-const wwCreatorStats = room => { const s = room.engine.creatorState(); return { sights: s.sights || 0, erased: s.erased || 0, reborn: s.lives < GameEngine.CREATOR_LIVES }; };
+const wwCreatorStats = room => { const s = room.engine.creatorState(); return { sights: Object.keys(s.seen || {}).length, erased: s.erased || 0, reborn: s.lives < GameEngine.CREATOR_LIVES }; };
 /** よみがえった・票が消えた：本人にだけ、くわしく知らせる（全員には名前を出さない）。結果のウィンドウに出せるように、結果より先に送る */
+/** 全員の画面に流す演出（輪廻転生・加護）。だれのことかは入れない */
+const wwCreatorShows = events => events.filter(e => e.type === 'reborn' || e.type === 'blessing').map(e => e.type === 'reborn' ? { k: 'rise' } : { k: 'vanish', n: e.n });
+const WW_CREATOR_FX_SEC = 5;   // 1つ分の演出（4.4秒）＋つなぎ。結果ウィンドウの待ち時間をのばす
 function wwCreatorNotify(room, events, anon) {
     events.filter(e => e.type === 'reborn' || e.type === 'blessing').forEach(e => {
         const p = room.players.find(q => q.id === e.id); if (!p || p.cpu) return;
@@ -735,14 +738,14 @@ function wwExtraFxSec(room, died) {
     const fx = died.reduce((s, d) => s + (WW_DEATH_FX_SEC[d.cause] || 0), 0);
     return fx ? Math.ceil(fx + 4.5) : 0;   // ＋ 自分の死亡・変身・護衛成功など、本人だけの演出1つ分
 }
-function wwResultGate(rid, next, died = []) {
+function wwResultGate(rid, next, died = [], more = 0) {   // more：制作者の演出の分
     const room = rooms[rid];
     if (!room || room._over) return;
     clearRoomTimer(rid);
     room.subphase = 'resultAck';
     // 確認するのは生きている人＋今回死んだばかりの人（自分の死の演出を見てから結果ウィンドウで確認できるように）
     const jd = new Set(died.map(d => d.id));
-    const ackSec = WW_RESULT_ACK_SEC + wwExtraFxSec(room, died);
+    const ackSec = WW_RESULT_ACK_SEC + wwExtraFxSec(room, died) + more;
     const voters = room.players.filter(p => !p.cpu && (p.alive || (jd.has(p.id) && p.connected !== false))).map(p => p.id);
     room._ackVoters = new Set(voters);
     room._ackSet = new Set();
@@ -1539,7 +1542,8 @@ function phaseFinishNight(rid) {
     // ログだけでなく、夜明けの結果ウィンドウにも出す出来事（誰のことかは伏せたまま）
     const notes = eventsToLogs(events.filter(e => ['potion_saved', 'vampire_bite', 'pup_bonus_blocked', 'reborn'].includes(e.type)));
     wwCreatorNotify(room, events);
-    io.to(rid).emit('dayStart', { killedIds, logs, notes, firstNightSafe: wasFirst, died, cursed: cursedCount, room: sanitize(room) });
+    const shows = wwCreatorShows(events);
+    io.to(rid).emit('dayStart', { killedIds, logs, notes, shows: shows.length ? shows : undefined, firstNightSafe: wasFirst, died, cursed: cursedCount, room: sanitize(room) });
     // 呪い師の変身は夜明けの通知のあとに送る（本人の変身の演出が、夜明けの演出が終わってから出るように）
     events.filter(e => e.type === 'cursed_wolf').forEach(e => wwCursedTurned(room, e.id));
     // 🦇 吸血鬼の噛みつきの結果：噛んだ吸血鬼に知らせ、噛まれた人は眷属に
@@ -1616,7 +1620,7 @@ function phaseFinishNight(rid) {
     const goOn = () => { if (winner) wwGameOver(rid, room, winner); else phaseDiscuss(rid); };
     room._ackFrom = 'discuss';
     if (wasFirst && !died.length && !winner) goOn();
-    else wwResultGate(rid, goOn, died);
+    else wwResultGate(rid, goOn, died, shows.length * WW_CREATOR_FX_SEC);
 }
 
 /** 議論フェーズ */
@@ -1705,8 +1709,9 @@ function phaseFinishVote(rid) {
     // 票数のみ：誰が誰に入れたか・誰がスキップしたかは送らない（画面で隠すだけだと開発者ツールで見えてしまうため）
     const anon = room.voteMode === 'count';
     wwCreatorNotify(room, events, anon);
+    const shows = wwCreatorShows(events);
     io.to(rid).emit('voteResult', {
-        logs, notes, room: sanitize(room), died,
+        logs, notes, shows: shows.length ? shows : undefined, room: sanitize(room), died,
         breakdown: anon ? breakdown.map(b => ({ targetName: b.targetName, voters: [], count: b.count })) : breakdown,
         skipped: anon ? [] : skipped, skipCount: skipped.length, anon,
         executed: exEvent ? { id: exEvent.id, name: (room.players.find(p => p.id === exEvent.id) || {}).name } : null,
@@ -1720,7 +1725,7 @@ function phaseFinishVote(rid) {
         room.engine.startNight();
         room.subphase = 'night-wait';
         wwCountdown(rid, 'night', () => phaseNight(rid));
-    }, died);
+    }, died, shows.length * WW_CREATOR_FX_SEC);
 }
 
 
@@ -4061,9 +4066,8 @@ io.on('connection', socket => {
         }
         // 👑 千里眼：本当の役職がそのまま分かる（大狼も見破る）。見られた人には知らせない
         if (me.role === 'creator' && ok) {
-            const t = room.players.find(p => p.id === targetId), r = ri(t.role), s = room.engine.creatorState();
+            const t = room.players.find(p => p.id === targetId), r = ri(t.role);
             const res = { targetId, name: t.name, role: t.role, roleName: r.name, roleIcon: r.icon, team: r.team, night: room.engine.round };
-            s.sightAt = targetId; s.sights = (s.sights || 0) + 1;
             const sm = memoOf(room, me.id); (sm.sight = sm.sight || {})[targetId] = res;
             wwPriv(room, me.id, 'sightResult', res);
         }

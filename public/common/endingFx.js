@@ -345,5 +345,20 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
   // ゲームの画面が閉じられる・読み込み直される時は、環境音を止める（TOPページの中で開いている時は、音はTOPページ側で鳴っているため）
   window.addEventListener('pagehide', () => { try { if (window.LwAudio && LwAudio.ambience) LwAudio.ambience(null); } catch (e) { /* 無視 */ } });
 
-  window.EndingFx = { play, opening, stop: () => finish(false), isPlaying: () => !!cur, scenes: Object.keys(SCENES) };
+  /** 👑 絵も時間も自分で持っているエンディング（制作者）：暗くなってから run(入れ物, 終わったと知らせる関数) を呼ぶ。run は片付ける関数を返す。スキップ・中断は、ほかのエンディングと同じ */
+  function custom({ scene, noAch, run, load }) {
+    ensureCss(); if (cur) finish(false);
+    return new Promise(resolve => {
+      const el = document.createElement('div'); el.id = 'end-fx'; el.style.background = '#000'; el.style.transition = `opacity ${PRE_DIM / 1000}s ease`;
+      el.innerHTML = '<div class="ef-main" style="position:absolute;inset:0"></div><button class="ef-skip">スキップ ▶</button>'; document.body.appendChild(el);
+      const me = cur = { el, done: resolve, timers: [], scene, noAch: !!noAch };
+      el.querySelector('.ef-skip').addEventListener('click', e => { e.stopPropagation(); finish(true); });
+      requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
+      try { if (window.LwAudio && LwAudio.duck) LwAudio.duck(0.05); } catch (e) { /* 無視 */ }
+      Promise.all([new Promise(r => me.timers.push(setTimeout(r, PRE))), load]).then(() => { if (cur === me) me.onEnd = run(el.querySelector('.ef-main'), () => { if (cur === me) { me.watched = true; finish(true); } }); })
+        .catch(() => { if (cur === me) finish(true); });   // 読み込めなくても、ゲームは止めない
+    });
+  }
+
+  window.EndingFx = { play, custom, opening, stop: () => finish(false), isPlaying: () => !!cur, scenes: Object.keys(SCENES) };
 })();

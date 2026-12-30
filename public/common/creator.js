@@ -32,7 +32,8 @@
     return new Promise(done => {
       const el = cur = document.createElement('div'); el.id = 'cr-warn'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'cr-wt'); if (calm()) el.className = 'calm';
       el.innerHTML = `<div class="bx"><div class="im"><i></i><s></s><s></s></div><h2 id="cr-wt">⚠️ 警告</h2><p>この試合には「${pool.creator > 0 ? '制作者' : '？？？'}」がいます。</p><p>投票も、襲撃も、常識も、通用しません。</p><p class="q">それでも、始めますか？</p><div class="bt"><button type="button" class="no">やめておく</button><button type="button" class="go">覚悟はできている</button></div></div>`;
-      const end = ok => { if (cur !== el) return; cur = null; removeEventListener('keydown', key, true); el.classList.add(ok ? 'gone' : 'out'); setTimeout(() => el.remove(), ok ? 1100 : 220); setTimeout(() => done(ok), ok ? 620 : 0); };
+      const snd = window.CreatorShow, duck = v => { try { if (window.LwAudio && LwAudio.duck) LwAudio.duck(v); } catch (e) { /* 無視 */ } }, beat = snd && snd.clip('warn', { loop: true }); duck(.12);   // 🔊 重い鼓動の音がくり返す（曲は小さくする）
+      const end = ok => { if (cur !== el) return; cur = null; if (beat) beat.stop(.3); if (ok && snd) snd.clip('dare'); setTimeout(() => duck(1), ok ? 1200 : 0); removeEventListener('keydown', key, true); el.classList.add(ok ? 'gone' : 'out'); setTimeout(() => el.remove(), ok ? 1100 : 220); setTimeout(() => done(ok), ok ? 620 : 0); };
       const key = e => { if (e.key === 'Escape') { e.stopPropagation(); end(false); } else if (e.key === 'Tab') { const b = [...el.querySelectorAll('button')], i = b.indexOf(document.activeElement); e.preventDefault(); b[(i + 1) % 2].focus(); } };
       el.querySelector('.no').onclick = () => end(false); el.querySelector('.go').onclick = () => end(true);
       addEventListener('keydown', key, true); document.body.appendChild(el); el.querySelector('.no').focus({ preventScroll: true });

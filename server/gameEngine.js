@@ -103,7 +103,7 @@ class GameEngine {
         if (role === "creator") {   // 👑 千里眼：1夜に1人。占いではないので、妖狐は死なない・祟り狼に呪われない
             const s = this.creatorState();
             if (s.sightNight === this.round || targetId === voterId || !this.room.players.some(p => p.id === targetId && p.alive)) return false;
-            s.sightNight = this.round; return true;
+            s.sightNight = this.round; s.sightAt = targetId; (s.seen = s.seen || {})[targetId] = 1; return true;
         }
         if (role === "vampire") {
             if (!this.canBite(voterId)) return false;

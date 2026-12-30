@@ -877,6 +877,31 @@
   /** 遠くで狼が遠吠えする（オープニングの決まった場面で） */
   function distantHowl() { const o = { vol: 0.22, pitch: 0.9 + Math.random() * 0.1, pan: Math.random() * 1.4 - 0.7 }; if (!howlFile(o)) howl(o); }
 
+  /* ---------- 👑 音のファイルを1つ鳴らす（制作者の演出・エンディング。audio/○○.mp3） ----------
+     clipLoad(['creator/sight']) 先に読み込む ／ clip('creator/sight', { at:何ミリ秒後, loop, vol }) → { stop(消えるまでの秒) }
+     効果音の音量で鳴る。まだ読めていなければ、読めた時に途中から鳴らす（絵とずれないように） */
+  const clipBuf = {}, clipOn = new Set();
+  let clipIv = null;
+  function clipLoad(names) {
+    if (!ensureCtx()) return Promise.resolve();
+    return Promise.all(names.map(n => clipBuf[n] || (clipBuf[n] = fetch('audio/' + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
+      .then(b => new Promise((ok, ng) => { const p = ctx.decodeAudioData(b, ok, ng); if (p && p.catch) p.catch(ng); }))
+      .catch(() => { delete clipBuf[n]; return null; }))));
+  }
+  function clip(name, { at = 0, loop = false, vol = 1.3 } = {}) {
+    const c = { dead: false, vol, stop(f = 0.1) { c.dead = true; clipOn.delete(c); if (c.src) try { const t = ctx.currentTime; c.g.gain.cancelScheduledValues(t); c.g.gain.setValueAtTime(c.g.gain.value, t); c.g.gain.linearRampToValueAtTime(0.0001, t + f); c.src.stop(t + f + 0.05); } catch (e) { /* 無視 */ } } };
+    const t0 = Date.now() + at;
+    clipLoad([name]).then(r => {
+      const b = r && r[0], late = (Date.now() - t0) / 1000;
+      if (!b || c.dead || !ready() || (!loop && late > b.duration - 0.1)) return;
+      c.src = ctx.createBufferSource(); c.g = ctx.createGain(); c.src.buffer = b; c.src.loop = loop; c.g.gain.value = sfxGain() * vol;
+      c.src.connect(c.g); c.g.connect(master); c.src.onended = () => clipOn.delete(c);
+      c.src.start(ctx.currentTime + Math.max(0, -late), Math.max(0, loop ? 0 : late)); clipOn.add(c);
+      if (!clipIv) clipIv = setInterval(() => { if (!clipOn.size) { clearInterval(clipIv); clipIv = null; return; } clipOn.forEach(x => x.g.gain.setTargetAtTime(sfxGain() * x.vol, ctx.currentTime, 0.05)); }, 250);   // 🔊で音量を変えたら、すぐ合わせる
+    });
+    return c;
+  }
+
   window.LwAudio = {
     gate,
     hosting: false,
@@ -884,7 +909,8 @@
     setUiVisible,
     sfx: playSfx,
     scene: setScene,
-    ambience, distantHowl, duck, wish,
+    ambience, distantHowl, duck, wish, clip, clipLoad,
+    get clips() { return clipOn.size; },
     setVolume, setMuted,
     get settings() { return { ...settings }; },
     get sceneName() { return currentScene; },
