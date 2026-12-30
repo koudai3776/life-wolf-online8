@@ -9,7 +9,7 @@
 'use strict';
 const POINT = 45;                                          // 信じた時に足す点数。占い師の「人狼でした」（64 くらい）のような強い理由があれば、そちらに投票する
 const PLEDGE = 20;                                         // 「気になってきた」と口に出したCPUは、もう少し強く（言ったのに別の人に入れる、を減らす）
-const BELIEVE = { easy: 45, normal: 38, hard: 30 };       // 信じる割合（％）。5人・人間1人の時。人が多いほど・人間が多いほど下がるので、1回の言葉で考えを変えるのは、いつもCPU 1人くらい
+const BELIEVE = { easy: 45, normal: 38, hard: 30, oni: 15 };       // 信じる割合（％）。5人・人間1人の時。人が多いほど・人間が多いほど下がるので、1回の言葉で考えを変えるのは、いつもCPU 1人くらい
 const ST = new WeakMap();                                 // 部屋 → { key, by: { 言った人: { bad, good } } }
 const hash = s => { let h = 0x811c9dc5; for (const c of String(s)) h = Math.imul(h ^ c.codePointAt(0), 0x01000193); h = Math.imul(h ^ (h >>> 16), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0; };
 const roundOf = room => room.engine ? room.engine.round : room.round;

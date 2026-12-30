@@ -535,10 +535,13 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
 #ww-cpu-level .cl-easy:hover   { border-color:#5fd38a; background:#13261c; }
 #ww-cpu-level .cl-normal:hover { border-color:#6f8dff; background:#141c3a; }
 #ww-cpu-level .cl-hard:hover   { border-color:#ff6f7d; background:#2a1218; }
+#ww-cpu-level .cl-oni { border-color:#c2182f; background:linear-gradient(100deg,#3a0610,#160308); } #ww-cpu-level .cl-oni b { color:#ff5a6e; } #ww-cpu-level .cl-oni:hover { border-color:#ff3b52; box-shadow:0 0 18px rgba(255,40,70,.45); }
+#ww-cpu-level .cl-lock { opacity:.6; cursor:default; border-style:dashed; } #ww-cpu-level .cl-lock:hover { transform:none; }
 #ww-cpu-level .cl-ic { font-size:26px; }
 #ww-cpu-level .cl-txt b { display:block; font-size:15px; color:#fff; }
 #ww-cpu-level .cl-txt small { display:block; font-size:11.5px; color:#8f99c8; margin-top:2px; line-height:1.45; }
 #ww-cpu-level .cl-cancel { display:block; margin:6px auto 0; padding:6px 16px; border:none; background:none; color:#7c86b8; cursor:pointer; font-size:12.5px; }
+@media (max-height:520px) { #ww-cpu-level .cl-card { width:min(700px,94vw); max-height:96vh; box-sizing:border-box; overflow:auto; padding:10px 14px 8px; display:grid; grid-template-columns:1fr 1fr; gap:7px; } #ww-cpu-level .cl-title, #ww-cpu-level .cl-cancel { grid-column:1/-1; margin:0 auto; } #ww-cpu-level .cl-btn { margin:0; padding:7px 10px; gap:9px; } #ww-cpu-level .cl-txt small { font-size:11px; line-height:1.35; } }
 @keyframes wwClIn { from { transform:translateY(12px) scale(.97); opacity:0; } to { transform:none; opacity:1; } }
 
 /* ══ スマホ：画面下の丸ボタン（☰・📝・🔊）に文字が隠れないように ══ */
