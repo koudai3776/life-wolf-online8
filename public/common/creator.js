@@ -60,6 +60,14 @@
 .cr-card button:focus-visible,#cr-warn button:focus-visible{outline:3px solid #9fb4ff;outline-offset:2px}
 html.spr .cr-card{padding:12px 13px;gap:12px}html.spr .cr-ctrl button{width:42px;height:40px;border-radius:12px;font-size:20px}html.spr .cr-who button{min-height:42px;font-size:13.5px}html.spr .cr-pic{width:66px;height:95px}html.spr .cr-ab,html.spr .cr-d{font-size:12.5px}
 @media(max-width:360px){.cr-ab{grid-template-columns:1fr}}
+/* PC：ほかの役職と同じ幅で、吸血鬼のとなりに並べる（文章と並びは同じ。絵は名前の横の小さいアイコンに） */
+html:not(.spr) .cr-card{grid-column:auto;display:block;padding:9px 11px;border-width:1px;border-radius:9px}
+html:not(.spr) .cr-pic{position:absolute;left:11px;top:9px;width:26px;height:26px;border-radius:7px;background:url(image/creator_icon.webp) center/cover no-repeat}html:not(.spr) .cr-pic.sh{background:url(image/creator_shadow.webp) center/contain no-repeat;filter:drop-shadow(0 0 4px #a06cff)}
+html:not(.spr) .cr-h{min-height:26px;padding-left:33px;gap:6px}html:not(.spr) .cr-n{font-size:13px}html:not(.spr) .cr-n.q{letter-spacing:4px}
+html:not(.spr) .cr-ctrl{gap:8px}html:not(.spr) .cr-ctrl b{min-width:22px;font-size:16px}html:not(.spr) .cr-ctrl button{width:26px;height:26px;border-radius:6px;font-size:16px}
+html:not(.spr) .cr-d{margin:4px 0 5px;font-size:11px;line-height:1.5}html:not(.spr) .cr-ab{gap:3px 8px;font-size:10.5px;line-height:1.45}html:not(.spr) .cr-ab div,html:not(.spr) .cr-d{text-wrap:balance}
+html:not(.spr) .cr-warn{margin-top:6px;font-size:11px}html:not(.spr) .cr-bar{font-size:11.5px}
+html:not(.spr) .cr-who{gap:5px;margin-top:6px;font-size:11px}html:not(.spr) .cr-who span{flex:1 0 100%}html:not(.spr) .cr-who button{flex:1 1 auto;padding:6px 4px;border-radius:8px;font-size:11px;white-space:nowrap}
 #cr-warn{position:fixed;inset:0;z-index:99995;display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;overflow:auto;background:radial-gradient(circle at 50% 32%,#32040f,#050108 62%);animation:crIn .35s ease-out;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif}
 #cr-warn .bx{width:min(460px,100%);margin:auto;text-align:center;color:#fff;font-weight:800}
 #cr-warn .im{position:relative;height:min(42vh,340px);aspect-ratio:425/614;margin:0 auto 10px;animation:crBeat 1.2s infinite}#cr-warn .im i{position:absolute;inset:0;background:url(image/creator_shadow.webp) center/contain no-repeat;filter:drop-shadow(0 0 18px #ff2040)}
