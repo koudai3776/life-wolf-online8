@@ -212,8 +212,21 @@ function broadcast(rid) {
 
 function voteTally(engine) {
     const t = {};
-    Object.entries(engine.votes).forEach(([from, id]) => { if (id) t[id] = (t[id] || 0) + engine.voteWeight(from); });   // 🏛️ 村長は2票分
+    Object.entries(engine.votes).forEach(([from, id]) => { if (id && id !== GameEngine.SAVE) t[id] = (t[id] || 0) + engine.voteWeight(from); });   // 🏛️ 村長は2票分
     return t;
+}
+
+/* ── 👑 制作者（能力の中身は gameEngine.js。ここは、本人にだけ知らせる所） ── */
+/** 本人の画面に出す残り（使える票・復活・加護）。制作者でなければ undefined */
+const wwCreatorInfo = (room, p) => { if (!p || p.role !== 'creator') return undefined; const s = room.engine.creatorState(); return { votes: room.engine.creatorVotes(), use: s.use, lives: s.lives, bless: s.bless }; };
+function wwCreatorSend(room) { const c = room.engine.creatorOf(); if (c && !c.cpu) io.to(c.id).emit('creatorInfo', wwCreatorInfo(room, c)); }
+const wwCreatorStats = room => { const s = room.engine.creatorState(); return { sights: s.sights || 0, erased: s.erased || 0, reborn: s.lives < GameEngine.CREATOR_LIVES }; };
+/** よみがえった・票が消えた：本人にだけ、くわしく知らせる（全員には名前を出さない）。結果のウィンドウに出せるように、結果より先に送る */
+function wwCreatorNotify(room, events, anon) {
+    events.filter(e => e.type === 'reborn' || e.type === 'blessing').forEach(e => {
+        const p = room.players.find(q => q.id === e.id); if (!p || p.cpu) return;
+        wwPriv(room, p.id, 'creatorFx', e.type === 'reborn' ? { kind: 'rebirth', by: e.by } : { kind: 'bless', n: e.n, voters: anon ? [] : e.voters.map(id => (room.players.find(q => q.id === id) || {}).name).filter(Boolean) });
+    });
 }
 
 function gameOverPayload(room, winner) {
@@ -226,7 +239,7 @@ function gameOverPayload(room, winner) {
         if (winner === 'angel') {
             return detail?.name ?? room.players.find(p => p.role === 'angel' && !p.alive)?.name;
         }
-        if (winner === 'wolf' && detail?.cause === 'saint') {
+        if (winner === 'creator' || (winner === 'wolf' && detail?.cause === 'saint')) {
             return detail.name;
         }
         if (winner === 'lover') {
@@ -240,8 +253,9 @@ function gameOverPayload(room, winner) {
         winner, specialName, cause,
         // 同じ役職でも、勝ちになるのは条件を満たした本人だけ（恋人は生き残った組・ジョーカーとてるてる坊主は本人）
         winnerIds: winner === 'lover' ? room.engine.getSurvivingLoverPairs().flat().map(p => p.id)
-                 : (winner === 'joker' || winner === 'angel') && detail ? [detail.id] : undefined,
-        stolenFrom: winner === 'fox' ? room.engine.lastStolenFrom : undefined,   // 🦊 どちらの陣営の勝利を横取りしたか
+                 : (winner === 'joker' || winner === 'angel' || winner === 'creator') && detail ? [detail.id] : undefined,
+        stolenFrom: winner === 'fox' || winner === 'creator' ? room.engine.lastStolenFrom : undefined,   // 🦊 どちらの陣営の勝利を横取りしたか
+        creator: winner === 'creator' ? wwCreatorStats(room) : undefined,   // 👑 見破った役職の数・消した票・よみがえったか
         movies: room.ending !== false,   // エンディングを流すか（OP・ED が「あり」なら毎回。オープニングはルームの最初のゲームだけ）
         players: room.players.map(p => {
             const r = ri(p.role);
@@ -276,6 +290,8 @@ function eventsToLogs(events) {
             case 'angel_win':        return `⛩️ てるてる坊主 ${e.name} が1日目に処刑、単独勝利！`;
             case 'cat_drag':         return `🐱 猫又の道連れで ${e.name} も死亡`;
             case 'avenger_drag':     return `💀 復讐者の道連れで ${e.name} も死亡`;
+            case 'reborn':           return '🕊️ だれかが、死の淵からよみがえった…';   // 👑 名前は出さない
+            case 'blessing':         return `✨ ${e.n}票が、どこかへ消えました…`;
             case 'no_execution':     return e.skip ? '⚖️ スキップが最多のため、本日の処刑なし' : '⚖️ 本日の処刑なし';
             default:                 return null;
         }
@@ -402,6 +418,7 @@ function wwAttach(socket, room, rid, p) {
 /** 本人だけの結果メモ（占い・霊媒・神父・探偵など）。再接続した時に画面へ戻すためにサーバーにも残す */
 function memoOf(room, pid) { room._memo = room._memo || {}; return (room._memo[pid] = room._memo[pid] || {}); }
 
+const wwSighted = (room, p) => p.role === 'creator' && room.engine.creatorState().sightNight === room.engine.round;   // 👑 今夜の千里眼をもう使ったか
 function wwResyncPayload(room, rid, p) {
     const r = ri(p.role);
     const na = room.engine.nightActions || {};
@@ -415,13 +432,14 @@ function wwResyncPayload(room, rid, p) {
         from: room.subphase === 'resultAck' ? room._ackFrom : room._wwFrom,   // 結果の確認中・切り替え中に戻ってきた時：画面をどのフェーズの表示にするか
         remain: room._tm ? Math.max(0, Math.ceil((room._tm.deadline - Date.now()) / 1000)) : 0,
         total: room._tm ? room._tm.total : 0,
-        myVote: p.id in (room.engine.votes || {}) ? room.engine.votes[p.id] || 'SKIP' : null,
-        myNightTarget: (na.attackVotes || {})[p.id] || (na.protectVotes || {})[p.id] || (na.divineBy || {})[p.id] || (na.bites || {})[p.id] || null,   // 🔮 占い師：今夜占った相手も戻す
-        seerUsed: !!(room.engine.seerUsedBy && room.engine.seerUsedBy.has(p.id)),
+        myVote: p.id in (room.engine.votes || {}) ? (room.engine.votes[p.id] === GameEngine.SAVE ? 'SAVE' : room.engine.votes[p.id] || 'SKIP') : null,
+        cr: wwCreatorInfo(room, p),
+        myNightTarget: (na.attackVotes || {})[p.id] || (na.protectVotes || {})[p.id] || (na.divineBy || {})[p.id] || (na.bites || {})[p.id] || (wwSighted(room, p) ? room.engine.creatorState().sightAt : null),   // 🔮 占い師：今夜占った相手も戻す
+        seerUsed: !!(room.engine.seerUsedBy && room.engine.seerUsedBy.has(p.id)) || wwSighted(room, p),
         potionUsed: !!(room.engine.potionUsedBy && room.engine.potionUsedBy.has(p.id)),   // 🧪 薬師の薬を使ったか
         knightUsed: !!p.knightUsed,
         extended: !!(room._tm && room._tm.extended),
-        memo: { seer: Object.values(memoOf(room, p.id).seer || {}), medium: memoOf(room, p.id).medium || [] },
+        memo: { seer: Object.values(memoOf(room, p.id).seer || {}), medium: memoOf(room, p.id).medium || [], sight: Object.values(memoOf(room, p.id).sight || {}) },
         ack: wwAckInfo(room, p.id),   // 結果ウィンドウの途中で戻ってきた時：残り時間・確認した人数・自分が確認済みか
     };
 }
@@ -1505,8 +1523,9 @@ function phaseFinishNight(rid) {
 
      // startDay()でリセットされる前に、結果通知用の情報を確保しておく
     const resolvedAttack  = room.engine.lastResolvedAttack;
-    const wasBlocked      = events.some(e => e.type === 'attack_blocked' || e.type === 'potion_saved');   // 狩人・薬師どちらでも、人狼には「防がれた」と伝える
-    if (resolvedAttack && events.some(e => ['attack_blocked', 'potion_saved', 'fox_immune'].includes(e.type))) { const bc = room._wwBlockedCnt = room._wwBlockedCnt || {}; bc[resolvedAttack] = (bc[resolvedAttack] || 0) + 1; }   // 🦊 襲っても死ななかった人（人狼には護衛か妖狐か区別がつかない）
+    const reborn          = events.some(e => e.type === 'reborn' && e.id === resolvedAttack);   // 👑 よみがえった時も、人狼には「防がれた」とだけ伝える
+    const wasBlocked      = reborn || events.some(e => e.type === 'attack_blocked' || e.type === 'potion_saved');   // 狩人・薬師どちらでも、人狼には「防がれた」と伝える
+    if (resolvedAttack && (reborn || events.some(e => ['attack_blocked', 'potion_saved', 'fox_immune'].includes(e.type)))) { const bc = room._wwBlockedCnt = room._wwBlockedCnt || {}; bc[resolvedAttack] = (bc[resolvedAttack] || 0) + 1; }   // 🦊 襲っても死ななかった人（人狼には護衛か妖狐か区別がつかない）
     room._wwLastBlocked   = wasBlocked ? resolvedAttack : null;   // CPU人狼が覚えておく（守られた人をまた狙わない）
 
     // 即時勝利判定は startDay() が this.events をリセットする前に行う
@@ -1518,7 +1537,8 @@ function phaseFinishNight(rid) {
     room._diedNames = died.map(d => d.name || (room.players.find(p => p.id === d.id) || {}).name).filter(Boolean);   // 💬 朝のひとこと用
     const killedIds = died.map(d => d.id);   // この夜に死んだ人みんな（占いで死んだ妖狐なども含む）
     // ログだけでなく、夜明けの結果ウィンドウにも出す出来事（誰のことかは伏せたまま）
-    const notes = eventsToLogs(events.filter(e => ['potion_saved', 'vampire_bite', 'pup_bonus_blocked'].includes(e.type)));
+    const notes = eventsToLogs(events.filter(e => ['potion_saved', 'vampire_bite', 'pup_bonus_blocked', 'reborn'].includes(e.type)));
+    wwCreatorNotify(room, events);
     io.to(rid).emit('dayStart', { killedIds, logs, notes, firstNightSafe: wasFirst, died, cursed: cursedCount, room: sanitize(room) });
     // 呪い師の変身は夜明けの通知のあとに送る（本人の変身の演出が、夜明けの演出が終わってから出るように）
     events.filter(e => e.type === 'cursed_wolf').forEach(e => wwCursedTurned(room, e.id));
@@ -1619,6 +1639,7 @@ function phaseVote(rid) {
     room.voteFinished = false; // 二重実行防止フラグをリセット
 
     io.to(rid).emit('votePhaseStart', sanitize(room));
+    wwCreatorSend(room);
     wwSyncLeader(rid);
     // CPUは時間差で1人ずつ投票する（締め切りまでに投票していないCPUは、締め切りの時に投票する）
     wwCpuScheduleVotes(room, rid);
@@ -1656,8 +1677,8 @@ function phaseFinishVote(rid) {
         voteMap[target.name].count += w;
     });
     room._votedIds = room._votedIds || {};
-    Object.values(rawVotes).forEach(id => { if (id) room._votedIds[id] = 1; });
-    const breakdown = Object.entries(voteMap)
+    Object.values(rawVotes).forEach(id => { if (id && id !== GameEngine.SAVE) room._votedIds[id] = 1; });
+    let breakdown = Object.entries(voteMap)
         .sort(([, a], [, b]) => b.count - a.count)
         .map(([targetName, v]) => ({ targetName, voters: v.voters, count: v.count }));
     // スキップした人（誰がスキップしたかも投票内訳と同じく公開）
@@ -1668,6 +1689,9 @@ function phaseFinishVote(rid) {
     const aliveBefore = wwAliveIds(room);
     const events = room.engine.executeVote();
     const logs   = eventsToLogs(events);
+    const bless  = events.find(e => e.type === 'blessing');   // 👑 だれへの票が消えたかは、だれにも送らない（内訳からもぬく）
+    if (bless) breakdown = breakdown.filter(b => b.targetName !== bless.name);
+    const notes  = eventsToLogs(events.filter(e => e.type === 'blessing' || e.type === 'reborn'));
 
     if (events.some(e => e.type === 'heretic_follow')) room._wwFoxGone = true;
     // 処刑された人（てるてる坊主・聖女は専用のイベント名で記録されるので、それも処刑として扱う）
@@ -1680,8 +1704,9 @@ function phaseFinishVote(rid) {
     const died = wwDiedSince(room, aliveBefore, events, exEvent && exEvent.id);
     // 票数のみ：誰が誰に入れたか・誰がスキップしたかは送らない（画面で隠すだけだと開発者ツールで見えてしまうため）
     const anon = room.voteMode === 'count';
+    wwCreatorNotify(room, events, anon);
     io.to(rid).emit('voteResult', {
-        logs, room: sanitize(room), died,
+        logs, notes, room: sanitize(room), died,
         breakdown: anon ? breakdown.map(b => ({ targetName: b.targetName, voters: [], count: b.count })) : breakdown,
         skipped: anon ? [] : skipped, skipCount: skipped.length, anon,
         executed: exEvent ? { id: exEvent.id, name: (room.players.find(p => p.id === exEvent.id) || {}).name } : null,
@@ -4023,7 +4048,7 @@ io.on('connection', socket => {
         if (!me || !me.alive) return;
         if (room.subphase !== 'night') return; // 夜以外（切り替え中など）は受け付けない
         // 占いは結果の演出がすぐ出るので、残り5秒を切ったら受け付けない
-        if (me.role === 'seer' && fxLate(room)) { wwPriv(room, me.id, 'abilityClosed', { role: 'seer' }); return; }
+        if ((me.role === 'seer' || me.role === 'creator') && fxLate(room)) { wwPriv(room, me.id, 'abilityClosed', { role: me.role }); return; }
         const ok = room.engine.nightAction(me.role, targetId, wwSid(socket));
          // 占い師：成功時のみ結果を返す（2回目以降は無視）
         if (me.role === 'seer' && ok) {
@@ -4033,6 +4058,14 @@ io.on('connection', socket => {
                 const sm = memoOf(room, me.id); (sm.seer = sm.seer || {})[targetId] = res;
                 wwPriv(room, wwSid(socket), 'seerResult', res);
             }
+        }
+        // 👑 千里眼：本当の役職がそのまま分かる（大狼も見破る）。見られた人には知らせない
+        if (me.role === 'creator' && ok) {
+            const t = room.players.find(p => p.id === targetId), r = ri(t.role), s = room.engine.creatorState();
+            const res = { targetId, name: t.name, role: t.role, roleName: r.name, roleIcon: r.icon, team: r.team, night: room.engine.round };
+            s.sightAt = targetId; s.sights = (s.sights || 0) + 1;
+            const sm = memoOf(room, me.id); (sm.sight = sm.sight || {})[targetId] = res;
+            wwPriv(room, me.id, 'sightResult', res);
         }
          // 人狼系：仲間（人間）にタリーと「誰を狙ったか」のログを通知
         if (ok && isWolfRole(me.role) && room.engine.round > 1) {
@@ -4059,7 +4092,7 @@ io.on('connection', socket => {
     });
 
     /* 投票 */
-    socket.on('vote', ({ roomId, targetId }) => {
+    socket.on('vote', ({ roomId, targetId, n, save }) => {
         const room = rooms[roomId];
         if (!room) return;
         const me = room.players.find(p => p.id === wwSid(socket));
@@ -4069,7 +4102,9 @@ io.on('connection', socket => {
             const t = room.players.find(p => p.id === targetId);
             if (!t || !t.alive) return;
         }
-        room.engine.vote(wwSid(socket), targetId || null);
+        // 👑 制作者：使う票の数を選べる・「投票しないで、ためる」もできる（ためた時も「投票した人」に数えるので、だれにも分からない）
+        if (me.role === 'creator') { room.engine.creatorVote(me.id, save === true ? GameEngine.SAVE : targetId || null, targetId && save !== true ? n : 1); wwCreatorSend(room); }
+        else room.engine.vote(wwSid(socket), targetId || null);
 
         const castCount  = Object.keys(room.engine.votes).length;
         const aliveCount = room.players.filter(p => p.alive).length;

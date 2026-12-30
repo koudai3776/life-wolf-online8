@@ -1,4 +1,6 @@
 const Creator = require('./creator');
+const SAVE = '*save';        // 👑 「今日は投票しないで、ためる」を選んだ印（だれのidとも重ならない）
+const CREATOR_LIVES = 1;     // 👑 《輪廻転生》で復活できる回数（遊んで物足りなければ、ここを2に）
 const Balance = require('../public/common/balance.js');   // 人数ごとの役職の構成
 const RoleWish = require('./roleWish.js');
 
@@ -65,6 +67,7 @@ class GameEngine {
 
     startGame() {
         this.potionUsedBy = new Set(); // 🧪 薬師ごとの薬の使用済み（ゲーム全体で1回）
+        this.cr = null;                // 👑 制作者の能力の使用状況（creatorState で作る）
         this.lastBites = {};           // 🦇 吸血鬼ごとの、最後に噛んだ夜（それぞれ2夜に1回）
         this.assignRoles();
         this.phase="night"; this.round=1; this.events=[];
@@ -96,6 +99,11 @@ class GameEngine {
         if (role === "guard") {
             this.nightActions.protectVotes[voterId] = targetId; // 狩人ごとに独立して対象を選択
             return true;
+        }
+        if (role === "creator") {   // 👑 千里眼：1夜に1人。占いではないので、妖狐は死なない・祟り狼に呪われない
+            const s = this.creatorState();
+            if (s.sightNight === this.round || targetId === voterId || !this.room.players.some(p => p.id === targetId && p.alive)) return false;
+            s.sightNight = this.round; return true;
         }
         if (role === "vampire") {
             if (!this.canBite(voterId)) return false;
@@ -210,6 +218,36 @@ class GameEngine {
         return dead;
     }
 
+    /* ── 👑 制作者（実績100個の役職） ──
+       票をためる（bank）・輪廻転生（一度だけ、襲撃と道連れからよみがえる）・創造主の加護（一度だけ、自分への票を消す） */
+    creatorOf() { return this.room.players.find(p => p.role === "creator"); }
+    creatorState() { return this.cr || (this.cr = { bank: 0, use: 1, lives: CREATOR_LIVES, bless: 1, sightNight: 0, at: "" }); }
+    /* 今日使える票の数（今日の1票＋ためた票） */
+    creatorVotes() { return this.creatorState().bank + 1; }
+    /* 制作者の投票：to が SAVE なら「投票しないで、ためる」。n は使う票の数 */
+    creatorVote(id, to, n) {
+        const s = this.creatorState();
+        s.use = Math.max(1, Math.min(this.creatorVotes(), Math.floor(+n) || 1));
+        this.votes[id] = to;
+    }
+    /* 投票が終わったあと：使わなかった票を次の日へ。何もしなかった時・ためた時は全部、スキップした時は今日の1票だけなくなる */
+    _creatorBank() {
+        const c = this.creatorOf(); if (!c || !c.alive) return;
+        const s = this.creatorState(), v = this.votes[c.id];
+        s.bank = v === undefined || v === SAVE ? s.bank + 1 : v ? s.bank + 1 - s.use : s.bank;
+        s.use = 1;
+    }
+    /* 輪廻転生：この人が制作者で、まだ復活できるなら、死なずによみがえる（true）。同じ夜・同じ投票の中で何度も襲われても、1回分で助かる */
+    _reborn(id, by) {
+        const p = this.room.players.find(q => q.id === id); if (!p || !p.alive || p.role !== "creator") return false;
+        const s = this.creatorState(), at = this.phase + this.round;
+        if (s.at === at) return true;
+        if (s.lives <= 0) return false;
+        s.lives--; s.at = at;
+        this.events.push({type:"reborn", id:p.id, name:p.name, by});
+        return true;
+    }
+
     /* 夜の解決 */
     resolveNight() {
         this.events=[];
@@ -259,7 +297,7 @@ class GameEngine {
                     // 呪い師は人狼に変身
                     t.role="wolf";
                     this.events.push({type:"cursed_wolf",id:t.id,name:t.name});
-                } else {
+                } else if (!this._reborn(attack, "attack")) {
                     const dead = this._kill(attack);
                     this._pushDead(dead, p => p.role === "joker" ? "joker_win" : "night_kill");
                 }
@@ -281,7 +319,7 @@ class GameEngine {
                 if (protectedSet.has(t2.id))   this.events.push({type:"pup_bonus_blocked", id:t2.id, name:t2.name});
                 else if (t2.role === "fox")    this.events.push({type:"pup_bonus_blocked", id:t2.id, name:t2.name, fox:true});
                 else if (t2.role === "cursed") { t2.role = "wolf"; this.events.push({type:"cursed_wolf", id:t2.id, name:t2.name}); }
-                else {
+                else if (!this._reborn(t2.id, "attack")) {
                     this._pushDead(this._kill(t2.id), p => p.role === "joker" ? "joker_win" : "pup_bonus_kill");
                 }
             }
@@ -298,7 +336,7 @@ class GameEngine {
             if (biter.alive && bittenNow.has(bt)) { this.events.push({type:"vampire_bite_fail", id:t.id, name:t.name, by, dup:true}); return; }
             (this.lastBites = this.lastBites || {})[by] = this.round;
             // 同じ夜に吸血鬼が倒れていたら、噛みつきは失敗（噛んだのに眷属が増える、ということがないように）
-            const ok = biter.alive && t.alive && !protectedSet.has(bt) && !this.isAttacker(t.role) && t.role !== "fox" && !this.isVampireTeam(t.role);
+            const ok = biter.alive && t.alive && !protectedSet.has(bt) && !this.isAttacker(t.role) && t.role !== "fox" && t.role !== "creator" && !this.isVampireTeam(t.role);
             if (!ok) { this.events.push({type:"vampire_bite_fail", id:t.id, name:t.name, by}); return; }
             const wasLover = t.role === "lover";
             t.prevRole = t.role; t.role = "thrall"; bittenNow.add(t.id);
@@ -321,7 +359,8 @@ class GameEngine {
     }
 
     /* 投票の処刑 */
-    executeVote() {
+    executeVote() { const ev = this._executeVote(); this._creatorBank(); return ev; }
+    _executeVote() {
         this.events=[];
         const aliveIds = this.room.players.filter(p=>p.alive).map(p=>p.id); // CPUも含む
         const tally={};
@@ -336,13 +375,23 @@ class GameEngine {
         if (!Object.keys(tally).length) {
             this.events.push({type:"no_execution", skip:skips>0}); return this.events;
         }
-        const max  = Math.max(...Object.values(tally));
+        let max = Math.max(...Object.values(tally));
         // スキップも1つの選択肢：スキップの数が最多票と同じか多ければ、処刑を見送る
         if (skips>0 && skips>=max) {
             this.events.push({type:"no_execution", skip:true}); return this.events;
         }
-        const cands = Object.keys(tally).filter(id=>tally[id]===max);
-        const exId  = cands[Math.floor(Math.random()*cands.length)];
+        const pick = () => { const cands = Object.keys(tally).filter(id=>tally[id]===max); return cands[Math.floor(Math.random()*cands.length)]; };
+        let exId = pick();
+        // 👑 創造主の加護：制作者が処刑されそうになったら、一度だけ自分への票を全部消す → 2番目に票が多い人が処刑される
+        const cr = this.creatorOf();
+        if (cr && cr.id === exId && this.creatorState().bless > 0) {
+            this.cr.bless--; this.cr.erased = (this.cr.erased || 0) + tally[exId];
+            this.events.push({type:"blessing", id:cr.id, name:cr.name, n:tally[exId], voters:Object.keys(this.votes).filter(f => this.votes[f] === exId && aliveIds.includes(f))});
+            delete tally[exId];
+            max = Math.max(0, ...Object.values(tally));
+            if (!max || (skips>0 && skips>=max)) { this.events.push({type:"no_execution", skip:skips>0}); return this.events; }
+            exId = pick();
+        }
         const ex    = this.room.players.find(p=>p.id===exId);
         if (!ex) return this.events;
 
@@ -371,7 +420,7 @@ class GameEngine {
             if (voters.length) {
                 const v = voters[Math.floor(Math.random()*voters.length)];
                 const vp = this.room.players.find(p=>p.id===v&&p.alive);
-                if (vp) {
+                if (vp && !this._reborn(v, "cat")) {
                     const cd = this._kill(v);
                     this._pushDead(cd, () => "cat_drag");
                 }
@@ -382,8 +431,7 @@ class GameEngine {
             const alive2 = this.room.players.filter(p=>p.alive&&p.id!==exId);
             if (alive2.length) {
                 const v2=alive2[Math.floor(Math.random()*alive2.length)];
-                const ad=this._kill(v2.id);
-                this._pushDead(ad, () => "avenger_drag");
+                if (!this._reborn(v2.id, "avenger")) this._pushDead(this._kill(v2.id), () => "avenger_drag");
             }
         }
         this._hereticSweep();
@@ -391,7 +439,7 @@ class GameEngine {
     }
 
     /* 🏛️ 票の重さ：村長は2票分 */
-    voteWeight(id) { const p = this.room.players.find(q => q.id === id); return p && p.alive && p.role === "mayor" ? 2 : 1; }
+    voteWeight(id) { const p = this.room.players.find(q => q.id === id); return p && p.alive && p.role === "mayor" ? 2 : p && p.role === "creator" ? this.creatorState().use : 1; }   // 👑 制作者は、使うと決めた数
 
     /* 占い結果：人狼かどうかの2択のみ
        大狼は「占いでは人狼ではないと出る」のが特徴のため除外。
@@ -468,8 +516,18 @@ class GameEngine {
             winner = "lover";
         }
 
+        // 👑 制作者：村人・人狼・妖狐・恋人・吸血鬼のどれが勝っていても、生きていれば勝利を横取りする
+        // （ジョーカーとてるてる坊主は、その場で勝ちが決まるので横取りできない）
+        const cr = this.creatorOf();
+        if (winner && winner !== "joker" && winner !== "angel" && cr && cr.alive) {
+            this.lastStolenFrom = winner;
+            this.lastWinnerDetail = { id:cr.id, name:cr.name };
+            winner = "creator";
+        }
+
         return winner;
     }
 }
 
+GameEngine.SAVE = SAVE; GameEngine.CREATOR_LIVES = CREATOR_LIVES;
 module.exports = GameEngine;

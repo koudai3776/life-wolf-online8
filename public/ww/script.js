@@ -107,7 +107,7 @@ function wwFxClosed(){ return !!_timerInterval && Math.ceil((_timerEnd-Date.now(
 function _tick(){
   const rem=Math.max(0,Math.ceil((_timerEnd-Date.now())/1000));
   const fxc=rem<=WW_FX_CUTOFF_SEC;
-  if(fxc!==_fxClosedPrev){ _fxClosedPrev=fxc; if((G.myRole==="seer"||G.myRole==="knight")&&$("s-game").classList.contains("active")){ setTimeout(()=>{ try{ renderPlayers(); renderAction(); }catch(e){} },0); } }
+  if(fxc!==_fxClosedPrev){ _fxClosedPrev=fxc; if(["seer","knight","creator"].includes(G.myRole)&&$("s-game").classList.contains("active")){ setTimeout(()=>{ try{ renderPlayers(); renderAction(); }catch(e){} },0); } }
   $("timer-text").textContent=rem+"秒";
   const pct=_timerDur>0?rem/_timerDur:0;
   $("timer-bar-fill").style.width=(pct*100)+"%";
@@ -673,6 +673,10 @@ function renderPlayers(){
             const s=p.id===G.myNightTarget;
             btn=`<button class="pb ${s?"sel-seer":""}" onclick="doNight('${p.id}')">${s?"🔮選択中":"🔮占う"}</button>`;
           }
+        }else if(G.myRole==="creator"){   // 👑 千里眼
+          if(G.seerDivineUsed){
+            if(p.id===G.myNightTarget) btn=`<span class="pb sel-seer cr-eye" style="cursor:default">👁️見た</span>`;
+          }else if(!wwFxClosed()) btn=`<button class="pb cr-eye" onclick="doNight('${p.id}')">👁️ 千里眼</button>`;
         }else if(G.myRole==="guard"&&G.round>1){
           const s=p.id===G.myNightTarget;
           btn=`<button class="pb ${s?"sel-guard":""}" onclick="doNight('${p.id}')">${s?"🛡️護中":"🛡️守る"}</button>`;
@@ -707,6 +711,7 @@ function renderPlayers(){
       const r=G.mediumResults[p.id];
       tags+=`<span class="pc-tag" style="color:${r.isWolf?"#ff7070":"#70e890"}">👁️ ${r.isWolf?"人狼だった":"人狼ではなかった"}</span>`;
     }
+    if(WwCreator.on()) tags+=WwCreator.tag(p.id);
     if(G.myRole==="seer"&&G.seerResults[p.id]){
       const r=G.seerResults[p.id];
       const col=r.isWolf?"#ff7070":"#70e890";
@@ -779,6 +784,11 @@ function renderAction(){
       h=`<div class="ap-title ap-seer">🔮 占い — 誰を占いますか？</div>
          <div class="ap-status">${tgt2?`🔮 <b>${tgt2.name}</b> を占いました`:G.seerDivineUsed?"🔮 今夜はもう占いました":'<span class="dir-pc">← 左</span><span class="dir-sp">↑ 上</span>のプレイヤーを選んでください'}</div>
          ${res?`<div style="margin-top:6px"><b style="font-size:11px;color:#5060a0">占い結果メモ</b>${res}</div>`:""}`;
+    }else if(r==="creator"){
+      const m=WwCreator.memo();
+      h=`<div class="ap-title" style="color:#ffd76a">👁️ 千里眼 — 誰の姿を見通しますか？</div>
+         <div class="ap-status">${G.seerDivineUsed?(tgt?`👁️ <b>${escHtml(tgt.name)}</b> の姿を見通しました`:"👁️ 今夜はもう使いました"):'<span class="dir-pc">← 左</span><span class="dir-sp">↑ 上</span>のプレイヤーを選んでください'}</div>
+         ${m?`<div style="margin-top:6px"><b style="font-size:11px;color:#ffd76a">千里眼メモ</b>${m}</div>`:""}`;
     }else if(r==="guard"&&G.round>1){
       h=`<div class="ap-title ap-guard">🛡️ 護衛 — 誰を守りますか？</div>
          <div class="ap-status">${tgt?`🛡️ <b>${tgt.name}</b> を守っています`:'<span class="dir-pc">← 左</span><span class="dir-sp">↑ 上</span>のプレイヤーを選んでください'}</div>`;
@@ -831,12 +841,13 @@ function renderAction(){
     const remain=vtotal-cast;
     h=`<div class="ap-title ap-day">🗳️ 投票フェーズ — 誰を処刑しますか？</div>
        ${teamBox}
-       <div class="ap-status">あなたの投票：${tvt?`<b>${escHtml(tvt.name)}</b>`:G.myVote==="SKIP"?"<b>⏭ スキップ</b>":"（未投票）"}</div>
+       <div class="ap-status">あなたの投票：${tvt?`<b>${escHtml(tvt.name)}</b>${WwCreator.on()?`（${WwCreator.use()}票）`:""}`:G.myVote==="SAVE"?"<b>💾 ためる</b>":G.myVote==="SKIP"?"<b>⏭ スキップ</b>":"（未投票）"}</div>
        <div class="ap-status" style="font-size:18px;font-weight:700;margin-top:6px">
          <span id="vc-cast" style="color:#f5a020">${cast}</span>
          <span id="vc-total" style="color:#7080a0"> / ${vtotal}票</span>
          <span id="vc-left" style="color:#a0b0c0;font-size:13px;margin-left:8px">あと${remain}人</span>
        </div>`;
+    if(isAlive()&&WwCreator.on()) h+=WwCreator.voteBox();
     if(isAlive()) h+=`<button class="ww-skip-vote${G.myVote==="SKIP"?" on":""}" onclick="doVote(null)">${G.myVote==="SKIP"?"✅ スキップ済み":"⏭ 投票をスキップ"}</button>
        <div class="ap-info" style="font-size:11px">スキップが一番多い票数と同じか多いと、本日の処刑は見送りになります（投票しなかった人は数えません）</div>`;
     if(r==="knight"&&!G.knightUsed)
@@ -846,8 +857,8 @@ function renderAction(){
   }
 
   // 残り5秒で受付終了した能力があれば知らせる
-  if(wwFxClosed()&&isAlive()&&((G.myRole==="seer"&&sp==="night"&&!G.seerDivineUsed)||(G.myRole==="knight"&&!G.knightUsed&&(sp==="discuss"||sp==="vote"))))
-    h+=`<div class="ap-info" style="margin-top:8px;color:#ff9aa6">⏳ 残り5秒を切ったため、${G.myRole==="seer"?"占い":"断罪"}の受付は終了しました</div>`;
+  if(wwFxClosed()&&isAlive()&&(((G.myRole==="seer"||WwCreator.on())&&sp==="night"&&!G.seerDivineUsed)||(G.myRole==="knight"&&!G.knightUsed&&(sp==="discuss"||sp==="vote"))))
+    h+=`<div class="ap-info" style="margin-top:8px;color:#ff9aa6">⏳ 残り5秒を切ったため、${G.myRole==="seer"?"占い":WwCreator.on()?"千里眼":"断罪"}の受付は終了しました</div>`;
   putHtml(panel,h);
 }
 
@@ -869,15 +880,16 @@ async function wwConfirmAlly(targetId){
 async function doNight(targetId){
   if(G.subphase!=="night"||!isAlive()||G.transitioning)return;
   if(!(await wwConfirmAlly(targetId))) return;
-  if(G.myRole==="seer"&&G.seerDivineUsed)return; // 占い済み
-  if(G.myRole==="seer"&&wwFxClosed())return;     // 残り5秒：受付終了
+  const once=G.myRole==="seer"||G.myRole==="creator";
+  if(once&&G.seerDivineUsed)return; // 占い済み・千里眼を使った
+  if(once&&wwFxClosed())return;     // 残り5秒：受付終了
   socket.emit("nightAction",{roomId:G.roomId,targetId});
   G.myNightTarget=targetId; sfx("pop"); renderPlayers(); renderAction();
 }
 /* targetId が null ＝ 投票をスキップ（スキップも1つの選択肢として数える） */
 function doVote(targetId){
   if(G.subphase!=="vote"||!isAlive()||G.transitioning)return;
-  socket.emit("vote",{roomId:G.roomId,targetId:targetId||null});
+  socket.emit("vote",{roomId:G.roomId,targetId:targetId||null,n:WwCreator.on()?WwCreator.use():undefined});
   G.myVote=targetId||"SKIP"; sfx("pop"); renderPlayers(); renderAction();
 }
 async function knightAccuse(targetId){
@@ -1121,7 +1133,7 @@ async function wwDramaVictory(winner,d){
   if(winner==="angel") return wwDramaAngel(tk,L,d&&d.specialName);
   if(winner==="vampire") return wwDramaVampire(tk,L,d&&d.specialName);
   const T={village:["🏘️ 村人陣営の勝利","village"],wolf:["🐺 人狼陣営の勝利","wolf"],fox:["🦊 妖狐陣営の勝利","fox"],
-           lover:["💕 恋人陣営の勝利","lover"],joker:["🃏 ジョーカーの勝利","gold"],angel:["⛩️ てるてる坊主の勝利","gold"]};
+           lover:["💕 恋人陣営の勝利","lover"],creator:["👑 制作者の勝利","gold"],joker:["🃏 ジョーカーの勝利","gold"],angel:["⛩️ てるてる坊主の勝利","gold"]};
   const [title,kind]=T[winner]||["ゲーム終了","gold"];
   if(kind==="wolf"||kind==="fox"){
     L.className="on win-"+kind;
@@ -1478,6 +1490,9 @@ function fillRoleTooltip(roleId, showSeerHistory){
       return `<div style="font-size:12px;color:${col};margin:3px 0">${r.day?`${r.day}日目 `:""}${escHtml(r.name)}：${r.isWolf?"🐺 人狼でした":"🕊️ 人狼ではありませんでした"}</div>`;
     }).join("");
     hist.style.display="block";
+  } else if(showSeerHistory && roleId==="creator" && WwCreator.memo()){
+    if(title) title.textContent="👁️ 千里眼メモ";
+    list.innerHTML=WwCreator.memo(); hist.style.display="block";
   } else if(showSeerHistory && roleId==="seer" && Object.keys(G.seerResults).length>0){
     if(title) title.textContent="占い結果メモ";
     let h="";
@@ -1524,13 +1539,14 @@ function showGameOver(data){
   const {winner,specialName,cause,players,stolenFrom}=data;
   const titles={village:"🏘️ 村人陣営の勝利！",wolf:"🐺 人狼陣営の勝利！",
                 fox:"🦊 妖狐陣営の勝利！",joker:"🃏 ジョーカーの勝利！",angel:"⛩️ てるてる坊主の勝利！",
-                lover:"💕 恋人陣営の勝利！",vampire:"🦇 吸血鬼陣営の勝利！"};
+                lover:"💕 恋人陣営の勝利！",vampire:"🦇 吸血鬼陣営の勝利！",creator:"👑 制作者の勝利！"};
   const subs={village:"村人たちが人狼を全て退けました！",
               wolf: cause==="saint" ? `${specialName} が処刑されてしまった！聖女の力が失われ、人狼陣営が即勝利しました…` : "闇が村を飲み込みました…",
               fox: stolenFrom==="wolf" ? "人狼が村を支配した…と思いきや、妖狐が生きていた！勝利を横取りしました" : stolenFrom==="village" ? "人狼は全滅した…と思いきや、妖狐が生きていた！勝利を横取りしました" : "狡猾な妖狐が生き延びました！",
               joker:`${specialName} が人狼に殺され、単独勝利しました！`,
               angel:`${specialName} が1日目に処刑され、単独勝利しました！`,
               lover:`${specialName} が最後まで生き残り、愛を成就させました！`,
+              creator:`${({village:"村人陣営",wolf:"人狼陣営",fox:"妖狐陣営",lover:"恋人陣営",vampire:"吸血鬼陣営"})[stolenFrom]||"だれか"}が勝った…と思いきや、玉座の主が生きていた！勝利は、すべて王のものになりました`,
               vampire:"村はすべて闇に染まった…吸血鬼と眷属の勝利！"};
   const cls={village:"wv",wolf:"ww",fox:"wf",joker:"wo",angel:"wo",lover:"wlv",vampire:"wo"};
   const wb=$("winner-banner");
@@ -1538,7 +1554,7 @@ function showGameOver(data){
   $("winner-sub").textContent=subs[winner]||"";
   let h=`<table class="rt"><tr><th>名前</th><th>役職</th><th>陣営</th><th>結果</th></tr>`;
   players.forEach(p=>{
-    const row=p.role==="lover"?"row-lover":
+    const row=p.role==="creator"?"row-creator":p.role==="lover"?"row-lover":
               isWolfRole(p.role)?"row-wolf":["fox","heretic"].includes(p.role)?"row-fox":
               ["joker","angel","vampire","thrall"].includes(p.role)?"row-other":"row-village";
     h+=`<tr class="${row}"><td>${p.cpu?"🤖 ":(p.avatar?`<span class="res-av">${wwAv(p,32,"")}</span>`:"")}${escHtml(p.name)}</td>
@@ -1606,8 +1622,8 @@ socket.on("cursedNotice",({text,self,kind,pair})=>{ addLog(text,"kill");
   else if(self&&window.RoleFx&&!wwReplaying()) wwQueueResFx(()=>RoleFx.cursed()); else sfx("howl"); if($("s-game").classList.contains("active")) updateGameScreen(); });
 /* 残り5秒を切っていてサーバーに受付を断られた（占い・断罪） */
 socket.on("abilityClosed",({role})=>{
-  if(role==="seer"){ G.myNightTarget=null; }
-  addLog(`⏳ 残り5秒を切ったため、${role==="seer"?"占い":"断罪"}の受付は終了しました`,"sys");
+  if(role==="seer"||role==="creator"){ G.myNightTarget=null; }
+  addLog(`⏳ 残り5秒を切ったため、${role==="seer"?"占い":role==="creator"?"千里眼":"断罪"}の受付は終了しました`,"sys");
   try{ renderPlayers(); renderAction(); }catch(e){}
 });
 socket.on("teamReveal",d=>{ G.allies=d; if($("s-game").classList.contains("active")){ renderPlayers(); renderAction(); } });
@@ -1839,7 +1855,7 @@ socket.on("dayStart",d=>{ wwFirstNightSound(false); G.dawn=false; wwPotionClose(
   if(d.firstNightSafe&&!died.length) return;
   const meDied=died.some(x=>x.name===G.myName);
   const attacked=died.some(x=>x.cause==="attack");   // 占い・祟り・後追いだけの夜は、人狼の爪あとと🐺を出さない
-  const notes=(d.notes||[]).map(t=>`<div class="res-note">${escHtml(t)}</div>`).join("");
+  const notes=(d.notes||[]).map(t=>`<div class="res-note">${escHtml(t)}</div>`).join("")+WwCreator.line();
   let html=died.length
     ? `<div class="res-icon">${attacked?"🐺":"🥀"}</div><div class="res-main">昨夜の犠牲者<br>${died.map(wwDiedName).join("、")}</div><div class="res-sub">夜が明けました…</div>`
       +(meDied?`<div class="res-me">☠️ あなたは死亡しました</div>`:"")
@@ -1937,11 +1953,12 @@ socket.on("voteResult",d=>{ G._ackMe=(d.died||[]).some(x=>x.name===G.myName);
       ${named&&b.vs.length?`<div class="res-voters"><b>←</b>${b.vs.slice(0,10).map(n=>`<span>${escHtml(n)}</span>`).join("、")}${b.vs.length>10?`　<span class="more">ほか${b.vs.length-10}人</span>`:""}</div>`:""}`).join("")}</div>`;   // 名前は10人まで（全員分はログに残る）
   }
   const meDied=(d.died||[]).some(x=>x.name===G.myName);
+  const notes=(d.notes||[]).map(t=>`<div class="res-note">${escHtml(t)}</div>`).join("")+WwCreator.line();   // 👑 票が消えた・だれかがよみがえった
   const html=ex
     ? `<div class="res-icon">⚖️</div><div class="res-main"><b>${escHtml(ex.name)}</b> が処刑されました</div>`
       +(others.length?`<div class="res-sub">さらに ${others.map(wwDiedName).join("、")} も命を落としました</div>`:`<div class="res-sub">　</div>`)
     : `<div class="res-icon">🤝</div><div class="res-main">本日の処刑はありません</div><div class="res-sub">${skipWon?"スキップが最多票だったため、処刑を見送りました":"　"}</div>`;
-  const me=meDied?`<div class="res-me">☠️ あなたは死亡しました</div>`:"";
+  const me=notes+(meDied?`<div class="res-me">☠️ あなたは死亡しました</div>`:"");
   wwSaveResult("vote","🗳️ 投票結果",html+me+rows);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
   wwDramaExecute(ex?ex.name:null)
     .then(ok=>wwAfterDeaths(ok,d.died||[]))

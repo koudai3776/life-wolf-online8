@@ -115,8 +115,8 @@
     H.classList.toggle('sp-many', players.length > 10); H.classList.toggle('sp-vamp', isVampRole(G.myRole));
     list.querySelectorAll('.pc').forEach((c, i) => { const p = players[i]; if (p) face(c.querySelector('.pc-icon'), p.name); });
     const accs = list.querySelector('button.pb.acc'); if (!accs) acc = false;
-    H.classList.toggle('sp-acc', acc);
-    const picks = !!list.querySelector('button.pb:not(.acc)'), done = !!list.querySelector('span.pb.sel-seer'), seer = G.myRole === 'seer' && sp === 'night';
+    H.classList.toggle('sp-acc', acc); H.classList.toggle('sp-cr', G.myRole === 'creator');
+    const picks = !!list.querySelector('button.pb:not(.acc)'), done = !!list.querySelector('span.pb.sel-seer'), cr = G.myRole === 'creator', seer = (G.myRole === 'seer' || cr) && sp === 'night';
     const pick = alive && !G.transitioning && (picks || acc || done);
     H.classList.toggle('sp-pick', pick); H.classList.toggle('sp-wait', !!G.transitioning || !alive);
     if (!seer || done) pend = null;
@@ -127,6 +127,7 @@
     let h = '';
     if (acc) h = ['⚔️ 誰を断罪する？', '人狼なら倒せます。外れると、自分が死亡します'];
     else if (pick && sp === 'vote') h = ['誰を処刑する？', '名前を押すと投票。何度でも変えられます', `<b>${G.voteCast || 0}</b> / ${G.voteTotal || players.filter(p => p.alive).length}票`];
+    else if (pick && seer && cr) h = done ? ['👁️ 見通しました', '結果は下に出ています。朝を待ちましょう'] : ['👁️ 誰の姿を見通す？', '正確な役職が分かります（ひと晩に1人）'];
     else if (pick && seer) h = done ? ['🔮 占いました', '結果は下に出ています。朝を待ちましょう'] : ['🔮 誰を占う？', '人狼かどうかが分かります（ひと晩に1人）'];
     else if (pick && G.myRole === 'guard') h = ['🛡️ 誰を守る？', chosen('を守っています', '名前を押すと、その人を守ります')];
     else if (pick && G.myRole === 'vampire') h = ['🦇 誰を噛む？', chosen('を噛みます', '噛んだ人は、眷属（仲間）になります')];
@@ -136,7 +137,8 @@
     let b = '';
     if ((pick && !acc) || (sp === 'discuss' && alive)) {
       const team = act.querySelector('.team-reveal-box'); if (team) b += `<div class="tm">${team.innerHTML}</div>`;
-      if (seer) {
+      if (seer && cr) { const m = WwCreator.memo('rs'); if (m) b += `<div class="rt">📓 千里眼メモ</div>${m}`; }
+      else if (seer) {
         const rs = Object.entries(G.seerResults || {}).map(([id, r]) => `<div class="rs">${r.night ? r.night + '夜目　' : ''}<b>${esc(nameOf(id))}</b> → <span class="${r.isWolf ? 'w' : 'v'}">${r.isWolf ? '🐺 人狼' : '🕊️ 人狼ではない'}</span></div>`);
         if (rs.length) b += `<div class="rt">📓 これまでの結果</div>${rs.join('')}`;
       }
@@ -152,8 +154,9 @@
     if (acc) f = '<button type="button" data-a="acc0">やめる</button>';
     else {
       if (alive && !G.transitioning && accs) f += '<button type="button" class="ac" data-a="acc1">⚔️ 断罪する</button>';
+      if (pick && sp === 'vote' && cr) f += WwCreator.voteBox();
       if (pick && sp === 'vote') f += `<button type="button" data-a="skip" class="${G.myVote === 'SKIP' ? 'on' : ''}">${G.myVote === 'SKIP' ? '✓ スキップ中' : '⏭ 投票をスキップ'}</button>`;
-      if (pick && seer && !done) f += `<button type="button" class="go" data-a="seer"${pend ? '' : ' disabled'}>${pend ? `🔮 ${esc(nameOf(pend))} を占う` : '占う人を選んでください'}</button>`;
+      if (pick && seer && !done) f += `<button type="button" class="go" data-a="seer"${pend ? '' : ' disabled'}>${pend ? `${cr ? '👁️' : '🔮'} ${esc(nameOf(pend))} ${cr ? 'に千里眼を使う' : 'を占う'}` : cr ? '見通す人を選んでください' : '占う人を選んでください'}</button>`;
     }
     put(foot, f);
     badge('act', tab === 'act' ? '' : accs ? '⚔' : alive && sp === 'vote' && !G.myVote && !G.transitioning ? '!' : '');   // 投票し忘れの印
@@ -166,7 +169,7 @@
   /* ---------- 押した時 ---------- */
   // 占いは、やり直せない → カードは「選ぶ」だけにして、下のボタンで決める
   list.addEventListener('click', e => {
-    if (!c.on || G.myRole !== 'seer' || G.subphase !== 'night') return;
+    if (!c.on || !['seer', 'creator'].includes(G.myRole) || G.subphase !== 'night') return;
     const b = e.target.closest('button.pb:not(.acc)'); if (!b) return;
     e.stopPropagation(); e.preventDefault();
     const id = idOf(b); pend = pend === id ? null : id;
