@@ -61,6 +61,7 @@
 html.spr .cr-card{padding:12px 13px;gap:12px}html.spr .cr-ctrl button{width:42px;height:40px;border-radius:12px;font-size:20px}html.spr .cr-who button{min-height:42px;font-size:13.5px}html.spr .cr-pic{width:66px;height:95px}html.spr .cr-ab,html.spr .cr-d{font-size:12.5px}
 @media(max-width:360px){.cr-ab{grid-template-columns:1fr}}
 /* PC：ほかの役職と同じ幅で、吸血鬼のとなりに並べる（文章と並びは同じ。絵は名前の横の小さいアイコンに） */
+html:not(.spr) .role-card:has(+.cr-card){align-self:start}
 html:not(.spr) .cr-card{grid-column:auto;display:block;padding:9px 11px;border-width:1px;border-radius:9px}
 html:not(.spr) .cr-pic{position:absolute;left:11px;top:9px;width:26px;height:26px;border-radius:7px;background:url(image/creator_icon.webp) center/cover no-repeat}html:not(.spr) .cr-pic.sh{background:url(image/creator_shadow.webp) center/contain no-repeat;filter:drop-shadow(0 0 4px #a06cff)}
 html:not(.spr) .cr-h{min-height:26px;padding-left:33px;gap:6px}html:not(.spr) .cr-n{font-size:13px}html:not(.spr) .cr-n.q{letter-spacing:4px}
