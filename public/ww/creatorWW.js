@@ -73,7 +73,6 @@
 .pb.cr-eye{background:#6a4a08;color:#ffe9a8}.pb.cr-eye.sel-seer{background:#ffcf4a;color:#2a1a00;--g:rgba(255,200,80,.85)}
 .res-me.crn{background:#241c08;border-color:#d9a93a;color:#ffe49a}
 .row-creator td{color:#ffd76a}html.spr[data-room=over] .row-creator{color:#ffd76a}
-.cr-ic{display:inline-block;width:30px;height:30px;box-sizing:border-box;border-radius:8px;border:1.5px solid #ffd76a;background:#2a1a3a url(image/creator_icon.webp) center/cover no-repeat;vertical-align:middle;box-shadow:0 0 9px rgba(255,200,80,.7)}
 .winner-banner.wcr{color:#ffe08a;text-shadow:0 0 22px rgba(255,190,60,.75)}
 .cr-win .rt .row-creator td{color:#ffe49a;background:linear-gradient(90deg,#3a2608,#241804);border-color:#ffd76a;font-weight:800}html.spr[data-room=over] .cr-win .rt .row-creator{color:#ffe49a;background:linear-gradient(100deg,#4a300a,#1e1406);border-color:#ffd76a;box-shadow:0 0 18px rgba(255,200,80,.5)}html.spr .cr-win .rt .row-creator td{background:none}
 @media(max-height:430px){#ww-role-modal .t-creator .rr-desc{font-size:12.5px;line-height:1.5}}

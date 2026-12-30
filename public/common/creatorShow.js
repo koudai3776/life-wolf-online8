@@ -74,6 +74,7 @@
 .cr-ttl i{position:absolute;left:50%;top:50%;width:220vmax;height:220vmax;margin:-110vmax;background:repeating-conic-gradient(rgba(200,24,46,.2) 0 7deg,transparent 7deg 18deg);animation:crTsp 22s linear infinite}
 .cr-ttl b{position:relative;font:900 clamp(32px,8vw,92px)/1.3 "Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif;letter-spacing:.06em;white-space:nowrap;color:#ecd09a;text-shadow:0 0 22px rgba(255,20,50,.95),0 0 70px rgba(200,0,40,.8),0 4px 0 #2a0008;animation:crTpop .48s cubic-bezier(.2,1.2,.4,1)}
 .cr-face{display:block;width:118px;height:170px;margin:0 auto;background:url(image/creator.webp) center/contain no-repeat}@media(max-height:620px){.cr-face{width:76px;height:110px}}@media(max-height:430px){.cr-face{width:46px;height:66px}}
+.cr-ic{display:inline-block;width:30px;height:30px;box-sizing:border-box;border-radius:8px;border:1.5px solid #ffd76a;background:#2a1a3a url(image/creator_icon.webp) center/cover no-repeat;vertical-align:middle;box-shadow:0 0 9px rgba(255,200,80,.7)}
 .cr-ttl.out{opacity:0;transition:opacity .45s;pointer-events:none}.cr-ttl.calm i,.cr-ttl.calm b{animation:none}
 @keyframes crTin{from{opacity:0}}@keyframes crTsp{to{transform:rotate(360deg)}}@keyframes crTpop{0%{transform:scale(2.2);opacity:0}70%{transform:scale(.96);opacity:1}}`;
   document.head.appendChild(st);

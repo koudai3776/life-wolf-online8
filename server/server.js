@@ -2922,13 +2922,14 @@ function lwFinishVote(room, roomId) {
 
     // 投票結果ウィンドウを全員が確認（or 10秒）→ 勝敗判定 → 人狼行動フェーズへ
     lwResultGate(room, roomId, () => lwWolfActionPhase(room, roomId),
-        payload && payload.executed && room.elimination === 'elim' ? [payload.targetId] : []);
+        payload && payload.executed && room.elimination === 'elim' ? [payload.targetId] : [], payload && payload.shows);
 }
 
 /** 結果ウィンドウ（投票結果・襲撃結果）の確認待ち。
  *  活動中の人間が全員「確認しました」を押すか、10秒経ったら勝敗判定 → next() へ進む */
 const LW_RESULT_ACK_SEC = 13; // 画面の演出(約3秒) + ウィンドウ表示10秒
-function lwResultGate(room, roomId, next, justDied) {
+const LW_CREATOR_FX_SEC = 5;   // 👑 全員の画面に流す演出（輪廻転生・加護）1つ分（4.4秒）＋つなぎ
+function lwResultGate(room, roomId, next, justDied, shows) {   // shows：制作者の演出
     if (room.phase === 'gameover' || room._lwFinalizing) return;
     room.phase = 'resultAck';
     room._ackSet = new Set();
@@ -2945,9 +2946,10 @@ function lwResultGate(room, roomId, next, justDied) {
         next();
     };
     room._ackFinish = finish;
-    io.to('lw:' + roomId).emit('lw:resultAckStart', { seconds: LW_RESULT_ACK_SEC, total: voters.length });
-    room._ackTimer = setTimeout(finish, (voters.length ? LW_RESULT_ACK_SEC : 3) * 1000);
-    room._ackEnd = Date.now() + (voters.length ? LW_RESULT_ACK_SEC : 3) * 1000;   // 再接続した人に、結果ウィンドウの残り時間を教えるため
+    const sec = voters.length ? LW_RESULT_ACK_SEC + (shows || []).length * LW_CREATOR_FX_SEC : 3;
+    io.to('lw:' + roomId).emit('lw:resultAckStart', { seconds: sec, total: voters.length });
+    room._ackTimer = setTimeout(finish, sec * 1000);
+    room._ackEnd = Date.now() + sec * 1000;   // 再接続した人に、結果ウィンドウの残り時間を教えるため
 }
 
 /** 人狼行動フェーズの終了後、規定ラウンドに達していればゲーム終了、そうでなければ次ラウンドへ */
@@ -3209,7 +3211,7 @@ function lwResolveWolfPhase(room, roomId) {
         room   : room.sanitize(),
         ...(back ? { shows: [{ k: 'rise' }], notes: ['奪われたお金が、持ち主のもとへ帰っていった…'] } : {}),   // 👑 だれのことかは入れない
     });
-    lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId));
+    lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId), [], back ? [1] : []);
 }
 /** 💬 次の会議でCPUが話すために、全員に知らせた夜明けの結果だけを覚える */
 function lwTalkNews(room, list) { room._talkNews = { round: room.round, ids: list.map(v => v.id), names: list.map(v => v.name), jailed: room.players.filter(p => room.isJailed(p)).map(p => p.name) }; }
@@ -3279,7 +3281,7 @@ function lwResolveNightAttack(room, roomId, queue) {
 
     lwSendStakeouts(room);   // 🚓 警察官の張り込みの結果（本人にだけ）
     // 襲撃結果ウィンドウを全員が確認（or 10秒）→ 勝敗判定 → 次ラウンドへ
-    lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId), res.victim && !res.blocked ? [res.victim.id] : []);
+    lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId), res.victim && !res.blocked ? [res.victim.id] : [], res.reborn ? [1] : []);
 }
 
 /* ── ゲーム終了 ── */
