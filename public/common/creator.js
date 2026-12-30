@@ -4,6 +4,7 @@
  *   （役職の中身は server/creator.js が見る人ごとに出し分ける。'creator' か 'mystery' のどちらかが届く）
  *   CreatorUI.knows()           … 自分が100個以上か
  *   CreatorUI.has(pool)         … 役職の数に、制作者か「？？？」が入っているか
+ *   （card の text：{ d 説明, a [継承, 輪廻転生, 千里眼, 加護] の説明 }・ct：千里眼のCT。LIFE WOLF だけ）
  *   CreatorUI.card({ on, who }) … 役職の設定に並べるカード（on：入っている ／ who：'me'|'rand'。入れた本人だけ）
  *   CreatorUI.warn(pool)        … 「ゲーム開始」を押した時の警告 → 始めるなら true
  *   ボタンは data-cr="add|del|me|rand"。押した時の処理は各ゲームが CreatorUI.onCard = 名前 => … で受け取る
@@ -19,10 +20,13 @@
     const ctrl = `<span class="cr-ctrl"><button type="button" data-cr="del" aria-label="減らす"${on ? '' : ' disabled'}>－</button><b>${on ? 1 : 0}</b><button type="button" data-cr="add" aria-label="増やす"${on || !k ? ' disabled' : ''}>＋</button></span>`;
     const warn = on ? '<div class="cr-warn">⚠️ ゲームバランスは、完全に崩壊します</div>' : '';
     if (!k) return `<div class="cr-card lock${on ? ' on' : ''}"><i class="cr-pic sh"></i><div class="cr-b"><div class="cr-h"><b class="cr-n q">？？？</b>${on ? ctrl : ''}</div><div class="cr-d">正体不明</div>${warn}<div class="cr-bar">🔒 実績100個で解放</div></div></div>`;
+    const ct = on && o.ct !== undefined ? `<label class="cr-ct">千里眼のCT <select data-crct>${['なし', '1', '2'].map((t, i) => `<option value="${i}"${o.ct === i ? ' selected' : ''}>${t}</option>`).join('')}</select></label>` : '';
     const who = on && o.who ? `<div class="cr-who"><span>だれがなる？</span><button type="button" data-cr="me" class="${o.who === 'me' ? 'on' : ''}" aria-pressed="${o.who === 'me'}">👑 自分がなる</button><button type="button" data-cr="rand" class="${o.who === 'rand' ? 'on' : ''}" aria-pressed="${o.who === 'rand'}">🎲 だれかにランダム</button></div>` : '';
-    return `<div class="cr-card${on ? ' on' : ''}"><i class="cr-pic"></i><div class="cr-b"><div class="cr-h"><b class="cr-n">制作者</b>${ctrl}</div><div class="cr-d">村人か人狼が勝った時に生きていれば、1人だけの勝ち。入れられるのは1人だけです。</div><div class="cr-ab">${ABIL.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</div>${warn}${who}</div></div>`;
+    return `<div class="cr-card${on ? ' on' : ''}"><i class="cr-pic"></i><div class="cr-b"><div class="cr-h"><b class="cr-n">制作者</b>${ctrl}</div><div class="cr-d">${o.text ? o.text.d : '村人か人狼が勝った時に生きていれば、1人だけの勝ち。入れられるのは1人だけです。'}</div><div class="cr-ab">${ABIL.map(([a, b], i) => `<div><b>${a}</b>${o.text ? o.text.a[i] : b}</div>`).join('')}</div>${warn}${ct}${who}</div></div>`;
   }
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-cr]'); if (b && !b.disabled && window.CreatorUI.onCard) CreatorUI.onCard(b.dataset.cr); });
+
+  document.addEventListener('change', e => { if (e.target.matches && e.target.matches('[data-crct]') && window.CreatorUI.onCard) CreatorUI.onCard('ct', e.target.value); });
 
   let cur = null;
   function warn(pool) {

@@ -3364,10 +3364,24 @@ function lwEndGame(room, roomId) {
     lwFinalizeGame(room, roomId, result);
 }
 
+/* ── 👑 制作者（LIFE WOLF）：通信の中では、役職の構成はいつも「？？？」。だれがなるかは、入れた本人にだけ送る ── */
+function lwCreatorMine(room) { room.players.forEach(p => { if (!p.cpu && !p.quit) { const m = Creator.mine(room, p.id); if (m) io.to(p.id).emit('lw:creatorMine', m); } }); }
+/** CTの設定：実績100個でない人には、制作者の分を渡さない（keep：その人が送ってきた設定に、前からの制作者のCTを足し直す） */
+function lwCreatorCt(room, pid, ct, keep) {
+    const out = Object.assign({}, ct); if (Creator.knows(room, pid)) return out;
+    delete out[Creator.ID]; const was = ((room.lobbyInfo || {}).ct || {})[Creator.ID]; if (keep && was !== undefined) out[Creator.ID] = was; return out;
+}
+/** ホストが送ってきた役職の数を直す：1人まで・足せるのは実績100個以上の人だけ。だめなら市民に */
+function lwCreatorClean(room, pid, pool, prev) {
+    const out = Creator.clean(room, pid, pool, prev);
+    if ((+pool[Creator.ID] > 0 || +pool[Creator.MASK] > 0) && !Creator.inPool(out)) out.villager = (+out.villager || 0) + 1;
+    return out;
+}
+
 /** ゲーム開始（初回の「ゲーム開始」と「もう一度プレイ」で共通）。設定は room._lastStart に保存し、再戦で再利用する */
 function lwStartGame(socket, room, roomId, params, wished = false) {
     const { rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct, voteMode } = params;
-    room._lastStart = { rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct, voteMode };
+    room._lastStart = { rolePool: Object.assign({}, rolePool), elimination, timeConfig, maxRounds, ctSettings, stealPct, voteMode };
     if (voteMode === 'open' || voteMode === 'count') room.voteMode = voteMode;
     if (room.players.length < 3) {
         socket.emit('lw:error', { message: '3人以上必要です（CPUを追加するか、プレイヤーの参加を待ってください）' });
@@ -3376,7 +3390,9 @@ function lwStartGame(socket, room, roomId, params, wished = false) {
     
     // 役職構成のバリデーション（人狼ONLINEと同一仕様：
     //   選択数の合計がある場合のみ、プレイヤー数と一致するか／人狼陣営が含まれるかをチェック）
-    const pool  = Object.assign({}, rolePool || {});
+    let pool  = lwCreatorClean(room, room.host, rolePool || {}, (room.lobbyInfo || {}).rolePool);
+    pool = Creator.orphan(room, pool) || pool;   // 👑 制作者を入れた人がいなければ、市民に変える
+    room._lastStart.rolePool = Object.assign({}, pool);
     // 🔓 まだ解放されていない役職は、市民に置きかえる
     Object.keys(pool).forEach(r => { const u = (LW_ROLES[r] || {}).unlock; if (u && (room.hostAch || 0) < u && pool[r]) { pool.villager = (pool.villager || 0) + pool[r]; delete pool[r]; } });
     const total = Object.values(pool).reduce((s, n) => s + (n || 0), 0);
@@ -3393,7 +3409,8 @@ function lwStartGame(socket, room, roomId, params, wished = false) {
     // 🎯 希望を出す・自分で決める：先に選ぶ画面を出して、全員が決めたら、ここへ戻ってくる
     if (!wished && total > 0 && RoleWish.open(room, { roomId, alive: () => lwRooms[roomId] === room && !room.started,
         emit: (id, ev, d) => io.to(id).emit('lw:' + ev, d),
-        roles: () => RoleList.modeOf(room) === 'full' || RoleWish.modeOf(room) === 'self' ? pool : null,   // 構成を隠している部屋では教えない（「自分で決める」は1人用で、選ぶために必要）
+        seat: Creator.seat(room, pool),
+        roles: () => RoleList.modeOf(room) === 'full' || RoleWish.modeOf(room) === 'self' ? Creator.without(pool) : null,   // 構成を隠している部屋では教えない（「自分で決める」は1人用で、選ぶために必要）
        
         go: () => lwStartGame({ emit: (ev, d) => io.to(room.host).emit(ev, d) }, room, roomId, params, true) })) return;
 
@@ -3416,10 +3433,11 @@ function lwStartGame(socket, room, roomId, params, wished = false) {
     room.ctSettings = {};
     if (ctSettings && typeof ctSettings === 'object') {
         CT_ROLES.forEach(r => { if (ctSettings[r] !== undefined) room.ctSettings[r] = ctSettings[r]; });
+        room.ctSettings = lwCreatorCt(room, room.host, room.ctSettings, true);
     }
     if (stealPct !== undefined) room.stealPct = stealPct;
     room.assignRolesFromPool(pool);
-    RoleList.save(room, id => { const t = (LW_ROLES[id] || {}).team; return t === 'wolf' || t === 'village' ? t : 'other'; }, { ct: room.ctSettings, stealPct: room.stealPct });
+    RoleList.save(room, id => { const t = (LW_ROLES[id] || {}).team; return t === 'wolf' || t === 'village' ? t : 'other'; }, { ct: Object.fromEntries(Object.entries(room.ctSettings).filter(([k]) => k !== Creator.ID)), stealPct: room.stealPct });
     // 🤖 CPUの推理の記憶は、ゲームごとに最初から
     room._claims = []; room._talkNews = null; room._fakeSeerDecided = false; room._fakeSeerId = null; room._hardFakeTried = false; room._binoUsed = false;
     room.players.forEach(p => { delete p._mind; delete p._cpuChecked; delete p._stolenRound; delete p._pickedRound; delete p.passportUsed; });
@@ -3566,6 +3584,7 @@ function lwRemovePlayerById(roomId, pid) {
         return;
     }
     if (room.host === pid) { const next = room.players.find(p => !p.cpu && p.connected !== false) || room.players.find(p => !p.cpu); if (next) room.host = next.id; }
+    const crGone = !room.started && room.lobbyInfo && Creator.orphan(room, room.lobbyInfo.rolePool); if (crGone) { room.lobbyInfo.rolePool = crGone; io.to(room.host).emit('lw:creatorGone'); }   // 👑 制作者を入れた人がいなくなった：市民に変える
     io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     if (wasHost) hostPassed('lw:' + roomId, 'lw:hostPassed', room, gone, gone.connected === false ? 'offline' : 'left');
 }
@@ -3649,6 +3668,7 @@ function lwAttach(socket, room, roomId, p) {
     if (!room.started) {
         socket.emit(room.host === p.id ? 'lw:roomCreated' : 'lw:roomJoined', { roomId, room: room.sanitize(), myToken: p.token, myId: p.id, rejoined: true });
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+        lwCreatorMine(room);
         return;
     }
     lwResync(socket, room, roomId, p.id);
@@ -4196,13 +4216,14 @@ io.on('connection', socket => {
         room.elimination = 'elim';
         room.addPlayer(lwSid(socket), name);
         room.players[0].avatar = cleanAvatar(avatar);
+        Creator.setAch(room, lwSid(socket), room.hostAch);
         lwRooms[roomId] = room;
         socket.join('lw:' + roomId);
         socket.emit('lw:roomCreated', { roomId, room: room.sanitize(), myToken: room.players[0].token });
     });
 
     /* ルーム参加 */
-    socket.on('lw:joinRoom', ({ name, roomId, avatar } = {}) => {
+    socket.on('lw:joinRoom', ({ name, roomId, avatar, achN } = {}) => {
         name = cleanName(name);
         if (!name) { socket.emit('lw:error', { message: `名前を入力してください（${NAME_MAX}文字まで）` }); return; }
         const room = lwRooms[roomId];
@@ -4224,6 +4245,7 @@ io.on('connection', socket => {
         }
         room.addPlayer(lwSid(socket), name);
         room.players[room.players.length - 1].avatar = cleanAvatar(avatar);
+        Creator.setAch(room, lwSid(socket), achN);
         socket.join('lw:' + roomId);
         socket.emit('lw:roomJoined', { roomId, room: room.sanitize(), myToken: room.players[room.players.length - 1].token });
         socket.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
@@ -4290,9 +4312,15 @@ io.on('connection', socket => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || room.started || !info || typeof info !== 'object') return;
         const nums = (o, max) => { const r = {}; if (o && typeof o === 'object') Object.keys(LW_ROLES).forEach(k => { const v = Math.floor(+o[k]); if (Object.prototype.hasOwnProperty.call(o, k) && v >= 0) r[k] = Math.min(max, v); }); return r; };
-        room.lobbyInfo = { rolePool: nums(info.rolePool, 200), ct: nums(info.ct, 5), stealPct: Math.min(40, Math.max(5, Math.floor(+info.stealPct) || 10)), label: cleanLabel(info.label) };
+        const pool = nums(info.rolePool, 200); if (info.rolePool && +info.rolePool[Creator.MASK] > 0) pool[Creator.MASK] = 1;
+        room.lobbyInfo = { rolePool: lwCreatorClean(room, room.host, pool, (room.lobbyInfo || {}).rolePool), ct: lwCreatorCt(room, room.host, nums(info.ct, 5), true), stealPct: Math.min(40, Math.max(5, Math.floor(+info.stealPct) || 10)), label: cleanLabel(info.label) };
+        if (!Creator.inPool(room.lobbyInfo.rolePool)) delete room.lobbyInfo.ct[Creator.ID];   // 👑 外したら、CTの設定も残さない
         socket.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+        lwCreatorMine(room);
     });
+    /* 👑 自分の実績の数（制作者を入れられるか・構成を本当の名前で見られるか）／だれが制作者になるか（入れた本人だけ） */
+    socket.on('lw:myAch', ({ roomId, achN } = {}) => { const room = lwRooms[roomId], me = lwSid(socket); if (room && room.players.some(p => p.id === me && !p.quit)) Creator.setAch(room, me, achN); });
+    socket.on('lw:setCreatorWho', ({ roomId, who } = {}) => { const room = lwRooms[roomId]; if (room && !room.started && Creator.setWho(room, lwSid(socket), who)) lwCreatorMine(room); });
 
     /* OP・ED（オープニング・エンディングのムービー）（ホストのみ）：あり／なし */
     socket.on('lw:setEnding', ({ roomId, ending }) => {
@@ -4319,7 +4347,7 @@ io.on('connection', socket => {
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
     /* 隠している部屋では、みんなに送る情報に役職の構成が入っていない → 新しいホスト・再読み込みしたホストは、ここで受け取る */
-    socket.on('lw:getLobbyInfo', ({ roomId } = {}, cb) => { const room = lwRooms[roomId]; if (typeof cb === 'function') cb(room && room.host === lwSid(socket) ? room.lobbyInfo || null : null); });
+    socket.on('lw:getLobbyInfo', ({ roomId } = {}, cb) => { const room = lwRooms[roomId]; if (typeof cb === 'function') cb(room && room.host === lwSid(socket) && room.lobbyInfo ? Object.assign({}, room.lobbyInfo, { rolePool: Creator.mask(room, lwSid(socket), room.lobbyInfo.rolePool), ct: lwCreatorCt(room, lwSid(socket), room.lobbyInfo.ct, false) }) : null); });
     /* 📜 役職の構成（ゲーム中・見せてよい分だけ） */
     socket.on('lw:getCompo', ({ roomId } = {}, cb) => { if (typeof cb === 'function') cb(RoleList.view(lwRooms[roomId], lwSid(socket))); });
 
@@ -4378,7 +4406,7 @@ io.on('connection', socket => {
     });
 
     /* ゲーム終了後：もう一度プレイ（ホストのみ）。メンバーとルール設定はそのまま、ゲーム内のデータだけ初期化して再開 */
-    socket.on('lw:rematch', ({ roomId }) => {
+    socket.on('lw:rematch', ({ roomId, crOk }) => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || !room._lastStart || RoleWish.gating(room)) return;
         if (room.phase !== 'gameover' && room.phase !== 'lobby') return;
@@ -4387,6 +4415,7 @@ io.on('connection', socket => {
             socket.emit('lw:rematchError', { message: 'メンバーの人数が変わったため、そのままでは再開できません。「ルームに戻る」から役職を設定し直してください' });
             return;
         }
+        if (Creator.inPool(room._lastStart.rolePool) && crOk !== true) { socket.emit('lw:creatorWarn', { roomId }); return; }   // 👑 始める前に、必ず警告を出す
         if (room.phase === 'gameover') room.resetForNewGame();
         lwStartGame(socket, room, roomId, room._lastStart);
     });
@@ -4402,6 +4431,7 @@ io.on('connection', socket => {
         }
         if (room.phase !== 'lobby') return;
         socket.emit('lw:returnedToRoom', { roomId, room: room.sanitize(), isHost: room.host === lwSid(socket) });
+        lwCreatorMine(room);
     });
 
     /* 結果ウィンドウの「確認しました」 */

@@ -1,5 +1,6 @@
 'use strict';
 const RoleWish = require('./roleWish.js');   // 🎯 役職の決め方
+const Creator = require('./creator');   // 👑 制作者
 const { modeOf: infoModeOf } = require('./roleList.js');   // 📋 役職の見せ方
 
 /* ===== 30マスのボード定義（楕円配置・タイプのみ使用） ===== */
@@ -222,6 +223,19 @@ const ROLES = {
     cooldown    : 0,
     unlock      : 80,
   },
+  // 👑 制作者（実績100個。入れられる人・見え方は creator.js が決める）
+  creator: {
+    id          : 'creator',
+    name        : '制作者',
+    team        : 'creator',
+    icon        : '👑',
+    color       : '#ffd76a',
+    desc        : 'この村を作った者。前科がいちばん少ない（同じ数でもよい）か、資産が1位なら、どの陣営が勝っていても、勝利はすべてあなたのもの。投票しない日の票をためて、まとめて使える。5ラウンドごとに1回、自分への票を消し、一度だけ、奪われたお金が全部もどってくる。',
+    ability     : null,
+    abilityName : '千里眼',
+    abilityDesc : '1人を選び、本当の役職を見破る（CTなし）',
+    cooldown    : 0,
+  },
   spy: {
     id          : 'spy',
     name        : 'スパイ',
@@ -269,6 +283,7 @@ function buildElimRoles() {
   r.doctor.cooldown      = 0;
   r.police.abilityDesc   = '1人を張り込みして、その夜にその人が人狼の襲撃に参加したか（寄生していたかも）を、夜明けにこっそり知る（2ラウンドCT）';
   r.richfox.desc         = 'お金がすべての成金ギツネ。最後まで生き残り、生き残った人の中で資産1位（2位と10万円以上の差）なら、どの陣営が勝っていても勝利を横取りする。能力なし。占いでは「人狼ではない」と出る。';
+  r.creator.desc         = 'この村を作った者。村人陣営か人狼陣営が勝った時に生き残っていれば、勝利はすべてあなたのもの。投票しない日の票をためて、まとめて使える。襲われても一度だけよみがえり、一度だけ、自分への票を消せる。';
   return r;
 }
 const ELIM_ROLES = buildElimRoles();
@@ -276,7 +291,7 @@ const ELIM_ROLES = buildElimRoles();
 /* ===== ホストが設定できるCT・奪う割合を反映した役職表を作る =====
  * CTを変えられるのは「能力を使う役職」のみ（0〜5）。説明文中のCT表記も合わせて書き換える。 */
 const RICHFOX_LEAD = +(process.env.RICHFOX_LEAD || 100000);   // 💰 成金キツネの横取りに必要な、2位との差
-const CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler', 'doctor', 'police', 'parasite'];
+const CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler', 'doctor', 'police', 'parasite', 'creator'];
 const STEAL_PCT_MIN = 5, STEAL_PCT_MAX = 40;
 function clampInt(v, lo, hi, def) {
   const n = parseInt(v, 10);
@@ -287,7 +302,7 @@ function buildRolesWithSettings(elim, ctSettings, stealPct) {
   CT_ROLES.forEach(id => {
     const def = roles[id];
     if (!def) return;
-    if (ctSettings && ctSettings[id] !== undefined) def.cooldown = clampInt(ctSettings[id], 0, 5, def.cooldown);
+    if (ctSettings && ctSettings[id] !== undefined) def.cooldown = clampInt(ctSettings[id], 0, id === 'creator' ? 2 : 5, def.cooldown);
     if (def.abilityDesc) {
       const label = def.cooldown > 0 ? `${def.cooldown}ラウンドCT` : 'CTなし';
       def.abilityDesc = def.abilityDesc.replace(/\d+ラウンドCT|CTなし/, label);
@@ -598,7 +613,9 @@ class LifeWolfRoom {
       const j = Math.floor(Math.random() * (i + 1));
       [list[i], list[j]] = [list[j], list[i]];
     }
-    const dealt = RoleWish.deal(this, list);   // 🎯 希望を出す・自分で決める（ランダムの時は、そのまま）
+    this.rolePool = pool;
+    const dealt = Creator.place(this, RoleWish.deal(this, list), pool);   // 🎯 希望を出す・自分で決める（ランダムの時は、そのまま） → 👑 制作者を入れた人に、制作者を
+    RoleWish.settle(this, dealt);
     this.players.forEach((p, i) => {
       p.role                      = dealt[i] || 'villager';
       p.abilityCooldown           = 0;
@@ -1323,7 +1340,8 @@ class LifeWolfRoom {
   /** 📋 いまの設定カードの中身。構成を隠している部屋では、役職・デッキ名・CTを入れない（ホストは lw:getLobbyInfo で受け取る） */
   lobbyInfoShown() {
     const lb = this.lobbyInfo, mode = infoModeOf(this);
-    if (!lb || mode === 'full') return lb || null;
+    if (!lb) return null;
+    if (mode === 'full') { const ct = Object.assign({}, lb.ct); delete ct.creator; return Object.assign({}, lb, { rolePool: Creator.mask(this, null, lb.rolePool), ct }); }   // 👑 通信の中では、だれにでも「？？？」（実績100個の人の画面で、制作者と出す）
     const factions = {};
     if (mode === 'faction') Object.entries(lb.rolePool || {}).forEach(([id, n]) => { if (n > 0) { const t = (ROLES[id] || {}).team, k = t === 'wolf' || t === 'village' ? t : 'other'; factions[k] = (factions[k] || 0) + n; } });
     return { masked: true, rolePool: {}, ct: {}, label: '', stealPct: lb.stealPct, factions };

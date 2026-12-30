@@ -92,7 +92,7 @@ html.sp-land .crv small,html.sp-tight .crv small,html.sp-land .crv .lg{display:n
 .cr-ic{display:inline-block;width:30px;height:30px;box-sizing:border-box;border-radius:8px;border:1.5px solid #ffd76a;background:#2a1a3a url(image/creator_icon.webp) center/cover no-repeat;vertical-align:middle;box-shadow:0 0 9px rgba(255,200,80,.7)}
 .winner-banner.wcr{color:#ffe08a;text-shadow:0 0 22px rgba(255,190,60,.75)}
 .cr-win .rt .row-creator td{color:#ffe49a;background:linear-gradient(90deg,#3a2608,#241804);border-color:#ffd76a;font-weight:800}html.spr[data-room=over] .cr-win .rt .row-creator{color:#ffe49a;background:linear-gradient(100deg,#4a300a,#1e1406);border-color:#ffd76a;box-shadow:0 0 18px rgba(255,200,80,.5)}html.spr .cr-win .rt .row-creator td{background:none}
-.cr-face{display:block;width:118px;height:170px;margin:0 auto;background:url(image/creator.webp) center/contain no-repeat}@media(max-height:620px){.cr-face{width:76px;height:110px}}@media(max-height:430px){.cr-face{width:46px;height:66px}#ww-role-modal .t-creator .rr-desc{font-size:12.5px;line-height:1.5}}
+@media(max-height:430px){#ww-role-modal .t-creator .rr-desc{font-size:12.5px;line-height:1.5}}
 #ww-role-modal .rr-card.t-creator{border-color:#ffd76a;box-shadow:0 0 80px rgba(255,190,60,.45)}.rr-card.t-creator :is(.rr-name,.rr-team){color:#ffd76a}
 html.sp .pc .pb.cr-eye.sel-seer::after{content:'👁️ 千里眼'}
 html.sp.sp-cr[data-ph=night] #players-list,html.sp.sp-cr[data-ph=night] #sp-foot{--a:#ffcf4a;--sel:#3a2c0c}html.sp.sp-cr #sp-last .rt{color:#ffd76a}

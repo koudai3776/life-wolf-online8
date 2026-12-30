@@ -419,6 +419,7 @@ function setInfoMode(m, noEmit) {
 }
 /** 役職の説明文（ゲーム中）。CTと奪う割合は、このゲームの設定に合わせる */
 function lwRoleText(id, x) {
+  if (lwCrId(id)) return id === 'mystery' ? '正体不明。実績100個で明らかになる' : LwCreator.desc(id);
   const survive = G.elimination === 'survive', name = LW_DECK_META[id][0], d = LW_ROLE_DESC[name], el = $('rc-' + id), card = el && el.closest('.rs-role-card').querySelector('.rs-role-desc');
   let t = (d ? d[survive ? 'survive' : 'elim'] : card ? card.dataset.orig || card.textContent.trim() : '').replace(/（CTなし・([^）]*)）/, '（$1）').replace(/（CT[^）]*）/, '');
   if (id === 'werewolf' && survive) t = t.replace(/\d+%/, ((x && x.stealPct) || 10) + '%');
@@ -428,10 +429,10 @@ function lwRoleText(id, x) {
 /* 📜 役職の構成（☰メニュー） */
 const lwRoleOpen = id => !(LW_DECK_UNLOCK[id] > (G.hostAch || 0));
 if (window.RoleList) RoleList.setup({ pre: 'lw:', roomId: () => G.roomId, area: () => $('lw-view-phase').style.display !== 'none' ? $('lwp-players') : document.querySelector('.side-panel'),
-  roles: x => Object.keys(LW_DECK_META).map(id => ({ id, lock: !lwRoleOpen(id), name: LW_DECK_META[id][0], icon: LW_DECK_META[id][1], team: LW_DECK_META[id][2], desc: lwRoleText(id, x) })) });
+  roles: x => Object.keys(LW_DECK_META).map(id => ({ id, lock: id === 'mystery' || (id === 'creator' && !CreatorUI.knows()) || !lwRoleOpen(id), name: LW_DECK_META[id][0], icon: LW_DECK_META[id][1], team: LW_DECK_META[id][2], desc: lwRoleText(id, x) })) });
 /** 役職を選ぶ画面に並べる役職。構成を隠している部屋（pool が届かない）では、全部の役職を並べる */
 if (window.RoleWish) RoleWish.setup({ game: 'lw', roomId: () => G.roomId, roles: pool =>
-  Object.keys(LW_DECK_META).filter(id => pool ? pool[id] > 0 : lwRoleOpen(id)).map(id => ({ id, name: LW_DECK_META[id][0], icon: LW_DECK_META[id][1], cls: { wolf: 'w', other: 't' }[LW_DECK_META[id][2]] || '', n: pool ? pool[id] : undefined })) });
+  Object.keys(LW_DECK_META).filter(id => !lwCrId(id)).filter(id => pool ? pool[id] > 0 : lwRoleOpen(id)).map(id => ({ id, name: LW_DECK_META[id][0], icon: LW_DECK_META[id][1], cls: { wolf: 'w', other: 't' }[LW_DECK_META[id][2]] || '', n: pool ? pool[id] : undefined })) });
 
 /* 💬 CPUのおしゃべり：なし／ふつう／多め */
 function setCpuTalk(m, noEmit) {
@@ -517,7 +518,7 @@ function joinRoom() {
   if (!name)   { showErr('名前を入力してください'); return; }
   if (!roomId) { showErr('ルームIDを入力してください'); return; }
   G.myName = name;
-  socket.emit('lw:joinRoom', { name, roomId, avatar: (window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'') });
+  socket.emit('lw:joinRoom', { achN: (window.MyPage&&MyPage.achN?MyPage.achN():0), name, roomId, avatar: (window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'') });
 }
 
 function copyRoomId() {
@@ -555,6 +556,7 @@ G.rolePool = { werewolf:1, seer:0, detective:0, lawyer:0, guard:0, priest:0, sca
 
 function renderRoleCounters() {
   lwAutoBalance();
+  if (window.LwCreator) LwCreator.draw();   // 👑
   LW_ROLE_IDS.forEach(r => {
     const el = $('rc-'+r);
     if (el) el.textContent = G.rolePool[r] || 0;
@@ -654,7 +656,9 @@ const LW_DECK_META = {
   werewolf: ['人狼', '🐺', 'wolf'], scammer: ['詐欺師', '🎭', 'wolf'], gambler: ['ギャンブラー', '🎰', 'wolf'], spy: ['スパイ', '🕶️', 'wolf'], parasite: ['寄生虫', '🐀', 'wolf'],
   seer: ['占い師', '🔮', 'village'], detective: ['探偵', '🕵️', 'village'], lawyer: ['弁護士', '⚖️', 'village'], guard: ['警備員', '💂', 'village'], priest: ['神父', '⛪', 'village'],
   doctor: ['医者', '🏥', 'village'], police: ['警察官', '🚓', 'village'], villager: ['市民', '👤', 'village'], richfox: ['成金キツネ', '💰', 'other'],
+  creator: ['制作者', '👑', 'other'], mystery: ['？？？', '❔', 'other'],   // 👑 creatorLW.js
 };
+const lwCrId = id => id === 'creator' || id === 'mystery';
 const LW_DECK_UNLOCK = { doctor: 20, police: 40, parasite: 60, richfox: 80 };
 function lwDecksMount() {
   if (!window.Decks || !$('lw-decks')) return;
@@ -681,6 +685,7 @@ function lwSetupState() {
   const lb = G.isHost ? lwLobbyInfo() : G.lobbyInfo;
   const pool = (lb && lb.rolePool) || {}, ct = (lb && lb.ct) || {};
   const descOf = id => {
+    if (lwCrId(id)) return LwCreator.desc(id);
     const el = $('rc-' + id), d = el && el.closest('.rs-role-card').querySelector('.rs-role-desc');
     let t = d ? d.textContent.trim() : '';
     if (id === 'werewolf' && survive) t = t.replace(/\d+%/, ((lb && lb.stealPct) || 10) + '%');
@@ -710,7 +715,7 @@ function lwLobbyInfo() {
 }
 function lwSetupMount(room) {
   if (!window.SetupUI) return;
-  if (room && !G.isHost) G.lobbyInfo = room.lobbyInfo || null;
+  if (room && !G.isHost) { G.lobbyInfo = room.lobbyInfo || null; if (G.lobbyInfo) G.lobbyInfo.rolePool = LwCreator.view(G.lobbyInfo.rolePool); }
   setDealMode((room && room.dealMode) || G.dealMode, true);
   setInfoMode((room && room.infoMode) || G.infoMode, true);
   if (G.isHost && !G._decksOn) { G._decksOn = true; lwDecksMount(); }
@@ -771,6 +776,10 @@ function startGame() {
     showErr('3人以上必要です（CPUを追加するか、プレイヤーの参加を待ってください）');
     return;
   }
+  // 👑 制作者（？？？）が入っている時は、始める前に必ず警告を出す
+  CreatorUI.warn(G.rolePool).then(ok => { if (ok && G.isHost) lwSendStart(); });
+}
+function lwSendStart() {
   socket.emit('lw:startGame', { roomId: G.roomId, rolePool: G.rolePool, elimination: G.elimination, timeConfig: G.lwTimeConfig, maxRounds: G.lwMaxRounds, voteMode: G.voteMode,
     ctSettings: G.ctByMode[G.elimination === 'survive' ? 'survive' : 'elim'], stealPct: G.stealPct });
 }
@@ -2032,7 +2041,7 @@ function lwTakeSettings(room) {
   G._sentLobby = null; G._hostReady = true;
   if (!lb || !Object.values(lb.rolePool || {}).some(v => v > 0)) return;
   if (!G._decksOn) { G._decksOn = true; lwDecksMount(); }
-  G.rolePool = Object.assign(Object.fromEntries(LW_ROLE_IDS.map(r => [r, 0])), lb.rolePool);
+  G.rolePool = LwCreator.view(Object.assign(Object.fromEntries(LW_ROLE_IDS.map(r => [r, 0])), lb.rolePool));
   const def = defaultRolePool(Object.values(lb.rolePool).reduce((a, v) => a + v, 0));   // 前のホストが抜けて人数が減った直後でも、元の人数で比べる
   G.rolesCustom = Object.keys({ ...def, ...G.rolePool }).some(k => (def[k] || 0) !== (G.rolePool[k] || 0));
   if (window.Decks) { Decks.adopt('lw', lb.label || ''); if (Decks.active('lw')) G.rolesCustom = true; }
@@ -2533,7 +2542,7 @@ socket.on('lw:roleReveal', (info) => {
   // オープニングのあと真っ暗で待っていたら、明るく戻して役職確認の画面を見せる
   if (window.EndingFx && EndingFx.isPlaying() && G.phase !== 'gameover') EndingFx.stop();
   // 🃏 希望を出す：先にカードを引く（役職の説明は、その下で待っている）
-  if (info.deal && info.deal.mode === 'wish' && window.RoleWish) RoleWish.draw(info.deal, { icon: info.roleIcon, name: info.roleName, team: info.roleTeam === 'wolf' ? '🐺 人狼陣営' : info.roleTeam === 'fox' ? '💰 第三陣営' : '🏘 村人陣営', cls: info.roleTeam === 'wolf' ? 'w' : info.roleTeam === 'fox' ? 't' : '' });
+  if (info.deal && info.deal.mode === 'wish' && window.RoleWish) RoleWish.draw(info.deal, { icon: info.roleIcon, name: info.roleName, team: info.roleTeam === 'wolf' ? '🐺 人狼陣営' : ['fox', 'creator'].includes(info.roleTeam) ? '✨ 第三陣営' : '🏘 村人陣営', cls: info.roleTeam === 'wolf' ? 'w' : info.roleTeam === 'fox' ? 't' : '' });
   else if (window.LwAudio) LwAudio.sfx('reveal');
   G.myRole        = info.role;
   G.myRoleName    = info.roleName;
@@ -2557,14 +2566,14 @@ socket.on('lw:roleReveal', (info) => {
   $('rmc-progress').textContent = '他のプレイヤーの確認を待っています…';
 
   // アイコン・名前
-  $('rmc-icon').textContent  = info.roleIcon;
+  $('rmc-icon').innerHTML  = info.role === 'creator' ? '<span class="cr-face"></span>' : lwEsc(info.roleIcon);
   $('rmc-name').textContent  = info.roleName;
   $('rmc-name').style.color  = info.roleColor;
 
   // 陣営バッジ
   const teamEl = $('rmc-team');
-  teamEl.textContent  = info.roleTeam === 'wolf' ? '🐺 人狼陣営' : info.roleTeam === 'fox' ? '💰 第三陣営' : '🏘 村人陣営';
-  teamEl.className    = `rmc-team ${info.roleTeam === 'wolf' ? 'wolf' : info.roleTeam === 'fox' ? 'fox' : 'village'}`;
+  teamEl.textContent  = info.roleTeam === 'wolf' ? '🐺 人狼陣営' : info.roleTeam === 'creator' ? '👑 第三陣営' : info.roleTeam === 'fox' ? '💰 第三陣営' : '🏘 村人陣営';
+  teamEl.className    = `rmc-team ${['wolf', 'fox', 'creator'].includes(info.roleTeam) ? info.roleTeam : 'village'}`;
 
   // 説明
   $('rmc-desc').textContent = lwModeText(info.roleDesc);
@@ -2621,7 +2630,7 @@ function renderLwRoleBadge() {
   const badge = $('gh-role-badge');
   if (!badge) return;
   badge.textContent = `${G.myRoleIcon || '❓'} ${G.myRoleName || '？'}`;
-  badge.className = 'gh-role-badge' + (G.myRoleTeam === 'wolf' ? ' b-wolf' : '');
+  badge.className = 'gh-role-badge' + (G.myRoleTeam === 'wolf' ? ' b-wolf' : G.myRoleTeam === 'creator' ? ' b-creator' : '');
 }
 
 function toggleLwRoleTooltip() {
@@ -2636,7 +2645,7 @@ function fillLwRoleTooltip() {
   if (!G.myRoleName) return;
   $('lw-rt-icon').textContent = G.myRoleIcon || '❓';
   $('lw-rt-name').textContent = G.myRoleName || '不明';
-  $('lw-rt-team').textContent = G.myRoleTeam === 'wolf' ? '🐺 人狼陣営' : G.myRoleTeam === 'fox' ? '💰 第三陣営' : '🏘 村人陣営';
+  $('lw-rt-team').textContent = G.myRoleTeam === 'wolf' ? '🐺 人狼陣営' : G.myRoleTeam === 'creator' ? '👑 第三陣営' : G.myRoleTeam === 'fox' ? '💰 第三陣営' : '🏘 村人陣営';
   $('lw-rt-ability').textContent = G.myAbilityName ? `🎯 ${G.myAbilityName}` : '';
   $('lw-rt-desc').textContent = lwModeText([G.myAbilityDesc, G.myRoleDesc].filter(Boolean).join('\n\n'));
 
