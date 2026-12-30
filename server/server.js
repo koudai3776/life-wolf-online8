@@ -622,7 +622,7 @@ function wwRemovePlayer(rid, pid) {
     if (wasHost) hostPassed(rid, 'hostPassed', room, gone, gone.connected === false ? 'offline' : 'left');
 }
 
-function wwStartGame(rid, socket, wished = false) {
+function wwStartGame(rid, socket, wished = false, crOk = false) {
     const room = rooms[rid];
     if (!room) return;
     if (room.players.length < 3) { socket.emit('errorMessage', '3人以上必要です'); return; }
@@ -648,6 +648,7 @@ function wwStartGame(rid, socket, wished = false) {
     if (pool.heretic > 0 && !(pool.fox > 0)) {
         socket.emit('errorMessage', '背徳者は、妖狐がいる時だけ選べます。妖狐も1人以上選んでください'); return;
     }
+    if (!wished && !crOk && Creator.inPool(pool)) { socket.emit('mysteryWarn', {}); return; }   // 👑 人数や役職の数に問題がない時だけ、制作者の警告を出す（「それでも始める」で crOk が付いて戻ってくる）
 
     // 🎯 希望を出す・自分で決める：先に選ぶ画面を出して、全員が決めたら、ここへ戻ってくる
     if (!wished && RoleWish.open(room, { roomId: rid, alive: () => rooms[rid] === room && !room.started,
@@ -3989,14 +3990,14 @@ io.on('connection', socket => {
     });
 
     /* ゲーム開始 */
-    socket.on('startGame', rid => {
+    socket.on('startGame', (rid, crOk) => {
         const room = rooms[rid];
         if (!room || room.host !== wwSid(socket) || room.started || RoleWish.gating(room)) return;   // もう始まっている（「開始」の連打）
-        wwStartGame(rid, socket);
+        wwStartGame(rid, socket, false, crOk === true);
     });
 
     /* ゲーム終了後：もう一度プレイ（ホストのみ。同じメンバー・同じ設定で役職を配り直して再開） */
-    socket.on('rematch', rid => {
+    socket.on('rematch', (rid, crOk) => {
         const room = rooms[rid];
         if (!room || room.host !== wwSid(socket) || (room.started && !room._over) || RoleWish.gating(room)) return;
         const total = Object.values(room.rolePool || {}).reduce((t, n) => t + n, 0);
@@ -4004,8 +4005,9 @@ io.on('connection', socket => {
             socket.emit('rematchError', 'メンバーの人数が変わったため、そのままでは再開できません。「ルームに戻る」から役職を設定し直してください');
             return;
         }
+        if (Creator.inPool(room.rolePool) && crOk !== true) { socket.emit('mysteryWarn', { again: true }); return; }   // 👑 結果の画面を片付ける前に、警告を出す
         if (room._over) wwResetRoom(room);
-        wwStartGame(rid, socket);
+        wwStartGame(rid, socket, false, true);
     });
 
     /* ゲーム終了後：ルームに戻る（押した人から順に。部屋・メンバー・設定はそのまま） */
