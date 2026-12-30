@@ -1,5 +1,7 @@
 'use strict';
 const RoleWish = require('./roleWish.js');   // 🎯 役職の決め方
+const Creator = require('./creator');   // 👑 制作者
+const CreatorLw = require('./creatorLw');   // 👑 制作者の能力
 const { modeOf: infoModeOf } = require('./roleList.js');   // 📋 役職の見せ方
 
 /* ===== 30マスのボード定義（楕円配置・タイプのみ使用） ===== */
@@ -222,6 +224,21 @@ const ROLES = {
     cooldown    : 0,
     unlock      : 80,
   },
+  // 👑 制作者（実績100個。入れられる人・見え方は creator.js が決める）
+  creator: {
+    id          : 'creator',
+    name        : '制作者',
+    team        : 'creator',
+    icon        : '👑',
+    color       : '#ffd76a',
+    desc        : 'この村を作った者。前科がいちばん少ない（同じ数でもよい）か、資産が1位なら、どの陣営が勝っていても、勝利はすべてあなたのもの。投票しない日の票をためて、まとめて使える。5ラウンドごとに1回、自分への票を消し、一度だけ、奪われたお金が全部もどってくる。',
+    ability     : 'sight',
+    abilityName : '千里眼',
+    abilityDesc : '1人を選び、本当の役職を見破る（CTなし）',
+    lockable    : true,   // 選んだ瞬間に結果が出る
+    cooldown    : 0,
+    resolveOrder: 3,
+  },
   spy: {
     id          : 'spy',
     name        : 'スパイ',
@@ -269,6 +286,7 @@ function buildElimRoles() {
   r.doctor.cooldown      = 0;
   r.police.abilityDesc   = '1人を張り込みして、その夜にその人が人狼の襲撃に参加したか（寄生していたかも）を、夜明けにこっそり知る（2ラウンドCT）';
   r.richfox.desc         = 'お金がすべての成金ギツネ。最後まで生き残り、生き残った人の中で資産1位（2位と10万円以上の差）なら、どの陣営が勝っていても勝利を横取りする。能力なし。占いでは「人狼ではない」と出る。';
+  r.creator.desc         = 'この村を作った者。村人陣営か人狼陣営が勝った時に生き残っていれば、勝利はすべてあなたのもの。投票しない日の票をためて、まとめて使える。襲われても一度だけよみがえり、一度だけ、自分への票を消せる。';
   return r;
 }
 const ELIM_ROLES = buildElimRoles();
@@ -276,7 +294,7 @@ const ELIM_ROLES = buildElimRoles();
 /* ===== ホストが設定できるCT・奪う割合を反映した役職表を作る =====
  * CTを変えられるのは「能力を使う役職」のみ（0〜5）。説明文中のCT表記も合わせて書き換える。 */
 const RICHFOX_LEAD = +(process.env.RICHFOX_LEAD || 100000);   // 💰 成金キツネの横取りに必要な、2位との差
-const CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler', 'doctor', 'police', 'parasite'];
+const CT_ROLES = ['werewolf', 'seer', 'detective', 'lawyer', 'guard', 'scammer', 'gambler', 'doctor', 'police', 'parasite', 'creator'];
 const STEAL_PCT_MIN = 5, STEAL_PCT_MAX = 40;
 function clampInt(v, lo, hi, def) {
   const n = parseInt(v, 10);
@@ -287,7 +305,7 @@ function buildRolesWithSettings(elim, ctSettings, stealPct) {
   CT_ROLES.forEach(id => {
     const def = roles[id];
     if (!def) return;
-    if (ctSettings && ctSettings[id] !== undefined) def.cooldown = clampInt(ctSettings[id], 0, 5, def.cooldown);
+    if (ctSettings && ctSettings[id] !== undefined) def.cooldown = clampInt(ctSettings[id], 0, id === 'creator' ? 2 : 5, def.cooldown);
     if (def.abilityDesc) {
       const label = def.cooldown > 0 ? `${def.cooldown}ラウンドCT` : 'CTなし';
       def.abilityDesc = def.abilityDesc.replace(/\d+ラウンドCT|CTなし/, label);
@@ -598,7 +616,9 @@ class LifeWolfRoom {
       const j = Math.floor(Math.random() * (i + 1));
       [list[i], list[j]] = [list[j], list[i]];
     }
-    const dealt = RoleWish.deal(this, list);   // 🎯 希望を出す・自分で決める（ランダムの時は、そのまま）
+    this.rolePool = pool; this._cr = null;
+    const dealt = Creator.place(this, RoleWish.deal(this, list), pool);   // 🎯 希望を出す・自分で決める（ランダムの時は、そのまま） → 👑 制作者を入れた人に、制作者を
+    RoleWish.settle(this, dealt);
     this.players.forEach((p, i) => {
       p.role                      = dealt[i] || 'villager';
       p.abilityCooldown           = 0;
@@ -832,6 +852,8 @@ class LifeWolfRoom {
       } else {
         result.isWolf = (this.roles[target.role] || this.roles.villager).team === 'wolf';
       }
+    } else if (def.ability === 'sight') {
+      Object.assign(result, this.creatorSight(target));   // 👑 千里眼
     } else if (def.ability === 'inspectItems') {
       result.revealItems = (target.inventory || []).map(id => {
         const it = ITEMS[id];
@@ -853,10 +875,13 @@ class LifeWolfRoom {
         result.blocked = true;
         result.charm   = true;
       } else {
-        const amount = Math.round(target.asset * this.stealPct / 100);
-        target.asset = Math.max(0, target.asset - amount);
-        actor.asset += amount;
-        result.amount = amount;
+        const amount = Math.round(target.asset * this.stealPct / 100), back = this.creatorPayback(target, actor, amount);
+        if (back !== null) { result.blocked = true; result.back = back; }   // 👑 お金がもどってきて、奪った側が同じ額を失う
+        else {
+          target.asset = Math.max(0, target.asset - amount);
+          actor.asset += amount;
+          result.amount = amount;
+        }
       }
     } else if (def.ability === 'guardExecution') {
       target.protectedFromExecution = true;
@@ -885,11 +910,14 @@ class LifeWolfRoom {
       result.disguised = true;
     } else if (def.ability === 'gamble') {
       if (Math.random() < 0.5) {
-        const amount = Math.round(target.asset * 0.3);
-        target.asset = Math.max(0, target.asset - amount);
-        actor.asset += amount;
-        result.amount = amount;
-        result.win    = true;
+        const amount = Math.round(target.asset * 0.3), back = this.creatorPayback(target, actor, amount);
+        if (back !== null) { result.win = false; result.loss = result.back = back; }   // 👑 勝ったはずの賭けが、裏返る
+        else {
+          target.asset = Math.max(0, target.asset - amount);
+          actor.asset += amount;
+          result.amount = amount;
+          result.win    = true;
+        }
       } else {
         const loss = Math.round(actor.asset * 0.15);
         actor.asset = Math.max(0, actor.asset - loss);
@@ -963,7 +991,7 @@ class LifeWolfRoom {
         targetId, targetName: target.name, inventory: actor.inventory.slice(),
       };
       // スパイは常時、詐欺師は偽装発動中のみ「市民」に見える（占い師と同じ仕様）
-      if (this.seenAsCitizen(target)) {
+      if (target.role === 'creator' || this.seenAsCitizen(target)) {   // 👑 制作者も「市民」に見える
         result.revealRole     = this.roles.villager.name;
         result.revealRoleIcon = this.roles.villager.icon;
       } else {
@@ -1023,15 +1051,17 @@ class LifeWolfRoom {
 
   /* ===== 投票の集計（最多票・同数はランダム） =====
      票買収／根回しアイテムを使っていた場合はここで重み付けし、使用後は消費する。 */
-  resolveVotes() {
+  resolveVotes() { const r = this._resolveVotes(); this.creatorBank(); return r; }
+  _resolveVotes() {
     const tally = {};
     const skippedIds = [];  // 「投票をスキップ」した人（未投票の人は数えない）
     Object.entries(this.votes || {}).forEach(([voterId, targetId]) => {
       if (!targetId) { skippedIds.push(voterId); return; }
+      if (targetId === CreatorLw.SAVE) return;   // 👑 ためた：投票しなかったのと同じ
       const voter = this.players.find(p => p.id === voterId);
       const to = this.players.find(p => p.id === targetId);
       if (!to || !this.isActive(to)) return;   // 投票中に抜けた人への票は数えない
-      const weight = (voter && voter.voteBoost) ? 2 : 1; // 票買収：自分の投票を+1
+      const weight = this.voteBase(voter) + ((voter && voter.voteBoost) ? 1 : 0); // 票買収：自分の投票を+1
       tally[targetId] = (tally[targetId] || 0) + weight;
     });
     // 根回し：自分への投票を-1（0未満にはしない）
@@ -1051,28 +1081,41 @@ class LifeWolfRoom {
       const target = this.players.find(p => p.id === toId);
       if (!voter || !target || !this.isActive(target)) return;
       if (!voteMap[target.id]) voteMap[target.id] = { targetName: target.name, voters: [] };
-      voteMap[target.id].voters.push(voter.name + (voter.cpu ? ' 🤖' : ''));
+      const n = this.voteBase(voter);
+      voteMap[target.id].voters.push(voter.name + (voter.cpu ? ' 🤖' : '') + (n > 1 ? `（${n}票）` : ''));
     });
-    const breakdown = Object.entries(voteMap)
+    let vanish = null;   // 👑 加護で消えた票 { n, voters }
+    const list = () => Object.entries(voteMap)
       .map(([tid, v]) => ({ targetName: v.targetName, voters: v.voters, count: tally[tid] || 0 }))
       .sort((a, b) => b.count - a.count);
     const skipped = skippedIds.map(id => this.players.find(p => p.id === id)).filter(Boolean)
       .map(p => p.name + (p.cpu ? ' 🤖' : ''));
 
-    const entries = Object.entries(tally).filter(([, c]) => c > 0);
-    if (entries.length === 0) {
-      if (!skipped.length && !breakdown.length) return null;            // 誰も投票しなかった
-      return { targetId: null, skipWin: skipped.length > 0, tally, breakdown, skipped };
-    }
-    const max = Math.max(...entries.map(([, c]) => c));
-    // スキップも1つの選択肢：スキップの数が最多票と同じか多ければ、追放を見送る
-    if (skipped.length > 0 && skipped.length >= max) {
-      return { targetId: null, skipWin: true, tally, breakdown, skipped };
-    }
-    const top = entries.filter(([, c]) => c === max).map(([id]) => id);
-    const targetId = top[Math.floor(Math.random() * top.length)];
+    const decide = () => {
+      const breakdown = list();
+      const entries = Object.entries(tally).filter(([, c]) => c > 0);
+      if (entries.length === 0) {
+        if (!skipped.length && !breakdown.length && !vanish) return null;            // 誰も投票しなかった
+        return { targetId: null, skipWin: skipped.length > 0, tally, breakdown, skipped };
+      }
+      const max = Math.max(...entries.map(([, c]) => c));
+      // スキップも1つの選択肢：スキップの数が最多票と同じか多ければ、追放を見送る
+      if (skipped.length > 0 && skipped.length >= max) {
+        return { targetId: null, skipWin: true, tally, breakdown, skipped };
+      }
+      const top = entries.filter(([, c]) => c === max).map(([id]) => id);
+      const targetId = top[Math.floor(Math.random() * top.length)];
 
-    return { targetId, tally, breakdown, skipped };
+      return { targetId, tally, breakdown, skipped };
+    };
+    let res = decide();
+    if (res && res.targetId && this.creatorBless(res.targetId, tally[res.targetId])) {
+      const id = res.targetId;
+      vanish = { n: tally[id], voters: (voteMap[id] || { voters: [] }).voters };
+      delete tally[id]; delete voteMap[id];
+      res = Object.assign(decide(), { vanish });   // 2番目に票の多い人へ（いなければ見送り）
+    }
+    return res;
   }
 
   /* ===== 処刑処理（脱落設定によって挙動が変わる） ===== */
@@ -1118,6 +1161,7 @@ class LifeWolfRoom {
     if (this.consumeItem(victim, 'charm')) { // お守り：持っていれば襲撃を1回だけ防ぐ（誰が持っていたかは伏せる）
       return { blocked: true, charm: true, victim };
     }
+    if (this.creatorReborn(victim)) return { blocked: true, reborn: true, victim };   // 👑 輪廻転生
     this.eliminatePlayer(victimId);
     victim._attacked = true;   // 🏥 CPUの医者が「襲撃で脱落した人」を優先してよみがえらせるため
     return { victim };
@@ -1323,7 +1367,8 @@ class LifeWolfRoom {
   /** 📋 いまの設定カードの中身。構成を隠している部屋では、役職・デッキ名・CTを入れない（ホストは lw:getLobbyInfo で受け取る） */
   lobbyInfoShown() {
     const lb = this.lobbyInfo, mode = infoModeOf(this);
-    if (!lb || mode === 'full') return lb || null;
+    if (!lb) return null;
+    if (mode === 'full') { const ct = Object.assign({}, lb.ct); delete ct.creator; return Object.assign({}, lb, { rolePool: Creator.mask(this, null, lb.rolePool), ct }); }   // 👑 通信の中では、だれにでも「？？？」（実績100個の人の画面で、制作者と出す）
     const factions = {};
     if (mode === 'faction') Object.entries(lb.rolePool || {}).forEach(([id, n]) => { if (n > 0) { const t = (ROLES[id] || {}).team, k = t === 'wolf' || t === 'village' ? t : 'other'; factions[k] = (factions[k] || 0) + n; } });
     return { masked: true, rolePool: {}, ct: {}, label: '', stealPct: lb.stealPct, factions };
@@ -1372,4 +1417,5 @@ class LifeWolfRoom {
   }
 }
 
+CreatorLw.install(LifeWolfRoom);
 module.exports = { LifeWolfRoom, SQUARES, PLAYER_COLORS, ROLES, ELIM_ROLES, ITEMS, CT_ROLES };

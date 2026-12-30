@@ -66,6 +66,8 @@ app.get('/api/lan', (req, res) => {
 ════════════════════════════════════════════════════════════════ */
 const GameEngine = require('./gameEngine');
 const CreatorCpu = require('./creatorCpu');
+const CreatorLw = require('./creatorLw');
+const CreatorCpuLw = require('./creatorCpuLw');
 const ROLES      = require('./roles');
 
 /* ── ルーム管理 ── */
@@ -2049,7 +2051,7 @@ function lwCpuCouncilTalk(room, roomId) {
 /** 村人陣営のCPUが、その人をどれくらい怪しいと思うか（高いほど投票したい） */
 /** 💰 成金キツネがいる構成：資産がとびぬけて1位の人（キツネかもしれない）を、2位との差が大きいほど警戒する */
 function lwCpuFoxWatch(room, cpu, p) {
-    if (cpu.role === 'richfox' || !room.players.some(q => q.role === 'richfox')) return 0;
+    if (cpu.role === 'richfox' || cpu.role === 'creator' || !room.players.some(q => q.role === 'richfox')) return 0;   // 👑 制作者は、ほかの人の資産を見て決めない
     if (room.infoMode === 'hidden') return 0;   // 🙈 構成を隠している部屋では、CPUもキツネがいるとは知らない
     const act = room.players.filter(q => room.isActive(q)).sort((a, b) => b.asset - a.asset);
     if (act.length < 2 || act[0].id !== p.id) return 0;
@@ -2177,14 +2179,29 @@ function lwCpuHardWolfTarget(room, cpu, pool, elim) {
     const safe = pool.filter(q => !claimant.has(q.id));
     return [...(safe.length ? safe : pool)].sort((a, b) => b.asset - a.asset)[0];
 }
+const lwIsCreator = (room, id) => { const c = room.creatorOf(); return c && c.id === id ? 1 : 0; };
 /** CPUの投票（時間差で1人ずつ） */
 function lwCpuCastVote(room, roomId, cpu) {
     if (room.phase !== 'voting' || !room.isActive(cpu) || room.votes[cpu.id] !== undefined) return;
+    if (cpu.role === 'creator') {   // 👑
+        const q = lwCpuCreatorPlan(room, cpu); if (!q) return;
+        if (!room.isJailed(cpu)) { if (q.shield) lwUseItem(room, roomId, cpu.id, 'voteShield'); if (q.boost) lwUseItem(room, roomId, cpu.id, 'voteBoost'); }
+        if (q.save) lwMind(cpu).savedRound = room.round;
+        lwSubmitVote(room, roomId, cpu.id, q.save ? null : q.t.id, q.n, q.save); return;
+    }
     const t = lwCpuVoteTarget(room, cpu);
     if (t) lwSubmitVote(room, roomId, cpu.id, t.id);
 }
 /** CPUが投票したい相手 */
+/** 👑 CPUの制作者：今回の投票の作戦（考え方は creatorCpuLw.js）。あやしさは、いつも「つよい」の計算を使う */
+function lwCpuCreatorPlan(room, cpu) {
+    const v = room.votes || {}, tally = {}, act = room.players.filter(p => room.isActive(p)), me = Object.create(cpu, { cpuLevel: { value: 'hard' } });
+    Object.values(v).forEach(id => { if (id && id !== CreatorLw.SAVE) tally[id] = (tally[id] || 0) + 1; });
+    return CreatorCpuLw.votePlan(room, cpu, lwMind(cpu), { tally, skips: act.filter(p => v[p.id] === null).length, waiting: act.filter(p => p.id !== cpu.id && v[p.id] === undefined).length,
+        guess: p => lwCpuVillageScore(room, me, p, tally), isWolf: r => (room.roles[r] || {}).team === 'wolf' });
+}
 function lwCpuVoteTarget(room, cpu) {
+    if (cpu.role === 'creator') { const q = lwCpuCreatorPlan(room, cpu); return q && q.t; }
     const others = room.players.filter(p => room.isActive(p) && p.id !== cpu.id);
     if (!others.length) return null;
     const tally = {};
@@ -2295,6 +2312,13 @@ function lwCpuUseItems(room, roomId, kind) {
         Pause.later(room, () => {
             if (!room.isActive(cpu) || room.isJailed(cpu)) return;
             const others = room.players.filter(q => room.isActive(q) && q.id !== cpu.id);
+            if (cpu.role === 'creator') {   // 👑 いつもかしこく（根回し・票買収は、投票する時に決める）
+                if (kind === 'move' && has('savingsPlan') && !cpu.workBoostActive) lwUseItem(room, roomId, cpu.id, 'savingsPlan');
+                const seen = CreatorCpuLw.sightOf(lwMind(cpu)), left = others.filter(q => !seen[q.id]);
+                if (kind === 'council' && has('pickpocket') && others.length) { const w = others.filter(q => (room.roles[seen[q.id]] || {}).team === 'wolf'); lwUseItem(room, roomId, cpu.id, 'pickpocket', wwRand(w.length ? w : others).id); }
+                if (kind === 'council' && has('binoculars') && left.length) { const t = wwRand(left), r = lwUseItem(room, roomId, cpu.id, 'binoculars', t.id), x = r && !r.error && lwRoleTeamByName(room, r.revealRole); if (x && x.id !== 'villager') seen[t.id] = x.id; }   // 「市民」は、変装かもしれないので信じない
+                return;
+            }
             if (lwLv(cpu) === 'easy') {   // かんたん：持っていれば何も考えずに使う
                 if (kind === 'move' && has('savingsPlan') && !cpu.workBoostActive) lwUseItem(room, roomId, cpu.id, 'savingsPlan');
                 if (kind === 'voting') { if (has('voteBoost')) lwUseItem(room, roomId, cpu.id, 'voteBoost'); if (has('voteShield')) lwUseItem(room, roomId, cpu.id, 'voteShield'); }
@@ -2393,6 +2417,11 @@ function lwCpuShopWants(room, cpu) {
  *  脱落なしは資産の多さで勝敗が決まるので、手元に資金を残せる時だけ買う */
 function lwCpuTryShopping(room, roomId, cpu) {
     if (room.phase !== 'shop' || !room.isActive(cpu) || room.isJailed(cpu)) return;
+    if (cpu.role === 'creator') {   // 👑
+        const w = CreatorCpuLw.shopWants(room, cpu), it = w.list.map(id => LW_ITEMS[id]).find(x => x && cpu.asset - x.price >= (x.id === 'charm' ? w.reserve : Math.max(w.reserve, w.keepFor || 0)));
+        if (it) room.buyItem(cpu.id, it.id);
+        return;
+    }
     if (lwLv(cpu) === 'easy') {   // かんたん：買えるものからランダム
         const aff = Object.values(LW_ITEMS).filter(it => (!it.elimOnly || room.elimination === 'elim') && cpu.asset >= it.price && !room.holdsMax(cpu, it.id));
         if (aff.length) room.buyItem(cpu.id, aff[Math.floor(Math.random() * aff.length)].id);
@@ -2485,8 +2514,8 @@ function lwEndShopPhase(room, roomId) {
 /** 能力使用フェーズで使う能力。脱落なし：占い・調査・偽装 / 脱落あり：占い・持ち物調査・偽装・賭け（襲撃・護衛は人狼行動フェーズ） */
 function lwInfoAbilities(room) {
     return room.elimination === 'elim'
-        ? ['divine', 'inspectItems', 'disguise', 'gamble', 'revive', 'stakeout', 'parasite']
-        : ['divine', 'inspectAsset', 'disguise', 'treat', 'stakeout', 'parasite'];
+        ? ['divine', 'inspectItems', 'disguise', 'gamble', 'revive', 'stakeout', 'parasite', 'sight']
+        : ['divine', 'inspectAsset', 'disguise', 'treat', 'stakeout', 'parasite', 'sight'];
 }
 /** 能力使用フェーズで動く役職が編成にいるか（脱落・収監・クールタイム中の人も数える）。
  *  「いま使える人がいないから飛ばす」と、休んでいる人の正体のヒントになるため、全員が知っている編成だけで決める */
@@ -2540,7 +2569,10 @@ function lwRoundAbilityPhaseImpl(room, roomId) {
         if (p.cpu) {
             Pause.later(room, () => {
                 if (!room._abilityActors || !room._abilityActors.has(p.id)) return;
-                if (selfTargetable) {
+                if (def.ability === 'sight') {   // 👑 千里眼：毎ラウンド必ず使う
+                    const t = CreatorCpuLw.sightPick(room, p, lwMind(p));
+                    if (t) lwQueueAbility(room, roomId, p.id, t.id); else lwSkipAbility(room, roomId, p.id);
+                } else if (selfTargetable) {
                     lwQueueAbility(room, roomId, p.id, p.id);
                 } else if (def.ability === 'revive') {
                     // 🏥 CPUの医者（脱落あり）：いちばん最近脱落した人を、7割くらいでよみがえらせる
@@ -2644,6 +2676,8 @@ function lwApplyAbility(room, roomId, actorId, targetId) {
             const m = memoOf(room, actorId); (m.abilities = m.abilities || []).push(Object.assign({ round: room.round }, result));
         }
 
+        if (result.sight) lwCreatorSight(room, actor, targetId, result);   // 👑 千里眼：本人のメモに残す
+
         // CPU占い師・探偵：結果を覚えて、会議で発表し、投票の判断材料にする
         if (actor.cpu && typeof result.isWolf === 'boolean') {
             const m = lwMind(actor); m.know[targetId] = result.isWolf; m.seer.push({ target: targetId, isWolf: result.isWolf });
@@ -2722,6 +2756,7 @@ function lwVoteStartImpl(room, roomId) {
     // survive モードは破産プレイヤーを投票から除外
     const active       = room.players.filter(p => room.isActive(p));
     const voteDuration = room.lwTimeConfig ? room.lwTimeConfig.vote : 60;
+    lwCreatorSend(room);   // 👑 今回使える票
     lwPub(room, roomId, 'lw:voteStart', {
         players  : active.map(p => ({ id: p.id, name: p.name, color: p.color })),
         duration : voteDuration,
@@ -2732,7 +2767,7 @@ function lwVoteStartImpl(room, roomId) {
     room._cpuVotePending = new Set();
     active.filter(p => p.cpu).forEach(cpu => {
         room._cpuVotePending.add(cpu.id);
-        const d = (0.1 + Math.random() * 0.45) * voteDuration * 1000;
+        const d = (cpu.role === 'creator' ? 0.6 : 0.1 + Math.random() * 0.45) * voteDuration * 1000;   // 👑 みんなの票を見てから決める
         Pause.later(room, () => { if (room._cpuVotePending && room._cpuVotePending.delete(cpu.id)) lwCpuCastVote(room, roomId, cpu); }, d);
     });
 
@@ -2785,7 +2820,7 @@ function lwSkipVoteGuard(room, roomId, actorId) {
 
 /** 投票を記録する。全員が投票し終えても自動では次フェーズへ進まない
  *（タイムアップ or ホストが「投票を締め切る」を押した時のみ lwFinishVote で確定する） */
-function lwSubmitVote(room, roomId, voterId, targetId) {
+function lwSubmitVote(room, roomId, voterId, targetId, n, save) {
     if (room.phase !== 'voting') return;
     const voter = room.players.find(p => p.id === voterId);
     if (!voter || !room.isActive(voter)) return; // 非活動プレイヤーの投票を無効化
@@ -2793,7 +2828,9 @@ function lwSubmitVote(room, roomId, voterId, targetId) {
         const target = room.players.find(p => p.id === targetId);
         if (!target || !room.isActive(target)) return;   // 脱落した人・抜けた人には投票できない
     }
+    if (voter.role === 'creator') { if (save === true) targetId = CreatorLw.SAVE; room.creatorUse(targetId && save !== true ? n : 1); }   // 👑 ためる・使う票の数
     room.votes[voterId] = targetId;
+    if (voter.role === 'creator') lwCreatorSend(room);
     const activeCount = room.players.filter(p => room.isActive(p)).length;
     lwPub(room, roomId, 'lw:voteProgress', { voted: Object.keys(room.votes).length, total: activeCount });
 }
@@ -2804,7 +2841,7 @@ function lwFinishVote(room, roomId) {
     if (room.phase !== 'voting') return;
     // まだ投票していないCPUは、締め切りの前に投票する
     if (room._cpuVotePending && room._cpuVotePending.size) {
-        [...room._cpuVotePending].forEach(id => { const c = room.players.find(p => p.id === id); if (c) lwCpuCastVote(room, roomId, c); });
+        [...room._cpuVotePending].sort((a, b) => lwIsCreator(room, a) - lwIsCreator(room, b)).forEach(id => { const c = room.players.find(p => p.id === id); if (c) lwCpuCastVote(room, roomId, c); });
     }
     room._cpuVotePending = null;
     room.phase = 'voteResolved';
@@ -2823,6 +2860,8 @@ function lwFinishVote(room, roomId) {
     const result = room.resolveVotes();
     room.votes = {}; // 集計済みの投票をクリア（次ラウンドまでの間の二重集計を防止）
     let payload, saveCharm = null;
+    const vanish = result && result.vanish;   // 👑 加護で消えた票
+    if (vanish) lwCreatorNotify(room, { kind: 'bless', n: vanish.n, voters: room.voteMode === 'count' ? [] : vanish.voters });
 
     if (result) {
         const target = room.players.find(p => p.id === result.targetId);
@@ -2898,6 +2937,7 @@ function lwFinishVote(room, roomId) {
             if (payload.breakdown) payload.breakdown = payload.breakdown.map(b => ({ targetName: b.targetName, voters: [], count: b.count }));
         }
     }
+    if (payload && vanish) { payload.shows = [{ k: 'vanish', n: vanish.n }]; payload.notes = [`${vanish.n}票が、どこかへ消えました…`]; }   // 👑 だれへの票かは入れない
     if (payload) payload.elimination = room.elimination;   // 守られた時・見送りの時も「処刑」か「罰則」かを正しく出すため
     io.to('lw:' + roomId).emit('lw:voteResult', payload);
     // 🍀 お守りが処刑・罰則の身代わりになった：持ち主に知らせて、持ち物を減らす
@@ -2913,13 +2953,14 @@ function lwFinishVote(room, roomId) {
 
     // 投票結果ウィンドウを全員が確認（or 10秒）→ 勝敗判定 → 人狼行動フェーズへ
     lwResultGate(room, roomId, () => lwWolfActionPhase(room, roomId),
-        payload && payload.executed && room.elimination === 'elim' ? [payload.targetId] : []);
+        payload && payload.executed && room.elimination === 'elim' ? [payload.targetId] : [], payload && payload.shows);
 }
 
 /** 結果ウィンドウ（投票結果・襲撃結果）の確認待ち。
  *  活動中の人間が全員「確認しました」を押すか、10秒経ったら勝敗判定 → next() へ進む */
 const LW_RESULT_ACK_SEC = 13; // 画面の演出(約3秒) + ウィンドウ表示10秒
-function lwResultGate(room, roomId, next, justDied) {
+const LW_CREATOR_FX_SEC = 5;   // 👑 全員の画面に流す演出（輪廻転生・加護）1つ分（4.4秒）＋つなぎ
+function lwResultGate(room, roomId, next, justDied, shows) {   // shows：制作者の演出
     if (room.phase === 'gameover' || room._lwFinalizing) return;
     room.phase = 'resultAck';
     room._ackSet = new Set();
@@ -2936,9 +2977,10 @@ function lwResultGate(room, roomId, next, justDied) {
         next();
     };
     room._ackFinish = finish;
-    io.to('lw:' + roomId).emit('lw:resultAckStart', { seconds: LW_RESULT_ACK_SEC, total: voters.length });
-    room._ackTimer = setTimeout(finish, (voters.length ? LW_RESULT_ACK_SEC : 3) * 1000);
-    room._ackEnd = Date.now() + (voters.length ? LW_RESULT_ACK_SEC : 3) * 1000;   // 再接続した人に、結果ウィンドウの残り時間を教えるため
+    const sec = voters.length ? LW_RESULT_ACK_SEC + (shows || []).length * LW_CREATOR_FX_SEC : 3;
+    io.to('lw:' + roomId).emit('lw:resultAckStart', { seconds: sec, total: voters.length });
+    room._ackTimer = setTimeout(finish, sec * 1000);
+    room._ackEnd = Date.now() + sec * 1000;   // 再接続した人に、結果ウィンドウの残り時間を教えるため
 }
 
 /** 人狼行動フェーズの終了後、規定ラウンドに達していればゲーム終了、そうでなければ次ラウンドへ */
@@ -3141,6 +3183,7 @@ function lwResolveWolfPhase(room, roomId) {
     // 一度終了処理をしたら、もう「人狼行動中」ではない（ホストのスキップ連打などで二重に処理されないように）
     room.phase = 'wolfResolved';
     let fxShown = false; // 本人の画面に演出が出る結果があったか
+    let back = false;    // 👑 奪われたお金が、もどっていったか
     const victims = [];  // 暗殺で資産を奪われた人（夜明けに全員へ知らせる。金額は本人にだけ）
     const allyMsgs = []; // 🐺 仲間の人狼への暗殺の知らせ（自分の結果の演出を先に見せるため、最後にまとめて送る）
 
@@ -3152,6 +3195,7 @@ function lwResolveWolfPhase(room, roomId) {
     entries.forEach(({ actorId, targetId, actor }) => {
         const result = room.useAbility(actorId, targetId);
         if (result && !result.error) {
+            if (result.back !== undefined) back = true;
             io.to(actorId).emit('lw:abilityResult', lwWithAsset(room, actorId, result)); // 結果は本人のみ
         // 占い・探偵の結果はメモとして残す（再接続した時に戻す）
         if (!actor.cpu && (typeof result.isWolf === 'boolean' || typeof result.revealAsset === 'number' || Array.isArray(result.revealItems))) {
@@ -3186,6 +3230,7 @@ function lwResolveWolfPhase(room, roomId) {
 
     allyMsgs.forEach(([id, d]) => io.to(id).emit('lw:allySteal', d));
     if (lwCheckWinner(room, roomId)) return;
+    if (back) lwCreatorNotify(room, { kind: 'rebirth', back: room.creatorState().back });
     lwSendStakeouts(room);   // 🚓 警察官の張り込みの結果（本人にだけ）
     // 🌅 夜明けの結果（全員）：誰が暗殺されたか／何も起きなかったか。
     //   護衛・お守りで防いだ時や、誰も暗殺しなかった時は、どれも「何も起きなかった」（区別がつかないようにする）
@@ -3195,8 +3240,9 @@ function lwResolveWolfPhase(room, roomId) {
         victims: victims.map(v => ({ id: v.id, name: v.name })),
         pct    : room.stealPct,
         room   : room.sanitize(),
+        ...(back ? { shows: [{ k: 'rise' }], notes: ['奪われたお金が、持ち主のもとへ帰っていった…'] } : {}),   // 👑 だれのことかは入れない
     });
-    lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId));
+    lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId), [], back ? [1] : []);
 }
 /** 💬 次の会議でCPUが話すために、全員に知らせた夜明けの結果だけを覚える */
 function lwTalkNews(room, list) { room._talkNews = { round: room.round, ids: list.map(v => v.id), names: list.map(v => v.name), jailed: room.players.filter(p => room.isJailed(p)).map(p => p.name) }; }
@@ -3241,6 +3287,7 @@ function lwResolveNightAttack(room, roomId, queue) {
     const res = hadVotes ? room.resolveAttack(attackVotes) : { none: true };
 
     lwTalkNews(room, res.victim && !res.blocked ? [res.victim] : []);
+    if (res.reborn) lwCreatorNotify(room, { kind: 'rebirth' });
     io.to('lw:' + roomId).emit('lw:attackResult', {
         room      : room.sanitize(),
         none      : !!res.none,
@@ -3248,6 +3295,7 @@ function lwResolveNightAttack(room, roomId, queue) {
         // 防がれた場合は、誰が狙われたかを全員には送らない（警備員の推理に使われないように）
         victimId  : res.victim && !res.blocked ? res.victim.id   : null,
         victimName: res.victim && !res.blocked ? res.victim.name : null,
+        ...(res.reborn ? { shows: [{ k: 'rise' }], notes: ['だれかが、死の淵からよみがえった…'] } : {}),   // 👑 だれのことかは入れない
     });
     if (res.blocked) {
         // 人狼陣営にだけ「襲撃が防がれた」演出を出す（護衛かお守りかは区別しない）
@@ -3264,7 +3312,7 @@ function lwResolveNightAttack(room, roomId, queue) {
 
     lwSendStakeouts(room);   // 🚓 警察官の張り込みの結果（本人にだけ）
     // 襲撃結果ウィンドウを全員が確認（or 10秒）→ 勝敗判定 → 次ラウンドへ
-    lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId), res.victim && !res.blocked ? [res.victim.id] : []);
+    lwResultGate(room, roomId, () => lwAfterVotePhase(room, roomId), res.victim && !res.blocked ? [res.victim.id] : [], res.reborn ? [1] : []);
 }
 
 /* ── ゲーム終了 ── */
@@ -3316,6 +3364,15 @@ function lwFinalizeGame(room, roomId, result) {
             ? `${fox.name}（成金キツネ）が生き残った人の中で資産1位！ 勝利を横取りしました！`
             : `${fox.name}（成金キツネ）が資産1位！ 勝利を横取りしました！`;
     }
+    // 👑 制作者：成金キツネよりも先に、勝利を横取りする
+    const crown = room.creatorWinner();
+    if (crown) {
+        const from = fox ? 'fox' : teamWinner;
+        stolenFrom = from; teamWinner = 'creator'; reason = 'creator';
+        reasonText = room.elimination === 'elim'
+            ? `${from === 'fox' ? `${fox.name}（成金キツネ）が勝った` : from ? `${from === 'wolf' ? '人狼' : '村人'}陣営が勝った` : '引き分けだった'}…と思いきや、玉座の主が生きていた！ 勝利は、すべて王のものになりました。`
+            : room.creatorClean(crown) ? `前科は${crown.convictions || 0}犯。だれよりも罪のない王が、すべてを手に入れました。` : `資産は${lwFmtYen(crown.asset)}円。だれよりも富める王が、すべてを手に入れました。`;
+    }
     // 💰 成金キツネがいたのに横取りできなかった理由（結果画面に出す）
     let foxNote = null;
     if (!fox && room.players.some(p => p.role === 'richfox')) {
@@ -3332,7 +3389,7 @@ function lwFinalizeGame(room, roomId, result) {
         }
     }
     // 🏆 1人ずつの勝ち負け：成金キツネが横取りした時は、1位のキツネだけが勝ち（ほかのキツネは負け）
-    results.forEach(r => { r.won = !!teamWinner && (teamWinner === 'fox' ? r.id === fox.id : r.team === teamWinner); });
+    results.forEach(r => { r.won = !!teamWinner && (teamWinner === 'creator' ? r.id === crown.id : teamWinner === 'fox' ? r.id === fox.id : r.team === teamWinner); });
     // エンディングムービーの最後に出す数字（ラウンド・陣営の平均資産）
     const avgs = room.teamAssetAverages();
     lwPub(room, roomId, 'lw:gameOver', {
@@ -3342,6 +3399,7 @@ function lwFinalizeGame(room, roomId, result) {
         teamWinner,
         reason,
         reasonText,
+        creator: crown ? lwCreatorStats(room, crown) : undefined,   // 👑 エンディングに出す数字
         stolenFrom, foxName, foxNote,   // 💰 成金キツネが横取りした時：本来勝つはずだった陣営と、キツネの名前
         movies: room.ending !== false,   // エンディングを流すか（OP・ED が「あり」なら毎回。オープニングはルームの最初のゲームだけ）
         stats: { round: room.round, mode: room.elimination, wolfAvg: avgs.wolfAvg, villageAvg: avgs.villageAvg },
@@ -3365,10 +3423,35 @@ function lwEndGame(room, roomId) {
     lwFinalizeGame(room, roomId, result);
 }
 
+/* ── 👑 制作者（LIFE WOLF）：通信の中では、役職の構成はいつも「？？？」。だれがなるかは、入れた本人にだけ送る ── */
+/* 👑 能力（中身は creatorLw.js。ここは、本人にだけ知らせる所） */
+/** 本人の画面に出す残り：使える票・復活・加護（bless は、次に使えるラウンド。もう使えない時は null） */
+const lwCreatorInfo = room => { const s = room.creatorState(); return { votes: room.creatorVotes(), use: s.use, lives: s.lives, bless: Number.isFinite(s.blessAt) ? s.blessAt : null }; };
+function lwCreatorSend(room) { const c = room.creatorOf(); if (c && !c.cpu) io.to(c.id).emit('lw:creatorInfo', lwCreatorInfo(room)); }
+/** よみがえった・票が消えた：結果のウィンドウに出せるように、結果より先に送る */
+function lwCreatorNotify(room, d) { const c = room.creatorOf(); if (c && !c.cpu) io.to(c.id).emit('lw:creatorFx', Object.assign({ asset: c.asset }, d)); }
+function lwCreatorSight(room, me, targetId, r) {
+    if (me.cpu) { CreatorCpuLw.sightOf(lwMind(me))[targetId] = r.role; return; }   // CPU：覚えるだけ（だれにも言わない）
+    const m = memoOf(room, me.id); (m.sight = m.sight || []).push(Object.assign({ round: room.round }, r));
+}
+const lwCreatorStats = (room, c) => { const s = room.creatorState(); return { sights: Object.keys(s.seen).length, erased: s.erased, reborn: s.lives < CreatorLw.LIVES, back: s.back, convictions: c.convictions || 0, asset: c.asset }; };
+function lwCreatorMine(room) { room.players.forEach(p => { if (!p.cpu && !p.quit) { const m = Creator.mine(room, p.id); if (m) io.to(p.id).emit('lw:creatorMine', m); } }); }
+/** CTの設定：実績100個でない人には、制作者の分を渡さない（keep：その人が送ってきた設定に、前からの制作者のCTを足し直す） */
+function lwCreatorCt(room, pid, ct, keep) {
+    const out = Object.assign({}, ct); if (Creator.knows(room, pid)) return out;
+    delete out[Creator.ID]; const was = ((room.lobbyInfo || {}).ct || {})[Creator.ID]; if (keep && was !== undefined) out[Creator.ID] = was; return out;
+}
+/** ホストが送ってきた役職の数を直す：1人まで・足せるのは実績100個以上の人だけ。だめなら市民に */
+function lwCreatorClean(room, pid, pool, prev) {
+    const out = Creator.clean(room, pid, pool, prev);
+    if ((+pool[Creator.ID] > 0 || +pool[Creator.MASK] > 0) && !Creator.inPool(out)) out.villager = (+out.villager || 0) + 1;
+    return out;
+}
+
 /** ゲーム開始（初回の「ゲーム開始」と「もう一度プレイ」で共通）。設定は room._lastStart に保存し、再戦で再利用する */
 function lwStartGame(socket, room, roomId, params, wished = false) {
     const { rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct, voteMode } = params;
-    room._lastStart = { rolePool, elimination, timeConfig, maxRounds, ctSettings, stealPct, voteMode };
+    room._lastStart = { rolePool: Object.assign({}, rolePool), elimination, timeConfig, maxRounds, ctSettings, stealPct, voteMode };
     if (voteMode === 'open' || voteMode === 'count') room.voteMode = voteMode;
     if (room.players.length < 3) {
         socket.emit('lw:error', { message: '3人以上必要です（CPUを追加するか、プレイヤーの参加を待ってください）' });
@@ -3377,7 +3460,9 @@ function lwStartGame(socket, room, roomId, params, wished = false) {
     
     // 役職構成のバリデーション（人狼ONLINEと同一仕様：
     //   選択数の合計がある場合のみ、プレイヤー数と一致するか／人狼陣営が含まれるかをチェック）
-    const pool  = Object.assign({}, rolePool || {});
+    let pool  = lwCreatorClean(room, room.host, rolePool || {}, (room.lobbyInfo || {}).rolePool);
+    pool = Creator.orphan(room, pool) || pool;   // 👑 制作者を入れた人がいなければ、市民に変える
+    room._lastStart.rolePool = Object.assign({}, pool);
     // 🔓 まだ解放されていない役職は、市民に置きかえる
     Object.keys(pool).forEach(r => { const u = (LW_ROLES[r] || {}).unlock; if (u && (room.hostAch || 0) < u && pool[r]) { pool.villager = (pool.villager || 0) + pool[r]; delete pool[r]; } });
     const total = Object.values(pool).reduce((s, n) => s + (n || 0), 0);
@@ -3390,11 +3475,13 @@ function lwStartGame(socket, room, roomId, params, wished = false) {
         socket.emit('lw:error', { message: '人狼陣営の役職が必要です' });
         return;
     }
+    if (!wished && !params.crOk && Creator.inPool(pool)) { socket.emit('lw:mysteryWarn', {}); return; }   // 👑 人数や役職の数に問題がない時だけ、制作者の警告を出す（「それでも始める」で crOk が付いて戻ってくる）
 
     // 🎯 希望を出す・自分で決める：先に選ぶ画面を出して、全員が決めたら、ここへ戻ってくる
     if (!wished && total > 0 && RoleWish.open(room, { roomId, alive: () => lwRooms[roomId] === room && !room.started,
         emit: (id, ev, d) => io.to(id).emit('lw:' + ev, d),
-        roles: () => RoleList.modeOf(room) === 'full' || RoleWish.modeOf(room) === 'self' ? pool : null,   // 構成を隠している部屋では教えない（「自分で決める」は1人用で、選ぶために必要）
+        seat: Creator.seat(room, pool),
+        roles: () => RoleList.modeOf(room) === 'full' || RoleWish.modeOf(room) === 'self' ? Creator.without(pool) : null,   // 構成を隠している部屋では教えない（「自分で決める」は1人用で、選ぶために必要）
        
         go: () => lwStartGame({ emit: (ev, d) => io.to(room.host).emit(ev, d) }, room, roomId, params, true) })) return;
 
@@ -3417,10 +3504,11 @@ function lwStartGame(socket, room, roomId, params, wished = false) {
     room.ctSettings = {};
     if (ctSettings && typeof ctSettings === 'object') {
         CT_ROLES.forEach(r => { if (ctSettings[r] !== undefined) room.ctSettings[r] = ctSettings[r]; });
+        room.ctSettings = lwCreatorCt(room, room.host, room.ctSettings, true);
     }
     if (stealPct !== undefined) room.stealPct = stealPct;
     room.assignRolesFromPool(pool);
-    RoleList.save(room, id => { const t = (LW_ROLES[id] || {}).team; return t === 'wolf' || t === 'village' ? t : 'other'; }, { ct: room.ctSettings, stealPct: room.stealPct });
+    RoleList.save(room, id => { const t = (LW_ROLES[id] || {}).team; return t === 'wolf' || t === 'village' ? t : 'other'; }, { ct: Object.fromEntries(Object.entries(room.ctSettings).filter(([k]) => k !== Creator.ID)), stealPct: room.stealPct });
     // 🤖 CPUの推理の記憶は、ゲームごとに最初から
     room._claims = []; room._talkNews = null; room._fakeSeerDecided = false; room._fakeSeerId = null; room._hardFakeTried = false; room._binoUsed = false;
     room.players.forEach(p => { delete p._mind; delete p._cpuChecked; delete p._stolenRound; delete p._pickedRound; delete p.passportUsed; });
@@ -3567,6 +3655,7 @@ function lwRemovePlayerById(roomId, pid) {
         return;
     }
     if (room.host === pid) { const next = room.players.find(p => !p.cpu && p.connected !== false) || room.players.find(p => !p.cpu); if (next) room.host = next.id; }
+    const crGone = !room.started && room.lobbyInfo && Creator.orphan(room, room.lobbyInfo.rolePool); if (crGone) { room.lobbyInfo.rolePool = crGone; io.to(room.host).emit('lw:creatorGone'); }   // 👑 制作者を入れた人がいなくなった：市民に変える
     io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     if (wasHost) hostPassed('lw:' + roomId, 'lw:hostPassed', room, gone, gone.connected === false ? 'offline' : 'left');
 }
@@ -3602,8 +3691,9 @@ function lwResync(socket, room, roomId, pid) {
         ? { type: 'wolf', members: wolves.map(w => ({ id: w.id, name: w.name })) } : null;
     socket.emit('lw:resync', {
         roomId, room: room.sanitize(), isHost: room.host === pid, myId: pid, myName: me.name, myToken: me.token,
+        cr: me.role === 'creator' ? lwCreatorInfo(room) : undefined,   // 👑 使える票・復活・加護の残り
         info, allies, inventory: (me.inventory || []).slice(), phase: room.phase, last: ((room._pub || {}).main || {}).ev || null,
-        memo: { abilities: memoOf(room, pid).abilities || [], priest: memoOf(room, pid).priest || [], bino: memoOf(room, pid).bino || [] },
+        memo: { abilities: memoOf(room, pid).abilities || [], priest: memoOf(room, pid).priest || [], bino: memoOf(room, pid).bino || [], sight: memoOf(room, pid).sight },
         ack: room.phase === 'resultAck' ? wwAckInfo(room, pid) : null,   // 結果ウィンドウの途中で戻ってきた時
     });
     if (room.phase === 'roleReveal') {
@@ -3631,6 +3721,7 @@ function lwResync(socket, room, roomId, pid) {
         if (room.votes && pid in room.votes) socket.emit('lw:resyncVote', { targetId: room.votes[pid] });
     }
     ((room._priv || {})[pid] || []).forEach(e => socket.emit(e.ev, e.data));
+    if (me.role === 'creator') socket.emit('lw:creatorInfo', lwCreatorInfo(room));
     if (room.phase === 'wolfAction' && info && info.roleTeam === 'wolf') lwSendWolfTally(room);   // 🎯 仲間の狙いの印
 }
 /** socket をプレイヤー p として部屋に（再）接続する */
@@ -3650,6 +3741,7 @@ function lwAttach(socket, room, roomId, p) {
     if (!room.started) {
         socket.emit(room.host === p.id ? 'lw:roomCreated' : 'lw:roomJoined', { roomId, room: room.sanitize(), myToken: p.token, myId: p.id, rejoined: true });
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+        lwCreatorMine(room);
         return;
     }
     lwResync(socket, room, roomId, p.id);
@@ -4198,13 +4290,14 @@ io.on('connection', socket => {
         room.elimination = 'elim';
         room.addPlayer(lwSid(socket), name);
         room.players[0].avatar = cleanAvatar(avatar);
+        Creator.setAch(room, lwSid(socket), room.hostAch);
         lwRooms[roomId] = room;
         socket.join('lw:' + roomId);
         socket.emit('lw:roomCreated', { roomId, room: room.sanitize(), myToken: room.players[0].token });
     });
 
     /* ルーム参加 */
-    socket.on('lw:joinRoom', ({ name, roomId, avatar } = {}) => {
+    socket.on('lw:joinRoom', ({ name, roomId, avatar, achN } = {}) => {
         name = cleanName(name);
         if (!name) { socket.emit('lw:error', { message: `名前を入力してください（${NAME_MAX}文字まで）` }); return; }
         const room = lwRooms[roomId];
@@ -4226,6 +4319,7 @@ io.on('connection', socket => {
         }
         room.addPlayer(lwSid(socket), name);
         room.players[room.players.length - 1].avatar = cleanAvatar(avatar);
+        Creator.setAch(room, lwSid(socket), achN);
         socket.join('lw:' + roomId);
         socket.emit('lw:roomJoined', { roomId, room: room.sanitize(), myToken: room.players[room.players.length - 1].token });
         socket.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
@@ -4292,9 +4386,15 @@ io.on('connection', socket => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || room.started || !info || typeof info !== 'object') return;
         const nums = (o, max) => { const r = {}; if (o && typeof o === 'object') Object.keys(LW_ROLES).forEach(k => { const v = Math.floor(+o[k]); if (Object.prototype.hasOwnProperty.call(o, k) && v >= 0) r[k] = Math.min(max, v); }); return r; };
-        room.lobbyInfo = { rolePool: nums(info.rolePool, 200), ct: nums(info.ct, 5), stealPct: Math.min(40, Math.max(5, Math.floor(+info.stealPct) || 10)), label: cleanLabel(info.label) };
+        const pool = nums(info.rolePool, 200); if (info.rolePool && +info.rolePool[Creator.MASK] > 0) pool[Creator.MASK] = 1;
+        room.lobbyInfo = { rolePool: lwCreatorClean(room, room.host, pool, (room.lobbyInfo || {}).rolePool), ct: lwCreatorCt(room, room.host, nums(info.ct, 5), true), stealPct: Math.min(40, Math.max(5, Math.floor(+info.stealPct) || 10)), label: cleanLabel(info.label) };
+        if (!Creator.inPool(room.lobbyInfo.rolePool)) delete room.lobbyInfo.ct[Creator.ID];   // 👑 外したら、CTの設定も残さない
         socket.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
+        lwCreatorMine(room);
     });
+    /* 👑 自分の実績の数（制作者を入れられるか・構成を本当の名前で見られるか）／だれが制作者になるか（入れた本人だけ） */
+    socket.on('lw:myAch', ({ roomId, achN } = {}) => { const room = lwRooms[roomId], me = lwSid(socket); if (room && room.players.some(p => p.id === me && !p.quit)) Creator.setAch(room, me, achN); });
+    socket.on('lw:setCreatorWho', ({ roomId, who } = {}) => { const room = lwRooms[roomId]; if (room && !room.started && Creator.setWho(room, lwSid(socket), who)) lwCreatorMine(room); });
 
     /* OP・ED（オープニング・エンディングのムービー）（ホストのみ）：あり／なし */
     socket.on('lw:setEnding', ({ roomId, ending }) => {
@@ -4321,7 +4421,7 @@ io.on('connection', socket => {
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
     /* 隠している部屋では、みんなに送る情報に役職の構成が入っていない → 新しいホスト・再読み込みしたホストは、ここで受け取る */
-    socket.on('lw:getLobbyInfo', ({ roomId } = {}, cb) => { const room = lwRooms[roomId]; if (typeof cb === 'function') cb(room && room.host === lwSid(socket) ? room.lobbyInfo || null : null); });
+    socket.on('lw:getLobbyInfo', ({ roomId } = {}, cb) => { const room = lwRooms[roomId]; if (typeof cb === 'function') cb(room && room.host === lwSid(socket) && room.lobbyInfo ? Object.assign({}, room.lobbyInfo, { rolePool: Creator.mask(room, lwSid(socket), room.lobbyInfo.rolePool), ct: lwCreatorCt(room, lwSid(socket), room.lobbyInfo.ct, false) }) : null); });
     /* 📜 役職の構成（ゲーム中・見せてよい分だけ） */
     socket.on('lw:getCompo', ({ roomId } = {}, cb) => { if (typeof cb === 'function') cb(RoleList.view(lwRooms[roomId], lwSid(socket))); });
 
@@ -4380,7 +4480,7 @@ io.on('connection', socket => {
     });
 
     /* ゲーム終了後：もう一度プレイ（ホストのみ）。メンバーとルール設定はそのまま、ゲーム内のデータだけ初期化して再開 */
-    socket.on('lw:rematch', ({ roomId }) => {
+    socket.on('lw:rematch', ({ roomId, crOk }) => {
         const room = lwRooms[roomId];
         if (!room || room.host !== lwSid(socket) || !room._lastStart || RoleWish.gating(room)) return;
         if (room.phase !== 'gameover' && room.phase !== 'lobby') return;
@@ -4389,8 +4489,9 @@ io.on('connection', socket => {
             socket.emit('lw:rematchError', { message: 'メンバーの人数が変わったため、そのままでは再開できません。「ルームに戻る」から役職を設定し直してください' });
             return;
         }
+        if (Creator.inPool(room._lastStart.rolePool) && crOk !== true) { socket.emit('lw:mysteryWarn', { again: true }); return; }   // 👑 始める前に、必ず警告を出す
         if (room.phase === 'gameover') room.resetForNewGame();
-        lwStartGame(socket, room, roomId, room._lastStart);
+        lwStartGame(socket, room, roomId, Object.assign({}, room._lastStart, { crOk: true }));
     });
 
     /* ゲーム終了後：ルームに戻る（押した人から順に。部屋・メンバー・設定は保存したまま） */
@@ -4404,6 +4505,7 @@ io.on('connection', socket => {
         }
         if (room.phase !== 'lobby') return;
         socket.emit('lw:returnedToRoom', { roomId, room: room.sanitize(), isHost: room.host === lwSid(socket) });
+        lwCreatorMine(room);
     });
 
     /* 結果ウィンドウの「確認しました」 */
@@ -4615,10 +4717,10 @@ io.on('connection', socket => {
     });
 
     /* 投票 */
-    socket.on('lw:vote', ({ roomId, targetId }) => {
+    socket.on('lw:vote', ({ roomId, targetId, n, save } = {}) => {
         const room = lwRooms[roomId];
         if (!room) return;
-        lwSubmitVote(room, roomId, lwSid(socket), targetId);
+        lwSubmitVote(room, roomId, lwSid(socket), targetId === CreatorLw.SAVE ? null : targetId, n, save);
     });
 
     /* フェーズチャット（能力・会議・投票・人狼行動フェーズ共通）

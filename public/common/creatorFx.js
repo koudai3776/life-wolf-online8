@@ -45,7 +45,7 @@ const CreatorFx = (() => {
       else { body(base); if (mine) { g.globalAlpha = 1 - seg(t, 3700, 4200); g.drawImage(IM.glow, ox, oy, W * k, H * k); g.globalAlpha = 1; } eyes((1 - seg(t, 3700, 4300) * (mine ? 1 : .2)), mine ? '#ffe68a' : '#d9b3ff'); }
       if (t > 3130) { const q = seg(t, 3130, 3750); g.save(); g.globalAlpha = (1 - q) * .9; g.strokeStyle = mine ? '#ffd86a' : '#a56bff'; g.lineWidth = 10 * (1 - q) + 1; g.beginPath(); g.arc(cx, oy + H * k * .45, eo(q) * Math.max(w, h) * .6, 0, 7); g.stroke(); g.restore(); }
       flash(.35 * (1 - seg(t, 330, 600)) * (t > 330), '#a00018'); flash(.85 * (1 - seg(t, 3130, 3450)) * (t > 3130), mine ? '#fff3cf' : '#d8c2ff');
-      const a = seg(t, 3250, 3550); mine ? text(a, '輪廻転生', 'あなたは、死の淵からよみがえった', '#ffb52e') : text(a, null, 'だれかが、死の淵からよみがえった…');
+      const a = seg(t, 3250, 3550); mine ? text(a, '輪廻転生', (opt.text || 'あなたは、死の淵からよみがえった'), '#ffb52e') : text(a, null, (opt.text || 'だれかが、死の淵からよみがえった…'));
     };
     const paper = (x, y, r, s, al) => { g.save(); g.translate(x, y); g.rotate(r); g.globalAlpha = al; g.fillStyle = '#f4ecd6'; g.fillRect(-s * .7, -s, s * 1.4, s * 2); g.strokeStyle = '#7b6a48'; g.lineWidth = 2; g.strokeRect(-s * .7, -s, s * 1.4, s * 2); g.fillStyle = '#b3272d'; g.fillRect(-s * .4, -s * .68, s * .8, s * .22); g.fillStyle = '#8a7c60'; for (let i = 0; i < 3; i++) g.fillRect(-s * .4, -s * .2 + i * s * .36, s * .8, s * .1); g.restore(); };
     const blessing = t => {

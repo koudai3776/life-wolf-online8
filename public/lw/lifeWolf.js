@@ -358,7 +358,8 @@ function setEnding(on, noEmit) {
 }
 /* 勝敗が決まった：勝った陣営のエンディングムービー（OP・ED が「あり」なら毎回。サーバーが movies で知らせる）。
  * 全員の画面で同じムービーが流れる */
-function lwPlayEnding(teamWinner, results, stats, movies) {
+function lwPlayEnding(teamWinner, results, stats, movies, creator) {
+  if (teamWinner === 'creator') return LwCreator.ending(creator);   // 👑 専用のエンディング（OP・ED が「なし」でも流れる）
   if (!movies || !window.EndingFx || !['wolf', 'village', 'fox'].includes(teamWinner)) return Promise.resolve(true);
   const st = stats || {};
   const survive = (st.mode || G.elimination) === 'survive';
@@ -419,6 +420,7 @@ function setInfoMode(m, noEmit) {
 }
 /** 役職の説明文（ゲーム中）。CTと奪う割合は、このゲームの設定に合わせる */
 function lwRoleText(id, x) {
+  if (lwCrId(id)) return id === 'mystery' ? '正体不明。実績100個で明らかになる' : LwCreator.desc(id);
   const survive = G.elimination === 'survive', name = LW_DECK_META[id][0], d = LW_ROLE_DESC[name], el = $('rc-' + id), card = el && el.closest('.rs-role-card').querySelector('.rs-role-desc');
   let t = (d ? d[survive ? 'survive' : 'elim'] : card ? card.dataset.orig || card.textContent.trim() : '').replace(/（CTなし・([^）]*)）/, '（$1）').replace(/（CT[^）]*）/, '');
   if (id === 'werewolf' && survive) t = t.replace(/\d+%/, ((x && x.stealPct) || 10) + '%');
@@ -428,10 +430,10 @@ function lwRoleText(id, x) {
 /* 📜 役職の構成（☰メニュー） */
 const lwRoleOpen = id => !(LW_DECK_UNLOCK[id] > (G.hostAch || 0));
 if (window.RoleList) RoleList.setup({ pre: 'lw:', roomId: () => G.roomId, area: () => $('lw-view-phase').style.display !== 'none' ? $('lwp-players') : document.querySelector('.side-panel'),
-  roles: x => Object.keys(LW_DECK_META).map(id => ({ id, lock: !lwRoleOpen(id), name: LW_DECK_META[id][0], icon: LW_DECK_META[id][1], team: LW_DECK_META[id][2], desc: lwRoleText(id, x) })) });
+  roles: x => Object.keys(LW_DECK_META).map(id => ({ id, lock: id === 'mystery' || (id === 'creator' && !CreatorUI.knows()) || !lwRoleOpen(id), name: LW_DECK_META[id][0], icon: LW_DECK_META[id][1], team: LW_DECK_META[id][2], desc: lwRoleText(id, x) })) });
 /** 役職を選ぶ画面に並べる役職。構成を隠している部屋（pool が届かない）では、全部の役職を並べる */
 if (window.RoleWish) RoleWish.setup({ game: 'lw', roomId: () => G.roomId, roles: pool =>
-  Object.keys(LW_DECK_META).filter(id => pool ? pool[id] > 0 : lwRoleOpen(id)).map(id => ({ id, name: LW_DECK_META[id][0], icon: LW_DECK_META[id][1], cls: { wolf: 'w', other: 't' }[LW_DECK_META[id][2]] || '', n: pool ? pool[id] : undefined })) });
+  Object.keys(LW_DECK_META).filter(id => !lwCrId(id)).filter(id => pool ? pool[id] > 0 : lwRoleOpen(id)).map(id => ({ id, name: LW_DECK_META[id][0], icon: LW_DECK_META[id][1], cls: { wolf: 'w', other: 't' }[LW_DECK_META[id][2]] || '', n: pool ? pool[id] : undefined })) });
 
 /* 💬 CPUのおしゃべり：なし／ふつう／多め */
 function setCpuTalk(m, noEmit) {
@@ -517,7 +519,7 @@ function joinRoom() {
   if (!name)   { showErr('名前を入力してください'); return; }
   if (!roomId) { showErr('ルームIDを入力してください'); return; }
   G.myName = name;
-  socket.emit('lw:joinRoom', { name, roomId, avatar: (window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'') });
+  socket.emit('lw:joinRoom', { achN: (window.MyPage&&MyPage.achN?MyPage.achN():0), name, roomId, avatar: (window.MyPage&&MyPage.myAvatar?MyPage.myAvatar():'') });
 }
 
 function copyRoomId() {
@@ -555,6 +557,7 @@ G.rolePool = { werewolf:1, seer:0, detective:0, lawyer:0, guard:0, priest:0, sca
 
 function renderRoleCounters() {
   lwAutoBalance();
+  if (window.LwCreator) LwCreator.draw();   // 👑
   LW_ROLE_IDS.forEach(r => {
     const el = $('rc-'+r);
     if (el) el.textContent = G.rolePool[r] || 0;
@@ -654,7 +657,9 @@ const LW_DECK_META = {
   werewolf: ['人狼', '🐺', 'wolf'], scammer: ['詐欺師', '🎭', 'wolf'], gambler: ['ギャンブラー', '🎰', 'wolf'], spy: ['スパイ', '🕶️', 'wolf'], parasite: ['寄生虫', '🐀', 'wolf'],
   seer: ['占い師', '🔮', 'village'], detective: ['探偵', '🕵️', 'village'], lawyer: ['弁護士', '⚖️', 'village'], guard: ['警備員', '💂', 'village'], priest: ['神父', '⛪', 'village'],
   doctor: ['医者', '🏥', 'village'], police: ['警察官', '🚓', 'village'], villager: ['市民', '👤', 'village'], richfox: ['成金キツネ', '💰', 'other'],
+  creator: ['制作者', '👑', 'other'], mystery: ['？？？', '❔', 'other'],   // 👑 creatorLW.js
 };
+const lwCrId = id => id === 'creator' || id === 'mystery';
 const LW_DECK_UNLOCK = { doctor: 20, police: 40, parasite: 60, richfox: 80 };
 function lwDecksMount() {
   if (!window.Decks || !$('lw-decks')) return;
@@ -681,6 +686,7 @@ function lwSetupState() {
   const lb = G.isHost ? lwLobbyInfo() : G.lobbyInfo;
   const pool = (lb && lb.rolePool) || {}, ct = (lb && lb.ct) || {};
   const descOf = id => {
+    if (lwCrId(id)) return LwCreator.desc(id);
     const el = $('rc-' + id), d = el && el.closest('.rs-role-card').querySelector('.rs-role-desc');
     let t = d ? d.textContent.trim() : '';
     if (id === 'werewolf' && survive) t = t.replace(/\d+%/, ((lb && lb.stealPct) || 10) + '%');
@@ -710,7 +716,7 @@ function lwLobbyInfo() {
 }
 function lwSetupMount(room) {
   if (!window.SetupUI) return;
-  if (room && !G.isHost) G.lobbyInfo = room.lobbyInfo || null;
+  if (room && !G.isHost) { G.lobbyInfo = room.lobbyInfo || null; if (G.lobbyInfo) G.lobbyInfo.rolePool = LwCreator.view(G.lobbyInfo.rolePool); }
   setDealMode((room && room.dealMode) || G.dealMode, true);
   setInfoMode((room && room.infoMode) || G.infoMode, true);
   if (G.isHost && !G._decksOn) { G._decksOn = true; lwDecksMount(); }
@@ -771,7 +777,10 @@ function startGame() {
     showErr('3人以上必要です（CPUを追加するか、プレイヤーの参加を待ってください）');
     return;
   }
-  socket.emit('lw:startGame', { roomId: G.roomId, rolePool: G.rolePool, elimination: G.elimination, timeConfig: G.lwTimeConfig, maxRounds: G.lwMaxRounds, voteMode: G.voteMode,
+  lwSendStart();
+}
+function lwSendStart(crOk) {
+  socket.emit('lw:startGame', { crOk, roomId: G.roomId, rolePool: G.rolePool, elimination: G.elimination, timeConfig: G.lwTimeConfig, maxRounds: G.lwMaxRounds, voteMode: G.voteMode,
     ctSettings: G.ctByMode[G.elimination === 'survive' ? 'survive' : 'elim'], stealPct: G.stealPct });
 }
 
@@ -1049,6 +1058,12 @@ const LW_ABILITY_UI = {
     actIcon: '🎰', actVerb: 'に勝負を仕掛けました',
     btnLabel: '🎰 賭ける', doneLabel: '賭け中',
   },
+  sight: {
+    icon: '👁️', question: '誰の姿を見通しますか？',
+    actIcon: '👁️', actVerb: 'を見通しました',
+    btnLabel: '👁️ 千里眼', doneLabel: '選択中',
+    memo: '千里眼メモ',
+  },
   disguise: {
     icon: '🎭', question: '',
     btnLabel: '🎭 偽装', doneLabel: '発動',
@@ -1092,6 +1107,7 @@ function isWolfAlly(playerId) {
 
 /* 占い師・神父の結果を、プレイヤー欄に印で残す（本人の画面だけ） */
 function lwResultMark(p) {
+  if (LwCreator.on()) return LwCreator.mark(p);   // 👑 千里眼
   if (G.myRole === 'seer' && G.seerMarks && typeof G.seerMarks[p.id] === 'boolean') {
     const w = G.seerMarks[p.id];
     return ` <span class="lw-res-mark ${w ? 'wolf' : 'white'}" title="占い結果">🔮${w ? '人狼' : '人狼ではない'}</span>`;
@@ -1867,7 +1883,7 @@ function renderVotePanel() {
   }
   const votedPlayer = G.myVoted && G.myVoteTargetId ? G.players.find(p => p.id === G.myVoteTargetId) : null;
   const skipped     = G.myVoted && !G.myVoteTargetId;   // スキップを選んだ状態
-  const voteStatus  = votedPlayer ? `<b>${votedPlayer.name}</b>` : (G.myVoted ? '<b>スキップ</b>' : '（未投票）');
+  const voteStatus  = votedPlayer ? `<b>${votedPlayer.name}</b>${LwCreator.on() ? `（${LwCreator.use()}票）` : ''}` : LwCreator.saving() ? '<b>💾 ためる</b>' : (G.myVoted ? '<b>スキップ</b>' : '（未投票）');
 
   const cast   = G.voteProgress ? G.voteProgress.voted : 0;
   const total  = G.voteProgress ? G.voteProgress.total : G.players.filter(p => p.alive).length;
@@ -1897,13 +1913,15 @@ function renderVotePanel() {
     <div class="ap-info" style="margin-top:10px"><span class="dir-pc">左</span><span class="dir-sp">上</span>のプレイヤー一覧から投票してください</div>
     <button class="lw-action-btn${skipped ? ' voted-skip' : ''}" style="margin-top:10px" onclick="castVote(null)">${skipped ? '✅ スキップ済' : '⏭ 投票をスキップ'}</button>
     <div class="ap-info" style="font-size:11px">スキップが一番多い票数と同じか多いと、今回の${lwExecWord()}は見送りになります（投票しなかった人は数えません）</div>
+    ${LwCreator.on() ? LwCreator.voteBox() : ''}
     ${guardHtml}`);
 }
 
 function castVote(targetId) {
   G.myVoted        = true;
   G.myVoteTargetId = targetId;
-  socket.emit('lw:vote', { roomId: G.roomId, targetId });
+  socket.emit('lw:vote', { roomId: G.roomId, targetId, n: LwCreator.on() ? LwCreator.use() : undefined });
+  if (targetId && LwCreator.on()) LwCreator.useFx();
   renderVotePanel();
   renderPhasePlayerList();
 }
@@ -1994,6 +2012,7 @@ function lwStopGameFx() {
   lwDicePromise = Promise.resolve();
   if (lwTransTimer) { clearInterval(lwTransTimer); lwTransTimer = null; }
   lwResFx.length = 0;
+  if (window.CreatorShow) CreatorShow.stop();
   if (window.RoleFx) RoleFx.stop();
   document.querySelectorAll('#lw-dice-overlay, body > .lw-police-fx, body > .lw-parasite-fx, body > .lw-parasite-toast, body > .lw-doc-fx, body > .lw-burst, body > [class^="evx-"]').forEach(e => e.remove());
   const mt = document.getElementById('lw-myturn'); if (mt) mt.getAnimations().forEach(a => a.cancel());
@@ -2032,7 +2051,7 @@ function lwTakeSettings(room) {
   G._sentLobby = null; G._hostReady = true;
   if (!lb || !Object.values(lb.rolePool || {}).some(v => v > 0)) return;
   if (!G._decksOn) { G._decksOn = true; lwDecksMount(); }
-  G.rolePool = Object.assign(Object.fromEntries(LW_ROLE_IDS.map(r => [r, 0])), lb.rolePool);
+  G.rolePool = LwCreator.view(Object.assign(Object.fromEntries(LW_ROLE_IDS.map(r => [r, 0])), lb.rolePool));
   const def = defaultRolePool(Object.values(lb.rolePool).reduce((a, v) => a + v, 0));   // 前のホストが抜けて人数が減った直後でも、元の人数で比べる
   G.rolesCustom = Object.keys({ ...def, ...G.rolePool }).some(k => (def[k] || 0) !== (G.rolePool[k] || 0));
   if (window.Decks) { Decks.adopt('lw', lb.label || ''); if (Decks.active('lw')) G.rolesCustom = true; }
@@ -2096,7 +2115,7 @@ socket.on('lw:returnedToRoom', ({ room, aborted }) => {
 });
 
 function showGameOver(results, info = {}) {
-  const { teamWinner, reasonText, foxNote } = info;
+  const { teamWinner, reasonText, foxNote, replay } = info;
   // 💰 成金キツネがいるゲームは、資産の順位も出す（脱落ありは生き残った人だけに順位をつける）
   const hasFox = results.some(p => p.team === 'fox');
   const rankOf = {};
@@ -2110,15 +2129,15 @@ function showGameOver(results, info = {}) {
     const myTeam = G.myRoleTeam === 'wolf' ? 'wolf' : G.myRoleTeam === 'fox' ? 'fox' : 'village';
     const meRow = results.find(p => p.id === G.myId);
     const iWon = meRow && typeof meRow.won === 'boolean' ? meRow.won : teamWinner === myTeam;   // 💰 成金キツネは1位の1人だけが勝ち
-    LwAudio.sfx(teamWinner === null || teamWinner === undefined ? 'neutral' : iWon ? 'win' : 'lose');
+    if (teamWinner !== 'creator' || replay) LwAudio.sfx(teamWinner === null || teamWinner === undefined ? 'neutral' : iWon ? 'win' : 'lose');
     LwAudio.scene('result');
     if (LwAudio.duck) LwAudio.duck(1);   // 🔉 エンディング中に小さくした曲の音量を戻す
   }
 
   // teamWinner が null の場合は引き分け
   const bannerHtml = teamWinner
-    ? `<div class="gameover-banner ${teamWinner === 'wolf' ? 'gob-wolf' : teamWinner === 'fox' ? 'gob-fox' : 'gob-village'}">
-         ${teamWinner === 'wolf' ? '🐺 人狼陣営の勝利！' : teamWinner === 'fox' ? '💰 成金キツネの勝利！' : '🏘 村人陣営の勝利！'}
+    ? `<div class="gameover-banner ${teamWinner === 'wolf' ? 'gob-wolf' : teamWinner === 'fox' ? 'gob-fox' : teamWinner === 'creator' ? 'gob-creator' : 'gob-village'}">
+         ${teamWinner === 'wolf' ? '🐺 人狼陣営の勝利！' : teamWinner === 'fox' ? '💰 成金キツネの勝利！' : teamWinner === 'creator' ? '👑 制作者の勝利！' : '🏘 村人陣営の勝利！'}
          <div class="gob-sub">${reasonText || ''}</div>
        </div>`
     : `<div class="gameover-banner gob-individual">
@@ -2132,8 +2151,8 @@ function showGameOver(results, info = {}) {
     const rk = rankOf[p.id] ? `<span class="gor-rank${rankOf[p.id] === 1 ? ' r1' : ''}">${rankOf[p.id]}位</span>` : '';
     const wl = teamWinner ? `<span class="gor-wl ${isWinnerRow ? 'w' : 'l'}">${isWinnerRow ? '🏆 勝ち' : '負け'}</span>` : '';   // 引き分けの時は出さない
     return `
-    <div class="gameover-row${isWinnerRow ? ' winner' : teamWinner ? ' lose' : ''}${G.elimination === 'elim' && !p.alive ? ' gone' : ''} no-rank">
-      <div class="gor-icon">${p.roleIcon}</div>
+    <div class="gameover-row${isWinnerRow ? ' winner' : teamWinner ? ' lose' : ''}${G.elimination === 'elim' && !p.alive ? ' gone' : ''}${teamWinner === 'creator' && p.team === 'creator' ? ' cx-row' : ''} no-rank">
+      <div class="gor-icon">${p.team === 'creator' ? '<span class="cr-ic"></span>' : p.roleIcon}</div>
       <div class="gor-name" style="color:${p.color}">${rk}${!p.cpu && p.avatar ? lwAv(p, 32, '').replace('class="lw-avatar"', 'class="lw-avatar gor-av"') : ''}${p.name}${statusTag}</div>
       <div class="gor-role">${p.roleName}</div>
       <div class="gor-asset">${G.elimination === 'elim' && !p.alive ? '<span class="gor-dead">💀 脱落</span>' : `${fmt(p.asset)}円`}${wl}</div>
@@ -2142,12 +2161,14 @@ function showGameOver(results, info = {}) {
 
   // 個人の資産順位はつけず、陣営ごとにグループ表示（勝った陣営を上に）
   const wolfList    = results.filter(p => p.team === 'wolf');
-  const villageList = results.filter(p => p.team !== 'wolf' && p.team !== 'fox');
+  const villageList = results.filter(p => p.team !== 'wolf' && p.team !== 'fox' && p.team !== 'creator');
   const foxList     = results.filter(p => p.team === 'fox');
   let groups = teamWinner === 'wolf'
     ? [['🐺 人狼陣営', wolfList], ['🏘 村人陣営', villageList]]
     : [['🏘 村人陣営', villageList], ['🐺 人狼陣営', wolfList]];
   if (foxList.length) groups = teamWinner === 'fox' ? [['💰 第三陣営', foxList], ...groups] : [...groups, ['💰 第三陣営', foxList]];
+  const crList = results.filter(p => p.team === 'creator');   // 👑 制作者
+  if (crList.length) groups = teamWinner === 'creator' ? [['👑 第三陣営', crList], ...groups] : [...groups, ['👑 第三陣営', crList]];
   groups = groups.filter(([, list]) => list.length);   // 0人の陣営は見出しごと出さない
   // 勝った人を陣営の中で上に（成金キツネが横取りした時、勝ったキツネがいちばん上に来るように）
   // 脱落ありは、陣営の中で生き残った人を上・脱落した人を下に
@@ -2380,7 +2401,7 @@ socket.on('lw:resync', (d) => {
 });
 socket.on('lw:resyncVote', ({ targetId }) => {
   G.myVoted = true;
-  G.myVoteTargetId = targetId || null;
+  G.myVoteTargetId = targetId === '*save' ? 'SAVE' : targetId || null;   // 👑 ためる
   if (G.phase === 'voting') { renderVotePanel(); renderPhasePlayerList(); }
 });
 
@@ -2533,7 +2554,7 @@ socket.on('lw:roleReveal', (info) => {
   // オープニングのあと真っ暗で待っていたら、明るく戻して役職確認の画面を見せる
   if (window.EndingFx && EndingFx.isPlaying() && G.phase !== 'gameover') EndingFx.stop();
   // 🃏 希望を出す：先にカードを引く（役職の説明は、その下で待っている）
-  if (info.deal && info.deal.mode === 'wish' && window.RoleWish) RoleWish.draw(info.deal, { icon: info.roleIcon, name: info.roleName, team: info.roleTeam === 'wolf' ? '🐺 人狼陣営' : info.roleTeam === 'fox' ? '💰 第三陣営' : '🏘 村人陣営', cls: info.roleTeam === 'wolf' ? 'w' : info.roleTeam === 'fox' ? 't' : '' });
+  if (info.deal && info.deal.mode === 'wish' && window.RoleWish) RoleWish.draw(info.deal, { icon: info.roleIcon, name: info.roleName, team: info.roleTeam === 'wolf' ? '🐺 人狼陣営' : ['fox', 'creator'].includes(info.roleTeam) ? '✨ 第三陣営' : '🏘 村人陣営', cls: info.roleTeam === 'wolf' ? 'w' : info.roleTeam === 'fox' ? 't' : '' });
   else if (window.LwAudio) LwAudio.sfx('reveal');
   G.myRole        = info.role;
   G.myRoleName    = info.roleName;
@@ -2557,14 +2578,14 @@ socket.on('lw:roleReveal', (info) => {
   $('rmc-progress').textContent = '他のプレイヤーの確認を待っています…';
 
   // アイコン・名前
-  $('rmc-icon').textContent  = info.roleIcon;
+  $('rmc-icon').innerHTML  = info.role === 'creator' ? '<span class="cr-face"></span>' : lwEsc(info.roleIcon);
   $('rmc-name').textContent  = info.roleName;
   $('rmc-name').style.color  = info.roleColor;
 
   // 陣営バッジ
   const teamEl = $('rmc-team');
-  teamEl.textContent  = info.roleTeam === 'wolf' ? '🐺 人狼陣営' : info.roleTeam === 'fox' ? '💰 第三陣営' : '🏘 村人陣営';
-  teamEl.className    = `rmc-team ${info.roleTeam === 'wolf' ? 'wolf' : info.roleTeam === 'fox' ? 'fox' : 'village'}`;
+  teamEl.textContent  = info.roleTeam === 'wolf' ? '🐺 人狼陣営' : info.roleTeam === 'creator' ? '👑 第三陣営' : info.roleTeam === 'fox' ? '💰 第三陣営' : '🏘 村人陣営';
+  teamEl.className    = `rmc-team ${['wolf', 'fox', 'creator'].includes(info.roleTeam) ? info.roleTeam : 'village'}`;
 
   // 説明
   $('rmc-desc').textContent = lwModeText(info.roleDesc);
@@ -2614,14 +2635,14 @@ function renderRoleModalAllies() {
 const LW_ROLE_TO_ABILITY = {
   seer: 'divine', detective: 'inspectAsset', werewolf: 'steal',
   lawyer: 'guardExecution', guard: 'guardAssassination',
-  scammer: 'disguise', gambler: 'gamble',
+  scammer: 'disguise', gambler: 'gamble', creator: 'sight',
 };
 
 function renderLwRoleBadge() {
   const badge = $('gh-role-badge');
   if (!badge) return;
   badge.textContent = `${G.myRoleIcon || '❓'} ${G.myRoleName || '？'}`;
-  badge.className = 'gh-role-badge' + (G.myRoleTeam === 'wolf' ? ' b-wolf' : '');
+  badge.className = 'gh-role-badge' + (G.myRoleTeam === 'wolf' ? ' b-wolf' : G.myRoleTeam === 'creator' ? ' b-creator' : '');
 }
 
 function toggleLwRoleTooltip() {
@@ -2636,7 +2657,7 @@ function fillLwRoleTooltip() {
   if (!G.myRoleName) return;
   $('lw-rt-icon').textContent = G.myRoleIcon || '❓';
   $('lw-rt-name').textContent = G.myRoleName || '不明';
-  $('lw-rt-team').textContent = G.myRoleTeam === 'wolf' ? '🐺 人狼陣営' : G.myRoleTeam === 'fox' ? '💰 第三陣営' : '🏘 村人陣営';
+  $('lw-rt-team').textContent = G.myRoleTeam === 'wolf' ? '🐺 人狼陣営' : G.myRoleTeam === 'creator' ? '👑 第三陣営' : G.myRoleTeam === 'fox' ? '💰 第三陣営' : '🏘 村人陣営';
   $('lw-rt-ability').textContent = G.myAbilityName ? `🎯 ${G.myAbilityName}` : '';
   $('lw-rt-desc').textContent = lwModeText([G.myAbilityDesc, G.myRoleDesc].filter(Boolean).join('\n\n'));
 
@@ -3738,6 +3759,7 @@ async function lwDramaVictory(teamWinner, opt = {}) {
   const tk = ++lwDramaToken;
   const L = lwDramaLayer();
   if (teamWinner === 'fox') return lwDramaRichfox(tk, L, opt);
+  if (teamWinner === 'creator') { lwDramaClear(); return CreatorShow.title(); }   // 👑
   if (teamWinner === 'wolf') {
     L.className = 'on win-wolf';
     L.innerHTML = '<div class="ld-moon"></div><div class="ld-center"><div class="ld-title wolf">🐺 人狼陣営の勝利</div></div>';
@@ -3818,7 +3840,7 @@ async function lwPlayResFx() {
 }
 /* 結果に届いた本人だけの演出 → 自分が脱落した演出 → 結果ウィンドウ。その間に次のフェーズへ進んでいたら、古いウィンドウは出さない */
 function lwAfterMyDeath(ok, died) {
-  if (!ok) return false;
+  if (!ok || ok === 'late') return ok;   // late：前の演出の間に、次のフェーズへ進んでいた
   const s = lwResSeq;
   if (!died || !window.RoleFx) {
     if (!lwResFx.length) return true;
@@ -3850,7 +3872,7 @@ socket.on('lw:resultAckProgress', ({ done, total }) => {
 });
 const lwEsc = t => String(t).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
-socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => {
+socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName, notes, shows }) => {
   G.ackMe = false;
   hideTimer();   // 人狼行動フェーズの残り時間は、もう数えない
   if (room) { G.players = room.players; renderPlayerList(); renderPhasePlayerList(); }
@@ -3865,16 +3887,18 @@ socket.on('lw:attackResult', ({ room, none, blocked, victimId, victimName }) => 
   {
     const isMe = victimId === G.myId && !none && !blocked;
     G.ackMe = isMe; // 脱落したばかりの本人も結果ウィンドウで確認できる
-    const html = blocked   // 防いだのが護衛かお守りかは出さない（見た目も同じにする）
+    const html = (blocked   // 防いだのが護衛かお守りかは出さない（見た目も同じにする）
       ? `<div class="res-icon">🛡️</div><div class="res-main">襲撃は防がれました</div>
          <div class="res-sub">誰も脱落しませんでした。</div>`
       : none
       ? `<div class="res-icon">🌅</div><div class="res-main">平和な朝でした</div>
          <div class="res-sub">昨夜は襲撃がありませんでした。<br>誰も脱落しませんでした。</div>`
       : `<div class="res-icon">🐺</div><div class="res-main"><b>${lwEsc(victimName)}</b> が<br>人狼に襲撃され、脱落しました</div>
-         <div class="res-sub">夜が明けました…</div>${isMe ? '<div class="res-me">☠️ あなたは脱落しました</div>' : ''}`;
+         <div class="res-sub">夜が明けました…</div>${isMe ? '<div class="res-me">☠️ あなたは脱落しました</div>' : ''}`) + LwCreator.notes(notes);   // 👑 だれかがよみがえった
+    (notes || []).forEach(t => addLog('🌙 ' + t, 'log-fate'));
     lwSaveResult('night', '🌙 夜が明けました', html);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
     lwDramaDawn({ victim: !(none || blocked) })
+      .then(ok => LwCreator.shows(ok, shows, 'rise'))
       .then(ok => lwAfterMyDeath(ok, isMe))
       .then(ok => { if (ok) lwShowResultModal('night', '🌙 夜が明けました', html, ok === 'late'); });
   }
@@ -3978,7 +4002,7 @@ socket.on('lw:assetStolen', ({ amount, asset }) => {
 });
 
 /* 🌅 脱落なし：夜明けの結果（全員）。金額は奪われた本人にだけ出す */
-socket.on('lw:dawnResult', ({ victims, pct, room }) => {
+socket.on('lw:dawnResult', ({ victims, pct, room, notes, shows }) => {
   G.ackMe = false;
   hideTimer();   // 人狼行動フェーズの残り時間は、もう数えない
   if (room) { G.players = room.players; renderPlayerList(); renderPhasePlayerList(); }
@@ -3994,12 +4018,14 @@ socket.on('lw:dawnResult', ({ victims, pct, room }) => {
        <div class="res-sub" style="line-height:1.9">${steals.map(s => `${s.by ? `<span style="opacity:.75">${lwEsc(s.by)}：</span>` : ''}<b>${lwEsc(s.target)}</b> から <b style="color:#ffd76a">${fmt(s.amount)}円</b> を奪った`).join('<br>')}</div>
        ${steals.length > 1 ? `<div class="res-me" style="color:#ffd76a">合計 ${fmt(steals.reduce((a, s) => a + (s.amount || 0), 0))}円</div>` : ''}`
     : null;
-  const html = wolfHtml ? wolfHtml : names.length
+  (notes || []).forEach(t => addLog('🌙 ' + t, 'log-fate'));
+  const html = (wolfHtml ? wolfHtml : names.length
     ? `<div class="res-icon">🐺</div><div class="res-main"><b>${names.map(lwEsc).join('</b> と <b>')}</b> が<br>人狼に襲われ、資産を奪われた</div>
        <div class="res-sub">奪われたのは資産の${pct || 10}%。夜が明けました…</div>
        ${meHit ? `<div class="res-me">💸 あなたは ${fmt(G._stolenAmount || 0)}円 を奪われました</div>` : ''}`
+    : notes ? `<div class="res-icon">🌅</div><div class="res-main">ふしぎな夜でした</div>`
     : `<div class="res-icon">🌅</div><div class="res-main">平和な朝でした</div>
-         <div class="res-sub">昨夜、人狼に資産を奪われた人はいませんでした。</div>`;   // 脱落ありの「平和な朝」と同じ見た目
+         <div class="res-sub">昨夜、人狼に資産を奪われた人はいませんでした。</div>`) + LwCreator.notes(notes);   // 脱落ありの「平和な朝」と同じ見た目
   G._stolenAmount = null;
   const gambleHtml = G._gambledAmount ? `<div class="res-me">🎰 あなたは賭けで ${fmt(G._gambledAmount)}円 を奪われました</div>` : '';   // 本人の画面だけ
   G._gambledAmount = 0;
@@ -4008,6 +4034,7 @@ socket.on('lw:dawnResult', ({ victims, pct, room }) => {
   const wolfSide = G.myRoleTeam === 'wolf' && names.length > 0;
   lwSaveResult('night', '🌙 夜が明けました', html + gambleHtml);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
   (wolfSide ? Promise.resolve(true) : lwDramaDawn(names.length ? { victim: true, names, survive: true } : { victim: false }))
+    .then(ok => LwCreator.shows(ok, shows, 'rise'))   // 👑 奪われたお金が、もどっていく
     .then(ok => lwAfterMyDeath(ok, false))
     .then(ok => { if (ok) lwShowResultModal('night', '🌙 夜が明けました', html + gambleHtml, ok === 'late'); });
   const panel = $('lwp-action');
@@ -4106,7 +4133,7 @@ socket.on('lw:myAssetUpdate', ({ asset, penaltyLost }) => {
   }
 });
 
-socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination, blockedByLawyer, blockedByCharm, breakdown, skipped, skipCount, anon, skipWin, penalty, room }) => {
+socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination, blockedByLawyer, blockedByCharm, breakdown, skipped, skipCount, anon, skipWin, penalty, room, notes, shows }) => {
   const EW = elimination === 'survive' ? '罰則' : '処刑';   // 脱落なしでは「罰則」と呼ぶ
   G.ackMe = false;
   hideTimer();
@@ -4125,6 +4152,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
   skipped = { length: skipN };
   if (skipN) addLog(anon ? `　⏭ スキップ：${skipN}票` : `　⏭ スキップ：${skipNames.join('、')}　(${skipN}票)`, 'log-sys');
 
+  (notes || []).forEach(t => addLog('🌙 ' + t, 'log-fate'));   // 👑 票が消えた
   if (executed && penalty) {
     addLog(`⚖️ ${targetName} が最多票で罰則 → 前科${penalty.level}：${penalty.title}（${penalty.text}）`, 'log-wolf');
     if (penalty.kind === 'seize' && penalty.items && penalty.items.length)
@@ -4137,6 +4165,8 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
     addLog(`🍀 ${targetName} が最多票でしたが、お守りの効果で${EW}を免れました！`, 'log-fate');
   } else if (skipWin) {
     addLog(`⚖️ スキップが最多票のため、今回は${EW}を見送りました`, 'log-sys');
+  } else if (notes) {
+    addLog(`⚖️ 今回は${EW}なし`, 'log-sys');
   } else {
     addLog(`⚖️ 誰も投票しなかったため、今回は${EW}なし`, 'log-sys');
   }
@@ -4172,7 +4202,7 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
       main = `<b>${lwEsc(targetName)}</b> は${EW}を免れました`;
       sub  = blockedByCharm ? 'お守りの効果で守られました' : '弁護士の弁護によって守られました';
     } else {
-      icon = '🤝'; main = `今回は${EW}なし`; sub = skipWin ? `スキップが最多票だったため、${EW}を見送りました` : '誰も投票しませんでした';
+      icon = '🤝'; main = `今回は${EW}なし`; sub = skipWin ? `スキップが最多票だったため、${EW}を見送りました` : notes ? `${EW}を受ける人は、いませんでした` : '誰も投票しませんでした';
     }
     const meText = !isMe ? '' : elimination !== 'survive' ? '☠️ あなたは脱落しました'
       : !penalty ? '' : penalty.kind === 'jail' ? '🚔 あなたは収監されました（今夜と次のラウンドは行動できません）'
@@ -4182,9 +4212,9 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
     const meLine = meText ? `<div class="res-me">${meText}</div>` : '';
     // 脱落なし：罰則の演出（全員の画面。結果ウィンドウの前に流す）
     if (executed && penalty && window.RoleFx) lwQueueResFx(() => RoleFx.penalty(Object.assign({}, penalty, { name: targetName, isMe, lost: isMe ? G._penaltyLost : null })));
-    const resHtml = `<div class="res-icon">${icon}</div><div class="res-main">${main}</div><div class="res-sub">${sub}</div>${meLine}${rows}`;
+    const resHtml = `<div class="res-icon">${icon}</div><div class="res-main">${main}</div><div class="res-sub">${sub}</div>${LwCreator.notes(notes)}${meLine}${rows}`;
     lwSaveResult('vote', '🗳️ 投票結果', resHtml);   // 演出の途中で再読み込みしても、結果を出し直せるように先に覚えておく
-    lwDramaExecute({ executed, blocked: blockedByLawyer || blockedByCharm, lawyer: blockedByLawyer, charm: blockedByCharm, name: targetName, survive: elimination === 'survive', penalty })
+    LwCreator.shows(true, shows, 'vanish').then(ok => ok !== true ? ok : lwDramaExecute({ executed, blocked: blockedByLawyer || blockedByCharm, lawyer: blockedByLawyer, charm: blockedByCharm, name: targetName, survive: elimination === 'survive', penalty }))   // 👑 票が消える演出は、名前の発表の前に
       .then(ok => lwAfterMyDeath(ok, isMe && elimination !== 'survive'))
       .then(ok => { if (ok) lwShowResultModal('vote', '🗳️ 投票結果', resHtml, ok === 'late'); });
   }
@@ -4195,24 +4225,25 @@ socket.on('lw:voteResult', ({ executed, targetId, targetName, tally, elimination
 });
 
 /* ===== ⑥ ゲーム終了 ===== */
-socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movies, stolenFrom, foxName, foxNote, replay }) => {
+socket.on('lw:gameOver', ({ results, teamWinner, reason, reasonText, stats, movies, stolenFrom, foxName, foxNote, replay, creator }) => {
   G._wolfSteals = null;   // 夜明け前に決着した時の暗殺の記録を、次のゲームに持ち越さない
   lwStopHowls();
   lwHideResultModal();
   lwResFx.length = 0;   // 順番待ちの演出が、勝敗の画面に重ならないように
+  if (window.CreatorShow) CreatorShow.stop();
   if (window.RoleFx) RoleFx.skip();
   $('lw-role-tooltip').style.display = 'none';
   G.phase = 'gameover';
   hideTimer();
   hideLwHostBtns();
-  const emoji = teamWinner === 'wolf' ? '🐺' : teamWinner === 'village' ? '🏘' : teamWinner === 'fox' ? '💰' : '🏆';
+  const emoji = teamWinner === 'creator' ? '👑' : teamWinner === 'wolf' ? '🐺' : teamWinner === 'village' ? '🏘' : teamWinner === 'fox' ? '💰' : '🏆';
   addLogSep(`${emoji} ゲーム終了！`);
   if (reasonText) addLog(reasonText, teamWinner === 'wolf' ? 'log-wolf' : 'log-sys');
   lwNightAmbience(false);
   // 🔌 結果画面で再読み込みして戻ってきた時（replay）：エンディング・勝利演出は流し直さず、結果画面だけ出す
-  if (replay) { showGameOver(results, { teamWinner, reason, reasonText, foxNote }); return; }
+  if (replay) { showGameOver(results, { teamWinner, reason, reasonText, foxNote, replay }); return; }
   // エンディングムービー（設定で「あり」の時）→ 勝利演出 → 結果画面
-  lwPlayEnding(teamWinner, results, stats, movies).then(go => {
+  lwPlayEnding(teamWinner, results, stats, movies, creator).then(go => {
     if (!go || G.phase !== 'gameover') return;
     lwDramaVictory(teamWinner, { stolenFrom, foxName }).then(ok => ok && showGameOver(results, { teamWinner, reason, reasonText, foxNote }));
   });
