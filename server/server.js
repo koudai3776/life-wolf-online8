@@ -68,6 +68,8 @@ const GameEngine = require('./gameEngine');
 const CreatorCpu = require('./creatorCpu');
 const CreatorLw = require('./creatorLw');
 const CreatorCpuLw = require('./creatorCpuLw');
+const OniLw = require('./cpuOniLw').make({ team: (r, p) => lwTeam(r, p), abil: (r, p) => lwAbil(r, p), mind: c => lwMind(c), say: (...a) => lwCpuSay(...a), follow: r => cpuFollow(r),   // 👹 鬼（LIFE WOLF）
+    sway: (r, c, p, d) => CpuSway.score(r, c, p, d), foxWatch: (r, c, p) => lwCpuFoxWatch(r, c, p) });
 const Oni = require('./cpuOni');
 const OniTable = require('./oniTable');
 const ROLES      = require('./roles');
@@ -2003,7 +2005,7 @@ function lwCpuPickRichestPlayer(pool) {
    - 投票は時間差で行う（最初にまとめて投票しない）
 ════════════════════════════════════════════════════════════════ */
 /** CPUの強さ：easy＝何も考えない（ランダム・票に乗る）／normal＝推理するが、ときどき見落とす／hard＝全部の情報を使う */
-const lwLv = cpu => (cpu && cpu.cpuLevel) || 'normal';
+const lwLv = cpu => isOni(cpu) ? 'hard' : (cpu && cpu.cpuLevel) || 'normal';   // 👹 鬼：「つよい」の考え方に、cpuOniLw.js の推理を足す
 function lwMind(cpu) { return cpu._mind || (cpu._mind = { know: {}, seer: [], priest: [], det: [], favor: null, said: 0, saidP: 0, saidD: 0 }); }
 const lwTeam = (room, p) => ((room.roles[p.role] || {}).team === 'wolf' ? 'wolf' : 'village');
 const lwAbil = (room, p) => (room.roles[p.role] || {}).ability;
@@ -2095,6 +2097,7 @@ function lwCpuCouncilTalk(room, roomId) {
             m.saidD = m.det.length;
         }
     });
+    if (OniLw.fakeTalk(room, roomId, cpus, later, nm, EW)) return;   // 👹 鬼：計画してうそをつく
     // 人狼陣営のなりすまし（偽の占い師）：一度決めたら、毎回の会議で嘘の結果を発表する
     const claims = room._claims || [];
     // つよい：状況を見て決める（毎回の会議で考え直す）
@@ -2150,6 +2153,7 @@ function lwCpuFoxWatch(room, cpu, p) {
     return lead > 0 ? Math.min(80, 15 + lead / 10000) : 0;
 }
 function lwCpuVillageScore(room, cpu, p, tally) {
+    const oni = OniLw.villageScore(room, cpu, p, tally); if (oni !== null) return oni;
     const m = lwMind(cpu), lv = lwLv(cpu);
     // ふつう：発表の3割は聞き逃し、迷い（ランダム）も大きい
     // 誰がどの発表を聞き逃すかは、CPU と発表の組み合わせごとに決まる（全員が同じ発表を一斉に聞き逃さないように）
@@ -2192,6 +2196,7 @@ function lwCpuFoxScore(room, cpu, p, tally) {
 }
 /** 人狼陣営のCPU：仲間は避け、仲間を人狼だと言った人や票が集まっている人を狙う */
 function lwCpuWolfScore(room, cpu, p, tally) {
+    const oni = OniLw.wolfScore(room, cpu, p, tally); if (oni !== null) return oni;
     const claims = room._claims || [];
     const hard = lwLv(cpu) === 'hard';
     let s = Math.random() * (hard ? 8 : 15) + (tally[p.id] || 0) * 10 * cpuFollow(room);
@@ -2212,6 +2217,7 @@ function lwCpuWolfScore(room, cpu, p, tally) {
 }
 /** 守る役（警備員・弁護士）のCPU：信じている占い師・神父がいれば、その人を守る（人狼に狙われやすいので） */
 function lwCpuProtectPick(room, cpu, pool) {
+    const oni = OniLw.guardPick(room, cpu, pool, room.phase === 'voting'); if (oni) return oni;
     if (lwLv(cpu) === 'easy' || lwTeam(room, cpu) !== 'village' || !pool.length || Math.random() > (lwLv(cpu) === 'hard' ? 0.75 : 0.5)) return null;
     const m = lwMind(cpu), claims = room._claims || [];
     const seerBy = [...new Set(claims.filter(c => c.kind === 'seer').map(c => c.by))];
@@ -2252,6 +2258,7 @@ function lwCpuSeerTarget(room, cpu, pool) {
  *            短い試合や、お金を奪う人が1人の時にいつもこれをすると、人狼が勝ちすぎる */
 function lwCpuHardWolfTarget(room, cpu, pool, elim) {
     if (lwLv(cpu) !== 'hard' || !pool.length) return null;
+    const oni = OniLw.attackPick(room, cpu, pool); if (oni) return oni;
     const claims = room._claims || [];
     const m = lwMind(cpu);
     const isWolfId = id => room.players.some(q => q.id === id && lwTeam(room, q) === 'wolf');
@@ -2317,6 +2324,7 @@ function lwCpuVoteTarget(room, cpu) {
 /** CPU用（情報系能力の対象）：まだ調べていない人を優先。疑いが出ている人がいれば、確かめるためにその人を */
 function lwCpuPickInfoTarget(actor, pool, room) {
     if (!pool.length) return null;
+    const oni = room && ['seer', 'police'].includes(actor.role) && OniLw.infoPick(room, actor, room.players.filter(p => pool.some(q => q.id === p.id)), actor.role); if (oni) return oni;
     actor._cpuChecked = actor._cpuChecked || new Set();
     const unchecked = pool.filter(q => !actor._cpuChecked.has(q.id));
     const chosenPool = unchecked.length ? unchecked : pool;
@@ -2441,8 +2449,8 @@ function lwCpuUseItems(room, roomId, kind) {
                 // 双眼鏡：村人は怪しいのにまだ分からない人を、人狼は占い師を名乗った人（本物を見つけて狙うため）を見る
                 if (has('binoculars') && others.length) {
                     const unknown = others.filter(q => m.know[q.id] === undefined && !(m.binoSeen || {})[q.id]);
-                    let t = null;
-                    if (wolf) {
+                    let t = OniLw.infoPick(room, cpu, others, 'bino');
+                    if (t) { /* 👹 いちばん情報がふえる人 */ } else if (wolf) {
                         const claim = [...new Set((room._claims || []).filter(c => c.kind === 'seer' && !c.fake).map(c => c.by))].filter(id => unknown.some(q => q.id === id));
                         t = claim.length ? unknown.find(q => q.id === claim[0]) : null;
                     } else if (unknown.length) {
@@ -2480,6 +2488,7 @@ function lwCpuShopWants(room, cpu) {
         const binoThreat = room._binoUsed || claims.some(c => c.kind === 'bino');
         if ((seerThreat || binoThreat) && think()) add(urgent, 'forgedPassport');
     }
+    const oni = OniLw.pickShop(room, cpu); if (oni) return oni;   // 👹
     // 暗殺・スリにあった（自分が狙われている）：お守り／資産ロック
     // 村人陣営のお守り（40万円）は、資産に余裕がある時だけ（買いすぎると陣営の平均資産が減って負けやすくなるため）
     const rich = wolf || cpu.asset >= 1200000;
@@ -2683,7 +2692,7 @@ function lwRoundAbilityPhaseImpl(room, roomId) {
                     const pool = room.players.filter(q => targets.some(t => t.id === q.id) && (room.roles[q.role] || {}).team !== 'wolf');
                     const t = lwCpuPickRichestPlayer(pool.length ? pool : room.players.filter(q => targets.some(x => x.id === q.id)));
                     if (t) lwQueueAbility(room, roomId, p.id, t.id); else lwSkipAbility(room, roomId, p.id);
-                } else if (targets.length && Math.random() < 0.75) {
+                } else if (targets.length && (OniLw.on(room, p) || Math.random() < 0.75)) {
                     const t = lwCpuPickInfoTarget(p, targets, room);
                     if (t) lwQueueAbility(room, roomId, p.id, t.id);
                     else lwSkipAbility(room, roomId, p.id);
@@ -2948,6 +2957,7 @@ function lwFinishVote(room, roomId) {
         if (result && !result.error) io.to(actorId).emit('lw:abilityResult', result);
     });
 
+    OniLw.voted(room, room.votes);
     const result = room.resolveVotes();
     room.votes = {}; // 集計済みの投票をクリア（次ラウンドまでの間の二重集計を防止）
     let payload, saveCharm = null;
@@ -2979,7 +2989,7 @@ function lwFinishVote(room, roomId) {
                 };
             } else {
                 room._lastPenalty = null;
-                room.executePlayer(result.targetId);
+                room.executePlayer(result.targetId); OniLw.punished(room, result.targetId);
                 const penalty = room.elimination === 'survive' ? room._lastPenalty : null;
 
                 // 脱落なし：罰則で資産・持ち物が変わったら、すぐ本人の画面へ反映させる
@@ -3376,6 +3386,7 @@ function lwResolveNightAttack(room, roomId, queue) {
     // 2) 襲撃の集計・実行（全員にそのラウンドの結果を公開。襲撃者や護衛者の正体は伏せる）
     const hadVotes = Object.keys(attackVotes).length > 0;
     const res = hadVotes ? room.resolveAttack(attackVotes) : { none: true };
+    OniLw.attacked(room, res);
 
     lwTalkNews(room, res.victim && !res.blocked ? [res.victim] : []);
     if (res.reborn) lwCreatorNotify(room, { kind: 'rebirth' });
@@ -3601,7 +3612,7 @@ function lwStartGame(socket, room, roomId, params, wished = false) {
     room.assignRolesFromPool(pool);
     RoleList.save(room, id => { const t = (LW_ROLES[id] || {}).team; return t === 'wolf' || t === 'village' ? t : 'other'; }, { ct: Object.fromEntries(Object.entries(room.ctSettings).filter(([k]) => k !== Creator.ID)), stealPct: room.stealPct });
     // 🤖 CPUの推理の記憶は、ゲームごとに最初から
-    room._claims = []; room._talkNews = null; room._fakeSeerDecided = false; room._fakeSeerId = null; room._hardFakeTried = false; room._binoUsed = false;
+    room._claims = []; room._talkNews = null; room._fakeSeerDecided = false; room._fakeSeerId = null; room._hardFakeTried = false; room._binoUsed = false; OniLw.reset(room);
     room.players.forEach(p => { delete p._mind; delete p._cpuChecked; delete p._stolenRound; delete p._pickedRound; delete p.passportUsed; });
     room.started        = true;
     Leader.reset(room);
@@ -4429,7 +4440,7 @@ io.on('connection', socket => {
         const cid = 'cpu_' + uuidv4();
         room.addPlayer(cid, 'CPU' + n, true);
         const cp = room.players.find(p => p.id === cid);
-        if (cp) cp.cpuLevel = ['easy', 'normal', 'hard'].includes(level) ? level : 'normal';   // CPUの強さ
+        if (cp) cp.cpuLevel = level === 'oni' ? ((room.hostAch || 0) >= ONI_NEED ? 'oni' : 'hard') : ['easy', 'normal', 'hard'].includes(level) ? level : 'normal';   // CPUの強さ（👹 鬼は、実績100個以上のホストだけ）
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
     /* 👑 待合室：ホストを、選んだ人に渡す／🚪 選んだ人を部屋から外す（ホストのみ・ゲーム中はできない） */
