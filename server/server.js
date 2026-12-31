@@ -165,8 +165,24 @@ function sanitize(room, full, pid) {   // pid：受け取る人（👑 制作者
 /** 🔓 新しいホストの実績の数を足し合わせる：多い方に合わせる（前のホストが使えた役職も、そのまま使える） */
 function hostAchUp(room, n) {
     const v = Math.max(room.hostAch || 0, cleanAchN(n)), up = v !== (room.hostAch || 0);
-    room.hostAch = v;
+    room.hostAch = v; if (up) room.achBy = room.host;
     return up;
+}
+/** 🗑️ ホストが実績をリセットして、同じ待合室に戻ってきた：使えなくなったものを外す（👹 鬼 → つよい・🔒に戻った役職と👑 制作者 → 村人）。
+ *  前のホストの実績で使えていた分（achBy が今のホストでない）は、そのまま。外したものがあれば { oni, roles } を返す */
+function hostAchDown(room, pid, n) {
+    n = cleanAchN(n);
+    if (room.started || room.host !== pid || (room.achBy || room.ownerId) !== pid || n >= (room.hostAch || 0)) return null;
+    room.hostAch = n;
+    const lw = room instanceof LifeWolfRoom, pool = Object.assign({}, lw ? (room.lobbyInfo || {}).rolePool : room.rolePool);
+    const oni = n < ONI_NEED ? room.players.filter(p => p.cpuLevel === 'oni') : []; oni.forEach(p => { p.cpuLevel = 'hard'; });
+    const roles = Object.keys(pool).filter(r => pool[r] > 0 && (r === Creator.ID ? n < Creator.NEED && Creator.mine(room, pid) : (lw ? (LW_ROLES[r] || {}).unlock || 0 : WW_ROLE_UNLOCK[r] || 0) > n));
+    if (roles.length) {
+        roles.forEach(r => { pool.villager = (+pool.villager || 0) + +pool[r]; delete pool[r]; });
+        const out = Creator.clean(room, pid, pool, pool);
+        if (lw) { room.lobbyInfo.rolePool = out; if (room.lobbyInfo.ct && roles.includes(Creator.ID)) delete room.lobbyInfo.ct[Creator.ID]; } else room.rolePool = out;
+    }
+    return { oni: oni.length, roles: roles.map(r => r === Creator.ID ? Creator.MASK : r) };
 }
 function wwSyncLeader(rid, hostMoved) {
     const room = rooms[rid];
@@ -4054,7 +4070,7 @@ io.on('connection', socket => {
     });
 
     /* 👑 自分の実績の数を知らせる（制作者を「？？？」で見せるかどうか）／だれが制作者になるか（入れた本人だけ） */
-    socket.on('myAch', ({ roomId, achN } = {}) => { const room = rooms[roomId], me = wwSid(socket); if (room && room.players.some(p => p.id === me && !p.quit) && Creator.setAch(room, me, achN) && !room.started) broadcast(roomId); });
+    socket.on('myAch', ({ roomId, achN } = {}) => { const room = rooms[roomId], me = wwSid(socket); if (!room || !room.players.some(p => p.id === me && !p.quit)) return; const down = hostAchDown(room, me, achN); if ((Creator.setAch(room, me, achN) || down) && !room.started) broadcast(roomId); if (down && (down.oni || down.roles.length)) io.to(me).emit('achDown', down); });
     socket.on('setCreatorWho', ({ roomId, who } = {}) => { const room = rooms[roomId]; if (room && !room.started && Creator.setWho(room, wwSid(socket), who)) broadcast(roomId); });
 
     /* 🔓 ホストが移った時：新しいホストが、自分の実績の数を知らせる */
@@ -4508,7 +4524,7 @@ io.on('connection', socket => {
         lwCreatorMine(room);
     });
     /* 👑 自分の実績の数（制作者を入れられるか・構成を本当の名前で見られるか）／だれが制作者になるか（入れた本人だけ） */
-    socket.on('lw:myAch', ({ roomId, achN } = {}) => { const room = lwRooms[roomId], me = lwSid(socket); if (room && room.players.some(p => p.id === me && !p.quit)) Creator.setAch(room, me, achN); });
+    socket.on('lw:myAch', ({ roomId, achN } = {}) => { const room = lwRooms[roomId], me = lwSid(socket); if (!room || !room.players.some(p => p.id === me && !p.quit)) return; const down = hostAchDown(room, me, achN); Creator.setAch(room, me, achN); if (!down) return; if (down.oni || down.roles.length) io.to(me).emit('lw:achDown', down); io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() }); });   // 先に achDown（🔒に戻った役職が0人にされる前に、市民へ変える）
     socket.on('lw:setCreatorWho', ({ roomId, who } = {}) => { const room = lwRooms[roomId]; if (room && !room.started && Creator.setWho(room, lwSid(socket), who)) lwCreatorMine(room); });
 
     /* OP・ED（オープニング・エンディングのムービー）（ホストのみ）：あり／なし */

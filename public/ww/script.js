@@ -33,6 +33,7 @@ const ROLES=[
 const ROLE_MAP=Object.fromEntries(ROLES.map(r=>[r.id,r]));
 /* 🔓 実績で解放される役職のうち、まだ作っていないもの（役職設定に🔒で並べるだけ） */
 const WW_FUTURE_ROLES=[];   // 🚧 まだ作っていない役職（今はなし）
+const wwDeckId=id=>id==="creator"&&!(window.CreatorUI&&CreatorUI.knows())?"mystery":id;   // 👑 100個になる前（リセットした後も）は、保存したデッキでも「？？？」
 const wwRoleLocked=r=>r.id==="creator"?!(window.CreatorUI&&CreatorUI.knows()):!!r.unlock&&((G.room&&G.room.hostAch)||0)<r.unlock;   // 👑 制作者だけは、部屋ではなく自分の実績で決まる
 const TEAM_COLORS={village:"b-village",wolf:"b-wolf",fox:"b-fox",other:"b-other",lover:"b-lover",vampire:"b-vampire"};
 
@@ -257,6 +258,9 @@ if(window.CreatorUI) CreatorUI.onCard=a=>{
 /** 制作者を入れた人が部屋を出た：村人に変わった（サーバーと同じにする） */
 socket.on("creatorGone",()=>{ if(!CreatorUI.has(G.rolePool)) return; delete G.rolePool.creator; delete G.rolePool.mystery; G.rolePool.villager=(G.rolePool.villager||0)+1; G.crWho=null; CreatorUI.close();
   if(G.isHost){ renderRoleGrid(); if(window.LwDialog) LwDialog.toast(`👑 ${CreatorUI.knows()?"制作者":"？？？"}を入れた人が部屋を出たので、村人に変わりました`,3600); } });
+/** 🗑️ 実績をリセットした後の部屋：使えなくなった役職は村人に、鬼は「つよい」に戻った（サーバーと同じにする） */
+socket.on("achDown",d=>{ if(!d) return; const p=G.rolePool; if(d.roles.length){ d.roles.forEach(r=>{ (r==="mystery"?["mystery","creator"]:[r]).forEach(k=>{ if(p[k]>0){ p.villager=(p.villager||0)+p[k]; delete p[k]; } }); }); if(d.roles.includes("mystery")) G.crWho=null; G.rolesCustom=true; if(window.Decks) Decks.changed("ww",true); renderRoleGrid(); updateRoleSummary(); }
+  if(window.LwDialog) LwDialog.toast(CreatorUI.downText(d,"村人"),4200); });
 /** ホストになった時：前のホストの設定（役職・デッキ・役職情報）を、画面のボタンにもそのまま引き継ぐ */
 function wwTookHost(room){
   if(!Object.values(G.rolePool).some(x=>x>0)) return;
@@ -295,7 +299,7 @@ function wwDecksMount(){
     need:id=>{ const r=ROLE_MAP[id]; return r&&wwRoleLocked(r)?r.unlock:0; },
     ach:()=>(G.room&&G.room.hostAch)||0,
     big:()=>!!(G.room&&G.room.unlimited),   // ♾️ 人数制限解除の部屋だけ、大人数専用デッキを出す
-    roleName:id=>(ROLE_MAP[id]||{}).name||id, roleIcon:id=>(ROLE_MAP[id]||{}).icon||"❔",
+    roleName:id=>(ROLE_MAP[wwDeckId(id)]||{}).name||id, roleIcon:id=>(ROLE_MAP[wwDeckId(id)]||{}).icon||"❔",
     roleTeam:id=>{ const t=(ROLE_MAP[id]||{}).team; return t==="village"?"village":t==="wolf"?"wolf":"other"; },
   });
 }

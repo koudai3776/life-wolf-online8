@@ -661,6 +661,7 @@ const LW_DECK_META = {
 };
 const lwCrId = id => id === 'creator' || id === 'mystery';
 const LW_DECK_UNLOCK = { doctor: 20, police: 40, parasite: 60, richfox: 80 };
+const lwDeckId = id => id === 'creator' && !(window.CreatorUI && CreatorUI.knows()) ? 'mystery' : id;   // 👑 100個になる前（リセットした後も）は、保存したデッキでも「？？？」
 function lwDecksMount() {
   if (!window.Decks || !$('lw-decks')) return;
   Decks.mount('lw', $('lw-decks'), {
@@ -671,13 +672,13 @@ function lwDecksMount() {
       G.rolesCustom = true;   // 人数が変わったときは、デフォルトではなくデッキの方で入れ直す
       renderRoleCounters();
     },
-    need: id => (LW_DECK_UNLOCK[id] && (G.hostAch || 0) < LW_DECK_UNLOCK[id]) ? LW_DECK_UNLOCK[id] : 0,
+    need: id => id === 'creator' ? (window.CreatorUI && CreatorUI.knows() ? 0 : 100) : (LW_DECK_UNLOCK[id] && (G.hostAch || 0) < LW_DECK_UNLOCK[id]) ? LW_DECK_UNLOCK[id] : 0,
     ach: () => G.hostAch || 0,
     mode: () => G.elimination === 'survive' ? 'survive' : 'elim',
     big: () => !!(G.lwUnl && G.lwUnl.unlimited),   // ♾️ 人数制限解除の部屋だけ、大人数専用デッキを出す
     reset: () => setRoleDefault(),
     stopped: () => { lwAutoBalance(); renderCtControls(); },   // デッキをやめた：割合とCTも、デッキのおすすめから戻す
-    roleName: id => (LW_DECK_META[id] || [id])[0], roleIcon: id => (LW_DECK_META[id] || [0, '❔'])[1], roleTeam: id => (LW_DECK_META[id] || [0, 0, 'village'])[2],
+    roleName: id => (LW_DECK_META[lwDeckId(id)] || [id])[0], roleIcon: id => (LW_DECK_META[lwDeckId(id)] || [0, '❔'])[1], roleTeam: id => (LW_DECK_META[id] || [0, 0, 'village'])[2],
   });
 }
 /* 📋 いまの設定カード（setupUI.js）：ホストの設定を、ホスト以外の人にも出す */
