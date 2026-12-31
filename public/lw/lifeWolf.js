@@ -746,15 +746,18 @@ const LW_CPU_LEVELS = {
   easy:   { label: 'かんたん', icon: '🌱', desc: 'あまり考えずに行動します。投票はみんなに合わせるかランダム。初めての人向け' },
   normal: { label: 'ふつう',   icon: '🤖', desc: '占いなどの結果を発表して推理します。ときどき見落としもあります' },
   hard:   { label: 'つよい',   icon: '🧠', desc: '発表・双眼鏡・罰則の結果まで全部使って推理します。人狼ならなりすましや揺さぶりも' },
+  oni:    { label: '鬼',       icon: '👹', desc: '人狼の組み合わせを全部考えて、だれの嘘かを見抜きます。人狼なら、計画的にだまし、お金の使い方もかしこい。覚悟してください', need: 100 },
 };
+const lwCpuOpen = v => !v.need || (G.hostAch || 0) >= v.need;   // 👹 実績100個のホストだけ
 function addCpu() {
   let ov = document.getElementById('lw-cpu-level');
+  const oni = lwCpuOpen(LW_CPU_LEVELS.oni); if (ov && ov._oni !== oni) { ov.remove(); ov = null; }   // 実績が100個になったら作り直す
   if (!ov) {
-    ov = document.createElement('div');
+    ov = document.createElement('div'); ov._oni = oni;
     ov.id = 'lw-cpu-level';
     ov.innerHTML = `<div class="cl-card">
       <div class="cl-title">🤖 CPUの強さを選んでください</div>
-      ${Object.entries(LW_CPU_LEVELS).map(([k, v]) => `<button class="cl-btn cl-${k}" onclick="lwAddCpuWithLevel('${k}')">
+      ${Object.entries(LW_CPU_LEVELS).map(([k, v]) => !lwCpuOpen(v) ? `<button class="cl-btn cl-lock" disabled><span class="cl-ic">🔒</span><span class="cl-txt"><b>？？？</b><small>実績100個で解放</small></span></button>` : `<button class="cl-btn cl-${k}" onclick="lwAddCpuWithLevel('${k}')">
         <span class="cl-ic">${v.icon}</span><span class="cl-txt"><b>${v.label}</b><small>${v.desc}</small></span></button>`).join('')}
       <button class="cl-cancel" onclick="lwCloseCpuLevel()">キャンセル</button>
     </div>`;

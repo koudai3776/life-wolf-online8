@@ -1332,10 +1332,13 @@ body{background:#080a18;color:#c0cce0;font-family:'Segoe UI',system-ui,sans-seri
 #lw-cpu-level .cl-easy:hover   { border-color:#5fd38a; background:#13261c; }
 #lw-cpu-level .cl-normal:hover { border-color:#6f8dff; background:#141c3a; }
 #lw-cpu-level .cl-hard:hover   { border-color:#ff6f7d; background:#2a1218; }
+#lw-cpu-level .cl-oni { border-color:#c2182f; background:linear-gradient(100deg,#3a0610,#160308); } #lw-cpu-level .cl-oni b { color:#ff5a6e; } #lw-cpu-level .cl-oni:hover { border-color:#ff3b52; box-shadow:0 0 18px rgba(255,40,70,.45); }
+#lw-cpu-level .cl-lock { opacity:.6; cursor:default; border-style:dashed; } #lw-cpu-level .cl-lock:hover { transform:none; }
 #lw-cpu-level .cl-ic { font-size:26px; }
 #lw-cpu-level .cl-txt b { display:block; font-size:15px; color:#fff; }
 #lw-cpu-level .cl-txt small { display:block; font-size:11.5px; color:#8f99c8; margin-top:2px; line-height:1.45; }
 #lw-cpu-level .cl-cancel { display:block; margin:6px auto 0; padding:6px 16px; border:none; background:none; color:#7c86b8; cursor:pointer; font-size:12.5px; }
+@media (max-height:520px) { #lw-cpu-level .cl-card { width:min(700px,94vw); max-height:96vh; box-sizing:border-box; overflow:auto; padding:10px 14px 8px; display:grid; grid-template-columns:1fr 1fr; gap:7px; } #lw-cpu-level .cl-title, #lw-cpu-level .cl-cancel { grid-column:1/-1; margin:0 auto; } #lw-cpu-level .cl-btn { margin:0; padding:7px 10px; gap:9px; } #lw-cpu-level .cl-txt small { font-size:11px; line-height:1.35; } }
 
 /* ══ スマホ（幅640px以下）：ゲーム画面のヘッダーと下の3列を、つぶれないように並べ直す ══ */
 @media (max-width: 640px) {
