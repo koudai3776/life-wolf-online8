@@ -51,10 +51,10 @@
       }).catch(() => me.close());   // 読み込めない時は、演出なしで先へ
     });
   }
-  function ending(no, stats) {
+  function ending(no, stats, mine) {   // mine … 自分が制作者で勝った（最後まで見たら、実績101〜103）
     if (!window.EndingFx || !EndingFx.custom) return Promise.resolve(true);
     sounds(['title']);
-    return EndingFx.custom({ scene: 'creator_' + no, noAch: true, load: within(Promise.all([endReady(), sounds(['ending' + no])]), 8000),
+    return EndingFx.custom({ scene: 'creator_' + no, noAch: true, onWatched: () => { if (mine && window.MyPage && MyPage.creatorEnding) MyPage.creatorEnding(no); }, load: within(Promise.all([endReady(), sounds(['ending' + no])]), 8000),
       run(host, fin) { const c = clip('ending' + no, { vol: 1.25 }), end = run(host, (h, from) => CreatorEnd.play(h, no, { dark: true, stats, calm: calm(), from }), CreatorEnd.TOTAL, fin); return () => { c.stop(.5); end(); }; } });
   }
   function title() {

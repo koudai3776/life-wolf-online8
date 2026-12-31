@@ -213,6 +213,7 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
     if (c.onEnd) try { c.onEnd(); } catch (e) { /* 無視 */ }
     // 🏆 エンディングを最後まで見た（スキップ・中断では数えない）→ 実績
     if (c.watched && c.scene && !c.noAch && window.MyPage && MyPage.endingWatched) try { MyPage.endingWatched(c.scene); } catch (e) { /* 無視 */ }
+    if (c.watched && c.onWatched) try { c.onWatched(); } catch (e) { /* 無視 */ }
     c.el.style.transition = 'opacity .6s ease';   // 終わる時は、いつもの速さで消す
     c.el.classList.add('out');
     setTimeout(() => c.el.remove(), 650);
@@ -346,12 +347,12 @@ body:has(#end-fx) .lw-sound-ui{z-index:9700}
   window.addEventListener('pagehide', () => { try { if (window.LwAudio && LwAudio.ambience) LwAudio.ambience(null); } catch (e) { /* 無視 */ } });
 
   /** 👑 絵も時間も自分で持っているエンディング（制作者）：暗くなってから run(入れ物, 終わったと知らせる関数) を呼ぶ。run は片付ける関数を返す。スキップ・中断は、ほかのエンディングと同じ */
-  function custom({ scene, noAch, run, load }) {
+  function custom({ scene, noAch, run, load, onWatched }) {
     ensureCss(); if (cur) finish(false);
     return new Promise(resolve => {
       const el = document.createElement('div'); el.id = 'end-fx'; el.style.background = '#000'; el.style.transition = `opacity ${PRE_DIM / 1000}s ease`;
       el.innerHTML = '<div class="ef-main" style="position:absolute;inset:0"></div><button class="ef-skip">スキップ ▶</button>'; document.body.appendChild(el);
-      const me = cur = { el, done: resolve, timers: [], scene, noAch: !!noAch };
+      const me = cur = { el, done: resolve, timers: [], scene, noAch: !!noAch, onWatched };
       el.querySelector('.ef-skip').addEventListener('click', e => { e.stopPropagation(); finish(true); });
       requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
       try { if (window.LwAudio && LwAudio.duck) LwAudio.duck(0.05); } catch (e) { /* 無視 */ }

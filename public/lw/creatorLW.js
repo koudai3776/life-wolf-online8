@@ -66,7 +66,7 @@
   }
   const ending = d => {
     const c = d || {}, sv = G.elimination === 'survive', E = ['消した票', `${c.erased || 0}票`];
-    return window.CreatorShow ? CreatorShow.ending(sv ? '3' : '2', sv ? [['前科', `${c.convictions || 0}犯`], ['資産', `${fmt(c.asset || 0)}円`], E] : [['見破った役職', `${c.sights || 0}人`], E, ['輪廻転生', c.reborn ? 'よみがえった' : '使わなかった']]) : Promise.resolve(true);
+    return window.CreatorShow ? CreatorShow.ending(sv ? '3' : '2', sv ? [['前科', `${c.convictions || 0}犯`], ['資産', `${fmt(c.asset || 0)}円`], E] : [['見破った役職', `${c.sights || 0}人`], E, ['輪廻転生', c.reborn ? 'よみがえった' : '使わなかった']], on()) : Promise.resolve(true);
   };
   // 制作者（？？？）がいる部屋では、始まった時に演出を読み込んでおく
   socket.on('lw:roleReveal', () => setTimeout(() => { if (window.CreatorShow && (on() || has())) CreatorShow.preload(G.elimination === 'survive' ? '3' : '2'); }, 500));
