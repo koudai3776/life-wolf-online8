@@ -54,7 +54,7 @@
       const fs = Math.max(24, 40 * u); g.font = `${fs}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff';
       const gap = fs * 2.1, span = Math.max(w + gap * 2, gap * WALK.length); WALK.forEach((e, i) => { const x = ((i * gap + t * .032) % span + span) % span - gap, hop = calm ? 0 : Math.abs(Math.sin(t / 210 + i * 1.3)) * fs * .16; g.save(); g.translate(x, gy + fs * .78 - hop); g.rotate(calm ? 0 : Math.sin(t / 210 + i * 1.3) * .06); g.fillText(e, 0, 0); g.restore(); });   // みんなで行進
     }
-    const close = done => { if (!live) return; live = false; cur = null; removeEventListener('resize', size); removeEventListener('keydown', key, true); el.classList.remove('on'); setTimeout(() => el.remove(), 800); if (onEnd) onEnd(done); };
+    const close = done => { if (!live) return; live = false; cur = null; removeEventListener('resize', size); removeEventListener('keydown', key, true); el.classList.remove('on'); setTimeout(() => el.remove(), 800); if (onEnd) onEnd(done || y >= len); };   // done … 最後まで見た（早送りでもよい）
     const key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(false); } };
     cur = () => close(false); bt.onclick = e => { e.stopPropagation(); close(false); };
     const hold = v => e => { if (e.target !== bt) held = v; }; el.addEventListener('pointerdown', hold(true)); ['pointerup', 'pointercancel', 'pointerleave'].forEach(k => el.addEventListener(k, () => { held = false; }));

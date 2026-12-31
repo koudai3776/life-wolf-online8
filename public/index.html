@@ -431,6 +431,7 @@ window.addEventListener('message', function(e){
   if (window.LwAudio && LwAudio.ambience) LwAudio.ambience(null);   // ゲーム中の環境音（第1夜・オープニング）が残っていたら止める
   if (window.MyPage) MyPage.notifyBadge();   // ゲーム中に解除した実績があれば、マイページのボタンに🔴
   if (window.LwAudio) LwAudio.scene('lobby', true);   // ゲームから戻ったらロビー曲を最初から
+  if (window.MyPage && MyPage.backHome) MyPage.backHome();   // 🌈 ゲームの中で実績が全部そろっていたら、ここでお祝いする
 });</script>
 </body>
 </html>

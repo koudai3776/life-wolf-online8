@@ -14,7 +14,7 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v2.24.0';
+  const VERSION = 'v2.25.0';
   const VERSION_DATE = '2026/12/31';
   // 新しいものを上に足していく。表示するのは上から CHANGES_SHOW 個だけ（古いものは自動で出なくなる）
   const CHANGES_SHOW = 7;
@@ -240,7 +240,30 @@
     { id: 'mini_all',  game: 'all', rank: 'g', icon: '🕹️', name: 'ミニゲーム三昧', desc: 'ミニゲームを3種類すべて遊ぶ', count: 'mini', target: 3, secret: true },
   ];
   const ACH_BY = Object.fromEntries(ACH.map(a => [a.id, a]));
-  const RANK = { g: { label: '金', medal: '🥇' }, s: { label: '銀', medal: '🥈' }, b: { label: '銅', medal: '🥉' } };
+  /* ✨ 100個のその先（101〜105）：上の100個を全部解除すると現れる。全実績解除のボタンでは埋まらない
+     achCount（ごほうび・役職・鬼などの解放に使う数）には入れない。hint … まだの時に出すヒント ／ rank 'r' … 虹色 */
+  const EXTRA = [
+    { id: 'x_ww',      game: 'ww',  cat: 'end', rank: 'g', icon: '👑', name: '夜を統べる者',     desc: '制作者で勝って、人狼ONLINEの特別なエンディングを最後まで見る', hint: '人狼ONLINEの制作者で、結末を見とどける' },
+    { id: 'x_elim',    game: 'lw',  cat: 'end', rank: 'g', icon: '👑', name: '最後に残る玉座',   desc: '制作者で勝って、LIFE WOLF（脱落あり）の特別なエンディングを最後まで見る', hint: 'LIFE WOLF（脱落あり）の制作者で、結末を見とどける' },
+    { id: 'x_survive', game: 'lw',  cat: 'end', rank: 'g', icon: '👑', name: 'すべての富の持ち主', desc: '制作者で勝って、LIFE WOLF（脱落なし）の特別なエンディングを最後まで見る', hint: 'LIFE WOLF（脱落なし）の制作者で、結末を見とどける' },
+    { id: 'x_roll',    game: 'all', cat: 'end', rank: 'g', icon: '🎬', name: '幕が下りるまで',   desc: 'スタッフロールを最後まで見る', hint: 'この上の「🎬 スタッフロール」を、最後まで' },
+    { id: 'x_thanks',  game: 'all',             rank: 'r', icon: '🏆', name: '遊んでくれてありがとう', desc: 'ほかの104個の実績を、すべて解除する', hint: 'ほかの104個を、すべて集めた人へ' },
+  ];
+  const EX_BY = Object.fromEntries(EXTRA.map(a => [a.id, a])), exOpen = a => achCount(a) >= ACH.length, exCount = a => exOpen(a) ? EXTRA.filter(x => a.unlocked[x.id]).length : 0;
+  const achShown = a => achCount(a) + exCount(a), achTotal = a => ACH.length + (exOpen(a) ? EXTRA.length : 0);   // 画面に出す数（100個になると「/ 105」に広がる）
+  /** ほかの104個がそろったら、最後の1つ */
+  const thanksReady = a => exOpen(a) && !a.unlocked.x_thanks && EXTRA.every(x => x.id === 'x_thanks' || a.unlocked[x.id]);
+  /** 👑 制作者の本人が、専用のエンディングを最後まで見た（creatorShow.js から。no … '1' 人狼ONLINE ／ '2' 脱落あり ／ '3' 脱落なし） */
+  const creatorEnding = no => unlock({ 1: 'x_ww', 2: 'x_elim', 3: 'x_survive' }[no]);
+  /** 🌈 105個そろった時のお祝い（虹色のトロフィー）。まだ見ていない時（force なら、いつでも） */
+  let thxP = null;
+  function showThanks(force) {
+    const a = ach(); if (!exOpen(a) || !a.unlocked.x_thanks || (a.thx && !force) || document.getElementById('ach-thanks')) return;
+    (thxP = thxP || new Promise((ok, ng) => { const s = document.createElement('script'); s.src = 'common/achThanks.js'; s.onload = ok; s.onerror = () => { s.remove(); ng(); }; document.head.appendChild(s); })).then(() => {
+      const b = ach(); b.thx = 1; save(K_ACH, b); window.AchThanks.show({ at: b.unlocked.x_thanks, total: achTotal(b) });
+    }).catch(() => { thxP = null; });
+  }
+  const RANK = { g: { label: '金', medal: '🥇' }, s: { label: '銀', medal: '🥈' }, b: { label: '銅', medal: '🥉' }, r: { label: '虹', medal: '🌈' } };
 
   /* ───────── 保存データ ───────── */
   const prefs = () => Object.assign({}, DEF_PREFS, load(K_PREFS, {}));
@@ -413,14 +436,14 @@ html.lw-retro img{image-rendering:pixelated}`;
   setTimeout(() => { try { checkProfileAch(); checkRewards(); checkRoleUnlocks(); } catch (e) { /* 無視 */ } }, 1500);
   const queue = []; let showing = false;
   function unlock(id) {
-    const def = ACH_BY[id]; if (!def) return false;
-    const a = ach(); if (a.unlocked[id]) return false;
+    const def = ACH_BY[id] || EX_BY[id]; if (!def) return false;
+    const a = ach(); if (a.unlocked[id] || (EX_BY[id] && !exOpen(a))) return false;
     a.unlocked[id] = Date.now(); save(K_ACH, a);
     queue.push(def); pump();
     // 解除した数で決まる実績（今ある実績だけを数える。消した実績は数えない）
     const n = achCount(a);
     ACH.filter(x => x.count === '_ach' && n >= x.target).forEach(x => unlock(x.id));
-    checkRewards(); checkRoleUnlocks();
+    checkRewards(); checkRoleUnlocks(); if (thanksReady(ach())) unlock('x_thanks');
     return true;
   }
   function add(key, n, max) {
@@ -456,6 +479,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-toast .ic.g{background:radial-gradient(#ffe48a,#c99a2e);box-shadow:0 0 12px rgba(255,210,90,.6)}
 #mp-toast .ic.s{background:radial-gradient(#f2f4ff,#9aa3c0);box-shadow:0 0 10px rgba(200,210,255,.5)}
 #mp-toast .ic.b{background:radial-gradient(#ffc69a,#b06a3a)}
+#mp-toast .ic.r{background:conic-gradient(#ff8f8f,#ffd76a,#a4ff8f,#7ad8ff,#c79bff,#ff8f8f);box-shadow:0 0 14px rgba(255,255,255,.7)}
 #mp-toast.role{background:linear-gradient(90deg,#123a2a,#1f2a5a);border-color:#4adf8a;box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 26px rgba(80,240,150,.45)}
 #mp-toast .ic.role{background:radial-gradient(#c8ffd8,#2aa860);box-shadow:0 0 14px rgba(90,255,160,.7)}
 #mp-toast.role small{color:#8affb8}
@@ -790,6 +814,12 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-ov .a.b .ic{background:radial-gradient(#ffc69a,#b06a3a)}
 #mp-ov .a .t{font-size:13px;font-weight:700;color:#fff}#mp-ov .a .d{font-size:11px;color:#8a93c8;margin-top:2px;line-height:1.35}
 #mp-ov .a.lk{background:#0f1230;border-color:#1e2350}#mp-ov .a.lk .ic{background:#1e2350;box-shadow:none;filter:grayscale(1);opacity:.5}#mp-ov .a.lk .t{color:#6a72a0}
+#mp-ov .a.ex{width:100%;text-align:left;font-family:inherit;color:inherit;border:1px solid transparent;background:linear-gradient(#1a1a4c,#141a44) padding-box,linear-gradient(100deg,#ff9a9a,#ffd76a,#9dff9a,#7ad8ff,#c79bff) border-box}
+#mp-ov .a.ex.lk{background:linear-gradient(#0f1230,#0f1230) padding-box,linear-gradient(100deg,#6b4a6b,#6b633f,#456b52,#3f5f78,#5d4a80) border-box}#mp-ov .a.ex.lk .d{color:#8f97c4}
+#mp-ov .a.r{cursor:pointer;box-shadow:0 0 16px rgba(255,220,140,.3)}#mp-ov .a.r .ic{background:conic-gradient(#ff8f8f,#ffd76a,#a4ff8f,#7ad8ff,#c79bff,#ff8f8f);box-shadow:0 0 14px rgba(255,255,255,.55);animation:mpHue 6s linear infinite}#mp-ov .a.r .t{background:linear-gradient(90deg,#ffb0a0,#ffe08a,#b8ffa8,#9ae0ff,#dcb8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+#mp-ov .a.r.lk{cursor:default;box-shadow:none}#mp-ov .a.r.lk .ic{background:#1e2350;animation:none}#mp-ov .a.r.lk .t{background:none;color:#6a72a0}
+#mp-ov .prog.full .bar i{background:linear-gradient(90deg,#ff8f8f,#ffd76a,#a4ff8f,#7ad8ff,#c79bff)}#mp-ov .med .rb1{color:#ffe9a8;font-weight:800;text-shadow:0 0 8px #ffd76a}
+@keyframes mpHue{to{filter:hue-rotate(360deg)}}@media(prefers-reduced-motion:reduce){#mp-ov .a.r .ic{animation:none}}
 #mp-ov .a .nw{position:absolute;top:-6px;right:-4px;font-size:9px;background:#ff4b6b;color:#fff;border-radius:8px;padding:1px 6px;font-weight:800}
 #mp-ov .a .pg{font-size:10px;color:#9a8bff;margin-top:3px}
 #mp-ov .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
@@ -933,6 +963,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     ACH.forEach(x => { if (!a.unlocked[x.id] && x.count && x.count !== '_ach' && (a.counts[x.count] || 0) >= x.target) a.unlocked[x.id] = now; });
     if ((a.sets.games || []).length >= 2 && ACH_BY.all_both && !a.unlocked.all_both) a.unlocked.all_both = now;
     const n = achCount(a); ACH.forEach(x => { if (!a.unlocked[x.id] && x.count === '_ach' && n >= x.target) a.unlocked[x.id] = now; });
+    if (thanksReady(a)) a.unlocked.x_thanks = now;
   }
   // コードの形：LW1z-（確認用4文字）-（中身）   z＝圧縮あり／j＝圧縮なし
   const b64u = u8 => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -984,7 +1015,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   let tkState = null;   // { mode:'out'|'in', code, P, msg }
   function tkSummary(st, a, m) {
     const mi = Object.keys(MINI_NAMES).filter(g => m[g] && (m[g].plays || m[g].best)).length;
-    return [['🏆 実績', `${Object.keys(a.unlocked).filter(id => ACH_BY[id]).length} / ${ACH.length}`], ['🎮 戦績', `人狼ONLINE ${fmtN(st.ww.plays)}戦 ・ LIFE WOLF ${fmtN(st.lw.plays)}戦`], ['🕹️ ミニゲーム', mi ? `記録 ${mi}件` : 'なし']];
+    return [['🏆 実績', `${achShown(a)} / ${achTotal(a)}`], ['🎮 戦績', `人狼ONLINE ${fmtN(st.ww.plays)}戦 ・ LIFE WOLF ${fmtN(st.lw.plays)}戦`], ['🕹️ ミニゲーム', mi ? `記録 ${mi}件` : 'なし']];
   }
   function tkHtml() {
     if (!tkState) return '';
@@ -1003,7 +1034,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       if (S.P.id === sync().id) prev = '<div class="tke">これは、いま開いているこの場所で書き出したコードです。ほかの場所（アドレス・端末）のマイページで読み込んでください。</div><div class="tkbtns"><button class="tkn" id="mp-tk-close">閉じる</button></div>';
       else {
         const cur = { st: stats(), a: ach(), m: miniData() }, aft = mergeCode(S.P, true), T = S.P.t;
-        const nA = a => Object.keys(a.unlocked || {}).filter(id => ACH_BY[id]).length, wl = g => `${fmtN(g.plays)}戦 ${fmtN(g.wins)}勝`;
+        const nA = a => achShown({ unlocked: a.unlocked || {} }), wl = g => `${fmtN(g.plays)}戦 ${fmtN(g.wins)}勝`;
         const rows = [['🏆 実績', '両方で取った実績を全部', `${nA(cur.a)}個`, `${nA(T.a)}個`, `${nA(aft.a)}個`],
           ['🐺 人狼ONLINE', '回数を足し算', wl(cur.st.ww), wl(T.s.ww), wl(aft.st.ww)],
           ['🌕 LIFE WOLF', '回数を足し算', wl(cur.st.lw), wl(T.s.lw), wl(aft.st.lw)]];
@@ -1113,22 +1144,24 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     (rollP = rollP || Promise.all([lib('staffRollText.js'), lib('staffRoll.js')])).then(() => {
       if (document.getElementById('staff-roll')) return;
       const b = ach(); if (!b.roll) { b.roll = Date.now(); save(K_ACH, b); if (ov) render(); }
-      window.StaffRoll.play({ king: 'image/creator.webp' });
+      window.StaffRoll.play({ king: 'image/creator.webp', onEnd: done => { if (done) unlock('x_roll'); if (ov) render(); setTimeout(showThanks, 700); } });
     }).catch(() => { rollP = null; });   // 読み込めなかった時は、もう一度押せば読み直す
   }
   function renderAch() {
     const a = ach(), n = achCount(a);
-    const by = r => ACH.filter(x => x.rank === r && a.unlocked[x.id]).length;
-    const list = ACH.filter(x => achFilter === 'all' || (achFilter === 'done' ? a.unlocked[x.id] : achFilter === 'todo' ? !a.unlocked[x.id] : achFilter === 'end' ? x.cat === 'end' : achFilter === 'friend' ? x.cat === 'friend' : x.game === achFilter || x.game === 'all'));
+    const ex = exOpen(a), shown = achShown(a), total = achTotal(a), all = ex ? EXTRA.concat(ACH) : ACH;
+    const by = r => all.filter(x => x.rank === r && a.unlocked[x.id]).length;
+    const list = all.filter(x => achFilter === 'all' || (achFilter === 'done' ? a.unlocked[x.id] : achFilter === 'todo' ? !a.unlocked[x.id] : achFilter === 'end' ? x.cat === 'end' : achFilter === 'friend' ? x.cat === 'friend' : x.game === achFilter || x.game === 'all'));
     const card = x => {
       const got = !!a.unlocked[x.id], hide = x.secret && !got;
+      if (EX_BY[x.id]) return `<${got && x.rank === 'r' ? 'button data-thx' : 'div'} class="a ex ${x.rank} ${got ? '' : 'lk'}"><div class="ic">${got ? x.icon : '❔'}</div><div><div class="t">${got ? esc(x.name) : '？？？'}</div><div class="d">${esc(got ? x.desc : x.hint)}</div></div>${got && !a.seen[x.id] ? '<span class="nw">NEW</span>' : ''}</${got && x.rank === 'r' ? 'button' : 'div'}>`;
       const prog = !got && x.count ? `<div class="pg">進み具合 ${Math.min(x.target, x.count === '_ach' ? n : (a.counts[x.count] || 0))} / ${x.target}</div>` : '';
       return `<div class="a ${x.rank} ${got ? '' : 'lk'}"><div class="ic">${hide ? '❓' : x.icon}</div><div><div class="t">${hide ? '？？？' : esc(x.name)}</div>
         <div class="d">${hide ? 'シークレット実績' : esc(x.desc)}</div>${prog}</div>${got && !a.seen[x.id] ? '<span class="nw">NEW</span>' : ''}</div>`;
     };
     const chips = [['all', 'すべて'], ['ww', '🐺 人狼ONLINE'], ['lw', '🎲 LIFE WOLF'], ['end', '🎬 エンディング'], ['friend', '🤝 友達'], ['done', '✨ 解除済み'], ['todo', '🔒 未解除']];
-    return `<div class="prog"><div class="big">${n}<small> / ${ACH.length}</small></div><div class="bar"><i style="width:${Math.round(n / ACH.length * 100)}%"></i></div>
-      <div class="med"><span>🥇 ${by('g')}</span><span>🥈 ${by('s')}</span><span>🥉 ${by('b')}</span></div></div>${rollBtn(a, n)}
+    return `<div class="prog${shown >= ACH.length + EXTRA.length ? ' full' : ''}"><div class="big">${shown}<small> / ${total}</small></div><div class="bar"><i style="width:${Math.floor(shown / total * 100)}%"></i></div>
+      <div class="med"><span>🥇 ${by('g')}</span><span>🥈 ${by('s')}</span><span>🥉 ${by('b')}</span>${by('r') ? '<span class="rb1">🏆 1</span>' : ''}</div></div>${rollBtn(a, n)}
       <div class="chips">${chips.map(([k, l]) => `<button data-af="${k}" class="${achFilter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="ach">${list.map(card).join('') || '<div class="empty">ありません</div>'}</div>`;
   }
@@ -1188,6 +1221,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (t.id === 'mp-av-save') { const nv = avPick == null ? myAvatar() : avPick, prev = myAvatar(); if (!(AV_BY[nv] || {}).need) setPref('avatarBase', nv); else if (!(AV_BY[prev] || {}).need && prefs().avatarBase == null) setPref('avatarBase', prev); setPref('avatar', nv); avPick = null; if (prefs().avatar) unlock('all_avatar'); avRerender(); const m = ov.querySelector('#mp-av-msg'); if (m) { m.textContent = '✅ 保存しました（次に部屋に入った時から反映されます）'; setTimeout(() => { if (m.isConnected) m.textContent = ''; }, 2600); } return; }
     if (t.dataset.tab) { curTab = t.dataset.tab; return render(); }
     if (t.id === 'mp-roll') return playRoll();
+    if (t.dataset.thx !== undefined) return showThanks(true);
     if (t.dataset.af) { achFilter = t.dataset.af; return render(); }
     if (t.dataset.pref) { const v = t.dataset.v; setPref(t.dataset.pref, v === 'true' ? true : v === 'false' ? false : v); return render(); }
     if (t.dataset.sw) {
@@ -1247,7 +1281,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       document.body.appendChild(ov);
       document.addEventListener('keydown', escClose);
     }
-    render();
+    render(); setTimeout(showThanks, 500);   // 🌈 ゲームの中で105個そろった時は、マイページを開いた時にお祝いする
     requestAnimationFrame(() => ov && ov.classList.add('on'));
   }
   function escClose(e) { if (e.key !== 'Escape') return; if (tkState) { tkState = null; tkRender(); return; } close(); }
@@ -1260,5 +1294,5 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   // ゲームの画面（TOPページの中で開いたもの）で実績が解除されたら、TOPページのボタンにも反映する
   window.addEventListener('storage', e => { if (e.key === K_ACH) notifyBadge(); if (e.key === K_PREFS) applyPrefs(); });
 
-  window.MyPage = { VERSION, prefs, setPref, AVATARS, avatarImg, myAvatar, achN: () => achCount(ach()), fxScale, unlock, add, collect, recordGame, saveTrack, loadTrack, endingWatched, open, close, hasNew, onBadge, notifyBadge, achievements: ACH };
+  window.MyPage = { VERSION, prefs, setPref, AVATARS, avatarImg, myAvatar, achN: () => achCount(ach()), fxScale, unlock, add, collect, recordGame, saveTrack, loadTrack, endingWatched, creatorEnding, backHome: () => setTimeout(showThanks, 1200), open, close, hasNew, onBadge, notifyBadge, achievements: ACH };
 })();

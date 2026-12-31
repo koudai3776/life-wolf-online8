@@ -49,7 +49,7 @@
       if (window.CreatorShow) await CreatorShow.fx(kind, { mine: me, votes: s.n || 1, label: k === 'rise' ? 'だれかが、死の淵からよみがえった' : `${s.n}票が、どこかへ消えました` });
     }
   }
-  const ending = d => { const c = d.creator || {}; return window.CreatorShow ? CreatorShow.ending('1', [['見破った役職', `${c.sights || 0}人`], ['消した票', `${c.erased || 0}票`], ['輪廻転生', c.reborn ? 'よみがえった' : '使わなかった']]) : Promise.resolve(true); };
+  const ending = d => { const c = d.creator || {}; return window.CreatorShow ? CreatorShow.ending('1', [['見破った役職', `${c.sights || 0}人`], ['消した票', `${c.erased || 0}票`], ['輪廻転生', c.reborn ? 'よみがえった' : '使わなかった']], on()) : Promise.resolve(true); };
   // 制作者（？？？）がいる部屋では、始まった時に演出を読み込んでおく
   socket.on('roleRevealStart', () => setTimeout(() => { if (window.CreatorShow && (on() || (window.CreatorUI && CreatorUI.has(G.rolePool)))) CreatorShow.preload('1'); }, 500));
 
