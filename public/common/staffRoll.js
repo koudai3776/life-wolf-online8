@@ -1,6 +1,6 @@
 /* 🎬 スタッフロール：夜の村が、少しずつ朝になる。押している間は早送り
    StaffRoll.play({ king:'image/creator.webp', onEnd })   先に staffRollText.js（文字）を読み込んでおく
-   ※ 中身（名前・メッセージ・曲）がまだ仮なので、どの画面からも呼んでいない。決まったら、実績100個の人のボタンから流す */
+   マイページの「実績」のボタン（myPage.js の playRoll・実績100個から）で流す。※ 中身（名前・メッセージ・曲）はまだ仮 */
 (() => {
   'use strict';
   const clamp = v => Math.max(0, Math.min(1, v)), seg = (t, a, b) => clamp((t - a) / (b - a)), mix = (a, b, p) => a.map((v, i) => Math.round(v + (b[i] - v) * p)), rgb = a => `rgb(${a})`;
@@ -12,7 +12,7 @@
   const WALK = ['🐺', '🔮', '🛡️', '👁️', '🦊', '🃏', '⚔️', '🐱', '💕', '🎲', '🕵️', '⚖️', '🎰', '🏥', '🚓', '💰', '🦇', '👑'];
   function css() {
     if (document.getElementById('sr-css')) return; const s = document.createElement('style'); s.id = 'sr-css';
-    s.textContent = `#staff-roll{position:fixed;inset:0;z-index:9700;overflow:hidden;background:#080a22;color:#fff;font-family:"Yu Gothic UI","Hiragino Sans","Noto Sans JP",sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;opacity:0;transition:opacity .8s}
+    s.textContent = `#staff-roll{position:fixed;inset:0;z-index:2147483000;overflow:hidden;background:#080a22;color:#fff;font-family:"Yu Gothic UI","Hiragino Sans","Noto Sans JP",sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;opacity:0;transition:opacity .8s}
 #staff-roll.on{opacity:1}#staff-roll canvas{position:absolute;inset:0;width:100%;height:100%}
 .sr-win{position:absolute;inset:0;-webkit-mask:linear-gradient(transparent 1%,#000 11%,#000 60%,transparent 73%);mask:linear-gradient(transparent 1%,#000 11%,#000 60%,transparent 73%)}
 .sr-tx{position:absolute;left:0;right:0;top:0;text-align:center;will-change:transform;text-shadow:0 2px 10px rgba(6,6,30,.95),0 0 3px rgba(6,6,30,.9)}
