@@ -3,6 +3,7 @@
  *   CreatorShow.preload(end)       … 先に読み込む（end：エンディングの番号）
  *   CreatorShow.fx(kind, opt)      … 能力の演出を画面いっぱいに流す → 終わると resolve
  *       kind：rebirth 輪廻転生 / blessing 加護 / sight 千里眼 / save ためる / use まとめて使う
+ *       unlock 実績100個の瞬間（TOPページ。myPage.js の playKing から）
  *       rebirth と blessing は全員の画面に同じ長さで出る（mine：本人なら金色の姿、ほかの人には黒い影）
  *   CreatorShow.ending('1', stats) … 専用のエンディング → 続けてよければ true
  *   CreatorShow.title()            … 「👑 制作者の勝利」の文字（1.5秒） → 続けてよければ true
@@ -11,8 +12,8 @@
  * ═══════════════════════════════════════════════════════════════════ */
 (() => {
   'use strict';
-  const IMG = { open: 'image/creator.webp', closed: 'image/creator_closed.webp', glow: 'image/creator_glow.webp' };
-  const SND = { rebirth: ['rebirth'], blessing: ['blessing'], sight: ['sight'], save: ['save'], use: ['whip', 'hit', 'don'] };
+  const IMG = { open: 'image/creator.webp', closed: 'image/creator_closed.webp', glow: 'image/creator_glow.webp', shadow: 'image/creator_shadow.webp' };
+  const SND = { rebirth: ['rebirth'], blessing: ['blessing'], sight: ['sight'], save: ['save'], use: ['whip', 'hit', 'don'], unlock: ['save', 'warn', 'don', 'title'] };
   const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches || !!(window.MyPage && MyPage.prefs && MyPage.prefs().calm); } catch (e) { return false; } };
   const A = () => window.LwAudio, path = n => 'creator/' + n, clip = (n, o) => A() && A().clip ? A().clip(path(n), o) : { stop() {} };
   const lib = f => new Promise((ok, ng) => { const s = document.createElement('script'); s.src = f; s.onload = ok; s.onerror = ng; document.head.appendChild(s); });
@@ -45,6 +46,7 @@
         if (cur !== me) return;
         const v = opt.votes || 1;
         if (kind === 'use') { const st = Math.min(130, 1050 / v), n = Math.min(v, 12); for (let i = 0; i < n; i++) { const t = i * st * (v > 1 ? (v - 1) / Math.max(1, n - 1) : 1); me.cl.push(clip('whip', { at: 600 + t }), clip('hit', { at: 1000 + t })); } me.cl.push(clip('don', { at: 1040 + (v - 1) * st })); }
+        else if (kind === 'unlock') me.cl.push(clip('save', { at: 1150 }), clip('warn', { at: 2900 }), clip('don', { at: 5560 }), clip('title', { at: 5600, vol: 1.25 }));   // 数え終わり → 影の目 → 姿を現す
         else me.cl.push(clip(SND[kind][0]));
         me.end = run(el, (h, from) => CreatorFx.play(h, kind, Object.assign({ calm: calm() }, opt, { from })), CreatorFx.LEN[kind], me.close);
         if (opt.until) me.iv = setInterval(() => { if (opt.until()) me.close(); }, 150);

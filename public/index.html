@@ -405,11 +405,12 @@ function openPopup(url, windowName){
       // 月と狼が転がり降りて着地した瞬間に、遠吠えを1回
       setTimeout(function(){ if (window.LwAudio) LwAudio.sfx('howl'); }, 6500);
       setTimeout(function(){ h.classList.remove('intro-wait','intro-go'); }, 7200);
+      setTimeout(function(){ if (window.MyPage && MyPage.backHome) MyPage.backHome(); }, 7600);   // 👑🎁 まだ見ていないごほうび
     };
     // 最初の1回だけオープニングムービーを流し、終わったらTOP画面を浮かび上がらせる
     if (window.LwOpening) LwOpening.play(reveal); else reveal();
   });
-  if (!shown) document.documentElement.classList.remove('intro-wait');
+  if (!shown) { document.documentElement.classList.remove('intro-wait'); setTimeout(function(){ if (window.MyPage && MyPage.backHome) MyPage.backHome(); }, 600); }
 }
 /* ゲームはこのページの中（iframe）に開く → ページ移動がないのでBGMが途切れない */
 function openGame(url){

@@ -14,11 +14,12 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v2.25.0';
+  const VERSION = 'v2.26.0';
   const VERSION_DATE = '2026/12/31';
   // 新しいものを上に足していく。表示するのは上から CHANGES_SHOW 個だけ（古いものは自動で出なくなる）
   const CHANGES_SHOW = 7;
   const CHANGES = [
+    '🎁 実績のごほうび（アバター・新しい役職）を手に入れた時に、中身が分かるウインドウを追加。マイページの「実績」に「ごほうび一覧」も',
     '💬 CPUのおしゃべりが、強さごとに変わるように。のんびりした「かんたん」、理由を話す「つよい」など（両方のゲーム）',
     '🤖 LIFE WOLFにも、いちばん強いCPU「？？？」が登場。実績を100個集めた人が作る部屋で選べます（脱落あり・脱落なし）',
     '🤖 人狼ONLINEに、いちばん強いCPU「？？？」が登場。実績を100個集めた人が作る部屋で選べます',
@@ -326,15 +327,39 @@ html.lw-retro img{image-rendering:pixelated}`;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fillName); else fillName();
 
   /** 🎁 新しく使えるようになったごほうびアバターをお知らせ（何体かまとめて増えたら1回にまとめる） */
+  /* 🎁 手に入れたごほうびのウインドウ（rewardWin.js）：ゲームの途中ではじゃまなので、節目の数（20・30 など）を a.pend に覚えておき、
+     TOPページに戻った時・マイページを開いた時・TOPページにいる間に手に入れた時に、まとめて1回だけ見せる */
+  const isTop = () => !!document.getElementById('nav-mypage'), playing = () => { const g = document.getElementById('game-frame'); return !!g && g.style.display !== 'none'; };
+  function addPend(a, fresh) { if (!fresh.length) return; a.pend = [...new Set([...(a.pend || []), ...fresh.map(r => r.need)])].sort((x, y) => x - y); if (isTop() && !playing()) setTimeout(showRewards, 2600); }
+  let rwP = null;
+  const rwLib = () => rwP || (rwP = new Promise((ok, ng) => { const s = document.createElement('script'); s.src = 'common/rewardWin.js'; s.onload = ok; s.onerror = () => { rwP = null; s.remove(); ng(); }; document.head.appendChild(s); }));
+  const rwData = more => Object.assign({ n: achCount(ach()), avatars: REWARDS, ww: ROLE_INFO.ww, lw: ROLE_INFO.lw, img: (id, px) => avatarImg(id, px) }, more);
+  const rwBusy = () => ['rw-win', 'mp-sum', 'mp-cele', 'staff-roll', 'ach-thanks'].some(id => document.getElementById(id)) || !!document.querySelector('.cr-fx');
+  /* 👑 実績100個の瞬間：制作者が初めて姿を見せる演出 → 特別なごほうびのウインドウ（100 → 105 に広がる）。TOPページで1回だけ
+     自分の力で集めた人・全実績解除・この演出が入る前から100個の人の、だれでも同じ。見たかどうかは a.king（リセットでいっしょに消える） */
+  const kingDue = a => isTop() && achCount(a) >= ACH.length && !a.king;
+  function playKing(next) {
+    const a = ach(); if (!kingDue(a) || rwBusy() || playing()) return; a.king = Date.now(); a.pend = []; save(K_ACH, a);
+    const show = () => rwLib().then(() => window.RewardWin.king(rwData({ onClose: () => { if (ov) render(); setTimeout(next || showThanks, 500); } })));
+    const lib = window.CreatorShow ? Promise.resolve() : new Promise((ok, ng) => { const s = document.createElement('script'); s.src = 'common/creatorShow.js'; s.onload = ok; s.onerror = ng; document.head.appendChild(s); });
+    try { if (window.LwAudio && LwAudio.duck) LwAudio.duck(.25); } catch (e) { /* 無視 */ }
+    lib.then(() => window.CreatorShow.fx('unlock', { tap: true, label: '制作者が姿を現した' })).catch(() => {}).then(() => { try { if (window.LwAudio && LwAudio.duck) LwAudio.duck(1); } catch (e) { /* 無視 */ } return show(); }).catch(() => {});
+  }
+  /** まだ見せていないごほうびがあれば見せる。終わったら next */
+  function showRewards(next) {
+    const go0 = typeof next === 'function' ? next : showThanks, a = ach(), go = kingDue(a) ? () => playKing(go0) : go0; if (!(a.pend || []).some(m => m !== 100)) return rwBusy() || (isTop() && playing()) ? undefined : go();
+    if (rwBusy() || (isTop() && playing())) return;
+    rwLib().then(() => { const b = ach(), p = (b.pend || []).filter(m => achCount(b) >= m); if (p.includes(100)) p.splice(p.indexOf(100), 1); b.pend = []; save(K_ACH, b); if (p.length) window.RewardWin.got(p, rwData({ onAvatar: () => { open('set'); setTimeout(() => { const t = ov && ov.querySelector('#mp-av-track'); if (t) t.scrollIntoView({ block: 'center' }); }, 60); }, onClose: () => setTimeout(go, 500) })); else go(); }).catch(() => {});
+  }
   function checkRewards() {
     const a = ach(), seen = a.rseen || {}, n = achCount(a);
     const fresh = REWARDS.filter(r => n >= r.need && !seen[r.id]);
     if (!fresh.length && a.rseen) return;
-    fresh.forEach(r => { seen[r.id] = 1; }); a.rseen = seen; save(K_ACH, a);
+    fresh.forEach(r => { seen[r.id] = 1; }); a.rseen = seen; addPend(a, fresh); save(K_ACH, a);
     if (!fresh.length) return;
     const top = fresh[fresh.length - 1];
     queue.push({ rank: 'g', head: fresh.length > 1 ? `🎁 ごほうびアバターを${fresh.length}体手に入れた！` : '🎁 ごほうびアバターを手に入れた！',
-      icon: avatarImg(top.id, 32), name: fresh.map(r => r.name).join('・'), desc: 'マイページのアバターから選べます' });
+      icon: avatarImg(top.id, 32), name: fresh.map(r => r.name).join('・'), desc: isTop() ? 'マイページのアバターから選べます' : 'くわしくは、TOPページに戻った時に' });
     pump();
   }
   /* 🔓 実績の数で新しい役職が解放された時の知らせ（1回出したら出さない。🔒に戻ったら、また解放した時に出す）
@@ -390,6 +415,8 @@ html.lw-retro img{image-rendering:pixelated}`;
 #mp-sum .got{opacity:.45;filter:saturate(.5)}
 #mp-sum .nw{display:inline-block;margin-left:6px;padding:0 6px;border-radius:7px;font-size:10px;font-weight:900;color:#08210f;background:#4adf8a;box-shadow:0 0 8px rgba(80,240,150,.7);vertical-align:middle}
 #mp-sum .gt{display:inline-block;margin-left:6px;font-size:10px;color:#9aa3d8;vertical-align:middle}
+#mp-sum .kb{display:flex;align-items:center;gap:16px;margin-top:14px;padding:9px 18px;border-radius:14px;border:1px solid #8a5cff;background:linear-gradient(100deg,#3a1f86,#150a30 60%);box-shadow:0 0 22px rgba(140,90,255,.45)}#mp-sum .kb img{height:84px;filter:drop-shadow(0 0 12px rgba(170,110,255,.95))}#mp-sum .kb b{display:block;font-size:20px;letter-spacing:.2em;color:#e0ceff}#mp-sum .kb small{color:#b7a4e8;font-size:13px}
+@media(max-height:900px) and (min-width:700px){#mp-sum .sw{padding:12px 24px 10px;zoom:.88;max-height:109vh}#mp-sum .av{padding:7px 6px 6px;gap:2px}#mp-sum .rl{padding:5px 12px;margin-bottom:5px}#mp-sum .col h4{margin-bottom:4px}#mp-sum .sw .note{margin-top:3px}#mp-sum .sw .ok{margin-top:9px;padding:9px 46px}#mp-sum .lead{margin-bottom:6px}#mp-sum h3{margin:8px 0 6px}#mp-sum .kb{margin-top:8px;padding:5px 18px}#mp-sum .kb img{height:58px}}
 #mp-sum .note{text-align:center;font-size:12px;color:#9aa3d8;margin-top:6px}
 #mp-sum .ok{display:block;margin:16px auto 0;padding:11px 46px;border-radius:14px;border:none;font-size:16px;font-weight:900;color:#2a1800;background:linear-gradient(90deg,#ffe48a,#ffb347);box-shadow:0 0 18px rgba(255,200,90,.45);cursor:pointer}
 @keyframes mpSumIn{from{opacity:0;transform:translateY(12px) scale(.9)}}
@@ -405,11 +432,12 @@ html.lw-retro img{image-rendering:pixelated}`;
       <div class="note">マイページの「アバター」から選べます</div>
       <h3>🔓 新しい役職</h3><div class="roles">${roleCol('🐺 人狼ONLINE', ROLE_INFO.ww, 0.5)}${roleCol('🎲 LIFE WOLF', ROLE_INFO.lw, 0.6)}</div>
       <div class="note">ホストの「役職設定」から使えます（🟩村人陣営　🟥人狼陣営　🟨第三陣営）</div>
-      <button class="ok">OK</button></div>`;
+      ${kingDue(ach()) ? '<div class="kb"><img alt="" src="image/creator_shadow.webp"><div><b>？？？</b><small>まだ、何かがいる…</small></div></div>' : ''}
+      <button class="ok">${kingDue(ach()) ? '次へ' : 'OK'}</button></div>`;
     document.body.appendChild(el);
     try { if (window.LwAudio) LwAudio.sfx('reveal'); } catch (e) { /* 無視 */ }
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
-    const close = () => { el.classList.remove('on'); setTimeout(() => el.remove(), 380); };
+    const close = () => { el.classList.remove('on'); setTimeout(() => { el.remove(); if (kingDue(ach())) playKing(); }, 380); };
     el.querySelector('.ok').addEventListener('click', close);
     el.addEventListener('click', e => { if (e.target === el) close(); });
   }
@@ -418,12 +446,12 @@ html.lw-retro img{image-rendering:pixelated}`;
     ROLE_UNLOCKS.forEach(r => { if (n < r.need) delete seen[r.need]; });   // 🔒に戻った分は忘れる
     const fresh = ROLE_UNLOCKS.filter(r => n >= r.need && !seen[r.need]);
     const first = !a.useen;   // この仕組みが入る前から解放していた分は、まとめて1回だけ知らせる
-    fresh.forEach(r => { seen[r.need] = 1; }); a.useen = seen; save(K_ACH, a);
+    fresh.forEach(r => { seen[r.need] = 1; }); a.useen = seen; if (!first) addPend(a, fresh); save(K_ACH, a);
     if (!fresh.length) return;
     queue.push({ rank: 'role', icon: '🔓',
       head: fresh.length > 1 ? `🔓 新しい役職が解放されました！（${fresh.length}組）` : `🔓 新しい役職が解放されました！（実績${fresh[0].need}個）`,
       name: `人狼ONLINE：${fresh.map(r => r.ww).join('・')}　／　LIFE WOLF：${fresh.map(r => r.lw).join('・')}`,
-      desc: first && fresh.length > 1 ? 'これまでに解放した役職です。ホストの「役職設定」から使えます' : 'ホストの「役職設定」から使えます' });
+      desc: first && fresh.length > 1 ? 'これまでに解放した役職です。ホストの「役職設定」から使えます' : isTop() ? 'ホストの「役職設定」から使えます' : 'くわしくは、TOPページに戻った時に' });
     pump();
   }
   /* ───────── 実績の解除・回数 ───────── */
@@ -694,7 +722,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     const a = ach(), now = Date.now(), prevN = achCount(a);   // 解除する前の数（それまでに手に入れていたものを区別する）
     ACH.forEach(x => { if (!a.unlocked[x.id]) a.unlocked[x.id] = now; a.seen[x.id] = true; });
     // 🎁🔓 アバターと役職の小さい通知は出さず（出したことにする）、お祝いのあとに大きなウインドウでまとめて見せる
-    a.rseen = Object.fromEntries(REWARDS.map(r => [r.id, 1])); a.useen = Object.fromEntries(ROLE_UNLOCKS.map(r => [r.need, 1]));
+    a.pend = []; a.rseen = Object.fromEntries(REWARDS.map(r => [r.id, 1])); a.useen = Object.fromEntries(ROLE_UNLOCKS.map(r => [r.need, 1]));
     save(K_ACH, a); notifyBadge(); setTimeout(() => showUnlockSummary(prevN), 3500);
     if (!document.getElementById('mp-cele-css')) { const st = document.createElement('style'); st.id = 'mp-cele-css';
       st.textContent = `#mp-cele{position:fixed;inset:0;z-index:9900;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;background:radial-gradient(ellipse at center,rgba(40,20,70,.55),rgba(0,0,0,0) 70%);animation:mpCeleIn .4s ease}
@@ -801,6 +829,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-ov .srb .si{font-size:30px;flex:none}#mp-ov .srb .st{flex:1;min-width:0;position:relative}#mp-ov .srb .st b{display:block;font-size:16px;color:#ffe08a;letter-spacing:1px}#mp-ov .srb .st small{display:block;font-size:12px;color:#e6dcf5;margin-top:2px}
 #mp-ov .srb .sp{position:relative;flex:none;width:38px;height:38px;border-radius:50%;background:#ffe08a;color:#5a2b10;display:flex;align-items:center;justify-content:center;font-size:15px;padding-left:3px}
 #mp-ov .srb .sn{display:inline-block;margin-left:8px;font-size:9px;font-weight:800;letter-spacing:0;color:#fff;background:#ff4b6b;border-radius:8px;padding:1px 6px;vertical-align:3px}
+#mp-ov .rwb{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 12px;padding:9px 16px;border-radius:12px;border:1px solid #4a4390;background:#1d1c52;color:#ffe6a6;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer;text-align:left}#mp-ov .rwb small{color:#b9b4ea;font-size:12px;font-weight:400}#mp-ov .rwb i{margin-left:auto;font-style:normal;font-size:19px;color:#b9b4ea}#mp-ov .rwb:hover{background:#28266a}
 #mp-ov .srb.lk{background:#12152e;border:1px dashed #3a3f6a;box-shadow:none;cursor:default;opacity:.75}#mp-ov .srb.lk:hover{transform:none}#mp-ov .srb.lk::before{display:none}#mp-ov .srb.lk .st b{color:#aab2dc;letter-spacing:0}#mp-ov .srb.lk .st small{color:#7f88b8}
 @media(max-width:560px){#mp-ov .srb{padding:11px 13px;gap:11px}#mp-ov .srb .si{font-size:26px}#mp-ov .srb .st b{font-size:15px}}@media(prefers-reduced-motion:reduce){#mp-ov .srb::before{animation:none}}
 #mp-ov .chips{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
@@ -1134,7 +1163,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     return false;
   }
   /** 🎬 スタッフロールのボタン（実績タブの上）：実績100個から見られる。まだ見ていなければ NEW */
-  const ROLL_NEED = 100;
+  const ROLL_NEED = 100, nextNeed = n => REWARDS.concat(ROLE_UNLOCKS).map(r => r.need).sort((x, y) => x - y).find(m => m > n);
   const rollBtn = (a, n) => n < ROLL_NEED ? `<button class="srb lk" disabled><span class="si">🔒</span><span class="st"><b>？？？</b><small>実績${ROLL_NEED}個で解放</small></span></button>`
     : `<button class="srb" id="mp-roll"><span class="si">🎬</span><span class="st"><b>スタッフロール${a.roll ? '' : '<span class="sn">NEW</span>'}</b><small>${a.roll ? 'もう一度見る' : 'ここまで遊んでくれた、あなたへ'}</small></span><span class="sp">▶</span></button>`;
   let rollP = null;   // 流すためのファイルは、はじめて押した時だけ読み込む
@@ -1162,6 +1191,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     const chips = [['all', 'すべて'], ['ww', '🐺 人狼ONLINE'], ['lw', '🎲 LIFE WOLF'], ['end', '🎬 エンディング'], ['friend', '🤝 友達'], ['done', '✨ 解除済み'], ['todo', '🔒 未解除']];
     return `<div class="prog${shown >= ACH.length + EXTRA.length ? ' full' : ''}"><div class="big">${shown}<small> / ${total}</small></div><div class="bar"><i style="width:${Math.floor(shown / total * 100)}%"></i></div>
       <div class="med"><span>🥇 ${by('g')}</span><span>🥈 ${by('s')}</span><span>🥉 ${by('b')}</span>${by('r') ? '<span class="rb1">🏆 1</span>' : ''}</div></div>${rollBtn(a, n)}
+      <button class="rwb" id="mp-rewards">🎁 ごほうび一覧${nextNeed(n) ? `<small>次まで、あと${nextNeed(n) - n}個</small>` : '<small>全部手に入れました</small>'}<i>›</i></button>
       <div class="chips">${chips.map(([k, l]) => `<button data-af="${k}" class="${achFilter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="ach">${list.map(card).join('') || '<div class="empty">ありません</div>'}</div>`;
   }
@@ -1221,6 +1251,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (t.id === 'mp-av-save') { const nv = avPick == null ? myAvatar() : avPick, prev = myAvatar(); if (!(AV_BY[nv] || {}).need) setPref('avatarBase', nv); else if (!(AV_BY[prev] || {}).need && prefs().avatarBase == null) setPref('avatarBase', prev); setPref('avatar', nv); avPick = null; if (prefs().avatar) unlock('all_avatar'); avRerender(); const m = ov.querySelector('#mp-av-msg'); if (m) { m.textContent = '✅ 保存しました（次に部屋に入った時から反映されます）'; setTimeout(() => { if (m.isConnected) m.textContent = ''; }, 2600); } return; }
     if (t.dataset.tab) { curTab = t.dataset.tab; return render(); }
     if (t.id === 'mp-roll') return playRoll();
+    if (t.id === 'mp-rewards') return void rwLib().then(() => window.RewardWin.list(rwData())).catch(() => {});
     if (t.dataset.thx !== undefined) return showThanks(true);
     if (t.dataset.af) { achFilter = t.dataset.af; return render(); }
     if (t.dataset.pref) { const v = t.dataset.v; setPref(t.dataset.pref, v === 'true' ? true : v === 'false' ? false : v); return render(); }
@@ -1281,7 +1312,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
       document.body.appendChild(ov);
       document.addEventListener('keydown', escClose);
     }
-    render(); setTimeout(showThanks, 500);   // 🌈 ゲームの中で105個そろった時は、マイページを開いた時にお祝いする
+    render(); if (isTop()) setTimeout(showRewards, 500);   // 🎁🌈 まだ見せていないごほうび・105個のお祝い
     requestAnimationFrame(() => ov && ov.classList.add('on'));
   }
   function escClose(e) { if (e.key !== 'Escape') return; if (tkState) { tkState = null; tkRender(); return; } close(); }
@@ -1294,5 +1325,5 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
   // ゲームの画面（TOPページの中で開いたもの）で実績が解除されたら、TOPページのボタンにも反映する
   window.addEventListener('storage', e => { if (e.key === K_ACH) notifyBadge(); if (e.key === K_PREFS) applyPrefs(); });
 
-  window.MyPage = { VERSION, prefs, setPref, AVATARS, avatarImg, myAvatar, achN: () => achCount(ach()), fxScale, unlock, add, collect, recordGame, saveTrack, loadTrack, endingWatched, creatorEnding, backHome: () => setTimeout(showThanks, 1200), open, close, hasNew, onBadge, notifyBadge, achievements: ACH };
+  window.MyPage = { VERSION, prefs, setPref, AVATARS, avatarImg, myAvatar, achN: () => achCount(ach()), fxScale, unlock, add, collect, recordGame, saveTrack, loadTrack, endingWatched, creatorEnding, backHome: () => setTimeout(showRewards, 1000), open, close, hasNew, onBadge, notifyBadge, achievements: ACH };
 })();
