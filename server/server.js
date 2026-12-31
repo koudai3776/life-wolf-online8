@@ -881,7 +881,7 @@ function cpuSwayed(room, cpu, me, x, kind, targetOf) {
 }
 function wwTalk(room, rid) {
     const gen = room._gen;
-    return { room, heard: cpu => wwHeard(room, cpu), contradict: wwSeerContradict, knowsWolves: wwKnowsWolves, isWolf: isWolfRole, level: wwLv,
+    return { room, heard: cpu => wwHeard(room, cpu), contradict: wwSeerContradict, knowsWolves: wwKnowsWolves, isWolf: isWolfRole, level: wwLv, read: (cpu, own) => oniRead(room, cpu, own),
         say: (cpu, text) => wwCpuSay(room, rid, cpu, text),
         // 🗣️ 人間の言葉で、CPUの投票が少し動く（cpuSway.js）
         sway: (me, x, kind) => CpuSway.note(room, me, x, kind), pledged: cpu => CpuSway.pledged(room, cpu),
@@ -1176,6 +1176,18 @@ function wwCpuVillageScore(room, cpu, p, tally) {
     s += CpuSway.score(room, cpu, p, by => m.know[by] === true || claims.some(c => c.kind === 'seer' && c.isWolf && c.target === by && trust(c.by) >= 0.7));
     return s;
 }
+/** 👹 おしゃべり用：鬼が今いちばんあやしいと思う人。投票の計算と同じ推理（くじは使わない）。own … 仲間の人狼でもよいか（人狼は、村からどう見えるかで話す） */
+function oniRead(room, cpu, own) {
+    if (!isOni(cpu)) return null;
+    return calmRandom(() => {
+        const wolf = wwSide(cpu.role) === 'wolf'; if (wolf ? !wwKnowsWolves(cpu) : wwSide(cpu.role) !== 'village' || oniMood(room).dull[cpu.id]) return null;
+        const q = Oni.of(room, wolf ? null : cpu, wolf ? null : wwMind(cpu)); if (!q || oniFox(room, q)) return null;
+        const l = wwAlive(room).filter(p => p.id !== cpu.id && !(wolf && !own && isWolfRole(p.role)) && cpu.loverId !== p.id && !(cpu.role === 'shared' && p.role === 'shared')).sort((a, b) => q[b.id] - q[a.id])[0];
+        return l ? { id: l.id, q: q[l.id] } : null;
+    });
+}
+/** おしゃべりの中で計算する時：CPUの行動のくじ（Math.random）の順番を動かさない */
+function calmRandom(fn) { const r = Math.random; Math.random = () => require('crypto').randomInt(0, 1 << 30) / (1 << 30); try { return fn(); } finally { Math.random = r; } }
 /** 👹 妖狐がまだいそうな時：{ f(p) 妖狐かもしれない度合い, left 残りの人狼の人数（予想） }。いなければ null */
 function oniFox(room, q, know) {
     if (!wwFoxAtLarge(room)) return null;
@@ -2022,7 +2034,7 @@ function lwCpuSay(room, roomId, cpu, message, claim) {
 /** 💬 おしゃべり（cpuTalkLW.js）に渡す道具。読むための関数と、話す・予約するだけ */
 function lwTalk(room, roomId) {
     const gen = room._gen, isWolf = role => (room.roles[role] || {}).team === 'wolf', canHunt = c => !!(room._wolfActors && room._wolfActors.has(c.id)) && lwIsHunter(room, c);
-    return { lw: room, isWolf, knowsWolves: p => isWolf(p.role), level: lwLv, canHunt,
+    return { lw: room, isWolf, knowsWolves: p => isWolf(p.role), level: lwLv, canHunt, read: (cpu, own) => calmRandom(() => OniLw.read(room, cpu, own)),
         // ふつうのCPUは発表の3割を聞き逃す（投票の計算 lwCpuVillageScore と同じ決め方）
         heard: cpu => (room._claims || []).filter(c => c.by === cpu.id || lwLv(cpu) === 'hard' || wwHash(cpu.id + '|' + c.by + '|' + c.target + '|' + c.round + '|' + c.kind) % 10 >= 3),
         say: (cpu, text) => {

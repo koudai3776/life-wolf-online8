@@ -177,11 +177,17 @@ function make(h) {
         if (!inv.includes('pickpocket') && rich * .15 > 200000 * 1.1) u.push('pickpocket');
         return { urgent: u, extra: [] };
     }
+    /** おしゃべり用：今いちばんあやしいと思う人。投票の計算と同じ推理。own … 仲間の人狼でもよいか（人狼は、村からどう見えるかで話す） */
+    function read(room, cpu, own) {
+        const t = (room.roles[cpu.role] || {}).team, wolf = t === 'wolf'; if (!on(room, cpu) || !wolf && t !== 'village') return null; const q = of(room, wolf ? null : cpu); if (!q) return null;
+        const w = p => q[p.id] * (elim(room) ? 1 : 1 + .12 * Math.min(5, p.convictions || 0)), l = act(room).filter(p => p.id !== cpu.id && !(wolf && !own && h.team(room, p) === 'wolf')).sort((a, b) => w(b) - w(a))[0];
+        return l ? { id: l.id, q: q[l.id] } : null;
+    }
     /** 投票が終わった：だれがだれに入れたか（記名の時だけ使う）。処刑・罰則を受けた人 */
     const voted = (room, votes) => { const L = room._voteLog = room._voteLog || []; Object.entries(votes || {}).forEach(([by, to]) => { if (to && find(room, to)) L.push({ day: room.round, by, to }); }); };
     const punished = (room, id) => { room._oniEx = { id, round: room.round }; };
     const attacked = (room, res) => { if (res && res.victim) { if (res.blocked) room._oniBlocked = { id: res.victim.id, round: room.round }; else (room._bitten = room._bitten || new Set()).add(res.victim.id); } };
     const reset = room => { room._voteLog = []; room._bitten = new Set(); room._oniFake = room._oniMood = room._oniCred = room._oniEx = room._oniBlocked = null; };
-    return { is, on, pickShop, of, mood, villageScore, wolfScore, infoPick, guardPick, attackPick, fakeTalk, voted, punished, attacked, reset };
+    return { is, on, pickShop, read, of, mood, villageScore, wolfScore, infoPick, guardPick, attackPick, fakeTalk, voted, punished, attacked, reset };
 }
 module.exports = { make, suspect, W };
