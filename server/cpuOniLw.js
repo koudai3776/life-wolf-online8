@@ -53,10 +53,10 @@ function make(h) {
     /** この試合の鬼の本気度（役職が決まった時に1回だけ）。人間が1人の部屋だけ、その人の敵の側を強くする。だれかを狙うことはしない */
     function mood(room) {
         if (room._oniMood) return room._oniMood;
-        const hs = room.players.filter(p => !p.cpu), t0 = hs.length === 1 ? (room.roles[hs[0].role] || {}).team : 'mix', side = t0 === 'village' || t0 === 'wolf' ? t0 : 'mix';
+        const hs = room.players.filter(p => !p.cpu), t0 = hs.length === 1 ? (room.roles[hs[0].role] || {}).team : 'mix', side = ['village', 'wolf', 'fox'].includes(t0) ? t0 : 'mix';
         const t = Table.pick(room, side), D = {};
-        if (Math.random() < t.du) room.players.forEach(p => { if (p.cpu && h.team(room, p) !== 'wolf') D[p.id] = 1; });
-        return room._oniMood = { side, plan: Math.random() < t.p, dull: D, sig: t.sig, money: Math.random() < t.mo };
+        if (t.du) room.players.forEach(p => { if (p.cpu && (h.team(room, p) === 'wolf') === (t.du === 2)) D[p.id] = 1; });
+        return room._oniMood = { side, plan: !!t.p && t.du !== 2, dull: D, money: t.mo === 1, save: t.mo === 2 };
     }
     const on = (room, cpu) => is(cpu) && !mood(room).dull[cpu.id];
     /** みんなに見えていることだけを集める。cpu を渡すと、その人の立場（自分は人狼ではない・自分の結果）で考える */
@@ -78,7 +78,7 @@ function make(h) {
     /** 名乗った人への「なんとなくの信用」：試合ごとに変わる（村人の鬼はみんな同じ）。どちらも本物に見える時に、いつも同じ側にだまされないように。人狼側は知らない */
     function cred(room) {
         const m = room._oniCred = room._oniCred || {};
-        return id => m[id] || (m[id] = Math.exp(mood(room).sig * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random())));
+        return id => m[id] || (m[id] = Math.exp(.6 * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random())));
     }
     const C = new WeakMap();   // 同じ情報なら、計算し直さない
     function of(room, cpu) {
@@ -155,7 +155,7 @@ function make(h) {
         // 新しく名乗るか。言わない時より得な時だけ
         later(() => {
             const n = Object.keys(S).length, v0 = after(room, {}, aim); let b = null; if (n >= Math.min(4, view(room, null).nW) || v0 === null) return;
-            team.filter(f => room.isActive(f) && !S[f.id]).forEach(f => (elim(room) ? ['seer', 'priest', 'bino'] : ['bino']).forEach(kind => {
+            team.filter(f => room.isActive(f) && !S[f.id]).slice(0, room.players.length > 13 ? 2 : 9).forEach(f => (elim(room) ? ['seer', 'priest', 'bino'] : ['bino']).forEach(kind => {
                 if (kind !== 'bino' && !((room.rolePool || {})[kind] > 0) || kind === 'seer' && day > 2 && !(room._claims || []).some(c => c.target === f.id && c.isWolf) || kind === 'priest' && day > 3 || kind === 'bino' && day < 2) return;
                 const x = best(f, kind); if (x && v0 - x.v > (n ? n < 2 ? .05 : 0 : 0) && (!b || v0 - x.v > b.g)) b = { g: v0 - x.v, f, c: x.c };
             }));
@@ -163,9 +163,13 @@ function make(h) {
         });
         return true;
     }
-    /** 脱落なしの人狼：スリで取れる額が値段より多くなったら、毎回スリを買う */
+    /** 買い物。脱落ありの人狼：身を守る物と票／脱落なしの人狼：スリで取れる額が値段より多い時だけ、スリ／脱落なしの村人：むだづかいをしない（人狼らしい人からスリでもうかる時だけ） */
     function pickShop(room, cpu) {
-        if (!on(room, cpu) || h.team(room, cpu) !== 'wolf') return null;
+        if (!on(room, cpu)) return null;
+        if (h.team(room, cpu) !== 'wolf') {
+            if (elim(room) || !mood(room).save || cpu.role === 'richfox') return null; const q = of(room, cpu); if (!q) return null;
+            return { urgent: !(cpu.inventory || []).includes('pickpocket') && act(room).some(p => p.id !== cpu.id && q[p.id] > .7 && p.asset * .15 > 200000) ? ['pickpocket'] : [], extra: [] };
+        }
         const inv = cpu.inventory || [];
         if (elim(room)) return 1 ? { urgent: ['forgedPassport', 'charm', 'voteBoost'].filter(i => !inv.includes(i) && !(i === 'forgedPassport' && (cpu.role === 'spy' || cpu.passportUsed))), extra: [] } : null;
         if (!mood(room).money) return null; const rich = act(room).filter(p => h.team(room, p) !== 'wolf').reduce((a, p) => a + p.asset, 0) / Math.max(1, act(room).filter(p => h.team(room, p) !== 'wolf').length), u = [], lone = act(room).filter(p => h.team(room, p) === 'wolf').length === 1;
