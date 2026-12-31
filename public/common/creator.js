@@ -28,6 +28,9 @@
 
   document.addEventListener('change', e => { if (e.target.matches && e.target.matches('[data-crct]') && window.CreatorUI.onCard) CreatorUI.onCard('ct', e.target.value); });
 
+  /** 実績をリセットした後の部屋で、元に戻ったもののお知らせ */
+  const downText = (d, v) => '🗑️ 実績をリセットしたので、' + [d.oni && 'CPUの強さは「つよい」に', d.roles.length && `🔒の役職は${v}に`].filter(Boolean).join('、') + '戻りました';
+
   let cur = null;
   function warn(pool) {
     if (!has(pool)) return Promise.resolve(true);
@@ -85,5 +88,5 @@ html:not(.spr) .cr-who{gap:5px;margin-top:6px;font-size:11px}html:not(.spr) .cr-
 @media(prefers-reduced-motion:reduce){#cr-warn,#cr-warn .im{animation:none}}`;
     document.head.appendChild(st);
   }
-  window.CreatorUI = { NEED, knows, has, card, warn, close, onCard: null };
+  window.CreatorUI = { NEED, knows, has, card, warn, close, downText, onCard: null };
 })();

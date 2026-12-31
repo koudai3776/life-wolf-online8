@@ -122,6 +122,12 @@
     G.rolesCustom = true; renderRoleCounters(); if (window.Decks) Decks.changed('lw');
   };
   socket.on('lw:creatorMine', d => { G.crWho = d ? d.who : null; draw(); });
+  /** 🗑️ 実績をリセットした後の部屋：使えなくなった役職は市民に、鬼は「つよい」に戻った（サーバーと同じにする） */
+  socket.on('lw:achDown', d => {
+    if (!d) return; const p = G.rolePool || {};
+    if (d.roles.length) { d.roles.forEach(r => (r === 'mystery' ? ['mystery', 'creator'] : [r]).forEach(k => { if (p[k] > 0) { p.villager = (p.villager || 0) + p[k]; p[k] = 0; } })); if (d.roles.includes('mystery')) { G.crWho = null; G.ctByMode.elim.creator = G.ctByMode.survive.creator = 0; } G.rolesCustom = true; if (window.Decks) Decks.changed('lw', true); renderRoleCounters(); draw(); }
+    if (window.LwDialog) LwDialog.toast(CreatorUI.downText(d, '市民'), 4200);
+  });
   socket.on('lw:creatorGone', () => {
     if (!has()) return;
     delete G.rolePool.creator; delete G.rolePool.mystery; G.rolePool.villager = (G.rolePool.villager || 0) + 1; G.crWho = null; CreatorUI.close();
