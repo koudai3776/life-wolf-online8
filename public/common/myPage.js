@@ -14,7 +14,7 @@
      MyPage.hasNew()           … まだ見ていない実績があるか
 ════════════════════════════════════════════════════════════════ */
 (function () {
-  const VERSION = 'v2.23.0';
+  const VERSION = 'v2.24.0';
   const VERSION_DATE = '2026/12/31';
   // 新しいものを上に足していく。表示するのは上から CHANGES_SHOW 個だけ（古いものは自動で出なくなる）
   const CHANGES_SHOW = 7;
@@ -770,6 +770,15 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
 #mp-ov .big{font-size:28px;font-weight:900;color:#fff}#mp-ov .big small{font-size:15px;color:#8a93c8}
 #mp-ov .bar{flex:1;min-width:120px;height:10px;border-radius:5px;background:#232860;overflow:hidden}#mp-ov .bar i{display:block;height:100%;background:linear-gradient(90deg,#ffb347,#ff6bb3,#9a6bff)}
 #mp-ov .med{font-size:13px;color:#9aa3d8;display:flex;gap:10px}
+#mp-ov .srb{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;width:100%;margin:12px 0 12px;padding:13px 18px;border-radius:14px;border:1px solid #d9a93a;text-align:left;font-family:inherit;cursor:pointer;color:#fff;background:linear-gradient(100deg,#0c1034 0%,#251a55 45%,#7a3b5e 78%,#e08a4a 100%);box-shadow:0 0 16px rgba(255,200,90,.22);transition:transform .15s,box-shadow .2s;flex:none}
+#mp-ov .srb:hover{transform:translateY(-1px);box-shadow:0 0 24px rgba(255,205,100,.45)}
+#mp-ov .srb::before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(1.2px 1.2px at 8% 24%,#fff,transparent),radial-gradient(1.2px 1.2px at 19% 72%,#cfd8ff,transparent),radial-gradient(1.6px 1.6px at 31% 18%,#ffe9a8,transparent),radial-gradient(1.2px 1.2px at 44% 80%,#fff,transparent),radial-gradient(1.2px 1.2px at 55% 26%,#fff,transparent);animation:srTw 2.6s ease-in-out infinite}
+@keyframes srTw{50%{opacity:.35}}
+#mp-ov .srb .si{font-size:30px;flex:none}#mp-ov .srb .st{flex:1;min-width:0;position:relative}#mp-ov .srb .st b{display:block;font-size:16px;color:#ffe08a;letter-spacing:1px}#mp-ov .srb .st small{display:block;font-size:12px;color:#e6dcf5;margin-top:2px}
+#mp-ov .srb .sp{position:relative;flex:none;width:38px;height:38px;border-radius:50%;background:#ffe08a;color:#5a2b10;display:flex;align-items:center;justify-content:center;font-size:15px;padding-left:3px}
+#mp-ov .srb .sn{display:inline-block;margin-left:8px;font-size:9px;font-weight:800;letter-spacing:0;color:#fff;background:#ff4b6b;border-radius:8px;padding:1px 6px;vertical-align:3px}
+#mp-ov .srb.lk{background:#12152e;border:1px dashed #3a3f6a;box-shadow:none;cursor:default;opacity:.75}#mp-ov .srb.lk:hover{transform:none}#mp-ov .srb.lk::before{display:none}#mp-ov .srb.lk .st b{color:#aab2dc;letter-spacing:0}#mp-ov .srb.lk .st small{color:#7f88b8}
+@media(max-width:560px){#mp-ov .srb{padding:11px 13px;gap:11px}#mp-ov .srb .si{font-size:26px}#mp-ov .srb .st b{font-size:15px}}@media(prefers-reduced-motion:reduce){#mp-ov .srb::before{animation:none}}
 #mp-ov .chips{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
 #mp-ov .chips button{padding:5px 12px;border-radius:14px;border:1px solid #2e3370;background:none;font-size:12px;color:#9aa3d8;cursor:pointer;font-family:inherit}
 #mp-ov .chips button.on{background:#2a2f70;color:#fff;border-color:#6a6bff}
@@ -1093,6 +1102,20 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     }
     return false;
   }
+  /** 🎬 スタッフロールのボタン（実績タブの上）：実績100個から見られる。まだ見ていなければ NEW */
+  const ROLL_NEED = 100;
+  const rollBtn = (a, n) => n < ROLL_NEED ? `<button class="srb lk" disabled><span class="si">🔒</span><span class="st"><b>？？？</b><small>実績${ROLL_NEED}個で解放</small></span></button>`
+    : `<button class="srb" id="mp-roll"><span class="si">🎬</span><span class="st"><b>スタッフロール${a.roll ? '' : '<span class="sn">NEW</span>'}</b><small>${a.roll ? 'もう一度見る' : 'ここまで遊んでくれた、あなたへ'}</small></span><span class="sp">▶</span></button>`;
+  let rollP = null;   // 流すためのファイルは、はじめて押した時だけ読み込む
+  function playRoll() {
+    const a = ach(); if (achCount(a) < ROLL_NEED) return;
+    const lib = f => new Promise((ok, ng) => { const s = document.createElement('script'); s.src = 'common/' + f; s.onload = ok; s.onerror = () => { s.remove(); ng(); }; document.head.appendChild(s); });
+    (rollP = rollP || Promise.all([lib('staffRollText.js'), lib('staffRoll.js')])).then(() => {
+      if (document.getElementById('staff-roll')) return;
+      const b = ach(); if (!b.roll) { b.roll = Date.now(); save(K_ACH, b); if (ov) render(); }
+      window.StaffRoll.play({ king: 'image/creator.webp' });
+    }).catch(() => { rollP = null; });   // 読み込めなかった時は、もう一度押せば読み直す
+  }
   function renderAch() {
     const a = ach(), n = achCount(a);
     const by = r => ACH.filter(x => x.rank === r && a.unlocked[x.id]).length;
@@ -1105,7 +1128,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     };
     const chips = [['all', 'すべて'], ['ww', '🐺 人狼ONLINE'], ['lw', '🎲 LIFE WOLF'], ['end', '🎬 エンディング'], ['friend', '🤝 友達'], ['done', '✨ 解除済み'], ['todo', '🔒 未解除']];
     return `<div class="prog"><div class="big">${n}<small> / ${ACH.length}</small></div><div class="bar"><i style="width:${Math.round(n / ACH.length * 100)}%"></i></div>
-      <div class="med"><span>🥇 ${by('g')}</span><span>🥈 ${by('s')}</span><span>🥉 ${by('b')}</span></div></div>
+      <div class="med"><span>🥇 ${by('g')}</span><span>🥈 ${by('s')}</span><span>🥉 ${by('b')}</span></div></div>${rollBtn(a, n)}
       <div class="chips">${chips.map(([k, l]) => `<button data-af="${k}" class="${achFilter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="ach">${list.map(card).join('') || '<div class="empty">ありません</div>'}</div>`;
   }
@@ -1164,6 +1187,7 @@ background:linear-gradient(90deg,#2a1f5a,#3a1f4a);border:1px solid #c99a2e;box-s
     if (t.dataset.avnav) { const tr = ov.querySelector('#mp-av-track'); if (tr) tr.scrollBy({ left: +t.dataset.avnav * tr.clientWidth * 0.8, behavior: 'smooth' }); return; }
     if (t.id === 'mp-av-save') { const nv = avPick == null ? myAvatar() : avPick, prev = myAvatar(); if (!(AV_BY[nv] || {}).need) setPref('avatarBase', nv); else if (!(AV_BY[prev] || {}).need && prefs().avatarBase == null) setPref('avatarBase', prev); setPref('avatar', nv); avPick = null; if (prefs().avatar) unlock('all_avatar'); avRerender(); const m = ov.querySelector('#mp-av-msg'); if (m) { m.textContent = '✅ 保存しました（次に部屋に入った時から反映されます）'; setTimeout(() => { if (m.isConnected) m.textContent = ''; }, 2600); } return; }
     if (t.dataset.tab) { curTab = t.dataset.tab; return render(); }
+    if (t.id === 'mp-roll') return playRoll();
     if (t.dataset.af) { achFilter = t.dataset.af; return render(); }
     if (t.dataset.pref) { const v = t.dataset.v; setPref(t.dataset.pref, v === 'true' ? true : v === 'false' ? false : v); return render(); }
     if (t.dataset.sw) {
