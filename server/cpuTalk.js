@@ -15,6 +15,7 @@ const MODES = ['off', 'normal', 'many'];
 const rnd = () => crypto.randomInt(0, 1 << 30) / (1 << 30);
 const pick = a => a.length ? a[Math.floor(rnd() * a.length)] : null;
 const hash = s => { let h = 11; for (const c of String(s)) h = (h * 33 + c.codePointAt(0)) >>> 0; return h; };
+const Lines = require('./cpuTalkLines');   // 強さごとの話し方（かんたん・つよい・鬼）
 const ST = new WeakMap();   // 部屋 → 会話のメモ（部屋のデータに混ぜない）
 
 /* ───────── 言葉：意味ごとに、話し方4種類（ていねい・元気・ひかえめ・クール）。{n}＝相手 {b}＝発表した人 {m}＝話しかけてきた人 {r}＝結果 ───────── */
@@ -88,13 +89,22 @@ const humans = room => alive(room).filter(p => !p.cpu).length;
 
 /** 言葉を選ぶ：そのCPUの話し方で。最近だれかが言った文は、なるべくさける */
 function line(room, cpu, kind, v) {
-    const s = memo(room), list = ((room.words && room.words[kind]) || W[kind])[hash(cpu.id) % 4], fresh = list.filter(t => !s.used.includes(t)), t = pick(fresh.length ? fresh : list);
+    const own = room.words && room.words[kind], lv = Lines.pickLines(cpu.cpuLevel, kind, !!room.words, !!own);
+    const s = memo(room), list = lv || (own || W[kind])[hash(cpu.id) % 4], fresh = list.filter(t => !s.used.includes(t)), t = pick(fresh.length ? fresh : list);
     s.used.push(t); if (s.used.length > 40) s.used.shift();
-    return t.replace(/\{([nbmr])\}/g, (_, k) => (v && v[k]) || '').replace(/^.*$/, x => hash(cpu.id) % 4 ? x.replace('人狼ではありませんでした', '人狼じゃなかった').replace('人狼でした', '人狼だった') : x);
+    const out = t.replace(/\{([nbmr])\}/g, (_, k) => (v && v[k]) || ''); if (lv) return Lines.result(cpu.cpuLevel, out);
+    return out.replace(/^.*$/, x => hash(cpu.id) % 4 ? x.replace('人狼ではありませんでした', '人狼じゃなかった').replace('人狼でした', '人狼だった') : x);
 }
 
 /* H（server.js から渡される道具）… { room, heard(cpu), contradict(claims, seerId, medIds), knowsWolves(p), isWolf(role), level(cpu), say(cpu, 文), later(fn, ms) } */
 
+/** 👹 鬼：自分の推理でいちばんあやしい人の話をする（言うことと投票が、ばらばらにならないように）。発表に理由があればそれを、なければ「読み」として言う
+ *  H.read(cpu, own) → { id, q 人狼の確率 }（鬼でない時・計算できない時は null）。own … 仲間の人狼の名前も出してよいか（いつもかばうと、それだけで人狼だとばれる） */
+function reading(H, cpu, others, all, dice) {
+    const r = H.read && H.read(cpu, dice >= 75), p = r && others.find(z => z.id === r.id); if (!p) return null;
+    const why = all.filter(c => c.p === p && c.why !== 'other').sort((a, b) => b.s - a.s)[0], s = r.q > .6 ? 80 : 40;
+    return why ? Object.assign({}, why, { s: Math.max(s, why.s) }) : { p, s, why: r.q > .45 ? 'read' : 'gut' };
+}
 /** そのCPUが「今、口に出せる」あやしい人と理由。みんなの発表と自分の立場だけで考える（投票の計算と同じ考え方。くじと人の票は入れない） */
 function think(H, cpu) {
     const room = H.room, claims = H.heard(cpu), by = k => [...new Set(claims.filter(c => c.kind === k).map(c => c.by))], seers = by('seer'), meds = by('medium');
@@ -108,7 +118,7 @@ function think(H, cpu) {
     const others = alive(room).filter(p => p.id !== cpu.id), ok = others.filter(p => !mate(p)), nm = id => (room.players.find(p => p.id === id) || {}).name || '？';
     const white = new Set(claims.filter(c => c.kind === 'seer' && !c.isWolf && trust(c.by) >= 0.7).map(c => c.target));
     const dice = hash(cpu.id + room.engine.round + 'u') % 100, unsure = dice < 20;   // 占い結果があっても、2割は「まだ分からない」と言う
-    let best = null; const cand = (p, s, why, b) => { if (!best || s > best.s) best = { p, s, why, b }; };
+    let best = null; const all = [], cand = (p, s, why, b) => { all.push({ p, s, why, b }); if (!best || s > best.s) best = { p, s, why, b }; };
     if (H.level(cpu) !== 'easy') ok.forEach(p => {
         const blacks = claims.filter(c => c.kind === 'seer' && c.isWolf && c.target === p.id);
         if (blacks.some(c => c.by === cpu.id)) cand(p, 200, 'mine');
@@ -120,6 +130,7 @@ function think(H, cpu) {
     });
     // 仲間の人狼が「人狼」と言われた時も、65％は村人と同じことを言う
     if (!best && knows && H.level(cpu) !== 'easy' && dice >= 35) others.filter(p => H.isWolf(p.role)).forEach(p => { const b = claims.find(c => c.kind === 'seer' && c.isWolf && c.target === p.id && c.by !== cpu.id && trust(c.by) >= 0.7); if (b) cand(p, 75, 'black', nm(b.by)); });
+    const deep = reading(H, cpu, others, all, dice); if (deep) return Object.assign(deep, { white, nm });   // 👹
     // ただ1人の占い師を疑う：だれでも少しの割合で言う。仲間を「人狼」と言われた人狼は、少し言いやすい（いつもだと、それだけで人狼だとばれる）
     if (!best && live.length === 1 && !iSeer && ok.some(p => p.id === live[0])) {
         const hit = knows && claims.some(c => c.by === live[0] && c.isWolf && others.some(p => p.id === c.target && mate(p)));
@@ -346,4 +357,4 @@ function onTeam(H, me, message) {
     }
     if (/賛成|了解|わかった|分かった|オッケ|ok|目立た|名乗|まかせ|任せ|反対/.test(t)) return say(() => L('ok'));
 }
-module.exports = { MODES, onDiscuss, onVote, onClaim, onHuman, onNight, onFollow, onTeam, _t: { aimed, intent, mentioned, norm, think, W, rnd, pick, hash, line, memo, mode, speak, free, tell, wPlan } };
+module.exports = { MODES, onDiscuss, onVote, onClaim, onHuman, onNight, onFollow, onTeam, _t: { aimed, intent, mentioned, norm, think, W, rnd, pick, hash, line, memo, mode, speak, free, tell, wPlan, reading } };

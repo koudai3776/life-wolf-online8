@@ -9,7 +9,7 @@
 ════════════════════════════════════════════════════════════════ */
 'use strict';
 const Core = require('./cpuTalk');
-const { rnd, pick, hash, norm, mentioned, line, memo, mode, speak, free, tell } = Core._t;
+const { rnd, pick, hash, norm, mentioned, line, memo, mode, speak, free, tell, reading } = Core._t;
 
 /* ───────── LIFE WOLF だけの言葉（同じ名前のものは、人狼ONLINEの言葉のかわりに使う） ───────── */
 const WORDS = {
@@ -90,7 +90,7 @@ function think(H, cpu) {
     const others = room.live.filter(p => p.id !== cpu.id), ok = others.filter(p => !mate(p)), easy = H.level(cpu) === 'easy';
     const white = new Set(claims.filter(c => ['seer', 'priest', 'bino'].includes(c.kind) && !c.isWolf && good(c)).map(c => c.target));
     const dice = hash(cpu.id + rd + 'u') % 100, unsure = dice < 20;
-    let best = null; const cand = (p, s, why, b) => { if (!best || s > best.s) best = { p, s, why, b }; };
+    let best = null; const all = [], cand = (p, s, why, b) => { all.push({ p, s, why, b }); if (!best || s > best.s) best = { p, s, why, b }; };
     const WHY = { seer: ['black', 75], priest: ['priest', 85], bino: ['bino', 70] };
     const blackOf = p => claims.filter(c => WHY[c.kind] && c.isWolf && c.target === p.id && c.by !== cpu.id && good(c)).sort((a, b) => WHY[b.kind][1] - WHY[a.kind][1])[0];
     if (!easy) ok.forEach(p => {
@@ -104,6 +104,7 @@ function think(H, cpu) {
     });
     // 仲間の人狼が「人狼」と言われた時も、65％は村人と同じことを言う（いつもかばうと、それだけで人狼だとばれる）
     if (!best && knows && !easy && dice >= 35) others.filter(mate).forEach(p => { const b = blackOf(p); if (b) cand(p, WHY[b.kind][1], WHY[b.kind][0], nm(b.by)); });
+    const deep = reading(H, cpu, others, all, dice); if (deep) return Object.assign(deep, { white, nm });   // 👹
     if (!best && live.length === 1 && !iSeer && ok.some(p => p.id === live[0])) {
         const hit = knows && claims.some(c => c.by === live[0] && c.isWolf && others.some(p => p.id === c.target && mate(p)));
         if (hash(cpu.id + rd + 'd') % 100 < (hit ? 40 : 15)) best = { p: others.find(p => p.id === live[0]), s: 20, why: 'doubt' };
