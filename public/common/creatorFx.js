@@ -1,11 +1,11 @@
 /* 👑 制作者の能力の演出の絵（人狼ONLINE・LIFE WOLF 共通）。出し方と音は creatorShow.js
    CreatorFx.play(入れ物, 種類, { mine, votes, name, role, calm, from }) → 終わると resolve
-   種類 … rebirth 輪廻転生 / blessing 加護 / sight 千里眼 / save 票をためる / use 票を使う / unlock 実績100個 */
+   種類 … rebirth 輪廻転生 / blessing 加護 / sight 千里眼 / save 票をためる / use 票を使う / unlock 実績100個（「いっしょに解放」は、このあとのウインドウ rewardWin.js の king で出す） */
 const CreatorFx = (() => {
   const C = 8, IM = {}, clamp = v => Math.max(0, Math.min(1, v)), seg = (t, a, b) => clamp((t - a) / (b - a)), eo = p => 1 - Math.pow(1 - p, 3), ei = p => p * p * p;
   const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
   const EYES = [[.4408, .2716, .0569, .0236], [.5798, .2716, .0520, .0236]];   // 目の場所（絵の大きさに対する割合）
-  const LEN = { rebirth: 4400, blessing: 4400, sight: 3400, save: 1500, use: 2400, unlock: 11500 };   // 長さ（ミリ秒）
+  const LEN = { rebirth: 4400, blessing: 4400, sight: 3400, save: 1500, use: 2400, unlock: 8300 };   // 長さ（ミリ秒）
   let cells = null, W = 0, H = 0;
   async function load(src) {
     await Promise.all(Object.entries(src).map(([k, u]) => new Promise((ok, ng) => { const i = new Image(); i.onload = () => { IM[k] = i; ok(); }; i.onerror = ng; i.src = u; })));
@@ -107,10 +107,8 @@ const CreatorFx = (() => {
       } else {
         const z = 1 + .12 * (1 - eo(seg(t, T, T + 700))); g.save(); g.translate(cx, midY); g.scale(z, z); g.translate(-cx, -midY); g.save(); g.shadowColor = 'rgba(255,205,90,.9)'; g.shadowBlur = 30; g.drawImage(IM.open, ox, oy, W * k, H * k); g.restore(); glowBody(1 - seg(t, T + 900, T + 2000)); g.restore();
         for (let i = 0; i < 70; i++) { const q = (t - T) / 2600 - rnd(i + .1) * .8; if (q <= 0) continue; const v = q % 1.15, x = rnd(i) * w + Math.sin(v * 7 + i) * 14, y = -12 + v * (h + 30), z2 = 5 + rnd(i + .4) * 6; g.globalAlpha = .9; g.fillStyle = RB[i % 6]; g.fillRect(x, y, z2, z2); } g.globalAlpha = 1;
-        const a = seg(t, T + 350, T + 700), L = [['⚡', 'アバター「ゼウス」'], ['👹', 'CPU「鬼」'], ['🎬', 'スタッフロール']], ls = Math.min(fs * .92, h * .046), lt = T + 2300, sw = seg(t, lt - 300, lt), big = Math.max(26, fs * 1.75);
-        say('新たな役職が、姿を現した', cx, h * .765, fs * .72, '#ffe9b0', a * (1 - sw), null, 700); say('👑 制作者', cx, h * .85, big * (1 + .3 * (1 - eo(seg(t, T + 350, T + 800)))), '#fff', a * (1 - sw), '#ffb52e');
-        if (sw > 0) { g.globalAlpha = .72 * sw; g.fillStyle = '#0b0620'; g.fillRect(0, h * .725, w, h * .275); g.globalAlpha = 1; say('いっしょに解放！', cx, h * .757, ls * .68, '#ffe9b0', sw, null, 700); L.forEach(([e, n], i) => { const q = seg(t, lt + i * 260, lt + 250 + i * 260); say(`${e} ${n}`, cx, h * .757 + (i + 1.05) * ls + (1 - eo(q)) * 14, ls * .76, '#fff', q, null, 800); });
-          const q = seg(t, lt + 1100, lt + 1400), n = Math.min(105, 100 + Math.floor(seg(t, lt + 1300, lt + 2100) * 5.01)); say(`🏆 実績が ${n}個 に広がった！`, cx, h * .757 + 4.25 * ls, ls * .86, '#ffe27a', q, '#ffb52e'); }
+        const a = seg(t, T + 350, T + 700), big = Math.max(26, Math.min(fs * 1.75, h * .105));
+        say('新たな役職が、姿を現した', cx, h * .765, Math.min(fs * .72, h * .05), '#ffe9b0', a, null, 700); say('👑 制作者', cx, h * .85, big * (1 + .3 * (1 - eo(seg(t, T + 350, T + 800)))), '#fff', a, '#ffb52e');
         flash(1 - seg(t, T, T + 650), '#fff');
       }
     };
