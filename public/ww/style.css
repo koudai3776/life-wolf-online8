@@ -276,6 +276,7 @@ button{cursor:pointer;font-family:inherit;touch-action:manipulation}input{font-f
   /* ゲームオーバー結果表 */
   .rt{font-size:12px}
   .rt th,.rt td{padding:6px 6px}
+  .rt .res-av{transform:scale(.78);margin:-9px 2px -9px -4px}   /* 光るアバターが、下の行に重ならないように */
 }
 
 /* ── さらに小さい画面（小型スマホ） ── */

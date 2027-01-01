@@ -4207,7 +4207,7 @@ io.on('connection', socket => {
         const room = rooms[rid];
         if (!room || room.host !== wwSid(socket) || (room.started && !room._over) || RoleWish.gating(room)) return;
         const total = Object.values(room.rolePool || {}).reduce((t, n) => t + n, 0);
-        if (total !== room.players.length) {
+        if (total !== room.players.filter(p => !p.quit).length) {   // ゲームを抜けた人は、次の試合には入らない
             socket.emit('rematchError', 'メンバーの人数が変わったため、そのままでは再開できません。「ルームに戻る」から役職を設定し直してください');
             return;
         }
@@ -4660,7 +4660,7 @@ io.on('connection', socket => {
         if (!room || room.host !== lwSid(socket) || !room._lastStart || RoleWish.gating(room)) return;
         if (room.phase !== 'gameover' && room.phase !== 'lobby') return;
         const poolTotal = Object.values(room._lastStart.rolePool || {}).reduce((t, n) => t + (n || 0), 0);
-        if (poolTotal > 0 && poolTotal !== room.players.length) {
+        if (poolTotal > 0 && poolTotal !== room.players.filter(p => !p.quit).length) {   // ゲームを抜けた人は、次の試合には入らない
             socket.emit('lw:rematchError', { message: 'メンバーの人数が変わったため、そのままでは再開できません。「ルームに戻る」から役職を設定し直してください' });
             return;
         }

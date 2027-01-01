@@ -1568,7 +1568,7 @@ function showGameOver(data){
   let h=`<table class="rt"><tr><th>名前</th><th>役職</th><th>陣営</th><th>結果</th></tr>`;
   (winner==="creator"?[...players].sort((a,b)=>(b.role==="creator")-(a.role==="creator")):players).forEach(p=>{   // 👑 勝った制作者は、いちばん上に
     const row=p.role==="creator"?"row-creator":p.role==="lover"?"row-lover":
-              isWolfRole(p.role)?"row-wolf":["fox","heretic"].includes(p.role)?"row-fox":
+              isWolfRole(p.role)||p.team==="wolf"?"row-wolf":["fox","heretic"].includes(p.role)?"row-fox":
               ["joker","angel","vampire","thrall"].includes(p.role)?"row-other":"row-village";
     h+=`<tr class="${row}"><td>${p.cpu?"🤖 ":(p.avatar?`<span class="res-av">${wwAv(p,32,"")}</span>`:"")}${escHtml(p.name)}</td>
         <td>${p.role==="creator"?'<span class="cr-ic"></span>':p.roleIcon||""} ${p.roleName}</td><td>${WW_RES_TEAM[p.team]||WW_RES_TEAM.other}</td>
