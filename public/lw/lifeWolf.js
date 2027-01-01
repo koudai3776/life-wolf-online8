@@ -748,6 +748,7 @@ const LW_CPU_LEVELS = {
   normal: { label: 'ふつう',   icon: '🤖', desc: '占いなどの結果を発表して推理します。ときどき見落としもあります' },
   hard:   { label: 'つよい',   icon: '🧠', desc: '発表・双眼鏡・罰則の結果まで全部使って推理します。人狼ならなりすましや揺さぶりも' },
   oni:    { label: '鬼',       icon: '👹', desc: '人狼の組み合わせを全部考えて、だれの嘘かを見抜きます。人狼なら、計画的にだまし、お金の使い方もかしこい。覚悟してください', need: 100 },
+  ...(window.EnmaUI ? { enma: EnmaUI.LEVEL } : {}),
 };
 const lwCpuOpen = v => !v.need || (G.hostAch || 0) >= v.need;   // 👹 実績100個のホストだけ
 function addCpu() {
@@ -758,15 +759,17 @@ function addCpu() {
     ov.id = 'lw-cpu-level';
     ov.innerHTML = `<div class="cl-card">
       <div class="cl-title">🤖 CPUの強さを選んでください</div>
-      ${Object.entries(LW_CPU_LEVELS).map(([k, v]) => !lwCpuOpen(v) ? `<button class="cl-btn cl-lock" disabled><span class="cl-ic">🔒</span><span class="cl-txt"><b>？？？</b><small>実績100個で解放</small></span></button>` : `<button class="cl-btn cl-${k}" onclick="lwAddCpuWithLevel('${k}')">
+      ${Object.entries(LW_CPU_LEVELS).filter(x => !x[1].hide).map(([k, v]) => !lwCpuOpen(v) ? `<button class="cl-btn cl-lock" disabled><span class="cl-ic">🔒</span><span class="cl-txt"><b>？？？</b><small>実績100個で解放</small></span></button>` : `<button class="cl-btn cl-${k}" onclick="lwAddCpuWithLevel('${k}')">
         <span class="cl-ic">${v.icon}</span><span class="cl-txt"><b>${v.label}</b><small>${v.desc}</small></span></button>`).join('')}
       <button class="cl-cancel" onclick="lwCloseCpuLevel()">キャンセル</button>
     </div>`;
+    if (window.EnmaUI) EnmaUI.mount(ov, lwAddCpuWithLevel);
     ov.addEventListener('click', e => { if (e.target === ov) lwCloseCpuLevel(); });
     document.body.appendChild(ov);
   }
   ov.classList.add('on');
 }
+socket.on('cpuNote', d => { if (d && window.LwDialog) LwDialog.toast(d.text, 2800); });
 function lwCloseCpuLevel() { const ov = document.getElementById('lw-cpu-level'); if (ov) ov.classList.remove('on'); }
 function lwAddCpuWithLevel(level) {
   lwCloseCpuLevel();

@@ -119,6 +119,7 @@ function think(H, cpu) {
 }
 
 /* ───────── 入口（server.js から呼ぶ。T … lwTalk() が作る道具） ───────── */
+const onCaught = (T, me) => Core.onCaught(wrap(T), me);
 const onCouncil = (T, limit) => Core.onDiscuss(wrap(T), [], limit);
 const onVote = T => Core.onVote(wrap(T));
 function onClaim(T, cl) {
@@ -157,4 +158,4 @@ function onTeam(T, me, message) {
     if (x && c && mode(room) !== 'off' && room.subphase === 'night' && !H.night() && /狙|襲/.test(rest)) { H.later(() => tell(H, c, line(room, c, 'wCT')), 1300 + rnd() * 1300); return; }
     Core.onTeam(H, me, x && /に合わせよ/.test(rest) ? message + '狙おう' : message);
 }
-module.exports = { onCouncil, onVote, onClaim, onHuman, onWolf, onFollow, onTeam, _t: { WORDS, think, wrap, view } };
+module.exports = { onCouncil, onVote, onClaim, onCaught, onHuman, onWolf, onFollow, onTeam, _t: { WORDS, think, wrap, view } };

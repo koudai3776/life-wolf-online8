@@ -167,6 +167,7 @@ const WW_CPU_LEVELS={
   normal:{label:"ふつう",  icon:"🤖",desc:"占い・霊媒の結果を発表して推理します。ときどき見落としもあります"},
   hard:  {label:"つよい",  icon:"🧠",desc:"発表と結果の食い違いまで全部使って推理します。人狼ならなりすましや仲間かばいも"},
   oni:   {label:"鬼",      icon:"👹",desc:"人狼の組み合わせを全部考えて、だれの嘘かを見抜きます。人狼なら、計画的にだましてきます。覚悟してください",need:100},
+  ...(window.EnmaUI?{enma:EnmaUI.LEVEL}:{}),
 };
 const wwCpuOpen=v=>!v.need||((G.room&&G.room.hostAch)||0)>=v.need;   // 👹 実績100個のホストだけ
 const WW_MAX_PLAYERS=15;
@@ -180,10 +181,11 @@ function addCPU(){
     ov.id="ww-cpu-level";
     ov.innerHTML=`<div class="cl-card">
       <div class="cl-title">🤖 CPUの強さを選んでください</div>
-      ${Object.entries(WW_CPU_LEVELS).map(([k,v])=>!wwCpuOpen(v)?`<button class="cl-btn cl-lock" disabled><span class="cl-ic">🔒</span><span class="cl-txt"><b>？？？</b><small>実績100個で解放</small></span></button>`:`<button class="cl-btn cl-${k}" onclick="wwAddCpuWithLevel('${k}')">
+      ${Object.entries(WW_CPU_LEVELS).filter(x=>!x[1].hide).map(([k,v])=>!wwCpuOpen(v)?`<button class="cl-btn cl-lock" disabled><span class="cl-ic">🔒</span><span class="cl-txt"><b>？？？</b><small>実績100個で解放</small></span></button>`:`<button class="cl-btn cl-${k}" onclick="wwAddCpuWithLevel('${k}')">
         <span class="cl-ic">${v.icon}</span><span class="cl-txt"><b>${v.label}</b><small>${v.desc}</small></span></button>`).join("")}
       <button class="cl-cancel" onclick="wwCloseCpuLevel()">キャンセル</button>
     </div>`;
+    if(window.EnmaUI) EnmaUI.mount(ov,wwAddCpuWithLevel);
     ov.addEventListener("click",e=>{if(e.target===ov)wwCloseCpuLevel();});
     document.body.appendChild(ov);
   }
@@ -259,6 +261,7 @@ if(window.CreatorUI) CreatorUI.onCard=a=>{
 socket.on("creatorGone",()=>{ if(!CreatorUI.has(G.rolePool)) return; delete G.rolePool.creator; delete G.rolePool.mystery; G.rolePool.villager=(G.rolePool.villager||0)+1; G.crWho=null; CreatorUI.close();
   if(G.isHost){ renderRoleGrid(); if(window.LwDialog) LwDialog.toast(`👑 ${CreatorUI.knows()?"制作者":"？？？"}を入れた人が部屋を出たので、村人に変わりました`,3600); } });
 /** 🗑️ 実績をリセットした後の部屋：使えなくなった役職は村人に、鬼は「つよい」に戻った（サーバーと同じにする） */
+socket.on("cpuNote",d=>{ if(d&&window.LwDialog) LwDialog.toast(d.text,2800); });
 socket.on("achDown",d=>{ if(!d) return; const p=G.rolePool; if(d.roles.length){ d.roles.forEach(r=>{ (r==="mystery"?["mystery","creator"]:[r]).forEach(k=>{ if(p[k]>0){ p.villager=(p.villager||0)+p[k]; delete p[k]; } }); }); if(d.roles.includes("mystery")) G.crWho=null; G.rolesCustom=true; if(window.Decks) Decks.changed("ww",true); renderRoleGrid(); updateRoleSummary(); }
   if(window.LwDialog) LwDialog.toast(CreatorUI.downText(d,"村人"),4200); });
 /** ホストになった時：前のホストの設定（役職・デッキ・役職情報）を、画面のボタンにもそのまま引き継ぐ */
