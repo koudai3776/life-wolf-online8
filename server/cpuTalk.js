@@ -159,7 +159,7 @@ function free(H, not) { const s = memo(H.room), now = Date.now(), a = cpus(H.roo
 /* ───────── 自分から話す ───────── */
 function onDiscuss(H, died, limit) {
     const room = H.room, m = mode(room), list = cpus(room), s = memo(room);
-    s.said = {}; s.count = {}; s.died = died || [];
+    s.said = {}; s.count = {}; s.mem = 0; s.died = died || [];
     if (m === 'off' || !list.length) return;
     const h = humans(room), many = m === 'many', per = many ? 2 : 1, first = room.engine.round <= 1;
     const end = limit > 0 ? limit * 1000 : 90000, last = Math.min(end * 0.8, 80000);
@@ -178,6 +178,7 @@ function onDiscuss(H, died, limit) {
                 return speak(H, c, dead ? line(room, c, 'dead', { n: dead }) : line(room, c, 'peace'));
             }
             const side = H.side && H.side(c); if (side) return speak(H, c, side);
+            const mem = c.cpuLevel === 'enma' && !s.mem && H.memory && H.memory(); if (mem) { s.mem = 1; return speak(H, c, line(room, c, mem.kind, mem)); }   // 閻魔：人間の投票を覚えている（1日1回）
             const { t, text } = opinion(H, c), key = t.why === 'vague' || t.why === 'split' ? t.why : t.p.id, k = s.said[key] = (s.said[key] || 0) + 1;
             if (k > 3) return;   // 同じ話ばかりにならないように
             speak(H, c, k > 1 && t.p && !['mine', 'accused', 'rival', 'doubt', 'gut'].includes(t.why) ? line(room, c, 'same', { n: t.p.name }) : text);
@@ -200,6 +201,12 @@ function onClaim(H, cl) {
         if (seers.size >= 2 && !seers.has(c.id) && !memo(room).split) { memo(room).split = 1; speak(H, c, line(room, c, 'split')); return; }
         speak(H, c, line(room, c, cl.isWolf ? 'reactBlack' : 'reactWhite', { n: t.name }));
     }, 3600 + rnd() * 2200);
+}
+
+/** 閻魔：人間の言うことが、前の言葉と合わない時 */
+function onCaught(H, me) {
+    const room = H.room; if (mode(room) === 'off') return;
+    H.later(() => { const c = pick(cpus(room).filter(c => c.cpuLevel === 'enma')); if (c) speak(H, c, line(room, c, 'caught', { m: me.name })); }, 1400 + rnd() * 1300);
 }
 
 /* ───────── 人に話しかけられた時の返事 ───────── */
@@ -272,7 +279,7 @@ function onHuman(H, me, message) {
         if (!x) { if (k === 'accuse' && join) { const c = anyone(); by(c, t1, () => opinion(H, c).text); } return; }
         if (x.cpu) by(x, t1, () => line(room, x, 'deny'));
         const talk = rnd() < (solo ? 0.8 : 0.4);
-        turn(x.cpu ? t2 : t1, () => { const c = talk && anyone([x.id]); if (!c) return; const o = mind(H, c); speak(H, c, o.p && o.p.id === x.id ? (k === 'vote' ? line(room, c, 'agree') : line(room, c, 'same', { n: x.name })) : k === 'vote' ? line(room, c, 'notYet') : !o.white.has(x.id) && rnd() < 0.5 ? line(room, c, 'unswayed', { n: x.name }) : about(c, x)); });
+        turn(x.cpu ? t2 : t1, () => { const c = talk && anyone([x.id]); if (!c) return; const o = mind(H, c); speak(H, c, o.p && o.p.id === x.id ? (k === 'vote' ? line(room, c, 'agree') : line(room, c, 'same', { n: x.name })) : k === 'vote' ? line(room, c, 'notYet') : !o.white.has(x.id) && rnd() < 0.5 ? line(room, c, 'unswayed', { n: x.name, m: me.name }) : about(c, x)); });
         return;
     }
     if (k === 'trust') { if (x && x.cpu) by(x, t1, () => line(room, x, 'thanks')); if (x) turn(x.cpu ? t2 : t1); return; }
@@ -357,4 +364,4 @@ function onTeam(H, me, message) {
     }
     if (/賛成|了解|わかった|分かった|オッケ|ok|目立た|名乗|まかせ|任せ|反対/.test(t)) return say(() => L('ok'));
 }
-module.exports = { MODES, onDiscuss, onVote, onClaim, onHuman, onNight, onFollow, onTeam, _t: { aimed, intent, mentioned, norm, think, W, rnd, pick, hash, line, memo, mode, speak, free, tell, wPlan, reading } };
+module.exports = { MODES, onDiscuss, onVote, onClaim, onCaught, onHuman, onNight, onFollow, onTeam, _t: { aimed, intent, mentioned, norm, think, W, rnd, pick, hash, line, memo, mode, speak, free, tell, wPlan, reading } };

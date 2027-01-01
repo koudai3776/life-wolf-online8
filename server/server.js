@@ -72,6 +72,7 @@ const OniLw = require('./cpuOniLw').make({ team: (r, p) => lwTeam(r, p), abil: (
     sway: (r, c, p, d) => CpuSway.score(r, c, p, d), foxWatch: (r, c, p) => lwCpuFoxWatch(r, c, p) });
 const Oni = require('./cpuOni');
 const OniTable = require('./oniTable');
+const Enma = require('./cpuEnma');
 const ROLES      = require('./roles');
 
 /* ── ルーム管理 ── */
@@ -175,7 +176,7 @@ function hostAchDown(room, pid, n) {
     if (room.started || room.host !== pid || (room.achBy || room.ownerId) !== pid || n >= (room.hostAch || 0)) return null;
     room.hostAch = n;
     const lw = room instanceof LifeWolfRoom, pool = Object.assign({}, lw ? (room.lobbyInfo || {}).rolePool : room.rolePool);
-    const oni = n < ONI_NEED ? room.players.filter(p => p.cpuLevel === 'oni') : []; oni.forEach(p => { p.cpuLevel = 'hard'; });
+    const oni = n < ONI_NEED ? room.players.filter(isOni) : []; oni.forEach(p => { p.cpuLevel = 'hard'; });
     const roles = Object.keys(pool).filter(r => pool[r] > 0 && (r === Creator.ID ? n < Creator.NEED && Creator.mine(room, pid) : (lw ? (LW_ROLES[r] || {}).unlock || 0 : WW_ROLE_UNLOCK[r] || 0) > n));
     if (roles.length) {
         roles.forEach(r => { pool.villager = (+pool.villager || 0) + +pool[r]; delete pool[r]; });
@@ -857,10 +858,16 @@ function wwCursedTurned(room, pid) {
    - 投票は時間差で1人ずつ行う
    強さ：easy＝何も考えない（ランダム・票に乗る）／normal＝推理するが、ときどき見落とす／hard＝全部の情報を使う
 ════════════════════════════════════════════════════════════════ */
-const isOni = cpu => !!cpu && cpu.cpuLevel === 'oni';   // 👹 鬼：「つよい」の考え方に、cpuOni.js の推理を足す
+const isEnma = cpu => !!cpu && cpu.cpuLevel === 'enma';   // 閻魔：鬼の推理を土台に、cpuEnma.js の考え方を足す
+const isOni = cpu => !!cpu && (cpu.cpuLevel === 'oni' || cpu.cpuLevel === 'enma');   // 👹 鬼：「つよい」の考え方に、cpuOni.js の推理を足す
 const wwLv = cpu => isOni(cpu) ? 'hard' : (cpu && cpu.cpuLevel) || 'normal';
-const WW_CPU_LEVELS = ['easy', 'normal', 'hard', 'oni'];
+const WW_CPU_LEVELS = ['easy', 'normal', 'hard', 'oni', 'enma'];
 const ONI_NEED = 100;   // 👹 鬼を足せるのは、実績100個以上のホストだけ
+/** 1つの部屋に、鬼と閻魔はまぜない：あとから足したほうに、全員そろえる。変わった時は、お知らせの文を返す */
+function oneOni(room, level) {
+    if (level !== 'oni' && level !== 'enma') return ''; const l = room.players.filter(p => p.cpu && isOni(p) && p.cpuLevel !== level); if (!l.length) return '';
+    l.forEach(p => { p.cpuLevel = level; }); return level === 'enma' ? 'この部屋の鬼は、全員「閻魔」になりました' : 'この部屋の閻魔は、全員「鬼」にもどりました';
+}
 function wwMind(cpu) { return cpu._mind || (cpu._mind = { know: {}, seer: [], medium: [], favor: null, favorM: null, said: 0, saidM: 0 }); }
 /** 陣営（投票の考え方を分けるため）：wolf＝人狼陣営／fox＝妖狐陣営／other＝ジョーカー・てるてる坊主／village＝それ以外 */
 function wwSide(role) {
@@ -902,6 +909,7 @@ function wwTalk(room, rid) {
         // 🗣️ 人間の言葉で、CPUの投票が少し動く（cpuSway.js）
         sway: (me, x, kind) => CpuSway.note(room, me, x, kind), pledged: cpu => CpuSway.pledged(room, cpu),
         swayed: (cpu, me, x, kind) => wwSide(cpu.role) !== 'vampire' && room.engine.votes[cpu.id] === undefined && cpuSwayed(room, cpu, me, x, kind, wwCpuVoteTarget),
+        memory: () => room.players.some(p => isEnma(p) && p.alive) ? Enma.memory(room, room.engine.round) : null,
         later: (fn, ms) => Pause.later(room, () => { if (room._gen === gen && !room._over && rooms[rid] === room) fn(); }, ms),
         // 🤫 仲間だけのチャット
         teamSay: (cpu, text) => wwTeamCpuSay(room, cpu, text), mates: me => wwTeamCpus(room, me), night: () => room.subphase === 'night' && room.engine.round > 1,
@@ -1066,6 +1074,7 @@ function wwCpuDiscussTalk(room, rid) {
 function oniMood(room) {
     if (room._oniMood) return room._oniMood;
     const hs = room.players.filter(p => !p.cpu), n = room.players.length, s = hs.length === 1 ? wwSide(hs[0].role) : 'mix';
+    if (room.players.some(isEnma)) return room._oniMood = Enma.mood(room, s);   // 閻魔：手かげんしない
     const t = OniTable.pick(room.rolePool || {}, n, s), D = {}, P = t.p, dull = t.du;
     if (s === 'village' && Math.random() < dull) room.players.forEach(p => { if (p.cpu && wwSide(p.role) !== 'wolf') D[p.id] = 1; });
     return room._oniMood = { side: s, plan: Math.random() < P, max: ['madman', 'fanatic'].some(r => (room.rolePool || {})[r] > 0) ? 2 : 1, dull: D, sig: t.sig, fl: t.fl };
@@ -1075,7 +1084,7 @@ function oniFakeTalk(room, rid, cpus, later, nm) {
     const team = cpus.filter(p => isOni(p) && wwSide(p.role) === 'wolf'), S = room._oniFake = room._oniFake || {}, day = room.engine.round;
     const real = room.players.filter(p => isWolfRole(p.role)).map(p => p.id);
     // そのCPUから見た「守りたい人」：人狼・狂信者は本当の仲間。狂人は知らないので、自分の推理であやしいと思う人
-    const aimOf = f => { const g = wwKnowsWolves(f) ? null : Oni.of(room, f, { know: {} }); return q => wwAlive(room).reduce((a, p) => a + q[p.id] * (g ? g[p.id] : real.includes(p.id) ? 1 : 0), 0) + (isWolfRole(f.role) ? 0 : .1 * q[f.id]); };
+    const aimOf = f => { const g = wwKnowsWolves(f) ? null : Oni.of(room, f, { know: {} }); if (isEnma(f)) return q => Enma.danger(q, wwAlive(room), p => g ? g[p.id] : real.includes(p.id) ? 1 : 0) + (isWolfRole(f.role) ? 0 : .02 * q[f.id]); return q => wwAlive(room).reduce((a, p) => a + q[p.id] * (g ? g[p.id] : real.includes(p.id) ? 1 : 0), 0) + (isWolfRole(f.role) ? 0 : .1 * q[f.id]); };
     const say = (f, c) => {
         S[f.id] = S[f.id] || { kind: c.kind, said: [], day: 0 }; S[f.id].said.push(c.target); S[f.id].day = day;
         const col = c.isWolf ? '🐺 人狼でした！' : '🕊️ 人狼ではありませんでした';
@@ -1088,7 +1097,13 @@ function oniFakeTalk(room, rid, cpus, later, nm) {
         wwAlive(room).filter(p => p.id !== f.id && !said.includes(p.id)).forEach(p => [true, false].forEach(w => out.push({ kind, by: f.id, target: p.id, isWolf: w })));
         return out;
     };
-    const best = (f, kind) => { const aim = aimOf(f); let b = null; options(f, kind).forEach(c => { const v = Oni.after(room, { claims: [c] }, aim); if (v !== null && (!b || v < b.v)) b = { v, c }; }); return b; };
+    const best = (f, kind) => { const aim = aimOf(f); let b = null; const all = []; options(f, kind).forEach(c => { const v = Oni.after(room, { claims: [c] }, aim); if (v !== null) { all.push({ v, c }); if (!b || v < b.v) b = { v, c }; } });
+        if (b && isEnma(f) && wwKnowsWolves(f) && Enma.deep(room) >= 0 && !wwFoxAtLarge(room)) {   // 閻魔：良さそうなうそを、先の日まで読んで選ぶ
+            const W = new Set(real); let t = null;
+            all.sort((x, y) => x.v - y.v).slice(0, Enma.use(room).cN).forEach(x => { const o = Oni.view(room, null, null); o.claims = o.claims.concat(x.c); const v = Enma.look(Oni, o, W, Enma.deep(room)); if (v !== null && (!t || v < t.v)) t = { v, c: x.c, d: x.v }; });
+            if (t) b = { v: t.d, c: t.c };
+        }
+        return b; };
     // もう名乗っている人は、毎日つづける
     team.filter(f => S[f.id]).forEach(f => later(() => { if (!f.alive || S[f.id].day === day) return; const b = best(f, S[f.id].kind); if (b) say(f, b.c); }));
     // 新しく名乗るか（同じ陣営で2人まで）。言わない時より得な時だけ
@@ -1100,7 +1115,7 @@ function oniFakeTalk(room, rid, cpus, later, nm) {
             ['seer', 'medium'].forEach(kind => {
                 if (!((room.rolePool || {})[kind] > 0) || (kind === 'seer' && day > 2 && !(room._claims || []).some(c => c.target === f.id && c.isWolf))) return;
                 const x = best(f, kind); if (!x) return; const gain = base - x.v ;
-                if (gain > (Object.keys(S).length ? .02 : -1) && (!b || gain > b.gain)) b = { gain, f, c: x.c };
+                if (gain > (isEnma(f) ? (Object.keys(S).length ? Enma.use(room).g2 : Enma.use(room).g1) : Object.keys(S).length ? .02 : -1) && (!b || gain > b.gain)) b = { gain, f, c: x.c };
             });
         });
         if (b) say(b.f, b.c);
@@ -1274,10 +1289,12 @@ function wwCpuWolfScore(room, cpu, p, tally) {
 function oniWolfScore(room, cpu, p, tally, q) {
     const claims = room._claims || [], ally = id => room.players.some(x => x.id === id && isWolfRole(x.role));
     const allyTop = Math.max(0, ...room.players.filter(x => x.alive && isWolfRole(x.role)).map(x => tally[x.id] || 0));
-    let s = q[p.id] * 160 + (tally[p.id] || 0) * (allyTop ? 22 : 12) * cpuFollow(room) + Math.random() * 3;
+    const E = isEnma(cpu) ? Enma.use(room) : null;
+    let s = E ? q[p.id] * E.vQ + (tally[p.id] || 0) * (allyTop ? E.vH : E.vT) * cpuFollow(room) + Math.random() * 3 : q[p.id] * 160 + (tally[p.id] || 0) * (allyTop ? 22 : 12) * cpuFollow(room) + Math.random() * 3;
+    if (E && E.vD) { const v = Oni.after(room, { vote: { day: room.engine.round, by: cpu.id, to: p.id } }, x => Enma.danger(x, wwAlive(room).filter(z => z.id !== p.id), z => isWolfRole(z.role) ? 1 : 0)); if (v !== null) s -= v * E.vD; }   // この票が残ったら、明日どう見えるか
     const fx = oniFox(room, q); if (fx) s += fx.f(p) * 400;
     if (isWolfRole(cpu.role)) s += wwFoxHint(room, p.id) * 100;
-    if (claims.some(c => c.by === p.id && c.kind === 'seer' && c.isWolf && ally(c.target))) s += 60;
+    if (claims.some(c => c.by === p.id && c.kind === 'seer' && c.isWolf && ally(c.target))) s += E ? E.vB : 60;
     if (claims.some(c => c.kind === 'seer' && c.by === p.id && c.isWolf !== ally(c.target))) s -= 60;   // 嘘を言っている＝狂人（仲間）
     s += Math.max(0, CpuSway.score(room, cpu, p));
     return s;
@@ -1385,7 +1402,11 @@ function wwCpuDivinePick(room, cpu) {
 function wwCpuGuardPick(room, cpu) {
     const pool = wwAlive(room).filter(p => p.id !== cpu.id);
     if (!pool.length) return null;
-    const lv = wwLv(cpu);
+    const lv = wwLv(cpu), eq = isEnma(cpu) && oniMood(room).side !== 'village' ? Oni.of(room, cpu, wwMind(cpu)) : null;
+    if (eq) {   // 閻魔：「人狼なら今夜だれを襲うか」を読む。毎晩同じ人ばかりだと読み返されるので、くじで少しずらす
+        const cl = room._claims || [], E = Enma.use(room), w = p => Math.pow(1 - eq[p.id], 2) * (cl.some(c => c.by === p.id && c.kind === 'seer') ? E.gS : cl.some(c => c.by === p.id && c.kind === 'medium') ? E.gM : cl.some(c => c.target === p.id && c.kind === 'seer' && !c.isWolf) ? E.gW : 1);
+        let r = Math.random() * pool.reduce((a, p) => a + w(p), 0); for (const p of pool) { r -= w(p); if (r <= 0) return p; }
+    }
     if (lv !== 'easy' && Math.random() < (lv === 'hard' ? 0.6 : 0.55)) {
         const m = wwMind(cpu), claims = wwHeard(room, cpu);
         const medBy = wwClaimers(claims, 'medium');
@@ -1427,7 +1448,26 @@ function wwCpuAttackPick(room, cpu) {
         if (lv === 'hard' && claims.some(c => c.kind === 'seer' && c.target === p.id && !c.isWolf && !c.fake)) s += 30;   // 村人だと分かっている人は、村人側の頼りになるので消したい
         return s;
     };
+    if (isEnma(cpu) && oq && !wwFoxAtLarge(room)) return wwEnmaAttack(room, pool, claims, isAllyId, blocked, oq);
     return pool.sort((a, b) => sc(b) - sc(a))[0];
+}
+/** 閻魔の人狼：「この人を襲ったら、明日の村からどう見えるか」を先に計算して選ぶ。怪しまれるなら、占い師でもあえて残す */
+function wwEnmaAttack(room, pool, claims, ally, blocked, q) {
+    const E = Enma.use(room), live = wwAlive(room), wolf = p => isWolfRole(p.role) ? 1 : 0;
+    if (E.aD >= 0) {
+        const o = Oni.view(room, null, null), W = new Set(room.players.filter(p => isWolfRole(p.role)).map(p => p.id)), B = o && Enma.bites(Oni, o, W, q, E.aD, pool.filter(p => p.id !== blocked).map(p => p.id));
+        if (B && B.id) { const sc = x => x.v * E.aV + Math.random() * E.aR; return pool.find(p => p.id === B.list.map(x => [sc(x), x.id]).sort((a, b) => a[0] - b[0])[0][1]); }
+    }
+    const sc = p => {
+        const mine = claims.filter(c => c.by === p.id && (c.kind === 'seer' || c.kind === 'medium')), lie = mine.some(c => c.isWolf !== ally(c.target));
+        const v = Oni.after(room, { bite: p.id }, x => Enma.danger(x, live.filter(z => z.id !== p.id), wolf));
+        let s = Math.random() * E.aR - (v === null ? .5 : v) * E.aL + E.aQ * (1 - q[p.id]);
+        if (mine.length) s += lie ? -60 : mine[0].kind === 'seer' ? E.aS : E.aM;
+        if (!lie && mine.some(c => c.isWolf && ally(c.target))) s += E.aA;
+        if (claims.some(c => c.kind === 'seer' && c.target === p.id && !c.isWolf && !c.fake)) s += E.aW;
+        return blocked === p.id ? s - 200 : s;
+    };
+    return pool.map(p => [sc(p), p]).sort((a, b) => b[0] - a[0])[0][1];
 }
 /** 夜のCPUの行動（1夜1回）。phaseNight で時間差に予約し、夜の締め切りで残りを実行する */
 function wwCpuNightAct(room, rid, cpu) {
@@ -1515,7 +1555,7 @@ function wwTeamSay(room, me, message) {
 }
 /** 新しいゲームの開始：CPUの記憶をリセット */
 function wwCpuReset(room) {
-    room._voteLog = []; room._bitten = new Set(); room._oniFake = null; room._oniMood = null; room._oniCred = null; room._oniEx = null; room._oniExDay = 0;
+    room._co = []; room._voteLog = []; room._bitten = new Set(); room._oniFake = null; room._oniMood = null; room._oniCred = null; room._oniEx = null; room._oniExDay = 0;
     room._claims = []; room._fakeSeerId = null; room._fakeDecided = false; room._wwLastBlocked = null; room._wwBlockedCnt = {}; room._wwFoxGone = false; room._cpuVotePending = null;
     room.players.forEach(p => { p._mind = null; p._nightDone = 0; p._fakeLastRound = 0; p._vampKnown = null; });
     // 🦇 吸血鬼が2人以上いる時は、最初からお互いを知っている（1人の時は、噛んで仲間ができるまで null）
@@ -2050,7 +2090,7 @@ function lwCpuSay(room, roomId, cpu, message, claim) {
 /** 💬 おしゃべり（cpuTalkLW.js）に渡す道具。読むための関数と、話す・予約するだけ */
 function lwTalk(room, roomId) {
     const gen = room._gen, isWolf = role => (room.roles[role] || {}).team === 'wolf', canHunt = c => !!(room._wolfActors && room._wolfActors.has(c.id)) && lwIsHunter(room, c);
-    return { lw: room, isWolf, knowsWolves: p => isWolf(p.role), level: lwLv, canHunt, read: (cpu, own) => calmRandom(() => OniLw.read(room, cpu, own)),
+    return { lw: room, isWolf, knowsWolves: p => isWolf(p.role), level: lwLv, canHunt, memory: () => room.players.some(p => isEnma(p) && room.isActive(p)) ? Enma.memory(room, room.round) : null, read: (cpu, own) => calmRandom(() => OniLw.read(room, cpu, own)),
         // ふつうのCPUは発表の3割を聞き逃す（投票の計算 lwCpuVillageScore と同じ決め方）
         heard: cpu => (room._claims || []).filter(c => c.by === cpu.id || lwLv(cpu) === 'hard' || wwHash(cpu.id + '|' + c.by + '|' + c.target + '|' + c.round + '|' + c.kind) % 10 >= 3),
         say: (cpu, text) => {
@@ -4016,13 +4056,14 @@ io.on('connection', socket => {
         const rid = typeof arg === 'object' && arg ? arg.roomId : arg;   // 強さを選んだ時は { roomId, level }
         const room = rooms[rid];
         let level = typeof arg === 'object' && arg && WW_CPU_LEVELS.includes(arg.level) ? arg.level : 'normal';
-        if (level === 'oni' && !(room && (room.hostAch || 0) >= ONI_NEED)) level = 'hard';
+        if (['oni', 'enma'].includes(level) && !(room && (room.hostAch || 0) >= ONI_NEED)) level = 'hard';
         if (!room || room.host !== wwSid(socket) || room.started) return;
         if (room.players.length >= wwMax(room)) { socket.emit('errorMessage', `これ以上は追加できません（最大${wwMax(room)}人）`); return; }
         const used = new Set(room.players.map(p => p.name));
         let n = room.players.filter(p => p.cpu).length + 1;
         while (used.has('CPU' + n)) n++;
         room.players.push({ id: 'cpu_' + uuidv4(), name: 'CPU' + n, cpu: true, cpuLevel: level, alive: true, role: null });
+        const note = oneOni(room, level); if (note) io.to(wwSid(socket)).emit('cpuNote', { text: note });
         broadcast(rid);
     });
     /* 👑 待合室：ホストを、選んだ人に渡す／🚪 選んだ人を部屋から外す（ホストのみ・ゲーム中はできない） */
@@ -4386,7 +4427,9 @@ io.on('connection', socket => {
             else socket.emit('teamChatClosed', { message });
         } else {
             io.to(roomId).emit('chat', { name: me.name, message, isWolfChat: false });
-            if (['discuss', 'vote'].includes(room.subphase)) CpuTalk.onHuman(wwTalk(room, roomId), me, message);   // 💬 CPUが返事をする
+            const heard = ['discuss', 'vote'].includes(room.subphase) && me.alive && room.players.some(isEnma) ? Enma.hear(room, me, message, room.engine.round) : null;   // 閻魔：人間の名乗りと結果を、推理に入れる
+            if (heard && heard.lie) CpuTalk.onCaught(wwTalk(room, roomId), me);
+            else if (['discuss', 'vote'].includes(room.subphase)) CpuTalk.onHuman(wwTalk(room, roomId), me, message);   // 💬 CPUが返事をする
         }
     });
 
@@ -4468,7 +4511,8 @@ io.on('connection', socket => {
         const cid = 'cpu_' + uuidv4();
         room.addPlayer(cid, 'CPU' + n, true);
         const cp = room.players.find(p => p.id === cid);
-        if (cp) cp.cpuLevel = level === 'oni' ? ((room.hostAch || 0) >= ONI_NEED ? 'oni' : 'hard') : ['easy', 'normal', 'hard'].includes(level) ? level : 'normal';   // CPUの強さ（👹 鬼は、実績100個以上のホストだけ）
+        if (cp) cp.cpuLevel = ['oni', 'enma'].includes(level) ? ((room.hostAch || 0) >= ONI_NEED ? level : 'hard') : ['easy', 'normal', 'hard'].includes(level) ? level : 'normal';   // CPUの強さ（👹 鬼は、実績100個以上のホストだけ）
+        const note = cp && oneOni(room, cp.cpuLevel); if (note) io.to(lwSid(socket)).emit('cpuNote', { text: note });
         io.to('lw:' + roomId).emit('lw:roomUpdate', { room: room.sanitize() });
     });
     /* 👑 待合室：ホストを、選んだ人に渡す／🚪 選んだ人を部屋から外す（ホストのみ・ゲーム中はできない） */
@@ -4885,6 +4929,8 @@ io.on('connection', socket => {
         }
 
         io.to('lw:' + roomId).emit('lw:phaseChatMsg', { name: me.name, color: me.color, message: msg });
+        const heard = room.isActive(me) && room.players.some(isEnma) ? Enma.hear(room, me, msg, room.round, true) : null;   // 閻魔：人間の名乗りと結果を、推理に入れる
+        if (heard && heard.lie) CpuTalkLW.onCaught(lwTalk(room, roomId), me); else
         CpuTalkLW.onHuman(lwTalk(room, roomId), me, msg);   // 💬 CPUが返事をする
     });
 
